@@ -38,18 +38,25 @@ def model(P, name, m, fn):
     kit.part(name); P[name] = Matrix()
     was = kit._T; kit._T = m; fn(); kit._T = was
 
+STATE = None
 def figure(tight, whole):
     "returns (part matrices, cable point lists)"
     P = {}; cab = []
     u, f = ((-.16, -.95, -.34), (.06, -.62, .80)) if not tight else ((-.14, -.62, -.78), (.04, .10, 1.0))
+    if STATE == 'throw': u, f = (-.16, -.42, .80), (.04, .34, 1)
+    if STATE == 'haul': u, f = (-.14, -.75, -.45), (.04, .02, 1)
     u, f = V(u).normalized(), V(f).normalized(); E = S_ + u * L1; W = E + f * L2
     zu = (u * f.dot(u) - f).normalized(); U = put(S_, basis(u, zu)); beta = u.angle(f); F = put(E, basis(f, zu * math.cos(beta) + u * math.sin(beta)))
-    c = V((-.10, .80, .62)) if not tight else V((-.05, .95, .30)); c = (c - f * c.dot(f) * .8).normalized(); d = (f - c * f.dot(c)).normalized(); H = put(W, basis(d, c))
+    c = V((-.10, .80, .62)) if not tight else V((-.05, .95, .30)); c = (c - f * c.dot(f) * .8).normalized()
+    if STATE in ('throw', 'haul'): c = V((-.02, .45 if STATE == 'throw' else .30, 1)).normalized()
+    d = (f - c * f.dot(c)).normalized(); H = put(W, basis(d, c))
     kl = F.to_3x3().inverted() @ c; C = F @ Matrix.Rotation(math.atan2(kl.x, kl.z), 4, 'Y')
     # the pulley on the back: up from the winch, over the top and down the arm
     sw = {'A': .115, 'B': .100, 'C': .100}[WHICH]; er = {'A': .115, 'B': .092, 'C': .100}[WHICH]
     T = U @ V((0, .0, er)); top = V((-.285, .70, T.z - sw + .03)) if not tight else V((-.285, .72, T.z - sw - .01)); SW = put(top, Matrix.Identity(3))
+    if STATE: SW = put(V((-.285, .71, -.03)), Matrix.Identity(3))
     model(P, 'Mast', SW, lambda: wheel(sw, 'steel', paint=.5 if tight else 2.0))
+    top = SW.translation.copy()
     def mast():
         a = V((-.13, .44, .02)) - top; b = V((-.20, .56, .20)) - top
         for s in (-1, 1): plate(fillet([(a.z - .03, a.y - .03), (b.z + .03, b.y - .03), (.036, .012), (.0, .040), (-.036, .012)], .02), [], s * .070, .012, 'dark')
@@ -112,18 +119,28 @@ def figure(tight, whole):
         w1 = [(0, .375 + math.sin(a) * r, .024 + math.cos(a) * r) for a in [math.pi * i / 7 for i in range(8)]]; w2 = [(0, arm_y - math.sin(a) * r, -.125 + math.cos(a) * r) for a in [math.pi * i / 7 for i in range(8)]]
         g = .02 * sag; line += [fl((0, .12, er + .03 * sag)), fl((0, .25, .10 + .02 * sag))] + [fl((0, y + g * math.sin(math.pi * i / 7), z)) for i, (_, y, z) in enumerate(w1)] + [fl((0, y - g * math.sin(math.pi * i / 7), z)) for i, (_, y, z) in enumerate(w2)] + [fl((0, .36, -.20 - .03 * sag)), fl((0, .50, -.175 - .04 * sag))]
     # fist, and the folded cable in it: long and loose, or drawn in short
-    P['Palm'] = H; arm.palm(); ang = (-2, 57, 97) if tight else (4, 48, 84)
+    P['Palm'] = H; arm.palm(); ang = {'throw': (-38, -14, 12), 'carry': (4, 76, 128), 'haul': (4, 76, 128)}.get(STATE, (-2, 57, 97) if tight else (4, 48, 84)); ta = {'throw': (-34, -6), 'carry': (6, 78), 'haul': (6, 78)}.get(STATE, (2, -62))
     for i in range(3):
         m = H @ Matrix.Translation((arm.FX, arm.FY, arm.FZ[i])); t = 0
         for j, n in enumerate('abc'):
             a = math.radians(ang[j]); m = m @ Matrix.Rotation(a - t, 4, 'Z'); t = a; P['F%d%s' % (i, n)] = m; m = m @ Matrix.Translation((0, arm.SEG[j], 0))
         arm.digit('F%da' % i, arm.SEG[0], .033, False); arm.digit('F%db' % i, arm.SEG[1], .030, False); arm.digit('F%dc' % i, arm.SEG[2], .028, True)
-    P['Ta'] = H @ Matrix.Translation((-arm.FX, arm.FY, 0)) @ Matrix.Rotation(math.radians(2), 4, 'Z'); P['Tb'] = P['Ta'] @ Matrix.Translation((0, arm.TS[0], 0)) @ Matrix.Rotation(math.radians(-62), 4, 'Z'); arm.digit('Ta', arm.TS[0], .046, False, -1); arm.digit('Tb', arm.TS[1], .040, True, -1)
+    P['Ta'] = H @ Matrix.Translation((-arm.FX, arm.FY, 0)) @ Matrix.Rotation(math.radians(-ta[0] if STATE and STATE != 'club' else 2), 4, 'Z'); P['Tb'] = P['Ta'] @ Matrix.Translation((0, arm.TS[0], 0)) @ Matrix.Rotation(math.radians(-62 if ta[1] == -62 else ta[0] - ta[1]), 4, 'Z'); arm.digit('Ta', arm.TS[0], .046, False, -1); arm.digit('Tb', arm.TS[1], .040, True, -1)
     L = .95 if not tight else .62; w = .047; b = .085; k = .05 if not tight else 0
-    line += [hl(-w, b - .03, -.17), hl(-w, b, -.11), hl(-w, b, 0), hl(-w, b + k, L * .4), hl(-w - .01, b + k * 2, L * .7), hl(-.084, b + k * 2, L - .10), hl(-.066, b + k * 1.6, L - .02), hl(0, b + k * 1.4, L + .015), hl(.066, b + k * 1.6, L - .02), hl(.084, b + k * 2, L - .10), hl(w + .01, b + k * 2, L * .7), hl(w, b + k, L * .4), hl(w, b, 0), hl(w, b, -.11)]
-    cab.append(line); arm.club()
-    for i in range(3): P['Band%d' % i] = H @ Matrix.Translation((0, b + k * (.3 + .6 * i), .13 + (L - .36) / 2 * i))
-    P['Thimble'] = H @ Matrix.Translation((0, b + k * 1.7, L - .078)); P['Plug'] = H @ Matrix.Translation((w, b, -.13)) @ Matrix.Rotation(-math.pi / 2, 4, 'X')
+    if STATE and STATE != 'club':
+        line += [hl(0, b - .03, -.17), hl(0, b, -.11), hl(0, b, 0), hl(0, b, .10)]
+        if STATE == 'carry': tip = [hl(0, b + .005, .20), hl(0, b + .02, .32)]
+        if STATE == 'haul': tip = [hl(0, b, .4), hl(0, b, 1.6)]
+        if STATE == 'throw': o = H @ V((0, b, .10)); tip = [o + V((-.02, .07, .16)), o + V((-.03, .05, .36)), o + V((-.02, .10, .58)), o + V((0, .22, .76))]
+        line += tip; q = (tip[-1] - tip[-2]).normalized(); cab.append(line); P['Plug'] = put(tip[-1] + q * .05, frame(q)); arm.club()
+        for n in ('Band0', 'Band1', 'Band2', 'Thimble'): [bpy.data.objects.remove(x) for x in kit.parts.pop(n)]
+    else:
+        line += [hl(-w, b - .03, -.17), hl(-w, b, -.11), hl(-w, b, 0), hl(-w, b + k, L * .4), hl(-w - .01, b + k * 2, L * .7), hl(-.084, b + k * 2, L - .10), hl(-.066, b + k * 1.6, L - .02), hl(0, b + k * 1.4, L + .015), hl(.066, b + k * 1.6, L - .02), hl(.084, b + k * 2, L - .10), hl(w + .01, b + k * 2, L * .7), hl(w, b + k, L * .4), hl(w, b, 0), hl(w, b, -.11)]
+        cab.append(line); arm.club()
+        for i in range(3): P['Band%d' % i] = H @ Matrix.Translation((0, b + k * (.3 + .6 * i), .13 + (L - .36) / 2 * i))
+        P['Thimble'] = H @ Matrix.Translation((0, b + k * 1.7, L - .078)); P['Plug'] = H @ Matrix.Translation((w, b, -.13)) @ Matrix.Rotation(-math.pi / 2, 4, 'X')
+        if STATE:
+            for n in ('Band0', 'Band1', 'Band2', 'Thimble'): [bpy.data.objects.remove(x) for x in kit.parts.pop(n)]
     # the long cable from the base to the winch
     a = V((.03, .37, -.235)); gr = -.80
     cab.append([a, V((0, .18, -.36)), V((.02, -.25, -.48)), V((.1, gr + .06, -.66)), V((.3, gr, -.95)), V((.1, gr, -1.35)), V((.35, gr, -1.9))] if sag else [a, V((.02, .2, -.5)), V((.12, -.25, -1.35)), V((.25, -.6, -2.1))])
@@ -131,10 +148,15 @@ def figure(tight, whole):
         q = lambda a, b, n: [P.__setitem__(n + 'Body', put(a, frame(b - a))), P.__setitem__(n + 'Rod', put(b, frame(b - a)))]
         if WHICH == 'A': q(U @ V((0, .109, -.073)), F @ V((0, .1, -.058)), 'Ram'); arm.ram('Ram', .0165, .19, .0085)
     def drum():
+        if STATE:  # the spare cable lives here: more wraps when less of it is in use
+            n = {'carry': 4, 'club': 3, 'throw': 1, 'haul': 3}[STATE]; cyl((-.185, 0, 0), (.185, 0, 0), .040, 'steel')
+            for q in (-1, 1): ring((q * .190, 0, 0), X, .012, .142, .014, 'rust', 44); hexbolt((q * .198, 0, 0), (q, 0, 0), .022)
+            for i in range(n): lathe((-.135 + i * .090, 0, 0), X, [(.085 + RC * math.cos(t), RC * math.sin(t)) for t in [2 * math.pi * k / 14 for k in range(14)]], 'cable', 40, closed=True, angle=80)
+            return
         cyl((-.075, 0, 0), (.075, 0, 0), .034, 'dark')
         for s in (-1, 1): ring((s * .075, 0, 0), X, .01, .062, .012, 'rust')
         for i in range(5): ring(((i - 2) * .024, 0, 0), X, .034, .046, .022, 'cable', ch=.009)
-    if not whole: model(P, 'Drum', put(V((0, .384, -.18)), Matrix.Identity(3)), drum)
+    if not whole: model(P, 'Drum', put(V((.02, .36, -.24)) if STATE else V((0, .384, -.18)), Matrix.Identity(3)), drum)
     return P, cab, dict(top=top, E=E, W=W, F=F, U=U, C=C, H=H, L=L)
 
 def robot():
@@ -222,4 +244,16 @@ INFO = {
  'B': ('2. Three-pulley crane arm', 'Skinny rods, cable strung in the open between wheels', TOP + [('Elbow pulley', lambda K: K['E'] + V((-.05, 0, 0)), (900, 1060), 'la'), ('Wrist pulley', lambda K: K['C'] @ V((0, .415, .038)), (1370, 950), 'ra')], ('Cable hangs off the wheels', 'Snaps straight like a bowstring')),
  'C': ('3. Sliding tension pulley', 'Cable zigzags: down the forearm, back up, down again', TOP + [('Elbow pulley', lambda K: K['E'] + V((-.05, 0, 0)), (900, 1060), 'la'), ('Sliding pulley on springs', lambda K: K['F'] @ V((-.10, .30, -.125)), (1370, 950), 'ra')], ('Pulley sits low, springs long', 'Pulley slides up, springs squash')),
 }
-sheet_(*INFO[WHICH])
+def states():
+    global STATE
+    WD, HT = 1400, 1960; pg = np.ones((HT, WD, 3)) * PAPER; fo = lambda q: ImageFont.truetype('/tmp/Caveat.ttf', q); C0 = V((-.28, .26, .36)); pos = {}
+    for i, n in enumerate(('carry', 'club', 'throw', 'haul')):
+        STATE = n; im, _, K, _ = scene(n in ('throw', 'haul'), (C0 + V((-2.3, .55, -1.25)), C0, 2.0), (690, 740), False); x, y = (5, 705)[i % 2], (270, 1120)[i // 2]; pg[y:y + 740, x:x + 690] = im
+    gr = nd.gaussian_filter(rng.random((HT, WD)), 1.2); pg *= (1 + .025 * (gr - gr.mean()) / gr.std())[..., None]
+    im = Image.fromarray((np.clip(pg, 0, 1) * 255).astype('uint8')); d = ImageDraw.Draw(im); INK = (32, 28, 26); RED = (168, 62, 24)
+    d.text((48, 26), INFO[WHICH][0] + ': one cable, four states', font=fo(66), fill=INK); d.text((50, 126), 'Spare cable stays wrapped on the winch on his back', font=fo(42), fill=(90, 80, 70))
+    for i, (a, b) in enumerate((('1. CARRY', 'Short end out, winch full'), ('2. CLUB', 'Winch feeds a loop, plug tucked in'), ('3. THROW', 'Hand opens, winch unspools'), ('4. HAUL BACK', 'Winch winds it in, line goes tight'))):
+        x, y = (40, 740)[i % 2], (200, 1050)[i // 2]; d.text((x, y), a, font=fo(56), fill=RED); d.text((x, y + 62), b, font=fo(38), fill=INK)
+    d.line([(700, 210), (700, 1870)], fill=(150, 140, 125), width=3); d.line([(40, 1030), (1360, 1030)], fill=(150, 140, 125), width=3); im.save(os.path.join(OUT, 'rope-arm-states-%s.png' % WHICH))
+if len(sys.argv) > 3: states()
+else: sheet_(*INFO[WHICH])
