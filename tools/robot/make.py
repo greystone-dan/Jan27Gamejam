@@ -11,7 +11,7 @@ from mathutils.bvhtree import BVHTree
 t0=time.time(); j,acc=load(sys.argv[1]); js=j['skins'][0]['joints']; names=[j['nodes'][k].get('name','?') for k in js]; ib=acc(j['skins'][0]['inverseBindMatrices'])
 for n,m in zip(names,ib): body.J[n]=tuple(np.linalg.inv(m.reshape(4,4).T)[:3,3]); parts[n]=dict(M=Matrix.Translation(V(body.J[n])),parent=None,axis=None,obs=[])
 bpy.ops.wm.read_factory_settings(use_empty=True); kit.LITE='--lite' in sys.argv; body.build(); print('pieces',sum(len(p['obs']) for p in parts.values()),round(time.time()-t0,1))
-SLOT=dict(steel=0,dark=1,black=2,chrome=3,rust=4,glass=5,glow=6,rubber=7,panel=8,panel2=9,panel3=10,slot=11)
+SLOT=dict(steel=0,dark=1,black=2,chrome=3,rust=4,glass=5,glow=6,rubber=7,panel=8,panel2=9,panel3=10,slot=11,bone=12,ochre=13)
 dg=bpy.context.evaluated_depsgraph_get(); O=[]
 for bi,n in enumerate(names):
     for ob,mat in parts[n]['obs']:
