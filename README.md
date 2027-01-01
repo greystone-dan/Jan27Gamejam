@@ -29,4 +29,6 @@ Every push to `main` that changes the game rebuilds https://greystone-dan.github
 
 [docs/DEVLOG.md](docs/DEVLOG.md) tracks our progress day by day.
 
+The impact lab in `fxlab/` (shooting effects) is a separate Godot project: import `fxlab/project.godot` and press F5.
+
 The rope sandbox in `sandbox/` is a separate Godot project: import `sandbox/project.godot` to open it.
