@@ -50,3 +50,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Idea for later, from Daniel: cleared sectors become fast travel, riding the cable like a zip line.
 - Next: see how the club, jump, cover and live cable play.
 - Still to do: pick the game idea.
+- Player robot moves with weight now: each foot stays where it lands, and he leans into starts, stops and turns. First plain steel armor panels on chest, gun shoulder, thighs and shins, and better worn metal.
