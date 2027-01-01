@@ -110,7 +110,7 @@ func dress(light: bool) -> void:
 		body.queue_free()
 	body = Robot.make(light)
 	# A faint edge so you can find yourself in the dark. The PC renderer glows, so it needs less.
-	body.mat.set_shader_parameter("edge", 0.6 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0.16)
+	body.mat.set_shader_parameter("edge", 0.75 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0.22)
 	add_child(body)
 	body.set_gun(gun)
 	body.drive(0.0, Vector2.ZERO, aim)
