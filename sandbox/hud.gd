@@ -19,7 +19,6 @@ const FULL_PULL := 240.0 # screen pixels for the longest throw
 var slinging := false
 var _sling_from := Vector2.ZERO
 var _sling_to := Vector2.ZERO
-var _sling_style := 0
 
 func pull() -> Vector2:
 	return _sling_to - _sling_from
@@ -37,18 +36,11 @@ func sling_spot() -> Vector2:
 func _sling_start(at: Vector2) -> void:
 	if game.tool == 2 or slinging:
 		return
-	if game.hands.state != "stowed":
-		game.hands.stow()
 	slinging = true
 	_sling_from = at
 	_sling_to = at
-	# Swing and flick have their own controls, so a pull casts instead.
-	_sling_style = game.hands.style
-	if _sling_style in [game.hands.SWING, game.hands.FLICK]:
-		game.hands.style = game.hands.CAST
-	game.hands.sling = true
 	helping = false
-	game.press()
+	game.hands.sling_start()
 
 func _sling_end(at: Vector2) -> void:
 	if not slinging:
@@ -56,31 +48,32 @@ func _sling_end(at: Vector2) -> void:
 	_sling_to = at
 	var spot := sling_spot()
 	# Barely pulled, or no cable to spare: call it off.
-	if pull().length() < 20.0 or game.throw_reach() < 1.0 or game.hands.state != "held":
+	if pull().length() < 20.0 or game.throw_reach() < 1.0:
 		game.hands.stow()
 	else:
-		game.aim_point = spot
-		game.release()
+		game.hands.sling_throw(spot)
 	slinging = false
-	game.hands.style = _sling_style
 
-# A wide target the size of a loop, and the band you are pulling. Anything
-# inside the circle gets caught.
+# A half circle where the far bend of the loop will land, and the band you are
+# pulling. Anything it comes down round gets caught.
 func _draw_sling(font: Font) -> void:
 	var reach: float = game.throw_reach()
 	var spot := sling_spot()
-	var size := maxf(1.0, float(game.tune.assist[1]))
+	var size: float = game.hands.LOOP_R
 	var short_of_cable: bool = sling_wants() > reach + 0.05
 	var colour := Color(1.0, 0.25, 0.15) if short_of_cable else Color(1.0, 0.75, 0.2)
 	for c in game.targets():
-		if c.p.distance_to(spot) < game.tune.assist[1] and c.p.distance_to(game.pos) <= reach + 0.5:
+		if c.p.distance_to(spot) - c.r * 0.5 < size:
 			colour = Color(0.3, 1.0, 0.55)
 	if pull().length() >= 20.0 and spot.distance_to(game.pos) > 0.2:
-		var ring := PackedVector2Array()
-		for i in 49:
-			ring.append(_screen(spot + Vector2.from_angle(i * TAU / 48.0) * size))
-		draw_colored_polygon(ring.slice(0, 48), Color(colour, 0.22))
-		draw_polyline(ring, colour, 4.0, true)
+		var dir: Vector2 = (spot - game.pos).normalized()
+		var side := Vector2(-dir.y, dir.x)
+		var arc := PackedVector2Array()
+		for i in 25:
+			var th := lerpf(-PI / 2.0, PI / 2.0, i / 24.0)
+			arc.append(_screen(spot + (dir * cos(th) + side * sin(th)) * size))
+		draw_colored_polygon(arc, Color(colour, 0.22))
+		draw_polyline(arc, colour, 5.0, true)
 		if short_of_cable:
 			var at := _screen(spot) + Vector2(-150, 8)
 			at.y = maxf(at.y, 130.0)
@@ -206,7 +199,7 @@ func _draw() -> void:
 	elif helping:
 		var lines := (["Left side: drag to walk", "Right side: drag to aim, let go to throw",
 			"Tap again: let go of what you hold"] if touch else
-			["WASD: walk. 1 2 3: pick tool", "RIGHT mouse: pull back like a slingshot, let go", "Hold left mouse, let go to throw", "Click again: let go. R: reset", "Q: throw style. E: rope feel"])
+			["WASD: walk. 1 2 3: pick tool", "RIGHT mouse: pull back and let go to throw the loop", "Hold left mouse, let go to throw", "Click again: let go. R: reset", "Q: throw style. E: rope feel"])
 		lines += ["Holding a dummy: drag to swing it, let go to fling", "CLUB: tap = heavy swing, hold = overhead slam", "CLUB + REEL: a hit snares", "Circle a dummy to tie it",
 			"REEL with cable round the battery drags it"]
 		draw_rect(Rect2(12, 196, 420, 14 + lines.size() * 26), Color(0, 0, 0, 0.6))

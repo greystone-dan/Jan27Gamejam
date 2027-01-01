@@ -29,7 +29,7 @@ var club_side := 1.0 # which side the next swing starts from
 var _slammed := false
 var style := 0
 var feel := 1
-# stowed, held, cast, flying, loose, stuck, grab, strike, slam
+# stowed, held, cast, flying, loose, stuck, grab, strike, slam, sling, loop
 var state := "stowed"
 var clock := 0.0
 var length := 0.0 # cable paid out from the hand
@@ -44,7 +44,14 @@ var flick := Vector2.ZERO # how fast the drag is moving, metres a second
 var _drag_was := Vector2.ZERO
 var _grab_v := Vector2.ZERO
 var swing_hit: Array = []
-var sling := false # aimed by pulling back with the right button
+# The slingshot throw: two strands with a half circle of cable at the far end.
+const LOOP_R := 1.2
+const LOOP_N := 41 # points: strand, bend, strand
+const BEND_FROM := 14
+const BEND_TO := 26
+var looped := false
+var _throw_from := Vector2.ZERO
+var _throw_y := 1.0
 var held_for := 0.0 # how long the button was down before letting go
 var curve := Vector3.ZERO # sideways pull while a sidearm throw is in the air
 var curve_time := 0.0
@@ -69,6 +76,7 @@ func _apply_feel() -> void:
 	rope.grip = f[4]
 
 func stow() -> void:
+	looped = false
 	state = "stowed"
 	grip = {}
 	length = 0.0
@@ -152,7 +160,7 @@ func release() -> void:
 
 # Where the throw is meant to go, snapped to something near it.
 func _choose_target() -> void:
-	var reach: float = game.throw_reach() if sling else float(game.tune.reach[1])
+	var reach: float = game.tune.reach[1]
 	aim = game.pos + (game.aim_point - game.pos).limit_length(reach)
 	aim_y = 0.15
 	var best: float = game.tune.assist[1]
@@ -263,6 +271,15 @@ func _pose(delta: float) -> Vector3:
 		at += face * reach
 		return Vector3(at.x, y, at.y)
 	match state:
+		"sling":
+			# Drawn back like the band of a slingshot.
+			var k: float = game.hud.sling_wants() / float(game.tune.reach[1])
+			at += -face * (0.2 + 0.6 * k) + side * 0.1
+			y = 1.2 + 0.5 * k
+		"loop":
+			var k := clampf(clock / 0.18, 0.0, 1.0)
+			at = game.pos + side * lerpf(0.55, 0.35, k) + face * lerpf(-0.6, 0.9, k)
+			y = lerpf(1.8, 1.1, k)
 		"held":
 			if game.tool != 2 and style == SIDEARM:
 				# Arm out wide to the side it will curve from.
@@ -312,6 +329,8 @@ func process(delta: float) -> void:
 	if delta > 0.0:
 		flick = flick.lerp((drag_now - _drag_was) / delta, minf(1.0, delta * 14.0))
 	_drag_was = drag_now
+	if state == "sling":
+		aim = game.hud.sling_spot()
 	hand = _pose(delta)
 	if game.tool == 2:
 		_club(delta)
@@ -319,6 +338,10 @@ func process(delta: float) -> void:
 	if state == "stowed":
 		return
 	match state:
+		"sling":
+			_bight(delta)
+		"loop":
+			_loop_fly(delta)
 		"held":
 			_held(delta)
 		"cast":
@@ -464,7 +487,127 @@ func _try_wrap() -> void:
 			game.hud.say("WRAPPED", 0.8)
 			return
 
+# ---------------- the slingshot loop ----------------
+
+func sling_start() -> bool:
+	if state != "stowed":
+		stow()
+	_apply_feel()
+	rope.steps = int(game.tune.steps[1])
+	state = "sling"
+	looped = true
+	clock = 0.0
+	length = 0.8
+	hand = _pose(0.0)
+	rope.lay(hand, LOOP_N, 0, 1.0)
+	rope.w[LOOP_N - 1] = 0.0
+	return true
+
+func sling_throw(spot: Vector2) -> void:
+	if state != "sling":
+		return
+	aim = spot
+	_throw_from = Vector2(hand.x, hand.z)
+	_throw_y = hand.y
+	state = "loop"
+	clock = 0.0
+	for i in range(BEND_FROM, BEND_TO + 1):
+		rope.w[i] = 0.0
+	game.sfx.play("throw", -5.0, 0.9)
+
+# The other end of the loop comes back to the robot, just beside the hand.
+func _second_hand() -> Vector3:
+	var side := Vector2(-game.face.y, game.face.x) * 0.22
+	return hand + Vector3(side.x, -0.05, side.y)
+
+# Put the far bend round `centre`: a half circle bulging away along `dir`.
+func _bend(centre: Vector3, dir: Vector2, radius: float, t: float) -> void:
+	var side := Vector2(-dir.y, dir.x)
+	for i in range(BEND_FROM, BEND_TO + 1):
+		var th := lerpf(-PI / 2.0, PI / 2.0, float(i - BEND_FROM) / (BEND_TO - BEND_FROM))
+		var off := (dir * cos(th) + side * sin(th)) * radius
+		var want := centre + Vector3(off.x, 0, off.y)
+		rope.p[i] = rope.p[i].lerp(want, t)
+		rope.q[i] = rope.p[i]
+
+func _loop_step(delta: float, strand: float) -> void:
+	rope.seg = strand / BEND_FROM
+	rope.p[LOOP_N - 1] = _second_hand()
+	rope.q[LOOP_N - 1] = rope.p[LOOP_N - 1]
+	rope.step(delta, hand, game.boxes(), game.rounds(grip.get("d")))
+
+# While aiming, a small bight hangs from the hand.
+func _bight(delta: float) -> void:
+	var face: Vector2 = game.face
+	_bend(hand + Vector3(face.x * 0.25, -0.5, face.y * 0.25), face, 0.3, minf(1.0, delta * 14.0))
+	for i in range(BEND_FROM, BEND_TO + 1):
+		rope.w[i] = 0.0
+	_loop_step(delta, 0.75)
+
+func _loop_fly(delta: float) -> void:
+	var far := _throw_from.distance_to(aim)
+	var u := clampf(clock / clampf(far / 13.0, 0.3, 0.65), 0.0, 1.0)
+	# Facing the way the target on the floor was drawn.
+	var dir: Vector2 = (aim - game.pos).normalized()
+	var at := _throw_from.lerp(aim, u)
+	var y := lerpf(_throw_y, 0.15, u) + sin(u * PI) * far * 0.18
+	_bend(Vector3(at.x, y, at.y), dir, LOOP_R * minf(1.0, 0.25 + u * 1.2), 1.0)
+	# The far tip of the bend is what has to arrive, so the strands stop short of it.
+	var root := rope.p[BEND_FROM]
+	var line := maxf(0.9, Vector2(root.x - hand.x, root.z - hand.z).length() * 1.06)
+	length = maxf(1.0, _throw_from.distance_to(at))
+	_loop_step(delta, line)
+	if u < 1.0:
+		return
+	var best := {}
+	var near := LOOP_R
+	for c in game.targets():
+		var off: float = c.p.distance_to(aim) - c.r * 0.5
+		if off < near:
+			near = off
+			best = c
+	if not best.is_empty():
+		_bite(best)
+		return
+	# A miss: the bend lies where it landed until you reel it in or throw again.
+	state = "loose"
+	game.sfx.play("thud", -12.0, 1.3)
+
+# The bend draws tight round the far side of what it caught.
+func _cinch(delta: float) -> void:
+	var away: Vector2 = (grip.p - game.pos).normalized()
+	var radius: float = lerpf(LOOP_R, grip.r + 0.12, minf(1.0, clock / 0.22))
+	var y := minf(grip.y, 0.95)
+	_bend(Vector3(grip.p.x, y, grip.p.y), away, radius, minf(1.0, 0.25 + clock * 4.0))
+	for i in range(BEND_FROM, BEND_TO + 1):
+		rope.w[i] = 0.0
+	_loop_step(delta, maxf(length, game.pos.distance_to(grip.p)))
+
+# A loop lying on the floor. Reeling drags the bend back to you.
+func _lie(delta: float) -> void:
+	var mid := rope.p[(BEND_FROM + BEND_TO) / 2]
+	if game.reel:
+		var way := Vector3(hand.x - mid.x, 0, hand.z - mid.z)
+		var move := way.limit_length(11.0 * delta)
+		for i in range(BEND_FROM, BEND_TO + 1):
+			rope.p[i] += move
+			rope.q[i] = rope.p[i]
+		if way.length() < 1.4:
+			stow()
+			game.reel_spent = true
+			return
+	var root := rope.p[BEND_FROM]
+	var line := maxf(0.9, Vector2(root.x - hand.x, root.z - hand.z).length() * 1.06)
+	length = maxf(1.0, game.pos.distance_to(Vector2(mid.x, mid.z)))
+	if length > float(game.tune.reach[1]) + 2.0:
+		stow()
+		return
+	_loop_step(delta, line)
+
 func _loose(delta: float) -> void:
+	if looped:
+		_lie(delta)
+		return
 	if game.reel:
 		length -= 11.0 * delta
 		if length < 1.2:
@@ -546,6 +689,9 @@ func _hold(delta: float) -> void:
 		stow()
 		return
 	if game.tool == 2:
+		return
+	if looped:
+		_cinch(delta)
 		return
 	var at := Vector3(grip.p.x, grip.y, grip.p.y)
 	if lasso():
