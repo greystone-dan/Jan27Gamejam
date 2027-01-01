@@ -115,6 +115,10 @@ var base_mark := 0.0             # where the stripes are at the base, for the ba
 var power := 0.0                 # how far the slingshot is pulled back, 0 to 1
 var _auto := false
 
+# Corners the loop runs round on its way to what it holds, on the floor plan.
+var bends: Array[Vector2] = []
+
+var _hand_was := Vector3.INF
 var p := PackedVector3Array()
 var v := PackedVector3Array()
 var was := PackedVector3Array()
@@ -590,7 +594,35 @@ func _post() -> Vector3:
 
 # How much cable a loop round _head takes, there and back.
 func _need() -> float:
-	return 2.0 * maxf(0.0, _hand().distance_to(_head)) + 2.0 * _half() * ring_r
+	var line := _way(_hand(), _head)
+	var far := 0.0
+	for i in line.size() - 1:
+		far += line[i].distance_to(line[i + 1])
+	return 2.0 * far + 2.0 * _half() * ring_r
+
+# From a to b round the corners.
+func _way(a: Vector3, b: Vector3) -> PackedVector3Array:
+	var line := PackedVector3Array([a])
+	for i in bends.size():
+		var c := bends[i]
+		line.append(Vector3(c.x, lerpf(a.y, b.y, (i + 1.0) / (bends.size() + 1.0)), c.y))
+	line.append(b)
+	return line
+
+# The point a share u of the way along.
+static func _on_way(line: PackedVector3Array, u: float) -> Vector3:
+	if line.size() == 2:
+		return line[0].lerp(line[1], u)
+	var far := 0.0
+	for i in line.size() - 1:
+		far += line[i].distance_to(line[i + 1])
+	far *= u
+	for i in line.size() - 1:
+		var d := line[i].distance_to(line[i + 1])
+		if far <= d or i == line.size() - 2:
+			return line[i].lerp(line[i + 1], minf(1.0, far / maxf(d, 0.001)))
+		far -= d
+	return line[-1]
 
 func _half() -> float:
 	return lerpf(1.75, 2.5, smoothstep(POST, 0.24, ring_r))
@@ -751,7 +783,14 @@ func _line(dt: float) -> void:
 		for i in N:
 			p[i] = hand * _shape(_at(i), out)
 			v[i] = Vector3.ZERO
+		_hand_was = hand.origin
 	was = p.duplicate()
+	# A stiff loop goes where his hand goes, however fast he dashes. Only the rest of it trails.
+	var moved := hand.origin - _hand_was if _hand_was != Vector3.INF else Vector3.ZERO
+	_hand_was = hand.origin
+	if moved.length() > 1.0 or rigid > 0.02 and moved.length() > 0.02:
+		for i in N:
+			p[i] += moved * (1.0 if moved.length() > 1.0 else 0.95 * rigid)
 	if action == "fly":
 		out = minf((2.0 * (hand * Vector3(0, 0.085, 0)).distance_to(_head) / K + (PI - 2.0) * FOLD) * K, back - 0.1)
 	if dt <= 0.0:
@@ -808,7 +847,7 @@ func _line(dt: float) -> void:
 			p[i] += v[i] * h
 		if rigid < 0.6:
 			for it in 10:
-				if ring > 0.0 and action in ["fly", "bite", "haul", "off", "lie"]:
+				if ring > 0.0 and action in ["fly", "bite", "haul", "hold", "off", "lie"]:
 					for i in range(first, last + 1):
 						var a := (at[i] - out * 0.5) / ring_r
 						var on := _head + (ahead * cos(a) * 1.15 + across * sin(a) + tilt * cos(a)) * ring_r
@@ -826,14 +865,16 @@ func _line(dt: float) -> void:
 					var fix := d * ((l - seg) / l / (wa + wb))
 					p[i] += fix * wa
 					p[i + 1] -= fix * wb
-			if hooked and tension > 0.3:
-				# Under load both strands snap straight between fist and post.
-				var hard := clampf((tension - 0.3) * 0.5, 0.0, 0.3)
+			if hooked and (tension > 0.3 or bends.size()):
+				# Under load both strands snap straight between fist and post, or round a corner.
+				var hard := clampf((tension - 0.3) * 0.5, 0.25 if bends.size() else 0.0, 0.3)
+				var there := _way(p[0], p[first])
+				var back_ := _way(p[N - 1], p[last])
 				for i in range(2, first):
 					var u := float(i) / first
 					var down := Vector3.DOWN * 0.04 * sin(PI * u)
-					p[i] = p[i].lerp(p[0].lerp(p[first], u) + down, hard)
-					p[N - 1 - i] = p[N - 1 - i].lerp(p[N - 1].lerp(p[last], u) + down, hard)
+					p[i] = p[i].lerp(_on_way(there, u) + down, hard)
+					p[N - 1 - i] = p[N - 1 - i].lerp(_on_way(back_, u) + down, hard)
 			for i in range(2, N - 2):
 				v[i] = ((p[i] - old[i]) / h).limit_length(30.0)
 		for i in range(2, N - 2):

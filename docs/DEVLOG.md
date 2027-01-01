@@ -38,6 +38,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Rope arm: game-weight models (arm and back reel 19k triangles, base winch 9.6k) for the combined PC build, and the scripts now drop into any project folder.
 - Rope arm: the throw is now a mechanical shot. Charging twists the loop into a tight spear while the back reel lets cable out; letting go clamps the rollers and fires it straight at 18 to 30 m/s with recoil, and it snaps open where it lands.
 - Rope arm lab: mouse buttons match the demo (wheel button throws, left clubs; right looks round, since the lab has no gun).
+- Rope throw rebuilt for the PC demo (waiting to be merged there): the loop now flies as a real object that walls, glass and robots stop, and the winch pulls on both ends, so weight decides who moves. Posts could never be caught before. Checked with about 500 scripted throws and random button mashing.
 - HIT is now a quick mashable four (swat, backswat, gun jab, chop) that loops; the uppercut and leaping smash moved to HEAVY. The gun arm and torso swing much more in every attack. Lab uses the demo's current robot body.
 - HIT reworked to quick sword-style cuts on the 45, back and forth, with a stiffer club and no gun hit.
 - Club hits use the new five-piece spine and push the body further: arch and stretch to wind up, a deeper, rounded drop on the hit, shoulders thrown back and driven through.
