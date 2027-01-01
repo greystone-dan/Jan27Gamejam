@@ -30,5 +30,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Rebuilt the room to get closer to DUST: Origins: worn metal plates, lit grates, tall walls, railings over a drop, hoses, steam, screens, and a few strong lights in real darkness. The camera is now turned and further back. Uses Quaternius's free sci-fi kit (CC0) under our own grime shader.
 - After Daniel played it: the player's lamp and a few coloured pools now light the room, with near black elsewhere. Surfaces are plainer, sparks are thin streaks, blood no longer glows, and both flesh enemies are closer to the sketch.
 - Daniel's big idea: the robot is on a cord. First version in the demo: a chain-like cord runs from a winch at the base to the backpack, catches on cover, slows you and pulls tight. When you die, the winch drags the wreck home along the same route and you go back out, with the room as you left it.
+- Browser version: touch controls for phones (two sticks and buttons), no more striped floor shadows, and the web link now rebuilds whenever a new demo version is released.
 - Next: see how the cord and the flesh enemies play.
 - Still to do: pick the game idea.

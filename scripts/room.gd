@@ -219,6 +219,7 @@ func _spot(color: Color, energy: float, from: Vector3, to: Vector3, angle: float
 	l.spot_angle_attenuation = 1.4
 	l.shadow_enabled = true
 	l.shadow_blur = 1.4
+	B.browser_shadows(l)
 	l.light_size = 0.15
 	l.light_specular = 0.25
 	l.light_volumetric_fog_energy = haze

@@ -9,6 +9,7 @@ const Fx := preload("res://scripts/fx.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const Cover := preload("res://scripts/cover.gd")
 const Hud := preload("res://scripts/hud.gd")
+const Touch := preload("res://scripts/touch.gd")
 
 
 const Cord := preload("res://scripts/cord.gd")
@@ -20,6 +21,7 @@ var level: Node3D
 var player: Node3D
 var fx: Node3D
 var sfx: Node
+var touch: CanvasLayer
 var hud: CanvasLayer
 var camera: Camera3D
 
@@ -81,6 +83,9 @@ func _ready() -> void:
 	tracer_mat = B.unshaded(Color(4.5, 3.2, 1.7), true)
 	bolt_mat = B.unshaded(Color(5.0, 0.7, 0.35), true)
 	_environment()
+	touch = Touch.new()
+	touch.game = self
+	add_child(touch)
 	_start()
 
 func _environment() -> void:
@@ -204,6 +209,9 @@ func _start() -> void:
 func connect_link() -> void:
 	mode = "play"
 	hud.title.visible = false
+	if touch.active:
+		# The panel covers too much of a phone to start open.
+		panel_open = false
 	hud.panel.visible = panel_open
 	_cursor()
 	sfx.play("spawn", -4.0, 1.4)
@@ -341,6 +349,18 @@ func spawn_at(type: String, at: Vector2) -> void:
 
 # ---------------- input ----------------
 
+# The two buttons at the top of a touch screen.
+func touch_button(what: String) -> void:
+	if what == "menu":
+		panel_open = not panel_open
+		hud.panel.visible = panel_open
+		if mode == "paused":
+			mode = "play"
+		touch.release()
+	elif what == "pause" and mode != "dead":
+		mode = "paused" if mode == "play" else "play"
+		touch.release()
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.4):
 		using_pad = true
@@ -352,6 +372,8 @@ func _input(event: InputEvent) -> void:
 	var pad: int = event.button_index if event is InputEventJoypadButton and event.pressed else -1
 
 	if mode == "title":
+		if click and event.device == InputEvent.DEVICE_ID_EMULATION:
+			touch.active = true
 		if (click and event.button_index == MOUSE_BUTTON_LEFT) or pad == JOY_BUTTON_A or key == KEY_ENTER:
 			connect_link()
 		return
@@ -359,6 +381,9 @@ func _input(event: InputEvent) -> void:
 		panel_open = not panel_open
 		hud.panel.visible = panel_open
 		_cursor()
+	# A finger also arrives as a mouse click. In play the sticks handle it instead.
+	if touch.active and event is InputEventMouse and (mode == "play" or mode == "paused"):
+		return
 	if event is InputEventMouseButton:
 		if event.pressed:
 			var on_panel: bool = hud.panel_has(event.position)
@@ -443,6 +468,13 @@ func _read_input() -> Dictionary:
 		lean -= 1.0
 	if Input.is_physical_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT):
 		lean += 1.0
+	if touch.active:
+		move = touch.move
+		pad_aim = _assist(touch.aim.rotated(-_turn()))
+		aim = pad_aim
+		fire = touch.fire
+		peek = touch.aiming
+		lean = 0.0
 	# Up on the stick means up on the screen, however the camera is turned.
 	move = move.rotated(-_turn())
 	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap")}
@@ -460,7 +492,7 @@ func _assist(dir: Vector2) -> Vector2:
 	return best
 
 func crosshair() -> Vector2:
-	if using_pad or bot.is_valid():
+	if using_pad or touch.active or bot.is_valid():
 		var p: Vector2 = player.pos2 + player.aim * 6.0
 		return camera.unproject_position(Vector3(p.x, Player.GUN_Y, p.y))
 	return hud.draw.get_local_mouse_position()
@@ -801,7 +833,7 @@ func _camera(delta: float, real: float) -> void:
 	kick += kick_vel * real
 	trauma = maxf(0.0, trauma - real * 2.4)
 	var lead: Vector2 = Vector2.ZERO
-	if using_pad or bot.is_valid():
+	if using_pad or touch.active or bot.is_valid():
 		lead = player.aim * 2.5
 	else:
 		var size := get_viewport().get_visible_rect().size
@@ -810,7 +842,7 @@ func _camera(delta: float, real: float) -> void:
 		if hud.panel.visible:
 			# Keep you in the middle of what the panel leaves free.
 			lead = ((get_viewport().get_mouse_position() - size / 2 - Vector2(hud.PANEL_WIDTH / 2, 0)) / (size.y / 2)).limit_length(1.0) * float(T.v.cam_lead)
-	if not (using_pad or bot.is_valid()):
+	if not (using_pad or touch.active or bot.is_valid()):
 		lead = lead.rotated(-_turn())
 	# Aiming looks further down the barrel and closes in a little.
 	lead *= 1.0 + player.aim_blend * float(T.v.aim_look)

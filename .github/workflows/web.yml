@@ -1,4 +1,6 @@
-# Builds the browser version and publishes it to GitHub Pages on every push to main.
+# Builds the browser version and publishes it to GitHub Pages.
+# It builds the demo named in .play-version on the demo branch (the same one the PC
+# launcher plays). Runs on pushes to main, and when web-release.yml asks for it.
 name: Web build
 
 on:
@@ -20,6 +22,7 @@ concurrency:
 env:
   GODOT: 4.8-stable
   TEMPLATES: 4.8.stable
+  DEMO_BRANCH: claude/project-thread-omkdsd
 
 jobs:
   web:
@@ -30,6 +33,15 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+
+      # With no demo branch left, main itself is built.
+      - name: Switch to the released demo
+        run: |
+          if git fetch --depth 1 origin "$DEMO_BRANCH"; then
+            version=$(git show FETCH_HEAD:.play-version | tr -d '[:space:]')
+            git fetch --depth 1 origin "$version"
+            git checkout --detach "$version"
+          fi
 
       - name: Restore Godot
         id: cache
