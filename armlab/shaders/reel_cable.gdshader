@@ -11,6 +11,7 @@ uniform float pitch = 0.084;
 uniform float first = -0.315;
 uniform vec2 guide = vec2(0.8, 0.0); // z and y from the axle
 uniform float straight = 1.0;    // draw the piece from the drum to the guide too
+uniform float loose = 0.0;       // how far the wraps have sprung off the drum
 uniform float mark = 0.0;        // stripe position where it leaves the drum
 uniform float unit = 1.0;        // stripe lengths per unit of length here
 varying float along;
@@ -45,6 +46,7 @@ void vertex() {
 	s = min(s, spare + straight * sqrt(d * d - end.y * end.y));
 	vec3 at = lay(min(s, spare));
 	float a = leave + (end.x - at.x) * TAU;
+	at.y += loose * (0.6 + 0.4 * sin(at.x * 17.0 + spare * 3.0)) * smoothstep(0.0, 0.6, end.x - at.x);
 	vec3 n = vec3(0.0, sin(a), cos(a));
 	vec3 way = vec3(0.0, -cos(a), sin(a));
 	vec3 p = vec3(at.z, 0.0, 0.0) + n * at.y + way * max(0.0, s - spare);

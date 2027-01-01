@@ -53,6 +53,7 @@ const CARRY := 0.85              # metres in the loop when nothing is going on
 const CLUB := 3.0
 const FARTHEST := 6.5            # the longest throw he has the strength for
 const LONGEST := 4.4              # a stiff loop longer than this would be too heavy to hold
+const TWISTS := 3.0              # turns in a full charge
 const POST := 0.112              # the loop's radius pulled tight round a post
 const KEEP := 0.5                # always left on the base reel
 const KEEP_BACK := 0.25          # and on the back reel
@@ -105,6 +106,11 @@ var is_club := false
 var feed := 0.0                  # set to 1 or -1 to run the loop out or in
 var _feed := 0.0
 var hooked := false
+var twist := 0.0                 # turns wound into the loop
+var _spear := 0.0
+var _spin := 0.0
+var _loose := 0.0
+var _sparks: CPUParticles3D
 var base_mark := 0.0             # where the stripes are at the base, for the base winch to carry on
 var power := 0.0                 # how far the slingshot is pulled back, 0 to 1
 var _auto := false
@@ -180,7 +186,7 @@ func _build() -> void:
 		mat.set_shader_parameter("wear", ROBOT._wear_map())
 	mesh.material_override = mat
 	cable = MeshInstance3D.new()
-	cable.mesh = _tube(ALL * (1 if light or small else 2), 8 if light or small else 14)
+	cable.mesh = _tube(ALL * 2, 8 if light or small else 14)
 	cable.custom_aabb = AABB(Vector3(-20, -4, -20), Vector3(40, 12, 40))
 	cable_mat = ShaderMaterial.new()
 	cable_mat.shader = load("res://shaders/cable.gdshader")
@@ -198,6 +204,33 @@ func _build() -> void:
 		_reel.set_shader_parameter(e, set_up[e])
 	_coil.material_override = _reel
 	add_child(_coil)
+	# A burst off the rollers when it fires.
+	_sparks = CPUParticles3D.new()
+	var bit := BoxMesh.new()
+	bit.size = Vector3(0.012, 0.012, 0.07)
+	var hot := StandardMaterial3D.new()
+	hot.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hot.albedo_color = Color(1.0, 0.72, 0.3)
+	bit.material = hot
+	_sparks.mesh = bit
+	_sparks.amount = 26
+	_sparks.one_shot = true
+	_sparks.emitting = false
+	_sparks.explosiveness = 1.0
+	_sparks.lifetime = 0.35
+	_sparks.local_coords = false
+	_sparks.top_level = true
+	_sparks.particle_flag_align_y = false
+	_sparks.direction = Vector3(0, 0.15, -1)
+	_sparks.spread = 32.0
+	_sparks.initial_velocity_min = 3.0
+	_sparks.initial_velocity_max = 9.0
+	_sparks.scale_amount_min = 0.5
+	var fade := Curve.new()
+	fade.add_point(Vector2(0, 1))
+	fade.add_point(Vector2(1, 0))
+	_sparks.scale_amount_curve = fade
+	add_child(_sparks)
 	_pts.resize(ALL)
 	_side.resize(ALL)
 	for i in 4:
@@ -336,10 +369,13 @@ func pose(face: float) -> Dictionary:
 
 const READY := {"hip": Vector3(0.04, 0.66, -0.02), "hip_turn": 0.3, "chest_turn": 0.45, "lean": 0.05, "roll": 0.0, "nod": 0.05,
 	"footR": Vector3(0.26, 0.0, -0.16), "footL": Vector3(0.2, 0.0, 0.26), "hand": Vector3(0.3, -0.12, 0.1), "elbow": Vector3(1.0, -0.3, -0.6),
-	"club": Vector2(1.4, 0.5), "gunarm": Vector2(-0.4, 0.15), "gun": Vector2(-0.2, 0.0), "spin": 0.0, "adv": 0.0, "lift": 0.0}
-const WINDUP := {"hip": Vector3(0.12, 0.62, -0.14), "hip_turn": 0.75, "chest_turn": 1.05, "lean": -0.08, "roll": 0.1, "nod": 0.0,
-	"footR": Vector3(0.3, 0.0, -0.26), "footL": Vector3(0.2, 0.05, 0.36), "hand": Vector3(0.34, 0.24, -0.4), "elbow": Vector3(1.0, -0.1, -0.3),
-	"club": Vector2(2.5, 0.75), "gunarm": Vector2(-1.1, 0.2), "gun": Vector2(-0.3, 0.15), "spin": 0.0, "adv": 0.0, "lift": 0.0}
+	"club": Vector2(0.15, 0.2), "gunarm": Vector2(-0.4, 0.15), "gun": Vector2(-0.2, 0.0), "spin": 0.0, "adv": 0.0, "lift": 0.0}
+const DRAW := {"hip": Vector3(0.1, 0.56, -0.2), "hip_turn": 0.7, "chest_turn": 0.95, "lean": 0.1, "roll": 0.06, "nod": 0.0,
+	"footR": Vector3(0.32, 0.0, -0.34), "footL": Vector3(0.18, 0.0, 0.42), "hand": Vector3(0.38, 0.24, -0.24), "elbow": Vector3(1.0, 0.0, -0.8),
+	"club": Vector2(0.0, -0.06), "gunarm": Vector2(-0.7, 0.2), "gun": Vector2(-0.3, 0.1), "spin": 0.0, "adv": 0.0, "lift": 0.0}
+const KICK := {"hip": Vector3(0.06, 0.58, -0.24), "hip_turn": 0.35, "chest_turn": 0.5, "lean": -0.16, "roll": 0.0, "nod": 0.0,
+	"footR": Vector3(0.3, 0.0, -0.36), "footL": Vector3(0.22, 0.0, 0.44), "hand": Vector3(0.16, 0.12, 0.34), "elbow": Vector3(1.0, -0.2, -0.6),
+	"club": Vector2(0.0, 0.0), "gunarm": Vector2(-0.2, 0.25), "gun": Vector2(-0.2, 0.0), "spin": 0.0, "adv": 0.0, "lift": 0.0}
 const WHIP := {"hip": Vector3(0.0, 0.58, 0.26), "hip_turn": -0.25, "chest_turn": -0.3, "lean": 0.3, "roll": -0.05, "nod": 0.0,
 	"footR": Vector3(0.28, 0.0, -0.16), "footL": Vector3(0.22, 0.0, 0.62), "hand": Vector3(0.02, 0.1, 0.76), "elbow": Vector3(0.8, -0.6, -0.2),
 	"club": Vector2(0.0, 0.3), "gunarm": Vector2(0.35, 0.4), "gun": Vector2(-0.4, -0.1), "spin": 0.0, "adv": 0.0, "lift": 0.0}
@@ -421,55 +457,70 @@ func _act(dt: float) -> void:
 				_start(_next)
 				_next = ""
 		"draw":
-			# The slingshot. The drum is locked, so drawing the arm back squashes the back spring:
-			# the further he pulls, the more is stored. The loop trails behind him, ready to go.
+			# Loading the shot. The reel lets cable out while the wrist gear twists the loop's two
+			# strands round each other, like winding up a rubber band, until it is one stiff spear.
+			# The rollers run up to speed without touching the cable, and the back spring is squashed.
 			var far := smoothstep(0.0, 1.0, power)
 			var b := {}
-			for k in WINDUP:
-				b[k] = lerp(READY[k], WINDUP[k], far)
-			_toward(b, 11.0, dt)
+			for k in DRAW:
+				b[k] = lerp(READY[k], DRAW[k], far)
+			_toward(b, 12.0, dt)
 			grip = "pair"
-			pull = 0.12 + 1.0 * far + 0.03 * far * sin(_clock * 31.0)
-			out = move_toward(out, lerpf(1.25, 2.0, far), dt * 2.8)
-			rigid = move_toward(rigid, 0.42, dt * 3.0)
+			pull = 0.12 + 1.0 * far + 0.05 * far * sin(_clock * 47.0)
+			out = move_toward(out, lerpf(1.1, 2.5, power), dt * 3.4)
+			rigid = move_toward(rigid, 1.0, dt * 6.0)
+			_spear = move_toward(_spear, 1.0, dt * 4.0)
+			twist = move_toward(twist, TWISTS * power, dt * 6.0)
+			clutch = move_toward(clutch, 1.0, dt * 9.0)
+			_spin = move_toward(_spin, 70.0 * power, dt * 160.0)
+			_loose = lerpf(_loose, 0.006 * power, 1.0 - exp(-dt * 6.0))
 			if _auto and t > 0.35 + 0.35 * power:
 				_start("whip")
 		"whip":
-			# Spring, body and arm all let go at once.
-			_toward(WHIP, lerpf(20.0, 28.0, power), dt)
-			if t > lerpf(0.10, 0.15, power):
+			# The arm punches forward for an instant to line up, and the rollers clamp on.
+			_toward(WHIP, 46.0, dt)
+			clutch = move_toward(clutch, 0.0, dt * 30.0)
+			_spear = 1.0
+			if t > 0.06:
 				_release()
 		"fly":
-			# The loop opens as it goes and pulls two metres of cable for each metre of reach.
-			_toward(WHIP, 12.0, dt)
+			# Shot out dead straight. It pulls two metres of cable for each metre of reach, so the
+			# reel screams round, and the twist runs out of it on the way.
+			_toward(KICK, 15.0, dt)
 			grip = "open"
-			clutch = move_toward(clutch, 1.0, dt * 14.0)
-			ring = move_toward(ring, 1.0, dt * 5.0)
-			ring_r = move_toward(ring_r, 0.27, dt * 0.9)
-			_head_v.y -= 12.0 * dt
+			clutch = 0.0
+			pull = -0.1
+			_spin = move_toward(_spin, 0.0, dt * 200.0)
+			_loose = 0.022 * (0.5 + power)
 			_head += _head_v * dt
+			twist = move_toward(twist, TWISTS * 0.25, dt * TWISTS * 0.75 / _fly)
 			if t >= _fly:
+				_head = _goal_over()
+				_spear = 0.0
+				rigid = 0.0
+				ring_r = 0.07
 				hooked = _target != null
 				_start("bite" if hooked else "lie")
 		"lie":
-			# Nothing there: it slaps down open on the floor, then the drum takes it home.
-			_toward(SHOW, 7.0, dt)
+			# Nothing there: the last of the twist snaps it open on the floor, then it comes home.
+			_toward(BRACE, 9.0, dt)
 			grip = "loose"
-			clutch = move_toward(clutch, 0.0, dt * 6.0)
+			_open(dt)
 			_head.y = move_toward(_head.y, RC * K, dt * 3.0)
-			if t > 0.45:
+			if t > 0.5:
 				_start("home")
 		"bite":
-			# It drops over the post, the fingers close and the slack is taken up.
-			_toward(BRACE, 11.0, dt)
+			# It snaps open over the post, the fingers close and the slack is ripped out of it.
+			_toward(BRACE, 13.0, dt)
 			grip = "pair"
-			clutch = move_toward(clutch, 0.0, dt * 6.0)
-			pull = smoothstep(0.3, 0.7, t)
-			_head = _head.lerp(_post(), 1.0 - exp(-dt * 12.0))
-			if t > 0.15:
-				ring_r = move_toward(ring_r, POST, dt * 0.45)
-				out = minf(out, maxf(_need(), out - dt * 4.0))
-			if t > 0.85:
+			pull = smoothstep(0.12, 0.3, t) * 1.15
+			_head = _head.lerp(_post(), 1.0 - exp(-dt * 16.0))
+			if t < 0.14:
+				_open(dt)
+			else:
+				ring_r = move_toward(ring_r, POST, dt * 0.9)
+				out = minf(out, maxf(_need(), out - dt * 7.0))
+			if t > 0.5:
 				ring_r = POST
 				_start("haul")
 		"haul":
@@ -513,11 +564,26 @@ func _act(dt: float) -> void:
 			rigid = move_toward(rigid, 1.0, dt * 1.1 * smoothstep(3.0, 1.5, out))
 			if out <= CARRY and rigid >= 1.0:
 				_start("")
+	if not action in ["draw", "whip", "fly"]:
+		_spear = 0.0
+		_spin = move_toward(_spin, 0.0, dt * 90.0)
+		clutch = move_toward(clutch, 0.0, dt * 6.0)
+		twist = move_toward(twist, 0.0, dt * 12.0)
+		_loose = move_toward(_loose, 0.0, dt * 0.03)
 	if action in ["", "push_out", "pull_in"]:
 		rigid = move_toward(rigid, 1.0, dt * 3.0)
 		ring = move_toward(ring, 0.0, dt * 5.0)
 	_tight = _spring(_tight, pull, 22.0, 0.45, dt)
 	tension = clampf(_tight.x, -0.1, 1.3)
+
+# The loop springs open and takes the cable it needs to lie round.
+func _open(dt: float) -> void:
+	ring = move_toward(ring, 1.0, dt * 14.0)
+	ring_r = move_toward(ring_r, 0.27, dt * 2.0)
+	out = clampf(maxf(_need() * 1.04, out - dt * 4.0), out - dt * 4.0, minf(out + dt * 16.0, back - 0.1))
+
+func _goal_over() -> Vector3:
+	return _post() + Vector3.UP * 0.22 if _target else _goal
 
 func _post() -> Vector3:
 	return _target.global_position if _target else _goal
@@ -542,16 +608,23 @@ func _at(i: int) -> float:
 
 func _release() -> void:
 	_start("fly")
-	rigid = 0.0
 	ring = 0.0
-	ring_r = 0.08
-	_head = p[N / 2]
-	var over := _goal + Vector3.UP * (0.22 if _target else 0.0)
-	var far := _head.distance_to(over)
-	_fly = clampf(far / 8.0, 0.32, 0.9)
-	_head_v = (over - _head) / _fly + Vector3.UP * 6.0 * _fly
-	for i in N:
-		v[i] = _head_v * pow(1.0 - absf(2.0 * i / (N - 1) - 1.0), 1.5)
+	var fist := skel.global_transform * _H * Vector3(0, 0.085, 0)
+	var aim := (_goal_over() - fist).normalized()
+	_head = fist + aim * ((out / K - PI * FOLD) * 0.5 + FOLD) * K
+	var way := _goal_over() - _head
+	_fly = clampf(way.length() / lerpf(18.0, 30.0, power), 0.07, 0.3)
+	_head_v = way / _fly
+	# The kick goes back through the arm and into the hips.
+	var hard := 0.5 + 0.5 * power
+	_rig_v.hand = Vector3(0.0, 2.2, -7.0) * hard
+	_rig_v.hip = Vector3(0.0, -0.6, -2.4) * hard
+	_rig_v.chest_turn = 5.0 * hard
+	_rig_v.lean = -2.6 * hard
+	if _sparks:
+		_sparks.global_position = _hand()
+		_sparks.global_basis = Basis.looking_at(way.normalized(), Vector3.UP)
+		_sparks.restart()
 
 func reel() -> void:
 	if action in ["fly", "bite", "haul"]:
@@ -666,7 +739,9 @@ func _shape(s: float, all: float) -> Vector3:
 		q = Vector2(-FOLD * cos(th), a + FOLD * sin(th))
 	# A stiff cable bulges where it folds.
 	q.x *= 1.0 + 0.75 * exp(-pow((q.y - a) / 0.13, 2.0))
-	return Vector3(q.x, 0.085, q.y)
+	# Wound up, the strands run round each other and pinch in tight.
+	var turn := twist * TAU * clampf(q.y / (a + FOLD), 0.0, 1.0)
+	return Vector3(q.x * cos(turn), 0.085 + q.x * sin(turn), q.y)
 
 func _line(dt: float) -> void:
 	var hand := skel.global_transform * _H
@@ -678,8 +753,22 @@ func _line(dt: float) -> void:
 			v[i] = Vector3.ZERO
 	was = p.duplicate()
 	if action == "fly":
-		out = clampf(_need() * 1.05, out, back - 0.1)
+		out = minf((2.0 * (hand * Vector3(0, 0.085, 0)).distance_to(_head) / K + (PI - 2.0) * FOLD) * K, back - 0.1)
 	if dt <= 0.0:
+		return
+	if _spear > 0.0:
+		# A spear: no give in it at all. In the air it runs straight from the fist to its head.
+		var from := hand
+		if action == "fly":
+			var z := (_head - hand * Vector3(0, 0.085, 0)).normalized()
+			var x := hand.basis.x.normalized()
+			x = (x - z * x.dot(z)).normalized()
+			from.basis = Basis(x, z.cross(x), z) * K
+			from.origin = hand * Vector3(0, 0.085, 0) - from.basis.y * 0.085
+		var k := lerpf(0.3, 1.0, _spear)
+		for i in N:
+			p[i] = p[i].lerp(from * _shape(lerpf(_at(i), out * i / (N - 1), 0.8), out), k)
+			v[i] = ((p[i] - was[i]) / dt).limit_length(6.0)
 		return
 	var steps := (2 if dt < 0.02 else 3) if rigid > 0.3 else 3
 	var h := dt / steps
@@ -838,8 +927,8 @@ func _wheels(dt: float, gone: float, paid: float) -> void:
 	var lay := _lay(store() / K)
 	_turn.drum = lay.x * TAU + _leave(lay.y)
 	# Gripping, the rollers drive the cable. Open, only the inner one is spun by it.
-	_turn.drive += gone / 0.045
-	_turn.free += gone / 0.045 * (1.0 - clutch)
+	_turn.drive += gone / 0.045 + _spin * dt
+	_turn.free += gone / 0.045 * (1.0 - clutch) + _spin * dt
 	var x := Vector3.RIGHT
 	_put("Sheave", _F * _rot(x, _turn.elbow))
 	var drop := 0.05 * clampf(tension, 0.0, 1.2)
@@ -848,7 +937,7 @@ func _wheels(dt: float, gone: float, paid: float) -> void:
 	_put("DriveB", _F * Transform3D(Basis(x, _turn.free), Vector3(0, YF + 0.006 * clutch, GB + 0.026 * clutch)))
 	_put("IdlerA", _F * Transform3D(Basis(x, _turn.drive * 1.7), Vector3(0, YF + IH, 0.0032)))
 	_put("IdlerB", _F * Transform3D(Basis(x, -_turn.drive * 1.7), Vector3(0, YF + IH, 0.0568)))
-	_put("Pinion", _F * Transform3D(Basis(Vector3.UP, -_cuff * 6.0), Vector3(0, 0, -0.12)))
+	_put("Pinion", _F * Transform3D(Basis(Vector3.UP, -_cuff * 6.0 - twist * TAU * 2.0), Vector3(0, 0, -0.12)))
 	_put("Drum", _D * _rot(x, -_turn.drum))
 	var mesh_at := deg_to_rad(PA)
 	var tooth_in := TAU / RIM.y
@@ -881,6 +970,11 @@ func _wheels(dt: float, gone: float, paid: float) -> void:
 	if absf(flow) > 0.05:
 		for i in 3:
 			lamps[i] = 1.0 if int(chase) == i else 0.15
+	if action == "draw":
+		for i in 3:
+			lamps[i] = 1.4 if power > (i + 0.5) / 3.0 else 0.15
+	elif action == "fly":
+		lamps = Vector3.ONE * 2.0
 	mat.set_shader_parameter("lamps", lamps)
 	mat.set_shader_parameter("lamp_color", Color(1.0, 0.62, 0.22).lerp(Color(1.0, 0.16, 0.08), clampf(tension * 1.3 - 0.6, 0.0, 1.0)))
 	_ready_ = true
@@ -1009,6 +1103,7 @@ func _draw() -> void:
 		mark[i] = run
 	base_mark = mark[0] if behind else mark[0] + base_out / K
 	_reel.set_shader_parameter("spare", store() / K)
+	_reel.set_shader_parameter("loose", _loose)
 	_reel.set_shader_parameter("mark", mark[NB + NC * 2])
 	for i in N:
 		mark.append(lead - _at(i) / K)

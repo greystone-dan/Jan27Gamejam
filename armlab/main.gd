@@ -64,6 +64,8 @@ var _seen := {}
 var _march := 0.0
 var _was_limit := false
 var _last_hum := 0.0
+var _kick := 0.0
+var _near_on := 0
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -299,7 +301,7 @@ func _doing(part: String) -> String:
 	# Only the parts that matter to what he is doing.
 	if arm.action == "haul" and part in ["spring", "rollers", "elbow"]:
 		return ""
-	if arm.action == "draw" and not part in ["drum", "spring"]:
+	if arm.action == "draw" and not part in ["drum", "rollers", "loop"]:
 		return ""
 	match part:
 		"line_in":
@@ -312,7 +314,9 @@ func _doing(part: String) -> String:
 			if f > 0.15: return "OUT to the arm"
 			if f < -0.15: return "IN from the arm"
 		"drum":
-			if arm.action == "draw" and arm.power > 0.2 and absf(f) < 0.15: return "Back reel locked while he pulls"
+			if arm.action == "draw" and arm.power > 0.2 and absf(f) < 0.15: return ""
+			if arm.action == "draw" and arm.power > 0.1: return "Back reel: lets cable out as he pulls"
+			if arm.action == "fly": return "Back reel: runs free, flat out"
 			if f > 0.15: return "Back reel empties into the loop"
 			if f < -0.15: return "Back reel fills up again"
 			if near or arm.base_flow > 0.15: return "Back reel locked"
@@ -329,7 +333,8 @@ func _doing(part: String) -> String:
 			if arm.action == "draw" and arm.power > 0.2: return ""
 			if absf(f) > 0.15: return "Elbow wheel: turns with the cable"
 		"rollers":
-			if arm.clutch > 0.4: return "Feed rollers: open, cable runs free"
+			if arm.action == "draw": return "Rollers: spinning up"
+			if arm.action == "fly": return "Rollers: clamp and shoot it out"
 			if f > 0.15: return "Feed rollers: pushing cable out"
 			if f < -0.15: return "Feed rollers: pulling cable in"
 		"hand":
@@ -337,9 +342,10 @@ func _doing(part: String) -> String:
 			if arm.action == "push_out": return "Thumb: locks the head side"
 			if arm.tension > 0.6: return "Hand: clamps, so his head feels nothing"
 		"loop":
-			if arm.action == "fly": return "Loop: opens in the air"
-			if arm.action == "lie": return "Loop: lands open"
-			if arm.action == "bite": return "Loop: drops over the post"
+			if arm.action == "fly": return "Loop: shot out straight"
+			if arm.action == "draw": return "Loop: twisted tight, like a wound-up rubber band"
+			if arm.action == "lie": return "Loop: untwists and snaps open"
+			if arm.action == "bite": return "Loop: snaps open over the post"
 			if arm.action == "haul": return "Loop: tight, the post works as a pulley"
 			if arm.action == "off": return "Loop: slackens and lifts off"
 	return ""
@@ -351,8 +357,9 @@ func _paint_over() -> void:
 	# The base winch, always in sight.
 	if _inset():
 		var box := _inset_rect()
-		_over.draw_rect(box.grow(3), Color(1.0, 0.66, 0.3, 0.9))
-		_over.draw_texture_rect(near_view.get_texture(), box, false)
+		_over.draw_rect(box.grow(3), Color(1.0, 0.66, 0.3, 0.9), false, 3.0)
+		if _near_on > 2:   # its first frames are still empty
+			_over.draw_texture_rect(near_view.get_texture(), box, false)
 		_over.draw_rect(Rect2(box.position, Vector2(box.size.x, 30)), Color(0.03, 0.035, 0.04, 0.78))
 		_over.draw_string(_font, box.position + Vector2(10, 22), "BASE WINCH", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(1.0, 0.72, 0.4))
 		_over.draw_string(_font, box.position + Vector2(0, 22), winch.text(), HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 10, 18, Color(1, 1, 1))
@@ -419,6 +426,10 @@ func _paint_over() -> void:
 		var was: Vector3 = _seen.get(part, Vector3(s.x, s.y, 0.0 if s.x < size.x * 0.5 else 1.0))
 		if absf(s.x / size.x - 0.5) > 0.1:
 			was.z = 0.0 if s.x < size.x * 0.5 else 1.0
+		if part == "loop":
+			was.z = 1.0
+		elif view == "shot":
+			was.z = 0.0
 		if view == "drum":
 			was.z = 0.0 if part in ["line_in", "axle", "drum", "keep"] else 1.0
 		was.y = lerpf(was.y, s.y, 0.06)
@@ -450,7 +461,7 @@ func _paint_over() -> void:
 			_over.draw_multiline_string(_font, Vector2(tx, ty + _font.get_ascent(big)), e[1], HORIZONTAL_ALIGNMENT_LEFT, room, big, -1, Color(1, 1, 1))
 
 func _inset() -> bool:
-	return view != "base" and view != "both" and view != "game" and not pulling
+	return view != "base" and view != "both" and view != "shot" and view != "game" and not pulling
 
 func _inset_rect() -> Rect2:
 	var size := _over.size
@@ -639,9 +650,11 @@ const SCRIPT := [
 	["He walks, it lets cable out. The reel on his back stays locked.", "both", "walk", 0.8],
 	["LOOP OUT: the back reel lets cable out to the arm. The base side stays still.", "drum", "club", 0.5],
 	["LOOP IN: the back reel fills up. The cable behind him does not move.", "drum", "in", 0.5],
-	["SLINGSHOT: drag back a little for a short throw.", "throw", "sling:0.34", 0.6],
-	["The back reel winds the loop home.", "throw", "home", 0.7],
-	["Drag back further and it goes further. The back spring holds the pull.", "throw", "sling:0.54", 0.6],
+	["SLINGSHOT: drag back a little for a short shot.", "throw", "sling:0.34", 1.0],
+	["The back reel winds the loop home.", "throw", "home", 1.0],
+	["SLOW: pulling twists the loop tight. Let go, and the rollers fire it.", "shot", "sling:0.42", 0.3],
+	["", "throw", "home", 1.0],
+	["Full speed: pull further and it goes further.", "throw", "sling:0.54", 1.0],
 	["HAUL: the back reel winds the loop in, and the crate comes with it.", "haul", "haul", 0.6],
 	["CLUB: the same loop, held stiff.", "arm", "club", 0.9],
 	["", "all", "hits", 1.0],
@@ -666,7 +679,7 @@ func _end_show() -> void:
 			arm.cancel()
 		show_at = -1
 		wish = Vector2.ZERO
-		if view in ["throw", "side", "haul", "base", "both"]:
+		if view in ["shot", "throw", "side", "haul", "base", "both"]:
 			view = "arm"
 
 func _enter() -> void:
@@ -688,7 +701,7 @@ func _run_show(real: float) -> void:
 		var most := float(what.substr(6))
 		if show_t < 1.9:
 			pulling = show_t > 0.25
-			pull_way = Vector2(sin(face), cos(face)) if most < 0.5 else (Vector2(CRATE.x, CRATE.z) - pos).normalized()
+			pull_way = Vector2(sin(face), cos(face)) if most < 0.52 else (Vector2(CRATE.x, CRATE.z) - pos).normalized()
 			pull_power = most * smoothstep(0.25, 1.35, show_t)
 		elif pulling:
 			pulling = false
@@ -748,6 +761,7 @@ func _process(real: float) -> void:
 	for id in ["hit", "club", "throw", "out", "in"]:
 		_buttons[id].visible = show_at < 0 and not filming and not pulling
 	_buttons["show"].get_child(0).text = "TRY IT" if show_at >= 0 else "SHOW ME"
+	_near_on = _near_on + 1 if _inset() else 0
 	near_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _inset() and _over.get_parent().visible else SubViewport.UPDATE_DISABLED
 	_over.queue_redraw()
 
@@ -827,7 +841,9 @@ func _heard(what: String) -> void:
 		"latch":
 			sfx.play("clank", -8.0, 1.2)
 		"fly":
-			sfx.play("dash", -2.0, 0.7)
+			sfx.play("bolt", 0.0, 0.6)
+			sfx.play("dash", 0.0, 1.1)
+			_kick = 1.0
 		"bite":
 			sfx.play("clank", -2.0, 0.7)
 			sfx.play("cord", -8.0, 1.0)
@@ -856,6 +872,9 @@ func _camera(real: float) -> void:
 		"aim":
 			look = at + _pull_basis * Vector3(0, 0.4, 1.7)
 			off = _pull_basis * Vector3(-1.3, 4.6, -5.0)
+		"shot":
+			look = at + turn * Vector3(-0.3, 0.95, 0.75)
+			off = turn * Vector3(-4.3, 1.0, 0.1)
 		"base":
 			look = WINCH + Vector3(-0.1, 0.72, 0.45)
 			off = Vector3(-2.9, 1.3, 1.9)
@@ -882,6 +901,9 @@ func _camera(real: float) -> void:
 	_eye = _eye.lerp(look, k)
 	_off = _off.lerp(off, k) if _off.normalized().dot(off.normalized()) > -0.5 else off
 	camera.position = _eye + _off
+	# A shot kicks the camera back for an instant.
+	_kick = move_toward(_kick, 0.0, real * 5.0)
+	camera.position += _off.normalized() * 0.16 * _kick * _kick + Vector3.UP * 0.03 * sin(_kick * 30.0) * _kick
 	camera.position.y = maxf(camera.position.y, 0.15)
 	camera.basis = Basis.looking_at(_eye - camera.position, Vector3.UP)
 	key.light_energy = 3.2 if view == "drum" else 1.3
