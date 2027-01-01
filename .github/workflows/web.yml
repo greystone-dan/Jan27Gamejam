@@ -87,6 +87,16 @@ jobs:
           ~/godot/godot --headless --path sandbox --export-release Web "$PWD/builds/web/sandbox/index.html"
           test -s builds/web/sandbox/index.pck
 
+      # The rope lab (one fully physical cable), from main, at /ropelab/.
+      - name: Export the rope lab
+        continue-on-error: true
+        run: |
+          git checkout "$GITHUB_SHA" -- ropelab
+          mkdir -p builds/web/ropelab
+          ~/godot/godot --headless --path ropelab --import
+          ~/godot/godot --headless --path ropelab --export-release Web "$PWD/builds/web/ropelab/index.html"
+          test -s builds/web/ropelab/index.pck
+
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
