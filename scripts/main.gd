@@ -10,7 +10,6 @@ const Sfx := preload("res://scripts/sfx.gd")
 const Cover := preload("res://scripts/cover.gd")
 const Hud := preload("res://scripts/hud.gd")
 
-const CAM_OFFSET := Vector3(0, 14.2, 8.8)
 
 var world: Node3D
 var level: Node3D
@@ -54,6 +53,7 @@ var panel_open := true
 # What B puts down.
 var material := "concrete"
 var panel_tab := 0
+var slow_time := 0.0
 # A press that began on the panel never fires the gun.
 var held_by_panel := false
 const SLOW_SPEED := 0.25
@@ -80,12 +80,19 @@ func _environment() -> void:
 	env = e
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.002, 0.003, 0.006)
+	# A faint made-up sky, seen only as reflections, so bare metal has something to catch.
+	var sky_mat := ShaderMaterial.new()
+	sky_mat.shader = preload("res://shaders/reflected.gdshader")
+	e.sky = Sky.new()
+	e.sky.sky_material = sky_mat
+	e.sky.radiance_size = Sky.RADIANCE_SIZE_128
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.3, 0.4, 0.62)
+	e.ambient_light_color = Color(0.2, 0.36, 0.42)
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
 	e.glow_enabled = true
 	e.glow_strength = 1.0
-	e.glow_bloom = 0.04
+	e.glow_bloom = 0.02
 	e.glow_hdr_threshold = 0.85
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		# The browser cannot do volumetric fog, so it gets plain haze.
@@ -94,20 +101,24 @@ func _environment() -> void:
 		e.fog_density = 0.025
 	else:
 		e.ssao_enabled = true
-		e.ssao_intensity = 2.5
+		e.ssao_intensity = 4.0
+		e.ssao_radius = 1.2
 		e.ssr_enabled = true
 		e.volumetric_fog_enabled = true
-		e.volumetric_fog_albedo = Color(0.6, 0.68, 0.8)
+		e.volumetric_fog_albedo = Color(0.62, 0.68, 0.7)
 		e.volumetric_fog_length = 48.0
 		e.volumetric_fog_anisotropy = 0.35
-		e.volumetric_fog_ambient_inject = 0.1
+		e.volumetric_fog_ambient_inject = 0.25
 	var w := WorldEnvironment.new()
 	w.environment = e
+	e.adjustment_enabled = true
+	e.adjustment_contrast = 1.08
+	e.adjustment_saturation = 0.95
 	add_child(w)
 	# A dim cold fill from above, so shapes read even in the dark corners.
 	var fill := DirectionalLight3D.new()
 	fill.light_color = Color(0.55, 0.65, 0.9)
-	fill.light_energy = 0.22
+	fill.light_energy = 0.035
 	fill.rotation = Vector3(-1.0, 0.6, 0.0)
 	add_child(fill)
 
@@ -157,8 +168,7 @@ func _start() -> void:
 	camera = Camera3D.new()
 	camera.fov = 38.0
 	world.add_child(camera)
-	camera.position = CAM_OFFSET
-	camera.look_at_from_position(CAM_OFFSET, Vector3.ZERO)
+	camera.position = _cam_offset()
 	camera.current = true
 	hud = Hud.new()
 	hud.game = self
@@ -391,7 +401,7 @@ func _read_input() -> Dictionary:
 	if using_pad:
 		var right := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
 		if right.length() > 0.3:
-			pad_aim = _assist(right.normalized())
+			pad_aim = _assist(right.normalized().rotated(-_turn()))
 		aim = pad_aim
 		peek = Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.35
 		fire = Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.35 or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER)
@@ -409,6 +419,8 @@ func _read_input() -> Dictionary:
 		lean -= 1.0
 	if Input.is_physical_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT):
 		lean += 1.0
+	# Up on the stick means up on the screen, however the camera is turned.
+	move = move.rotated(-_turn())
 	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap")}
 
 # A gentle pull toward enemies close to where the right stick points.
@@ -742,6 +754,13 @@ func _freeze(ms: int) -> void:
 	last_freeze = now
 	freeze_until = maxi(freeze_until, now + mini(length, 220))
 
+func _turn() -> float:
+	return deg_to_rad(float(T.v.cam_turn))
+
+func _cam_offset() -> Vector3:
+	var tilt := deg_to_rad(float(T.v.cam_tilt))
+	return Vector3(0, sin(tilt), cos(tilt)).rotated(Vector3.UP, _turn()) * 18.5 * float(T.v.cam_zoom)
+
 func _camera(delta: float, real: float) -> void:
 	kick_vel += (-kick * 220.0 - kick_vel * 22.0) * real
 	kick += kick_vel * real
@@ -756,6 +775,8 @@ func _camera(delta: float, real: float) -> void:
 		if hud.panel.visible:
 			# Keep you in the middle of what the panel leaves free.
 			lead = ((get_viewport().get_mouse_position() - size / 2 - Vector2(hud.PANEL_WIDTH / 2, 0)) / (size.y / 2)).limit_length(1.0) * float(T.v.cam_lead)
+	if not (using_pad or bot.is_valid()):
+		lead = lead.rotated(-_turn())
 	# Aiming looks further down the barrel and closes in a little.
 	lead *= 1.0 + player.aim_blend * float(T.v.aim_look)
 	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom)
@@ -763,8 +784,8 @@ func _camera(delta: float, real: float) -> void:
 	look = look.lerp(player.pos2 + lead, minf(1.0, delta * float(T.v.cam_follow)))
 	var amount := trauma * trauma * float(T.v.shake)
 	var jitter := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * amount * 0.55
-	camera.position = Vector3(look.x, 0, look.y) + CAM_OFFSET * float(T.v.cam_zoom) + Vector3(kick.x, 0, kick.y) + jitter
-	camera.rotation.z = randf_range(-1, 1) * amount * 0.02
+	camera.position = Vector3(look.x, 0, look.y) + _cam_offset() + Vector3(kick.x, 0, kick.y) + jitter
+	camera.rotation = Vector3(-deg_to_rad(float(T.v.cam_tilt)), _turn(), randf_range(-1, 1) * amount * 0.02)
 
 # ---------------- waves ----------------
 
@@ -837,6 +858,16 @@ func _separate() -> void:
 				a.pos2 -= fix * (1.0 - share)
 				b.pos2 += fix * share
 
+# If the picture runs slow for a few seconds, draw it a little smaller and scale it up.
+func _keep_smooth(real: float) -> void:
+	slow_time = slow_time + real if Engine.get_frames_per_second() < 48.0 else 0.0
+	var view := get_viewport()
+	if slow_time > 4.0 and view.scaling_3d_scale > 0.6:
+		slow_time = 0.0
+		view.scaling_3d_scale -= 0.13
+		if RenderingServer.get_current_rendering_method() == "forward_plus":
+			view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+
 func _process(delta: float) -> void:
 	var real := minf(0.05, delta / maxf(Engine.time_scale, 0.001))
 	var frozen := Time.get_ticks_msec() < freeze_until
@@ -859,3 +890,5 @@ func _process(delta: float) -> void:
 		_move_grenades(delta)
 		grenade_wait -= delta
 	_camera(delta, real)
+	if not bot.is_valid() and mode == "play" and get_window().has_focus():
+		_keep_smooth(real)

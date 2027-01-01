@@ -147,7 +147,7 @@ func _ready() -> void:
 			robot_parts.append(part)
 	body = Body.make(self)
 	use_robot(game.robot)
-	B.lamp(self, Color(0.75, 0.82, 0.9), 1.25, 4.0, Vector3(-0.6, 2.4, 0.4))
+	B.lamp(self, Color(0.75, 0.82, 0.9), 2.2, 4.0, Vector3(-0.6, 2.4, 0.4))
 
 # Swap between the animated body and the old robot. Only looks change.
 func use_robot(on: bool) -> void:

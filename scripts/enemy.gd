@@ -8,6 +8,7 @@ extends Node3D
 #  barrel:  does not move; explodes
 #  dummy:   a practice target that cannot die and shows the damage you deal
 #  mover:   the same, sliding from side to side
+const S := preload("res://scripts/surface.gd")
 const T := preload("res://scripts/tune.gd")
 const Flesh := preload("res://scripts/flesh.gd")
 const B := preload("res://scripts/build.gd")
@@ -285,15 +286,15 @@ func _build_brute() -> void:
 		legs.append(leg)
 
 func _build_barrel() -> void:
-	var red := B.mat(Color(0.55, 0.09, 0.05), 0.5, 0.45)
+	var red := S.worn("barrel", Color(0.5, 0.07, 0.04), 0.4, 0.5, {"rust": 0.9, "scuffs": 1.0, "scale": 2.0, "carried": true})
 	B.tube(body, 0.45, 0.45, 1.3, red)
-	B.tube(body, 0.48, 0.48, 0.14, B.mat(Color(0.25, 0.18, 0.02), 0, 1, Color(1.0, 0.7, 0.05), 1.3), Vector3(0, 0.25, 0))
+	B.tube(body, 0.48, 0.48, 0.14, S.worn("barrel_band", Color(0.65, 0.42, 0.06), 0.0, 0.7, {"grime": 0.8, "scale": 2.5, "carried": true}), Vector3(0, 0.25, 0))
 	B.tube(body, 0.47, 0.47, 0.1, B.mat(Color(0.1, 0.1, 0.1), 0.6, 0.4), Vector3(0, -0.4, 0))
 
 # A round target on a post, with a head.
 func _build_dummy() -> void:
-	var pale := B.mat(Color(0.72, 0.68, 0.58), 0.0, 0.7, Color(0.3, 0.26, 0.18), 0.4)
-	var ring := B.mat(Color(0.5, 0.06, 0.03), 0.0, 0.6, Color(1.0, 0.2, 0.08), 1.2)
+	var pale := S.worn("target", Color(0.55, 0.51, 0.43), 0.0, 0.8, {"grime": 0.8, "scale": 2.0, "carried": true})
+	var ring := B.mat(Color(0.55, 0.05, 0.03), 0.0, 0.7, Color(0.8, 0.08, 0.03), 0.25)
 	var dark := B.mat(Color(0.1, 0.1, 0.11), 0.6, 0.45)
 	B.tube(body, 0.36, 0.42, 0.1, dark, Vector3(0, -0.84, 0))
 	B.tube(body, 0.06, 0.06, 0.9, dark, Vector3(0, -0.45, 0))

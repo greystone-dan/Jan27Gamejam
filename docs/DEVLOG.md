@@ -27,5 +27,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Drawing program: sketches now save themselves, with a My sketches list.
 - The player now has an animated body (the library's mannequin): legs run where you go, the upper body follows the aim, both hands hold the gun. The old robot is a switch in the Spawn tab.
 - Two flesh enemies from Daniel's sketch: a stump that drags itself along and lunges (replaces the crawler), and a rooted clump of tentacles that slams over cover and hauls you out if you hide. Limbs can be shot off.
+- Rebuilt the room to get closer to DUST: Origins: worn metal plates, lit grates, tall walls, railings over a drop, hoses, steam, screens, and a few strong lights in real darkness. The camera is now turned and further back. Uses Quaternius's free sci-fi kit (CC0) under our own grime shader.
 - Next: see how the flesh enemies play.
 - Still to do: pick the game idea.

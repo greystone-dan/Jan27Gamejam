@@ -16,10 +16,10 @@ void fragment() {
 	c = mix(c, vec3(0.13, 0.01, 0.05), vein * 0.6);
 	float rim = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
 	ALBEDO = c;
-	ROUGHNESS = mix(0.14, 0.42, fine);
-	SPECULAR = 0.7;
+	ROUGHNESS = mix(0.3, 0.75, fine);
+	SPECULAR = 0.45;
 	NORMAL_MAP = texture(bumps, skin * 1.5).rgb;
 	NORMAL_MAP_DEPTH = 0.9;
 	// A little light bleeding through at the edges keeps it readable in the dark.
-	EMISSION = vec3(0.5, 0.03, 0.03) * rim * 0.28 + vec3(1.0, 0.16, 0.06) * look.z * (0.25 + vein) + vec3(1.5, 1.2, 1.0) * look.y;
+	EMISSION = vec3(0.5, 0.03, 0.03) * rim * 0.12 + vec3(1.0, 0.16, 0.06) * look.z * (0.25 + vein) + (c * 2.5 + vec3(0.35, 0.05, 0.03)) * look.y;
 }

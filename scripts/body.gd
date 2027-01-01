@@ -3,6 +3,7 @@ extends SkeletonModifier3D
 # spine turns to the aim, the arms reach for the gun, and the feet stay planted in a crouch.
 # It only follows the player's rig, so aiming, shooting and hitboxes are untouched.
 const B := preload("res://scripts/build.gd")
+const S := preload("res://scripts/surface.gd")
 const SCENE := preload("res://assets/animations/universal_animation_library/AnimationLibrary_Godot_Standard.glb")
 const SIZE := 0.92
 const GUN_SIZE := 0.8
@@ -47,8 +48,8 @@ func _setup() -> void:
 		if hold.track_get_type(i) == Animation.TYPE_ROTATION_3D and (bone.contains("DEF-f_") or bone.contains("thumb")):
 			fingers[skel.find_bone(bone)] = hold.rotation_track_interpolate(i, 0.0)
 	var mesh: MeshInstance3D = skel.get_node("Mannequin")
-	mesh.set_surface_override_material(0, B.mat(Color(0.36, 0.38, 0.43), 0.3, 0.45))
-	mesh.set_surface_override_material(1, B.mat(Color(0.5, 0.24, 0.05), 0.3, 0.45, Color(1.0, 0.42, 0.08), 1.3))
+	mesh.set_surface_override_material(0, S.worn("suit", Color(0.17, 0.175, 0.17), 0.55, 0.55, {"carried": true, "scale": 3.0, "rust": 0.3, "scuffs": 0.9}))
+	mesh.set_surface_override_material(1, S.worn("joints", Color(0.05, 0.05, 0.05), 0.3, 0.6, {"carried": true, "scale": 3.0, "glow": Color(1.0, 0.35, 0.06), "glow_power": 0.25}))
 	# Left and right hand on each gun: where, which way the fingers point, which way the palm faces.
 	grips = [
 		[[Vector3(-0.01, -0.07, -0.44), Vector3(0.75, 0.25, -0.6), Vector3(-0.15, 1, 0)], [Vector3(0.0, -0.13, 0.07), Vector3(-0.1, -0.3, -1), Vector3(-1, 0, 0.1)]],
