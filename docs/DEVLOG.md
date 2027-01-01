@@ -9,4 +9,5 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Broke the jam rules down into a [checklist](JAM_RULES.md).
 - Added a browser version that rebuilds when `main` changes.
 - Decided: browser is how we test, work goes straight to `main`, and public assets and code are fine as long as we log them.
+- Researched other shooters and horror games for ideas worth borrowing.
 - Next: pick the game idea.
