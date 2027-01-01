@@ -6,6 +6,9 @@ const HALF := Vector2(18, 13)
 const BASE := Vector3(0, 0.6, 11.0)
 const HAND_MIN := 1.4
 const HAND_MAX := 8.0
+# How thick the cable looks. It still bumps into things at its old size (Rope.RADIUS).
+const DRAWN := 0.042
+const VIEW := Vector3(0, 10.0, 6.2) # where the camera sits from the robot
 
 # name, value, step, lowest, highest
 var tune := {
@@ -344,8 +347,8 @@ func _draw_all(delta: float) -> void:
 	for b in barrels:
 		b.node.position = Vector3(b.p.x, 0.55, b.p.y)
 	var target := Vector3(pos.x, 0, pos.y - 0.5)
-	camera.position = camera.position.lerp(target + Vector3(0, 15.5, 9.5), minf(1.0, delta * 6.0))
-	camera.look_at(camera.position - Vector3(0, 15.5, 9.5))
+	camera.position = camera.position.lerp(target + VIEW, minf(1.0, delta * 6.0))
+	camera.look_at(camera.position - VIEW)
 	_info.text = "Cable out %.1f of %.0f m   stretch %.1f%%   rope physics %.1f ms a frame   %d fps\n" % [
 		cable.length(), tune.max[1], stretch, solve_ms, Engine.get_frames_per_second()]
 	if touch:
@@ -413,8 +416,8 @@ func _wall(x: float, z: float, w: float, d: float, top: float) -> void:
 
 func _many(count: int, c: Color) -> MultiMesh:
 	var m := CylinderMesh.new()
-	m.top_radius = Rope.RADIUS
-	m.bottom_radius = Rope.RADIUS
+	m.top_radius = DRAWN
+	m.bottom_radius = DRAWN
 	m.height = 1.0
 	m.radial_segments = 4 if phone else 6
 	m.rings = 1
@@ -441,7 +444,7 @@ func _room() -> void:
 	add_child(world)
 	camera = Camera3D.new()
 	camera.fov = 48
-	camera.position = Vector3(0, 15.5, 15.5)
+	camera.position = Vector3(0, 0, 8) + VIEW
 	add_child(camera)
 	_block(self, Vector3(HALF.x * 2, 0.2, HALF.y * 2), Color(0.3, 0.31, 0.33), Vector3(0, -0.1, 0))
 	# Posts to loop round, walls to snag on, a low block the cable can drape over.
