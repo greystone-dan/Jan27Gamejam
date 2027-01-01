@@ -2,6 +2,7 @@ extends Node3D
 # A small test arena: a dead machine hall that something fleshy is growing into.
 # Collision is flat: walls are rectangles on the ground plane.
 const B := preload("res://scripts/build.gd")
+const T := preload("res://scripts/tune.gd")
 const HALF := Vector2(19.0, 14.0)
 
 # How close to a low wall you must be to lean over it.
@@ -159,10 +160,10 @@ func _process(delta: float) -> void:
 		p.n.scale = Vector3.ONE * (1.0 + 0.07 * sin(time * 2.2 + p.seed))
 	for f in flickers:
 		if f.seed < 0.0:
-			f.l.light_energy = f.e * (0.8 + 0.2 * sin(time * 2.2))
+			f.l.light_energy = f.e * (0.8 + 0.2 * sin(time * 2.2)) * float(T.v.lamps)
 		else:
 			var dip := 0.25 if sin(time * 1.3 + f.seed) + sin(time * 17.0 + f.seed * 3.0) > 1.75 else 1.0
-			f.l.light_energy = f.e * dip
+			f.l.light_energy = f.e * dip * float(T.v.lamps)
 
 # Push a circle out of walls and the arena edge.
 func resolve(p: Vector2, r: float) -> Vector2:

@@ -66,7 +66,8 @@ func _add(list: Array, pos: Vector3, vel: Vector3, life: float, size: float, col
 	list.append({"p": pos, "v": vel, "life": life, "max": life, "size": size, "c": color, "g": gravity, "d": drag, "s": stretch, "spin": randf() * TAU})
 
 func spray(pos: Vector3, dir: Vector3, color: Color, count: int, speed: float, cone := 0.7, life := 0.25) -> void:
-	for i in count:
+	life *= float(T.v.spark_life)
+	for i in roundi(count * float(T.v.sparks)):
 		var d := (dir + Vector3(randf_range(-cone, cone), randf_range(-cone * 0.4, cone), randf_range(-cone, cone))).normalized()
 		_add(sparks, pos, d * speed * randf_range(0.35, 1.2), life * randf_range(0.5, 1.4), randf_range(0.6, 1.4), color, 14.0, 3.0, 1.6)
 
@@ -108,6 +109,9 @@ func flash(pos: Vector3, color: Color, size: float, life: float, grow := 0.6) ->
 
 # A soft puff that swells, lifts and thins out.
 func smoke(pos: Vector3, size: float, life: float, color := Color(0.16, 0.16, 0.18, 0.4)) -> void:
+	color.a = minf(1.0, color.a * float(T.v.smoke))
+	if color.a <= 0.0:
+		return
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * size
 	var m := B.unshaded(color, false, blob_tex)

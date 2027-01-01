@@ -1,6 +1,12 @@
 extends CanvasLayer
-# Crosshair, readouts, title card, and the live tuning panel.
+# Crosshair, readouts, title card, and the sandbox panel.
 const T := preload("res://scripts/tune.gd")
+const PANEL_WIDTH := 640.0
+const CYAN := Color(0.4, 1.0, 0.92)
+const AMBER := Color(1.0, 0.72, 0.25)
+const WHITE := Color(0.85, 0.88, 0.88)
+const GREY := Color(0.55, 0.65, 0.66)
+const SWITCHES := [["still", "Freeze enemies  (F)"], ["slow", "Slow motion  (V)"], ["god", "Cannot die  (G)"], ["endless_ammo", "Endless ammo"], ["waves_on", "Enemy waves"]]
 
 var game: Node
 var draw: Control
@@ -12,6 +18,10 @@ var hit_mark := 0.0
 var kill_mark := 0.0
 var banner := ""
 var banner_time := 0.0
+var sliders := []
+var switches := {}
+# Counts down to writing the settings file, so a drag saves once.
+var save_wait := 0.0
 
 func _ready() -> void:
 	var rect := ColorRect.new()
@@ -51,68 +61,208 @@ func _build_title() -> void:
 	box.add_theme_constant_override("separation", 18)
 	title.add_child(box)
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
-	_text(box, "cover shooter test  -  concept demo", 30, Color(0.6, 0.7, 0.72))
-	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      C crouch\nIn cover, fire without aiming to shoot blind\nSpace take cover (hold a direction to jump to the next)      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T tuning panel      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, B crouch, D-pad lean, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
+	_text(box, "cover shooter sandbox", 30, Color(0.6, 0.7, 0.72))
+	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      C crouch\nIn cover, fire without aiming to shoot blind\nSpace take cover (hold a direction to jump to the next)      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      3 to 9 place an enemy at the crosshair      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, B crouch, D-pad lean, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
 	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
 
 func _build_panel() -> void:
 	panel = PanelContainer.new()
-	panel.position = Vector2(24, 120)
+	panel.position = Vector2(24, 104)
+	panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0)
 	panel.visible = false
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.02, 0.05, 0.06, 0.92)
-	style.set_content_margin_all(18)
+	style.bg_color = Color(0.02, 0.05, 0.06, 0.9)
+	style.set_content_margin_all(16)
 	style.set_border_width_all(2)
 	style.border_color = Color(0.25, 0.8, 0.75)
 	panel.add_theme_stylebox_override("panel", style)
 	add_child(panel)
 	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
-	_text(box, "TUNING (Tab to close)", 26, Color(0.4, 1.0, 0.92))
-	var defaults: Dictionary = T.v.duplicate()
-	var sliders := []
-	for s in T.SLIDERS:
+	_text(box, "SANDBOX   (Tab to close)", 24, CYAN)
+
+	var tabs := _grid(box, 4)
+	var pages: Array[Control] = []
+	var heads: Array[Button] = []
+	var one_lit := ButtonGroup.new()
+	var names := ["Spawn"]
+	for group in T.GROUPS:
+		names.append(group[0])
+	for i in names.size():
+		heads.append(_button(tabs, names[i], func() -> void: _show_tab(i, pages, heads), true))
+		heads[i].button_group = one_lit
+	var holder := VBoxContainer.new()
+	# Tall enough for the longest page, so the buttons below stay put.
+	holder.custom_minimum_size.y = 500
+	box.add_child(holder)
+	pages.append(_sandbox_page(holder))
+	for group in T.GROUPS:
+		pages.append(_slider_page(holder, group[1]))
+	_show_tab(game.panel_tab, pages, heads)
+
+	_text(box, "Feel presets", 18, GREY)
+	var presets := _grid(box, 4)
+	for name in T.PRESETS:
+		_button(presets, name, func() -> void:
+			T.use_preset(name)
+			_refresh("%s feel" % name))
+	_text(box, "My own settings", 18, GREY)
+	var mine := _grid(box, 6)
+	for i in range(1, T.SLOTS + 1):
+		var slot := str(i)
+		var load_button := _button(mine, "Load " + slot, func() -> void:
+			if T.slots.has(slot):
+				T.use(T.slots[slot])
+				_refresh("Loaded " + slot))
+		load_button.disabled = not T.slots.has(slot)
+		_button(mine, "Save " + slot, func() -> void:
+			T.slots[slot] = T.v.duplicate()
+			load_button.disabled = false
+			_refresh("Saved as " + slot))
+	var tools := _grid(box, 4)
+	_button(tools, "Undo", func() -> void:
+		if not T.before.is_empty():
+			T.use(T.before.duplicate())
+			_refresh("Undone"))
+	_button(tools, "Reset all", func() -> void:
+		T.use({})
+		_refresh("All settings reset"))
+	_button(tools, "Copy to share", func() -> void:
+		DisplayServer.clipboard_set(JSON.stringify(T.altered()))
+		say("Settings copied", 1.2))
+	_button(tools, "Paste", func() -> void:
+		var found: Variant = JSON.parse_string(DisplayServer.clipboard_get())
+		if found is Dictionary and (found.is_empty() or not T.clean(found).is_empty()):
+			T.use(T.clean(found))
+			_refresh("Settings pasted")
+		else:
+			say("No settings on the clipboard", 1.5))
+
+func _grid(parent: Node, columns: int) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = columns
+	g.add_theme_constant_override("h_separation", 8)
+	g.add_theme_constant_override("v_separation", 8)
+	parent.add_child(g)
+	return g
+
+func _button(parent: Node, text: String, action: Callable, toggles := false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.toggle_mode = toggles
+	# Never takes the keyboard, so Space and Tab stay with the game.
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 19)
+	b.add_theme_color_override("font_pressed_color", Color(0.02, 0.05, 0.06))
+	var on := StyleBoxFlat.new()
+	on.bg_color = CYAN
+	on.set_corner_radius_all(3)
+	on.set_content_margin_all(4)
+	b.add_theme_stylebox_override("pressed", on)
+	b.add_theme_stylebox_override("hover_pressed", on)
+	b.add_theme_color_override("font_hover_pressed_color", Color(0.02, 0.05, 0.06))
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+func _show_tab(at: int, pages: Array[Control], heads: Array[Button]) -> void:
+	game.panel_tab = at
+	for i in pages.size():
+		pages[i].visible = i == at
+	heads[at].button_pressed = true
+
+func _sandbox_page(parent: Node) -> Control:
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 10)
+	parent.add_child(page)
+	_text(page, "Click to add one nearby, or press the key to place it at the crosshair", 18, GREY)
+	var spawns := _grid(page, 3)
+	for i in game.SPAWNS.size():
+		var row: Array = game.SPAWNS[i]
+		_button(spawns, "%s  (%d)" % [row[1], i + 3], func() -> void: game.spawn_near(row[0]))
+	_button(spawns, "5 gunners", func() -> void:
+		for i in 5:
+			game.spawn_near("gunner"))
+	_button(spawns, "10 crawlers", func() -> void:
+		for i in 10:
+			game.spawn_near("crawler"))
+	_text(page, "Switches", 18, GREY)
+	var flips := _grid(page, 2)
+	for row in SWITCHES:
+		switches[row[0]] = _button(flips, row[1], func() -> void: game.toggle(row[0]), true)
+	_text(page, "Clean up", 18, GREY)
+	var clean := _grid(page, 2)
+	_button(clean, "Clear everything  (Backspace)", func() -> void: game.clear_all())
+	_button(clean, "Restart the room", func() -> void: game.rebuild())
+	return page
+
+func _slider_page(parent: Node, rows: Array) -> Control:
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 5)
+	parent.add_child(page)
+	for s in rows:
 		var key: String = s[0]
 		var row := HBoxContainer.new()
-		box.add_child(row)
-		var name_label := _text(row, s[1], 20, Color(0.85, 0.88, 0.88))
-		name_label.custom_minimum_size.x = 300
-		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		page.add_child(row)
+		var label := _text(row, s[2], 19, WHITE)
+		label.custom_minimum_size.x = 288
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var slider := HSlider.new()
-		slider.min_value = s[2]
-		slider.max_value = s[3]
-		slider.step = s[4]
-		slider.value = T.v[key]
-		slider.custom_minimum_size = Vector2(240, 26)
+		slider.min_value = s[3]
+		slider.max_value = s[4]
+		slider.step = s[5]
+		slider.custom_minimum_size = Vector2(180, 26)
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		slider.focus_mode = Control.FOCUS_NONE
+		slider.scrollable = false
 		row.add_child(slider)
-		var value := _text(row, String.num(T.v[key], 2), 20, Color.WHITE)
-		value.custom_minimum_size.x = 70
+		var value := _text(row, "", 19, WHITE)
+		value.custom_minimum_size.x = 62
+		var back := Button.new()
+		back.text = "x"
+		back.flat = true
+		back.tooltip_text = "Put this one back"
+		back.focus_mode = Control.FOCUS_NONE
+		back.custom_minimum_size.x = 26
+		back.pressed.connect(func() -> void: slider.value = T.defaults[key])
+		row.add_child(back)
+		# Anything moved from its starting value shows in amber, with an x to put it back.
+		var show := func() -> void:
+			var moved := not is_equal_approx(float(T.v[key]), float(T.defaults[key]))
+			value.text = String.num(T.v[key], 3)
+			label.add_theme_color_override("font_color", AMBER if moved else WHITE)
+			back.modulate.a = 1.0 if moved else 0.0
+			back.disabled = not moved
+		slider.set_value_no_signal(T.v[key])
+		show.call()
 		slider.value_changed.connect(func(x: float) -> void:
 			T.v[key] = x
-			value.text = String.num(x, 2))
-		sliders.append([slider, key])
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 12)
-	box.add_child(buttons)
-	var copy := Button.new()
-	copy.text = "Copy settings to share"
-	copy.focus_mode = Control.FOCUS_NONE
-	copy.pressed.connect(func() -> void:
-		DisplayServer.clipboard_set(JSON.stringify(T.v))
-		copy.text = "Copied")
-	buttons.add_child(copy)
-	var reset := Button.new()
-	reset.text = "Reset"
-	reset.focus_mode = Control.FOCUS_NONE
-	reset.pressed.connect(func() -> void:
-		copy.text = "Copy settings to share"
-		for pair in sliders:
-			pair[0].value = defaults[pair[1]])
-	buttons.add_child(reset)
+			show.call()
+			game.apply_look()
+			save_wait = 0.5)
+		sliders.append([slider, key, show])
+	return page
+
+# After a preset, load, paste, undo or reset: move every slider to match.
+func _refresh(text: String) -> void:
+	for s in sliders:
+		s[0].set_value_no_signal(T.v[s[1]])
+		s[2].call()
+	game.apply_look()
+	save_wait = 0.01
+	say(text, 1.2)
+
+func _exit_tree() -> void:
+	if save_wait > 0.0:
+		T.save()
 
 func over_panel() -> bool:
-	return panel.visible and panel.get_global_rect().has_point(draw.get_global_mouse_position())
+	return panel_has(draw.get_global_mouse_position())
+
+func panel_has(at: Vector2) -> bool:
+	return panel.visible and panel.get_global_rect().has_point(at)
 
 func say(text: String, seconds := 2.0) -> void:
 	banner = text
@@ -123,6 +273,12 @@ func _process(delta: float) -> void:
 	hit_mark -= delta
 	kill_mark -= delta
 	banner_time -= delta
+	if save_wait > 0.0:
+		save_wait -= delta / maxf(Engine.time_scale, 0.01)
+		if save_wait <= 0.0:
+			T.save()
+	for what in switches:
+		switches[what].set_pressed_no_signal(game.get(what))
 	screen.set_shader_parameter("hurt", hurt)
 	screen.set_shader_parameter("low", 1.0 if game.player.hp <= 30.0 and game.player.hp > 0.0 else 0.0)
 	draw.queue_redraw()
@@ -132,20 +288,24 @@ func _paint() -> void:
 		return
 	var font := ThemeDB.fallback_font
 	var size := draw.size
+	# Centred messages keep clear of the panel.
+	var left := PANEL_WIDTH + 24.0 if panel.visible else 0.0
+	var room := size.x - left
 	var p: Node = game.player
 	var cyan := Color(0.45, 1.0, 0.92)
 	var amber := Color(1.0, 0.72, 0.25)
 
-	draw.draw_string(font, Vector2(36, 52), "HULL", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, cyan)
+	draw.draw_string(font, Vector2(36, 52), "HULL" + ("   CANNOT DIE" if game.god else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, cyan)
 	draw.draw_rect(Rect2(36, 64, 364, 22), Color(0, 0, 0, 0.55))
 	var frac := clampf(p.hp / 100.0, 0.0, 1.0)
 	draw.draw_rect(Rect2(38, 66, 360 * frac, 18), cyan if frac > 0.3 else Color(1.0, 0.25, 0.2))
-	draw.draw_string(font, Vector2(size.x - 360, 52), "WAVE %d    KILLS %d" % [game.wave, game.kills], HORIZONTAL_ALIGNMENT_RIGHT, 324, 28, cyan)
+	draw.draw_string(font, Vector2(size.x - 360, 52), ("WAVE %d    KILLS %d" % [game.wave, game.kills]) if game.waves_on else "SANDBOX    KILLS %d" % game.kills, HORIZONTAL_ALIGNMENT_RIGHT, 324, 28, cyan)
 
 	var base := Vector2(36, size.y - 40)
 	var name: String = ["CARBINE", "SCATTERGUN"][p.gun]
 	draw.draw_string(font, base + Vector2(0, -44), name + "   (1 / 2)", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, amber)
-	var width := 10.0 if p.gun == 0 else 34.0
+	var width := minf(10.0 if p.gun == 0 else 34.0, 420.0 / float(p.mag[p.gun]) - 3.0)
+	width = maxf(width, 1.5)
 	for i in p.mag[p.gun]:
 		var c := amber if i < p.ammo[p.gun] else Color(0.25, 0.2, 0.12, 0.8)
 		draw.draw_rect(Rect2(base.x + i * (width + 3), base.y - 28, width, 28), c)
@@ -154,16 +314,17 @@ func _paint() -> void:
 
 	if banner_time > 0.0:
 		var a := minf(1.0, banner_time * 2.0)
-		draw.draw_string(font, Vector2(0, size.y * 0.22), banner, HORIZONTAL_ALIGNMENT_CENTER, size.x, 56, Color(amber, a))
+		draw.draw_string(font, Vector2(left, size.y * 0.22), banner, HORIZONTAL_ALIGNMENT_CENTER, room, 56, Color(amber, a))
 	if game.mode == "paused":
-		draw.draw_string(font, Vector2(0, size.y * 0.45), "PAUSED  -  Esc or click to resume", HORIZONTAL_ALIGNMENT_CENTER, size.x, 44, cyan)
+		draw.draw_string(font, Vector2(left, size.y * 0.45), "PAUSED  -  Esc or click to resume", HORIZONTAL_ALIGNMENT_CENTER, room, 44, cyan)
 	if game.mode == "dead":
 		draw.draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0, 0, 0.6))
-		draw.draw_string(font, Vector2(0, size.y * 0.42), "SIGNAL LOST", HORIZONTAL_ALIGNMENT_CENTER, size.x, 84, Color(1.0, 0.3, 0.25))
-		draw.draw_string(font, Vector2(0, size.y * 0.52), "Wave %d, %d kills.  Press R, A or click to send another robot." % [game.wave, game.kills], HORIZONTAL_ALIGNMENT_CENTER, size.x, 32, Color.WHITE)
+		draw.draw_string(font, Vector2(left, size.y * 0.42), "SIGNAL LOST", HORIZONTAL_ALIGNMENT_CENTER, room, 84, Color(1.0, 0.3, 0.25))
+		draw.draw_string(font, Vector2(left, size.y * 0.52), "Press R, A or click to send another robot.", HORIZONTAL_ALIGNMENT_CENTER, room, 32, Color.WHITE)
 
 	if game.mode == "play":
 		_paint_cover(font, p, cyan)
+		_paint_damage(font)
 
 	# Crosshair: opens up as the gun blooms and kicks on each shot.
 	var at: Vector2 = game.crosshair()
@@ -173,13 +334,23 @@ func _paint() -> void:
 		draw.draw_line(at + d * gap, at + d * (gap + 12.0), col, 3.0)
 	draw.draw_circle(at, 2.5, col)
 	if p.reload_time > 0.0:
-		var total := 0.95 if p.gun == 0 else 1.15
+		var total: float = p.reload_length()
 		draw.draw_arc(at, 26.0, -PI / 2, -PI / 2 + TAU * (1.0 - p.reload_time / total), 32, amber, 4.0)
 	if kill_mark > 0.0 or hit_mark > 0.0:
 		var c := Color(1.0, 0.25, 0.2) if kill_mark > 0.0 else Color.WHITE
 		var len_ := 16.0 if kill_mark > 0.0 else 10.0
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			draw.draw_line(at + d * 8.0, at + d * (8.0 + len_), c, 4.0)
+
+# Damage dealt to each practice target in this burst, and how fast.
+func _paint_damage(font: Font) -> void:
+	for e in game.enemies:
+		if e.practice() and e.quiet < 2.5 and e.taken > 0.0:
+			var at: Vector2 = game.camera.unproject_position(e.position + Vector3(0, 1.3, 0))
+			var text := "%d" % roundi(e.taken)
+			if e.taken_time > 0.3:
+				text += "   (%d a second)" % roundi(e.taken / e.taken_time)
+			draw.draw_string(font, at + Vector2(-150, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 300, 24, AMBER)
 
 # Where Space will take you, who can hit you, and whether the cover is holding.
 func _paint_cover(font: Font, p: Node, cyan: Color) -> void:

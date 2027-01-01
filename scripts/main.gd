@@ -1,5 +1,5 @@
 extends Node
-# Runs the demo: world, camera, bullets, waves and input.
+# Runs the sandbox: world, camera, bullets, spawning, optional waves and input.
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
 const Level := preload("res://scripts/level.gd")
@@ -9,7 +9,6 @@ const Fx := preload("res://scripts/fx.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const Hud := preload("res://scripts/hud.gd")
 
-const BOLT_SPEED := 27.0
 const CAM_OFFSET := Vector3(0, 14.2, 8.8)
 
 var world: Node3D
@@ -41,12 +40,28 @@ var using_pad := false
 var pad_aim := Vector2(0, -1)
 var pressed := {}
 var bot: Callable
+var env: Environment
+
+# Sandbox switches, set from the panel or the keyboard.
+var still := false
+var god := false
+var endless_ammo := false
+var slow := false
+var waves_on := false
+var panel_open := true
+var panel_tab := 0
+# A press that began on the panel never fires the gun.
+var held_by_panel := false
+const SLOW_SPEED := 0.25
+# Number keys 3 to 9, in order.
+const SPAWNS := [["gunner", "Gunner"], ["crawler", "Crawler"], ["drone", "Drone"], ["brute", "Brute"], ["dummy", "Dummy"], ["mover", "Moving dummy"], ["barrel", "Barrel"]]
 
 var tracer_mesh: BoxMesh
 var tracer_mat: StandardMaterial3D
 var bolt_mat: StandardMaterial3D
 
 func _ready() -> void:
+	T.restore()
 	sfx = Sfx.new()
 	add_child(sfx)
 	tracer_mesh = BoxMesh.new()
@@ -58,15 +73,13 @@ func _ready() -> void:
 
 func _environment() -> void:
 	var e := Environment.new()
+	env = e
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.002, 0.003, 0.006)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.3, 0.4, 0.62)
-	e.ambient_light_energy = 0.4
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 1.15
 	e.glow_enabled = true
-	e.glow_intensity = 0.9
 	e.glow_strength = 1.0
 	e.glow_bloom = 0.04
 	e.glow_hdr_threshold = 0.85
@@ -80,7 +93,6 @@ func _environment() -> void:
 		e.ssao_intensity = 2.5
 		e.ssr_enabled = true
 		e.volumetric_fog_enabled = true
-		e.volumetric_fog_density = 0.022
 		e.volumetric_fog_albedo = Color(0.6, 0.68, 0.8)
 		e.volumetric_fog_length = 48.0
 		e.volumetric_fog_anisotropy = 0.35
@@ -94,6 +106,20 @@ func _environment() -> void:
 	fill.light_energy = 0.22
 	fill.rotation = Vector3(-1.0, 0.6, 0.0)
 	add_child(fill)
+
+# Settings that are not read every frame. Called when a slider moves.
+func apply_look() -> void:
+	env.ambient_light_energy = T.v.ambient
+	env.tonemap_exposure = T.v.exposure
+	env.glow_intensity = T.v.glow
+	if env.volumetric_fog_enabled:
+		env.volumetric_fog_density = T.v.fog
+	else:
+		env.fog_density = float(T.v.fog) * 1.14
+	for f in level.fogs:
+		f.material.density = T.v.ground_fog
+	player.torch.light_energy = T.v.torch
+	hud.screen.set_shader_parameter("edges", T.v.edges)
 
 func _start() -> void:
 	if world:
@@ -133,14 +159,108 @@ func _start() -> void:
 	hud = Hud.new()
 	hud.game = self
 	add_child(hud)
+	apply_look()
 	for at in [Vector2(-3, -7), Vector2(-2, -8), Vector2(11, 1), Vector2(-11, 8), Vector2(2, 9)]:
 		_spawn("barrel", at)
+	# Something to shoot straight away.
+	_spawn("dummy", Vector2(2.0, -3.2))
+	_spawn("dummy", Vector2(7.5, -3.0))
+	_spawn("mover", Vector2(1.5, -8.0))
 
 func connect_link() -> void:
 	mode = "play"
 	hud.title.visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	hud.panel.visible = panel_open
+	_cursor()
 	sfx.play("spawn", -4.0, 1.4)
+
+func _cursor() -> void:
+	var free: bool = hud.panel.visible or mode != "play"
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if free else Input.MOUSE_MODE_HIDDEN
+
+# ---------------- sandbox ----------------
+
+func rebuild() -> void:
+	_start()
+	connect_link()
+
+# Get up again where you started, leaving everything else as it was.
+func respawn() -> void:
+	player.hp = 100.0
+	player.pos2 = Vector2.ZERO
+	player.vel = Vector2.ZERO
+	player.push = Vector2.ZERO
+	player.invuln = 1.5
+	player.cover = -1
+	player.travel = {}
+	player.visible = true
+	connect_link()
+
+func clear_all(type := "") -> void:
+	for e in enemies.duplicate():
+		if type == "" or e.type == type:
+			e.dead = true
+			enemies.erase(e)
+			e.queue_free()
+	for list in [bolts, grenades]:
+		for b in list:
+			b.n.queue_free()
+			if b.has("ring"):
+				b.ring.queue_free()
+		list.clear()
+	queue.clear()
+	wave_wait = 2.5
+
+func set_waves(on: bool) -> void:
+	waves_on = on
+	queue.clear()
+	wave = 0
+	wave_wait = 1.0
+
+func toggle(what: String) -> void:
+	if what == "waves_on":
+		set_waves(not waves_on)
+	else:
+		set(what, not get(what))
+
+# From the panel: somewhere near that you can see, clear of the panel and of you.
+func spawn_near(type: String) -> void:
+	var view := get_viewport().get_visible_rect().grow(-90.0)
+	var at := _spawn_point()
+	for i in 80:
+		var p: Vector2 = player.pos2 + Vector2.from_angle(randf() * TAU) * randf_range(4.0, 11.0)
+		var on_screen := camera.unproject_position(Vector3(p.x, 0.5, p.y))
+		if view.has_point(on_screen) and not (hud.panel.visible and hud.panel.get_global_rect().grow(40.0).has_point(on_screen)) and _clear(p):
+			at = p
+			break
+	spawn_at(type, at)
+
+func _clear(p: Vector2) -> bool:
+	if level.resolve(p, 1.0).distance_to(p) > 0.05:
+		return false
+	for e in enemies:
+		if e.pos2.distance_to(p) < e.radius + 0.9:
+			return false
+	return true
+
+# From the keyboard: where the crosshair is.
+func spawn_at_cursor(type: String) -> void:
+	if hud.over_panel():
+		spawn_near(type)
+		return
+	var on := crosshair()
+	var from := camera.project_ray_origin(on)
+	var dir := camera.project_ray_normal(on)
+	if dir.y < -0.01:
+		var hit := from + dir * (-from.y / dir.y)
+		spawn_at(type, level.resolve(Vector2(hit.x, hit.z), 1.0))
+
+func spawn_at(type: String, at: Vector2) -> void:
+	if enemies.size() >= 60:
+		hud.say("Too many. Clear some first", 1.2)
+		return
+	_spawn(type, at)
+	_spawn_flare(at)
 
 # ---------------- input ----------------
 
@@ -158,17 +278,36 @@ func _input(event: InputEvent) -> void:
 		if (click and event.button_index == MOUSE_BUTTON_LEFT) or pad == JOY_BUTTON_A or key == KEY_ENTER:
 			connect_link()
 		return
+	if key == KEY_TAB or key == KEY_T or pad == JOY_BUTTON_BACK:
+		panel_open = not panel_open
+		hud.panel.visible = panel_open
+		_cursor()
+	if event is InputEventMouseButton:
+		if event.pressed:
+			var on_panel: bool = hud.panel_has(event.position)
+			if event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+				held_by_panel = on_panel
+			if on_panel:
+				return
 	if mode == "dead":
-		if key == KEY_R or pad == JOY_BUTTON_A or (click and event.button_index == MOUSE_BUTTON_LEFT and not hud.over_panel()):
-			_start()
-			connect_link()
+		if key == KEY_R or pad == JOY_BUTTON_A or (click and event.button_index == MOUSE_BUTTON_LEFT):
+			respawn()
 		return
 	if key == KEY_ESCAPE or pad == JOY_BUTTON_START:
 		mode = "paused" if mode == "play" else "play"
-	elif mode == "paused" and click and not hud.over_panel():
+	elif mode == "paused" and click:
 		mode = "play"
-	if key == KEY_TAB or key == KEY_T or pad == JOY_BUTTON_BACK:
-		hud.panel.visible = not hud.panel.visible
+	if mode == "play":
+		if key >= KEY_3 and key <= KEY_9:
+			spawn_at_cursor(SPAWNS[key - KEY_3][0])
+		elif key == KEY_BACKSPACE:
+			clear_all()
+		elif key == KEY_F:
+			toggle("still")
+		elif key == KEY_V:
+			toggle("slow")
+		elif key == KEY_G:
+			toggle("god")
 	if pad == JOY_BUTTON_Y or (click and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]):
 		pressed["swap"] = true
 	if key == KEY_1 and player.gun != 0 or key == KEY_2 and player.gun != 1:
@@ -181,7 +320,7 @@ func _input(event: InputEvent) -> void:
 		pressed["cover"] = true
 	if key == KEY_C or key == KEY_CTRL or pad == JOY_BUTTON_B:
 		pressed["crouch"] = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if hud.panel.visible or mode == "paused" else Input.MOUSE_MODE_HIDDEN
+	_cursor()
 
 func _read_input() -> Dictionary:
 	var move := Vector2.ZERO
@@ -214,8 +353,8 @@ func _read_input() -> Dictionary:
 		if dir.y < -0.01:
 			var hit := from + dir * ((Player.GUN_Y - from.y) / dir.y)
 			aim = Vector2(hit.x, hit.z) - player.pos2
-		peek = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-		fire = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not hud.over_panel()
+		peek = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not held_by_panel
+		fire = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not held_by_panel
 	var lean := 0.0
 	if Input.is_physical_key_pressed(KEY_Q) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_LEFT):
 		lean -= 1.0
@@ -226,7 +365,7 @@ func _read_input() -> Dictionary:
 # A gentle pull toward enemies close to where the right stick points.
 func _assist(dir: Vector2) -> Vector2:
 	var best := dir
-	var best_angle := deg_to_rad(9.0)
+	var best_angle := deg_to_rad(float(T.v.pad_assist))
 	for e in enemies:
 		var to: Vector2 = e.pos2 - player.pos2
 		var a := absf(dir.angle_to(to))
@@ -254,7 +393,7 @@ func _move_bullets(delta: float) -> void:
 	# Cover beside anything standing tall does not protect it.
 	var open := []
 	for e in enemies:
-		if e.type == "drone" or e.type == "brute" or (e.type == "gunner" and not e.crouched):
+		if e.type == "drone" or e.type == "brute" or e.practice() or (e.type == "gunner" and not e.crouched):
 			open.append_array(level.near_cover(e.pos2))
 	for i in range(bullets.size() - 1, -1, -1):
 		var b: Dictionary = bullets[i]
@@ -278,10 +417,11 @@ func _move_bullets(delta: float) -> void:
 		b.gone += from.distance_to(end)
 		b.p = end
 		var n: MeshInstance3D = b.n
-		var length := minf(b.gone, 0.5 if b.pellet else 2.6)
+		var length := minf(b.gone, 0.5 if b.pellet else float(T.v.tracer_length))
 		n.visible = b.gone > 1.2
 		n.position = Vector3(end.x - b.d.x * length * 0.5, Player.GUN_Y, end.y - b.d.y * length * 0.5)
-		n.scale = Vector3(0.8 if b.pellet else 1.0, 1.0, maxf(length, 0.05))
+		var thick := float(T.v.tracer_width)
+		n.scale = Vector3((0.8 if b.pellet else 1.0) * thick, thick, maxf(length, 0.05))
 		if hit:
 			var at := Vector3(end.x, Player.GUN_Y, end.y)
 			var back := Vector3(-b.d.x, 0.2, -b.d.y)
@@ -374,7 +514,7 @@ func enemy_shot(from: Vector2, dir: Vector2, skip: Array = []) -> void:
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.rotation.y = atan2(-dir.x, -dir.y)
 	n.scale = Vector3(1.6, 1.6, 1.3)
-	bolts.append({"skip": skip, "n": n, "p": from, "v": dir * BOLT_SPEED, "life": 2.0})
+	bolts.append({"skip": skip, "n": n, "p": from, "v": dir * float(T.v.enemy_bullet), "life": 2.0})
 	fx.muzzle(n.position, Vector3(dir.x, 0, dir.y), false, Color(1.0, 0.25, 0.15))
 	fx.light(n.position, Color(1.0, 0.3, 0.2), 2.5, 5.0, 0.08)
 	sfx.play("enemy_shot", -6.0, 1.0, 0.1)
@@ -400,7 +540,7 @@ func _move_bolts(delta: float) -> void:
 
 # Lobbed at a player who stays ducked too long.
 func throw_grenade(from: Vector2) -> void:
-	grenade_wait = 9.0
+	grenade_wait = float(T.v.enemy_grenade)
 	var target: Vector2 = player.pos2
 	var n := Node3D.new()
 	world.add_child(n)
@@ -433,7 +573,8 @@ func _move_grenades(delta: float) -> void:
 func hurt_player(amount: float, dir: Vector2) -> void:
 	if player.invuln > 0.0 or mode != "play":
 		return
-	player.hp -= amount
+	if not god:
+		player.hp -= amount * float(T.v.enemy_damage)
 	player.invuln = 0.6
 	player.push += dir * 9.0
 	hud.hurt = 1.0
@@ -473,14 +614,18 @@ func _camera(delta: float, real: float) -> void:
 	else:
 		var size := get_viewport().get_visible_rect().size
 		var m := (get_viewport().get_mouse_position() - size / 2) / (size.y / 2)
-		lead = m.limit_length(1.0) * 3.2
+		lead = m.limit_length(1.0) * float(T.v.cam_lead)
+		if hud.panel.visible:
+			# Keep you in the middle of what the panel leaves free.
+			lead = ((get_viewport().get_mouse_position() - size / 2 - Vector2(hud.PANEL_WIDTH / 2, 0)) / (size.y / 2)).limit_length(1.0) * float(T.v.cam_lead)
 	# Aiming looks further down the barrel and closes in a little.
-	lead *= 1.0 + player.aim_blend * 0.9
-	camera.fov = 38.0 - player.aim_blend * 4.5
-	look = look.lerp(player.pos2 + lead, minf(1.0, delta * 7.0))
+	lead *= 1.0 + player.aim_blend * float(T.v.aim_look)
+	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom)
+	camera.h_offset = lerpf(camera.h_offset, -3.4 * float(T.v.cam_zoom) if hud.panel.visible else 0.0, minf(1.0, real * 8.0))
+	look = look.lerp(player.pos2 + lead, minf(1.0, delta * float(T.v.cam_follow)))
 	var amount := trauma * trauma * float(T.v.shake)
 	var jitter := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * amount * 0.55
-	camera.position = Vector3(look.x, 0, look.y) + CAM_OFFSET + Vector3(kick.x, 0, kick.y) + jitter
+	camera.position = Vector3(look.x, 0, look.y) + CAM_OFFSET * float(T.v.cam_zoom) + Vector3(kick.x, 0, kick.y) + jitter
 	camera.rotation.z = randf_range(-1, 1) * amount * 0.02
 
 # ---------------- waves ----------------
@@ -517,7 +662,7 @@ func _spawn_point() -> Vector2:
 	return at
 
 func _waves(delta: float) -> void:
-	var living := enemies.filter(func(e: Node) -> bool: return e.type != "barrel").size()
+	var living := enemies.filter(func(e: Node) -> bool: return e.type != "barrel" and not e.practice()).size()
 	if queue.is_empty() and living == 0:
 		wave_wait -= delta
 		if wave_wait <= 0.0:
@@ -531,11 +676,14 @@ func _waves(delta: float) -> void:
 		spawn_wait = 0.4
 		var at := _spawn_point()
 		_spawn(queue.pop_back(), at)
-		var p := Vector3(at.x, 0.8, at.y)
-		fx.flash(p, Color(0.8, 0.1, 0.3), 3.0, 0.5)
-		fx.light(p, Color(1.0, 0.15, 0.35), 2.5, 6.0, 0.6)
-		fx.spray(p, Vector3.UP, Color(0.9, 0.1, 0.3), 14, 7.0, 0.8, 0.4)
-		sfx.play("spawn", -14.0, 1.0, 0.2, 200)
+		_spawn_flare(at)
+
+func _spawn_flare(at: Vector2) -> void:
+	var p := Vector3(at.x, 0.8, at.y)
+	fx.flash(p, Color(0.8, 0.1, 0.3), 3.0, 0.5)
+	fx.light(p, Color(1.0, 0.15, 0.35), 2.5, 6.0, 0.6)
+	fx.spray(p, Vector3.UP, Color(0.9, 0.1, 0.3), 14, 7.0, 0.8, 0.4)
+	sfx.play("spawn", -14.0, 1.0, 0.2, 200)
 
 func _separate() -> void:
 	for i in enemies.size():
@@ -552,16 +700,17 @@ func _separate() -> void:
 				b.pos2 += fix * share
 
 func _process(delta: float) -> void:
-	var real := delta / maxf(Engine.time_scale, 0.001)
+	var real := minf(0.05, delta / maxf(Engine.time_scale, 0.001))
 	var frozen := Time.get_ticks_msec() < freeze_until
-	Engine.time_scale = 0.05 if frozen and mode == "play" else 1.0
+	Engine.time_scale = 0.05 if frozen and mode == "play" else (SLOW_SPEED if slow else 1.0)
 	var running := mode == "play" or mode == "dead"
 	world.process_mode = Node.PROCESS_MODE_INHERIT if mode != "paused" else Node.PROCESS_MODE_DISABLED
 	if running:
 		if mode == "play":
 			var input: Dictionary = bot.call() if bot.is_valid() else _read_input()
 			player.control(delta, input)
-			_waves(delta)
+			if waves_on:
+				_waves(delta)
 		pressed.clear()
 		for e in enemies.duplicate():
 			if not e.dead:

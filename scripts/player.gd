@@ -47,6 +47,9 @@ var reach := Vector2.ZERO
 var crouch_on := false
 var blind := 0.0
 var arms: Node3D
+# How far recoil has thrown the aim, in radians.
+var thrown := 0.0
+var beam_mat: StandardMaterial3D
 
 var torso: Node3D
 var hips: Node3D
@@ -128,7 +131,8 @@ func _ready() -> void:
 	torso.add_child(torch)
 	var line := BoxMesh.new()
 	line.size = Vector3(0.018, 0.018, 1.0)
-	beam = B.node(self, line, B.unshaded(Color(1.0, 0.15, 0.1, 0.55), true))
+	beam_mat = B.unshaded(Color(1.0, 0.15, 0.1, 0.55), true)
+	beam = B.node(self, line, beam_mat)
 	beam.top_level = true
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	beam.visible = false
@@ -138,18 +142,26 @@ func control(delta: float, input: Dictionary) -> void:
 	var move: Vector2 = input.move
 	var want_aim: Vector2 = input.aim
 	if want_aim.length() > 0.1:
-		aim = want_aim.normalized()
+		want_aim = want_aim.normalized().rotated(thrown)
+		if float(T.v.gun_swing) >= 60.0:
+			aim = want_aim
+		else:
+			aim = aim.rotated(aim.angle_to(want_aim) * minf(1.0, delta * float(T.v.gun_swing))).normalized()
+	thrown = lerpf(thrown, 0.0, minf(1.0, delta * float(T.v.aim_settle)))
+	mag = [int(T.v.carbine_mag), int(T.v.scatter_mag)]
+	for i in 2:
+		ammo[i] = mag[i] if game.endless_ammo else mini(ammo[i], mag[i])
 	invuln -= delta
 	dash_wait -= delta
 	fire_wait -= delta
 	bloom = maxf(0.0, bloom - delta * 3.5)
-	gun_kick = lerpf(gun_kick, 0.0, minf(1.0, delta * 16.0))
+	gun_kick = lerpf(gun_kick, 0.0, minf(1.0, delta * float(T.v.gun_return)))
 
 	last_move = move
 	if move.distance_to(held) > 0.35:
 		held = Vector2.ZERO
 	aiming = input.peek
-	aim_blend = lerpf(aim_blend, 1.0 if aiming else 0.0, minf(1.0, delta * 12.0))
+	aim_blend = lerpf(aim_blend, 1.0 if aiming else 0.0, minf(1.0, delta * float(T.v.aim_raise)))
 	offer = _find_offer(move)
 	if input.cover:
 		if not offer.is_empty():
@@ -163,8 +175,8 @@ func control(delta: float, input: Dictionary) -> void:
 	var up: bool = input.peek or lean_input != 0.0 or (input.fire and cover < 0)
 	if up:
 		if crouched:
-			fire_wait = maxf(fire_wait, 0.08)
-		stand_time = 0.14
+			fire_wait = maxf(fire_wait, float(T.v.pop_delay))
+		stand_time = float(T.v.pop_hold)
 	stand_time -= delta
 	var blind_now: bool = cover >= 0 and travel.is_empty() and input.fire and stand_time <= 0.0
 	if blind_now and blind < 0.5:
@@ -176,14 +188,14 @@ func control(delta: float, input: Dictionary) -> void:
 		crouch_on = false
 		travel = {}
 		dash_dir = move.normalized() if move.length() > 0.1 else aim
-		dash_time = 0.16
-		dash_wait = 0.75
-		invuln = maxf(invuln, 0.22)
+		dash_time = float(T.v.dash_time)
+		dash_wait = float(T.v.dash_wait)
+		invuln = maxf(invuln, dash_time + 0.06)
 		game.sfx.play("dash", -6.0)
 
 	if dash_time > 0.0:
 		dash_time -= delta
-		vel = dash_dir * 24.0
+		vel = dash_dir * float(T.v.dash_speed)
 		game.fx.spray(position + Vector3(0, 0.4, 0), Vector3(-dash_dir.x, 0.1, -dash_dir.y), Color(0.3, 0.8, 1.0), 2, 5.0, 0.4, 0.2)
 		if dash_time <= 0.0:
 			vel = dash_dir * float(T.v.move_speed)
@@ -192,8 +204,8 @@ func control(delta: float, input: Dictionary) -> void:
 	elif cover >= 0:
 		_move_in_cover(delta, move)
 	else:
-		var pace: float = float(T.v.move_speed) * (0.5 if crouch_on else (0.55 if aiming else 1.0))
-		vel = vel.move_toward(move.limit_length(1.0) * pace, delta * 70.0)
+		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming else 1.0))
+		vel = vel.move_toward(move.limit_length(1.0) * pace, delta * float(T.v.accel if move.length() > 0.1 else T.v.brake))
 		_auto_cover(delta, move)
 	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 12.0))
 	if not travel.is_empty():
@@ -208,7 +220,7 @@ func control(delta: float, input: Dictionary) -> void:
 	crouched = travel.is_empty() and stand_time <= 0.0 and (cover >= 0 or crouch_on)
 	_lean_body(delta)
 	hidden_time = hidden_time + delta if crouched else maxf(0.0, hidden_time - delta * 0.5)
-	duck = lerpf(duck, 1.0 if crouched else (0.75 if crouch_on else 0.0), minf(1.0, delta * 18.0))
+	duck = lerpf(duck, 1.0 if crouched else (0.75 if crouch_on else 0.0), minf(1.0, delta * float(T.v.duck_speed)))
 	_update_beam()
 
 	# Torso follows the aim; legs follow the movement.
@@ -224,19 +236,20 @@ func control(delta: float, input: Dictionary) -> void:
 	legs[1].rotation.x = -swing
 	torso.position.y = GUN_Y + absf(cos(step)) * 0.05 - duck * 0.45
 	hips.scale.y = 1.0 - duck * 0.5
-	gun_nodes[gun].position.z = -0.34 + gun_kick * 0.13
-	gun_nodes[gun].rotation.x = gun_kick * 0.09
-	gun_nodes[gun].rotation.z = randf_range(-0.05, 0.05) * gun_kick
+	var jump := gun_kick * float(T.v.gun_kick)
+	gun_nodes[gun].position.z = -0.34 + jump * 0.13
+	gun_nodes[gun].rotation.x = jump * 0.09
+	gun_nodes[gun].rotation.z = randf_range(-0.05, 0.05) * jump
 	# Blind fire holds the gun up over the cover.
 	arms.position = Vector3(0, blind * 0.78, -blind * 0.18)
-	torso.rotation.x = gun_kick * (0.07 if gun == 1 else 0.018)
+	torso.rotation.x = jump * (0.07 if gun == 1 else 0.018)
 	# Bend at the hips into a lean.
 	var right := Vector3(cos(torso.rotation.y), 0, -sin(torso.rotation.y))
 	var side := Vector2(-aim.y, aim.x)
 	var across := reach.dot(side)
 	torso.position.x = right.x * across
 	torso.position.z = right.z * across
-	torso.rotation.z = -tilt * 0.42
+	torso.rotation.z = -tilt * float(T.v.lean_tilt)
 
 	if input.swap:
 		gun = 1 - gun
@@ -281,15 +294,15 @@ func _find_offer(move: Vector2) -> Dictionary:
 		# Already in cover: only offer another piece, in the direction you push.
 		if not pushing or move.normalized().dot(cover_normal) < -0.9:
 			return {}
-		return level.best_spot(pos2, toward, true, _threats(), RADIUS, 9.5, cover)
-	return level.best_spot(pos2, toward, false, _threats(), RADIUS, 6.5)
+		return level.best_spot(pos2, toward, true, _threats(), RADIUS, float(T.v.cover_jump), cover)
+	return level.best_spot(pos2, toward, false, _threats(), RADIUS, float(T.v.cover_reach))
 
 func _go_to(spot: Dictionary) -> void:
 	var from := pos2
 	cover = -1
 	lean = Vector2.ZERO
 	var length := from.distance_to(spot.p)
-	travel = {"from": from, "spot": spot, "t": 0.0, "time": clampf(length / 17.0, 0.08, 0.5)}
+	travel = {"from": from, "spot": spot, "t": 0.0, "time": clampf(length / float(T.v.cover_dash), 0.08, 1.2)}
 	game.fx.smoke(position + Vector3(0, 0.3, 0), 0.9, 0.5)
 	game.sfx.play("dash", -10.0, 0.8)
 
@@ -340,7 +353,7 @@ func _auto_cover(delta: float, move: Vector2) -> void:
 			var near: Vector2 = Geometry2D.get_closest_point_to_segment(pos2, face.a, face.b)
 			if near.distance_to(pos2) < 0.25 and move.normalized().dot(-face.n) > 0.85:
 				press_time += delta
-				if press_time > 0.16:
+				if press_time > float(T.v.cover_stick):
 					press_time = 0.0
 					_enter({"i": i, "p": near, "n": face.n})
 				return
@@ -356,7 +369,7 @@ func _move_in_cover(delta: float, move: Vector2) -> void:
 	var level: Node = game.level
 	if held == Vector2.ZERO and move.dot(cover_normal) > 0.7:
 		away_time += delta
-		if away_time > 0.16:
+		if away_time > float(T.v.cover_leave):
 			_leave_cover()
 			return
 	else:
@@ -372,7 +385,7 @@ func _move_in_cover(delta: float, move: Vector2) -> void:
 			turn += cover_normal * (cover_normal.abs().dot(w.size) / 2.0)
 			_go_to({"i": cover, "p": turn, "n": side})
 		slide = 0.0
-	vel = vel.move_toward(f.t * slide * float(T.v.move_speed) * 0.7, delta * 70.0)
+	vel = vel.move_toward(f.t * slide * float(T.v.move_speed) * float(T.v.cover_slide), delta * float(T.v.accel))
 
 # Near an end of the cover, aiming past it leans you out round the corner.
 func _wanted_lean() -> Vector2:
@@ -400,8 +413,8 @@ func _wanted_lean() -> Vector2:
 
 # The upper body swings out to the side while Q or E is held.
 func _lean_body(delta: float) -> void:
-	tilt = lerpf(tilt, lean_input if travel.is_empty() and dash_time <= 0.0 else 0.0, minf(1.0, delta * 13.0))
-	var want := Vector2(-aim.y, aim.x) * tilt * 0.7
+	tilt = lerpf(tilt, lean_input if travel.is_empty() and dash_time <= 0.0 else 0.0, minf(1.0, delta * float(T.v.lean_speed)))
+	var want := Vector2(-aim.y, aim.x) * tilt * float(T.v.lean_reach)
 	# Do not lean into a wall.
 	reach = game.level.resolve(pos2 + want, 0.2) - pos2
 
@@ -415,7 +428,9 @@ func hit_radius() -> float:
 	return 0.36 if crouch_on or cover >= 0 else RADIUS
 
 func _update_beam() -> void:
-	beam.visible = aim_blend > 0.5 and reload_time <= 0.0
+	beam.visible = aim_blend > 0.5 and reload_time <= 0.0 and float(T.v.laser) > 0.0
+	beam_mat.albedo_color = Color(1.0, 0.15, 0.1) * maxf(1.0, float(T.v.laser))
+	beam_mat.albedo_color.a = minf(1.0, 0.55 * float(T.v.laser))
 	if not beam.visible:
 		return
 	var from := muzzle.global_position
@@ -431,30 +446,36 @@ func _update_beam() -> void:
 	var d3 := Vector3(aim.x, 0, aim.y)
 	beam.global_transform = Transform3D(Basis.looking_at(d3).scaled_local(Vector3(1, 1, length)), from + d3 * length * 0.5)
 
+func reload_length() -> float:
+	return (0.95 if gun == 0 else 1.15) * float(T.v.reload)
+
 func _reload() -> void:
-	reload_time = 0.95 if gun == 0 else 1.15
+	reload_time = reload_length()
 	game.sfx.play("reload", -3.0, 0.8)
 	for i in (3 if gun == 0 else 2):
 		game.fx.shell(muzzle.global_position, Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * 0.2, gun == 1)
 
 func _fire() -> void:
 	var big := gun == 1
-	ammo[gun] -= 1
+	if not game.endless_ammo:
+		ammo[gun] -= 1
 	fire_wait += 1.0 / float(T.v.scatter_rate if big else T.v.carbine_rate)
 	fire_wait = maxf(fire_wait, 0.0)
 	var m := muzzle.global_position
 	var d3 := Vector3(aim.x, 0, aim.y)
 	# Bullets start at the robot's chest so nothing point-blank can be missed.
 	var start := hit_point() + Vector2(-aim.y, aim.x) * 0.25
-	var loose := 1.0 + blind * 3.5
+	var loose := 1.0 + blind * float(T.v.blind_spread)
 	if crouch_on and cover < 0:
 		loose *= 0.7
 	if big:
-		for i in 9:
-			var a := deg_to_rad(((i - 4) * 3.4 + randf_range(-2.0, 2.0)) * (0.6 if aiming else 1.15) * (1.0 + blind * 0.8))
+		var pellets := int(T.v.scatter_pellets)
+		var width := float(T.v.scatter_width)
+		for i in pellets:
+			var a := deg_to_rad((width * (float(i) / maxf(pellets - 1, 1) - 0.5) + randf_range(-2.0, 2.0)) * (0.6 if aiming else 1.15) * (1.0 + blind * 0.8))
 			game.bullet(start, aim.rotated(a), float(T.v.bullet_speed) * randf_range(0.85, 1.05), float(T.v.scatter_damage), 5.5, 0.22, true)
 	else:
-		var spread := deg_to_rad(float(T.v.carbine_spread) * (1.0 + bloom * 1.8) * (0.25 if aiming else 1.8) * loose)
+		var spread := deg_to_rad(float(T.v.carbine_spread) * (1.0 + bloom * float(T.v.bloom)) * (float(T.v.aim_tight) if aiming else float(T.v.hip_loose)) * loose)
 		game.bullet(start, aim.rotated(randf_range(-spread, spread)), float(T.v.bullet_speed), float(T.v.carbine_damage), 4.0, 0.6, false)
 		bloom = minf(1.0, bloom + 0.16)
 	var side := Vector3(-aim.y, 0, aim.x)
@@ -463,6 +484,7 @@ func _fire() -> void:
 	game.fx.light(m + Vector3(0, 0.35, 0), Color(1.0, 0.72, 0.4), 6.5 * float(T.v.flash) * (1.6 if big else 1.0), 10.0 if big else 7.5, 0.06)
 	game.fx.spray(m, d3, Color(1.0, 0.65, 0.2), 7 if big else 2, 16.0, 0.3, 0.12)
 	gun_kick = 1.0
+	thrown = clampf(thrown + deg_to_rad(float(T.v.aim_throw)) * randf_range(-1.0, 1.0) * (2.5 if big else 1.0), -0.6, 0.6)
 	push -= aim * (7.0 if big else 0.7) * float(T.v.recoil_push)
 	game.camera_kick(-aim * (0.55 if big else 0.13), 0.34 if big else 0.09)
 	if big:

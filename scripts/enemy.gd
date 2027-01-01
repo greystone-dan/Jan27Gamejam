@@ -1,10 +1,13 @@
 extends Node3D
-# Four enemy types and an explosive barrel.
+# Four enemy types, an explosive barrel and practice targets.
 #  gunner:  a rifle robot that runs to cover, ducks, pops up and fires bursts
 #  drone:   a floating robot that keeps its distance and fires slow bolts
 #  crawler: flesh with tentacles that rushes and lunges
 #  brute:   flesh fused into a machine frame; winds up, then charges
 #  barrel:  does not move; explodes
+#  dummy:   a practice target that cannot die and shows the damage you deal
+#  mover:   the same, sliding from side to side
+const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
 
 const STATS := {
@@ -13,6 +16,8 @@ const STATS := {
 	"crawler": {"hp": 38.0, "r": 0.48, "speed": 6.0, "mass": 0.8, "y": 0.5},
 	"brute": {"hp": 320.0, "r": 0.95, "speed": 2.6, "mass": 4.5, "y": 1.1},
 	"barrel": {"hp": 30.0, "r": 0.5, "speed": 0.0, "mass": 100.0, "y": 0.7},
+	"dummy": {"hp": 1.0, "r": 0.48, "speed": 0.0, "mass": 4.0, "y": 0.9},
+	"mover": {"hp": 1.0, "r": 0.48, "speed": 3.5, "mass": 4.0, "y": 0.9},
 }
 
 var type := "drone"
@@ -38,6 +43,13 @@ var spot := Vector2.ZERO
 var burst := 0
 var upper: Node3D
 var flanker := false
+# Practice targets: where they stand, how far they have been knocked, and damage taken.
+var home := Vector2.ZERO
+var start := Vector2.ZERO
+var knocked := Vector2.ZERO
+var taken := 0.0
+var taken_time := 0.0
+var quiet := 9.0
 
 var body: Node3D
 var legs: Array[Node3D] = []
@@ -64,14 +76,19 @@ func setup(kind: String, at: Vector2) -> void:
 	strafe = 1.0 if randf() < 0.5 else -1.0
 	time = randf() * 10.0
 	cooldown = randf_range(0.8, 2.2)
-	flanker = randf() < 0.3
+	flanker = randf() < float(T.v.enemy_flank)
+	home = at
+	start = at
 	if kind == "barrel":
 		born = 0.0
 	body = Node3D.new()
 	add_child(body)
 	flash_mat = B.unshaded(Color(1.6, 1.5, 1.4))
-	call("_build_" + kind)
+	call("_build_" + ("dummy" if practice() else kind))
 	_collect(body)
+
+func practice() -> bool:
+	return type == "dummy" or type == "mover"
 
 func _collect(n: Node) -> void:
 	for c in n.get_children():
@@ -145,7 +162,7 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 					# Nothing free: stand and fight.
 					if cooldown <= 0.0 and dist < 14.0:
 						state = "peek"
-						timer = 0.5
+						timer = float(T.v.enemy_warn)
 					return dir if dist > 9.0 else Vector2.ZERO
 			if pos2.distance_to(spot) < 0.35 or timer <= 0.0:
 				state = "hide"
@@ -170,27 +187,27 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 				for e in game.enemies:
 					if e != self and e.type == "gunner" and (e.state == "peek" or e.state == "fire"):
 						firing += 1
-				if firing >= 2:
+				if firing >= int(T.v.enemy_guns):
 					timer = 0.3
 					return want
 				state = "peek"
-				timer = 0.55
+				timer = float(T.v.enemy_warn)
 				game.sfx.play("click", -8.0, 1.8)
 		"peek":
-			eye_mat.emission_energy_multiplier = 3.0 + (0.55 - timer) * 14.0
+			eye_mat.emission_energy_multiplier = 3.0 + (1.0 - timer / float(T.v.enemy_warn)) * 7.7
 			if timer <= 0.0:
 				state = "fire"
-				burst = 3
+				burst = int(T.v.enemy_burst)
 				timer = 0.0
 		"fire":
 			if timer <= 0.0:
 				if burst > 0:
 					burst -= 1
-					timer = 0.16
+					timer = float(T.v.enemy_gap)
 					# Lead a moving target.
-					var ahead: Vector2 = game.player.pos2 + game.player.vel * (dist / 27.0) * 0.8
+					var ahead: Vector2 = game.player.pos2 + game.player.vel * (dist / float(T.v.enemy_bullet)) * 0.8
 					var at_you := (ahead - pos2).normalized()
-					game.enemy_shot(pos2 + at_you * 0.7, at_you.rotated(randf_range(-0.05, 0.05)), game.level.near_cover(pos2))
+					game.enemy_shot(pos2 + at_you * 0.7, at_you.rotated(deg_to_rad(float(T.v.enemy_miss)) * randf_range(-1.0, 1.0)), game.level.near_cover(pos2))
 				else:
 					eye_mat.emission_energy_multiplier = 3.0
 					cooldown = randf_range(1.0, 2.0)
@@ -255,8 +272,52 @@ func _build_barrel() -> void:
 	B.tube(body, 0.48, 0.48, 0.14, B.mat(Color(0.25, 0.18, 0.02), 0, 1, Color(1.0, 0.7, 0.05), 1.3), Vector3(0, 0.25, 0))
 	B.tube(body, 0.47, 0.47, 0.1, B.mat(Color(0.1, 0.1, 0.1), 0.6, 0.4), Vector3(0, -0.4, 0))
 
+# A round target on a post, with a head.
+func _build_dummy() -> void:
+	var pale := B.mat(Color(0.72, 0.68, 0.58), 0.0, 0.7, Color(0.3, 0.26, 0.18), 0.4)
+	var ring := B.mat(Color(0.5, 0.06, 0.03), 0.0, 0.6, Color(1.0, 0.2, 0.08), 1.2)
+	var dark := B.mat(Color(0.1, 0.1, 0.11), 0.6, 0.45)
+	B.tube(body, 0.36, 0.42, 0.1, dark, Vector3(0, -0.84, 0))
+	B.tube(body, 0.06, 0.06, 0.9, dark, Vector3(0, -0.45, 0))
+	B.box(body, Vector3(0.74, 0.78, 0.26), pale, Vector3(0, 0.1, 0))
+	B.ball(body, 0.21, pale, Vector3(0, 0.7, 0))
+	for side in [-1.0, 1.0]:
+		B.tube(body, 0.22, 0.22, 0.02, ring, Vector3(0, 0.12, 0.14 * side), Vector3(PI / 2, 0, 0))
+		B.tube(body, 0.12, 0.12, 0.03, pale, Vector3(0, 0.12, 0.14 * side), Vector3(PI / 2, 0, 0))
+	if type == "mover":
+		B.box(body, Vector3(0.9, 0.1, 0.3), ring, Vector3(0, -0.72, 0))
+
+func _practice(delta: float, game: Node) -> void:
+	quiet += delta
+	taken_time += delta if quiet < 1.0 else 0.0
+	if type == "mover" and not game.still:
+		var ahead := home + Vector2(strafe * speed * float(T.v.enemy_speed) * delta, 0)
+		if absf(ahead.x - start.x) > 3.5 or game.level.resolve(ahead, radius).distance_to(ahead) > 0.01:
+			strafe = -strafe
+		else:
+			home = ahead
+	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
+	knocked = knocked.lerp(Vector2.ZERO, minf(1.0, delta * 5.0)) + push * delta
+	pos2 = game.level.resolve(home + knocked, radius)
+	position.y = height
+	# Rock back when hit.
+	var flat: Vector2 = (-knocked).rotated(rotation.y)
+	body.rotation.x = clampf(-flat.y * 0.9, -0.5, 0.5)
+	body.rotation.z = clampf(flat.x * 0.9, -0.5, 0.5)
+	var to: Vector2 = game.player.pos2 - pos2
+	rotation.y = atan2(-to.x, -to.y)
+
 func damage(amount: float, dir: Vector2, force: float) -> bool:
-	hp -= amount
+	if practice():
+		if quiet > 1.5:
+			taken = 0.0
+			taken_time = 0.0
+		quiet = 0.0
+		taken += amount
+		hit_flash = 0.07
+		push += dir * force / mass * 1.5
+		return false
+	hp -= amount / (1.0 if type == "barrel" else float(T.v.enemy_health))
 	hit_flash = 0.07
 	push += dir * force / mass
 	if type != "barrel" and (type != "brute" or amount > 30.0):
@@ -277,6 +338,15 @@ func think(delta: float, game: Node) -> void:
 		position.y = height * k
 		return
 	if type == "barrel":
+		position.y = height
+		return
+	if practice():
+		_practice(delta, game)
+		return
+	if game.still:
+		# Frozen from the sandbox panel: still gets shoved about, does nothing.
+		push = push.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
+		pos2 = game.level.resolve(pos2 + push * delta, radius)
 		position.y = height
 		return
 
@@ -350,7 +420,7 @@ func think(delta: float, game: Node) -> void:
 				game.hurt_player(22.0 if state == "charge" else 12.0, dir)
 
 	if state == "move":
-		var target := want * speed * (0.15 if stagger > 0.0 else 1.0)
+		var target := want * speed * float(T.v.enemy_speed) * (0.15 if stagger > 0.0 else 1.0)
 		vel = vel.lerp(target, minf(1.0, delta * 8.0))
 	else:
 		if type == "gunner":

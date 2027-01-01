@@ -15,4 +15,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Smarter cover: marker for where you will go, jump cover to cover, slide round corners, lean out, arrows for who can hit you. Gunners flank, lead shots and throw grenades if you stay down.
 - Q and E lean (in or out of cover), blind fire over or round cover, C to crouch.
 - Guns rebuilt with real parts, star muzzle flash, thin tracers, layered gunshot sounds; enemy fire is fast tracer rounds.
-- Next: play it and tune the shooting and cover.
+- Turned the demo into a sandbox: spawn any enemy, practice dummies that show damage, freeze, slow motion, cannot die, endless ammo; waves are now a switch.
+- The Tab panel has about 80 sliders in groups (guns, recoil, movement, aim and lean, cover, enemies, look), four feel presets, three save slots and undo. Settings are kept between runs.
+- Next: cover made of glass, wood, concrete and metal that breaks.

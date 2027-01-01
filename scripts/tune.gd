@@ -1,38 +1,188 @@
 extends RefCounted
-# Every number that shapes how shooting feels, in one place.
-# The in-game tuning panel (Tab or T) edits these live.
+# Every number that shapes how the game feels, in one place.
+# The sandbox panel (Tab or T) edits these live and keeps them between runs.
 
-static var v := {
-	"move_speed": 7.5,
-	"carbine_rate": 11.0,
-	"carbine_damage": 11.0,
-	"carbine_spread": 1.6,
-	"bullet_speed": 70.0,
-	"scatter_rate": 1.5,
-	"scatter_damage": 9.0,
-	"shake": 1.0,
-	"cam_kick": 1.0,
-	"recoil_push": 1.0,
-	"knockback": 1.0,
-	"hitstop": 1.0,
-	"flash": 1.0,
-	"volume": 0.8,
-}
-
-# name, label, min, max, step
-const SLIDERS := [
-	["carbine_rate", "Carbine shots per second", 4.0, 20.0, 0.5],
-	["carbine_damage", "Carbine damage", 4.0, 30.0, 1.0],
-	["carbine_spread", "Carbine spread (degrees)", 0.0, 8.0, 0.2],
-	["bullet_speed", "Bullet speed", 30.0, 140.0, 5.0],
-	["scatter_rate", "Scattergun shots per second", 0.6, 4.0, 0.1],
-	["scatter_damage", "Scattergun pellet damage", 3.0, 20.0, 1.0],
-	["shake", "Screen shake", 0.0, 2.5, 0.1],
-	["cam_kick", "Camera kick", 0.0, 2.5, 0.1],
-	["recoil_push", "Recoil pushes robot", 0.0, 3.0, 0.1],
-	["knockback", "Enemy knockback", 0.0, 3.0, 0.1],
-	["hitstop", "Hit freeze", 0.0, 3.0, 0.1],
-	["flash", "Muzzle flash light", 0.0, 2.5, 0.1],
-	["move_speed", "Robot speed", 4.0, 12.0, 0.25],
-	["volume", "Volume", 0.0, 1.0, 0.05],
+# Group name, then rows of: name, starting value, label, min, max, step
+const GROUPS := [
+	["Guns", [
+		["carbine_rate", 11.0, "Carbine shots per second", 4.0, 20.0, 0.5],
+		["carbine_damage", 11.0, "Carbine damage", 2.0, 40.0, 1.0],
+		["carbine_spread", 1.6, "Carbine spread (degrees)", 0.0, 8.0, 0.1],
+		["bloom", 1.8, "Spread growth while firing", 0.0, 6.0, 0.1],
+		["carbine_mag", 32.0, "Carbine magazine", 5.0, 100.0, 1.0],
+		["scatter_rate", 1.5, "Scattergun shots per second", 0.6, 5.0, 0.1],
+		["scatter_damage", 9.0, "Scattergun pellet damage", 2.0, 25.0, 1.0],
+		["scatter_pellets", 9.0, "Scattergun pellets", 3.0, 20.0, 1.0],
+		["scatter_width", 27.0, "Scattergun width (degrees)", 4.0, 60.0, 1.0],
+		["scatter_mag", 6.0, "Scattergun shells", 2.0, 16.0, 1.0],
+		["reload", 1.0, "Reload time", 0.3, 2.5, 0.05],
+		["bullet_speed", 70.0, "Bullet speed", 30.0, 200.0, 5.0],
+		["tracer_length", 2.6, "Tracer length", 0.5, 8.0, 0.1],
+		["tracer_width", 1.0, "Tracer thickness", 0.5, 4.0, 0.1],
+	]],
+	["Recoil", [
+		["gun_kick", 1.0, "Gun jumps back", 0.0, 4.0, 0.1],
+		["gun_return", 16.0, "Gun settles (higher is faster)", 4.0, 40.0, 1.0],
+		["aim_throw", 0.0, "Recoil throws your aim (degrees)", 0.0, 6.0, 0.1],
+		["aim_settle", 9.0, "Aim recovers (higher is faster)", 2.0, 25.0, 0.5],
+		["recoil_push", 1.0, "Recoil pushes you", 0.0, 4.0, 0.1],
+		["cam_kick", 1.0, "Camera kick", 0.0, 4.0, 0.1],
+		["shake", 1.0, "Screen shake", 0.0, 3.0, 0.1],
+		["flash", 1.0, "Muzzle flash light", 0.0, 4.0, 0.1],
+		["hitstop", 1.0, "Hit freeze", 0.0, 3.0, 0.1],
+		["knockback", 1.0, "Enemy knockback", 0.0, 4.0, 0.1],
+	]],
+	["Move", [
+		["move_speed", 7.5, "Run speed", 3.0, 14.0, 0.25],
+		["accel", 70.0, "Speeding up (higher is snappier)", 8.0, 120.0, 2.0],
+		["brake", 70.0, "Stopping (higher is snappier)", 8.0, 120.0, 2.0],
+		["aim_pace", 0.55, "Speed while aiming", 0.2, 1.0, 0.05],
+		["crouch_pace", 0.5, "Speed while crouched", 0.2, 1.0, 0.05],
+		["dash_speed", 24.0, "Dash speed", 10.0, 45.0, 1.0],
+		["dash_time", 0.16, "Dash length (seconds)", 0.05, 0.4, 0.01],
+		["dash_wait", 0.75, "Wait between dashes (seconds)", 0.2, 3.0, 0.05],
+		["cam_zoom", 1.0, "Camera distance", 0.6, 1.8, 0.05],
+		["cam_follow", 7.0, "Camera follow (higher is tighter)", 1.0, 25.0, 0.5],
+		["cam_lead", 3.2, "Camera looks toward cursor", 0.0, 8.0, 0.2],
+	]],
+	["Aim + lean", [
+		["aim_tight", 0.25, "Spread while aiming", 0.0, 1.0, 0.05],
+		["hip_loose", 1.8, "Spread from the hip", 0.5, 5.0, 0.1],
+		["aim_raise", 12.0, "How fast you aim", 2.0, 30.0, 1.0],
+		["gun_swing", 60.0, "Gun turn speed (60 is instant)", 4.0, 60.0, 1.0],
+		["aim_zoom", 4.5, "Aim zoom", 0.0, 14.0, 0.5],
+		["aim_look", 0.9, "Aim looks further ahead", 0.0, 3.0, 0.1],
+		["laser", 1.0, "Laser brightness", 0.0, 3.0, 0.1],
+		["lean_reach", 0.7, "Lean distance", 0.2, 1.5, 0.05],
+		["lean_speed", 13.0, "Lean speed", 3.0, 30.0, 1.0],
+		["lean_tilt", 0.42, "Body tilt when leaning", 0.0, 1.0, 0.02],
+		["pad_assist", 9.0, "Gamepad aim help (degrees)", 0.0, 25.0, 1.0],
+	]],
+	["Cover", [
+		["cover_reach", 6.5, "Reach of Space from the open", 2.0, 12.0, 0.5],
+		["cover_jump", 9.5, "Reach of Space, cover to cover", 3.0, 16.0, 0.5],
+		["cover_dash", 17.0, "Speed of the slide into cover", 6.0, 35.0, 1.0],
+		["cover_slide", 0.7, "Speed along cover", 0.2, 1.5, 0.05],
+		["cover_stick", 0.16, "Push time to enter (seconds)", 0.0, 0.8, 0.02],
+		["cover_leave", 0.16, "Pull time to leave (seconds)", 0.0, 0.8, 0.02],
+		["duck_speed", 18.0, "Ducking and standing speed", 4.0, 40.0, 1.0],
+		["pop_delay", 0.08, "Delay before first shot up", 0.0, 0.5, 0.02],
+		["pop_hold", 0.14, "Stay up after firing (seconds)", 0.0, 1.0, 0.02],
+		["blind_spread", 3.5, "Blind fire extra spread", 0.0, 10.0, 0.5],
+	]],
+	["Enemies", [
+		["enemy_health", 1.0, "Health", 0.2, 5.0, 0.1],
+		["enemy_damage", 1.0, "Damage to you", 0.0, 5.0, 0.1],
+		["enemy_speed", 1.0, "Speed", 0.2, 2.5, 0.1],
+		["enemy_warn", 0.55, "Gunner warning before firing", 0.1, 2.0, 0.05],
+		["enemy_burst", 3.0, "Gunner shots per burst", 1.0, 12.0, 1.0],
+		["enemy_gap", 0.16, "Time between burst shots", 0.05, 0.5, 0.01],
+		["enemy_miss", 2.9, "Gunner inaccuracy (degrees)", 0.0, 15.0, 0.1],
+		["enemy_bullet", 27.0, "Enemy bullet speed", 8.0, 80.0, 1.0],
+		["enemy_guns", 2.0, "Gunners firing at once", 1.0, 8.0, 1.0],
+		["enemy_flank", 0.3, "How many gunners flank", 0.0, 1.0, 0.05],
+		["enemy_grenade", 9.0, "Seconds between grenades", 2.0, 40.0, 1.0],
+	]],
+	["Look", [
+		["ambient", 0.4, "Background light", 0.0, 2.0, 0.05],
+		["exposure", 1.15, "Brightness", 0.5, 2.5, 0.05],
+		["lamps", 1.0, "Lamps", 0.0, 4.0, 0.1],
+		["torch", 7.0, "Your torch", 0.0, 25.0, 0.5],
+		["glow", 0.9, "Glow", 0.0, 3.0, 0.1],
+		["fog", 0.022, "Fog", 0.0, 0.1, 0.002],
+		["ground_fog", 0.22, "Ground fog", 0.0, 1.0, 0.02],
+		["sparks", 1.0, "Number of sparks", 0.0, 4.0, 0.1],
+		["spark_life", 1.0, "How long sparks last", 0.3, 4.0, 0.1],
+		["smoke", 1.0, "Smoke", 0.0, 3.0, 0.1],
+		["edges", 0.9, "Dark screen edges", 0.0, 1.0, 0.05],
+		["volume", 0.8, "Volume", 0.0, 1.0, 0.05],
+	]],
 ]
+
+# Starting points for feel. Anything not listed goes back to its starting value;
+# the Look group is never touched.
+const PRESETS := {
+	"Default": {},
+	"Heavy": {
+		"carbine_rate": 7.5, "carbine_damage": 19.0, "bloom": 2.6, "scatter_rate": 1.0, "scatter_damage": 14.0,
+		"reload": 1.35, "gun_kick": 1.8, "gun_return": 10.0, "aim_throw": 1.4, "aim_settle": 6.0, "recoil_push": 1.7,
+		"cam_kick": 1.7, "shake": 1.4, "flash": 1.5, "hitstop": 1.3, "knockback": 1.8, "move_speed": 5.75,
+		"accel": 32.0, "brake": 28.0, "gun_swing": 16.0, "aim_raise": 8.0, "dash_speed": 20.0, "dash_wait": 1.2,
+		"lean_speed": 8.0, "duck_speed": 11.0, "cover_dash": 13.0, "pop_delay": 0.14},
+	"Snappy": {
+		"carbine_rate": 14.0, "carbine_damage": 9.0, "bloom": 1.2, "scatter_rate": 2.2, "reload": 0.7,
+		"bullet_speed": 110.0, "gun_kick": 0.8, "gun_return": 26.0, "recoil_push": 0.5, "shake": 0.7,
+		"hitstop": 0.6, "move_speed": 9.5, "accel": 120.0, "brake": 120.0, "aim_pace": 0.7, "dash_speed": 30.0,
+		"dash_wait": 0.45, "cam_follow": 11.0, "aim_raise": 20.0, "lean_speed": 22.0, "duck_speed": 30.0,
+		"cover_dash": 25.0, "pop_delay": 0.02},
+	"Tactical": {
+		"carbine_rate": 10.0, "carbine_damage": 24.0, "bloom": 2.8, "hip_loose": 3.2, "aim_tight": 0.1,
+		"bullet_speed": 130.0, "reload": 1.4, "aim_throw": 0.8, "gun_kick": 1.3, "shake": 0.6, "cam_kick": 1.2,
+		"hitstop": 0.3, "move_speed": 5.5, "accel": 46.0, "brake": 50.0, "aim_pace": 0.45, "crouch_pace": 0.4,
+		"gun_swing": 28.0, "aim_zoom": 7.0, "aim_look": 1.5, "lean_reach": 0.85, "dash_wait": 1.6,
+		"enemy_damage": 2.5, "enemy_bullet": 45.0, "enemy_miss": 4.0, "enemy_warn": 0.7},
+}
+const SLOTS := 3
+
+static var defaults := _starting()
+static var v: Dictionary = defaults.duplicate()
+static var slots := {}
+static var path := "user://sandbox.json"
+# What the sliders were before the last preset, load, paste or reset.
+static var before := {}
+
+static func _starting() -> Dictionary:
+	var d := {}
+	for group in GROUPS:
+		for row in group[1]:
+			d[row[0]] = row[1]
+	return d
+
+# Only what differs from the starting values, so later changes to those still come through.
+static func altered(from: Dictionary = v) -> Dictionary:
+	var d := {}
+	for key in from:
+		if not is_equal_approx(float(from[key]), float(defaults[key])):
+			d[key] = from[key]
+	return d
+
+# Take known settings from saved or pasted data, kept inside the slider limits.
+static func clean(data: Variant) -> Dictionary:
+	var d := {}
+	if not data is Dictionary:
+		return d
+	for group in GROUPS:
+		for row in group[1]:
+			var x: Variant = data.get(row[0])
+			if x is float or x is int:
+				d[row[0]] = clampf(float(x), row[3], row[4])
+	return d
+
+# Replace every setting; anything missing goes back to its starting value.
+static func use(settings: Dictionary) -> void:
+	before = v.duplicate()
+	for key in defaults:
+		v[key] = settings.get(key, defaults[key])
+
+static func use_preset(name: String) -> void:
+	var d: Dictionary = PRESETS[name].duplicate()
+	for row in GROUPS[-1][1]:
+		d[row[0]] = v[row[0]]
+	use(d)
+
+static func save() -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"now": altered(), "slots": slots}, "  "))
+
+static func restore() -> void:
+	if not FileAccess.file_exists(path):
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not data is Dictionary:
+		return
+	v.merge(clean(data.get("now")), true)
+	var kept: Variant = data.get("slots")
+	if kept is Dictionary:
+		for name in kept:
+			slots[name] = clean(kept[name])
