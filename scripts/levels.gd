@@ -40,7 +40,7 @@ const ROOMS := {
 				[AMBER, 12.0, Vector3(-5, 10, 16), Vector3(-4, 0, 10), 25.0]],
 			"lamps": [[Vector3(6, 2.6, -3.0), AMBER, 2.2, 5.0, 3.0], [Vector3(-13.5, 2.6, 6.4), AMBER, 2.2, 5.0, 5.0], [Vector3(15, 2.8, 11), GREEN, 2.0, 5.0, -1.0]]}},
 	"drop": {
-		"name": "Level 2: The drop", "goal": "", "cable": 20.0,
+		"name": "Level 2: The drop", "goal": "", "cable": 25.0,
 		"gaps": [Rect2(-20, -5, 40, 5), Rect2(-20, 5.5, 40, 4)],
 		"rings": [Vector2(-5, 1.6), Vector2(6, 10.8)], "sockets": [Vector2(1, 2.8)], "pad": Vector2(-13.5, 11.8),
 		"covers": [["concrete", Vector2(3, -8.5), Vector2(2.5, 0.7)], ["metal", Vector2(5.5, 2.7), Vector2(0.7, 3.0)], ["concrete", Vector2(-9, 2.7), Vector2(0.7, 2.5)], ["glass", Vector2(-2, 3.6), Vector2(3.0, 0.14)],
