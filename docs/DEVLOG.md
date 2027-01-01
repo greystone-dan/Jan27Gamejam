@@ -27,3 +27,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Rope lab: the folded-cable baton (F, or FOLD on a phone) comes out of the same cable, at the same thickness. Its attack is an animated three-hit combo; the cable and throw stay physical. Daniel picked a thickness between 3 and 4 (about 9.5 cm).
 - Size check: the browser demo is about 55 MB, far under the jam limit.
 - Melee lab (`meleelab/`, browser at /melee/): animated club combos that use the whole body (stance, hips, steps, leaps, spins). Four-hit light chain, charged heavy, ram, whirlwind, lunge and dive slam. To be moved into the demo.
+- Basic four-hit chain reworked for flow: one smooth curve through each swing, hips lead and the club trails, speed carries from one hit into the next, and the robot holds its guard after.

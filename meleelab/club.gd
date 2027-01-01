@@ -1,10 +1,12 @@
 extends Node3D
-# The cable folded in half and held like a club: the demo's club (scripts/club.gd on the demo
-# branch) with the swing logic taken out. Give it a grip and a direction every frame.
+# The cable folded in half and held like a club, drawn as the demo draws it (scripts/club.gd on
+# the demo branch): the far end follows the fist a moment later, so it drags and whips through.
 const N := 19
-const BANDS := [0.1, 0.2, 0.44, 0.68]
+const BANDS := [0.14, 0.55]
+const LAG := 0.055
+const BEND := 0.9
 const THICK := 0.048
-const REACH := 1.65
+const REACH := 1.8
 
 var p := PackedVector3Array()
 var v := PackedVector3Array()
@@ -16,6 +18,8 @@ var _lamp: OmniLight3D
 var _glow: StandardMaterial3D
 var _trail: ImmediateMesh
 var _past: Array = []
+var _led: Array = []
+var _now := 0.0
 
 static func paint(color: Color, metal := 0.0, rough := 0.6, glow := Color(0, 0, 0), power := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -59,17 +63,24 @@ func _ready() -> void:
 	add_child(n)
 	var iron := paint(Color(0.3, 0.28, 0.26), 0.7, 0.4)
 	_glow = paint(Color(0.2, 0.08, 0.02), 0.0, 1.0, Color(1.0, 0.45, 0.1), 2.0)
+	# Two thin straps, and the same lit collar the cable has round the fold.
 	for i in BANDS.size():
 		var band := Node3D.new()
 		add_child(band)
-		block(band, Vector3(0.24, 0.07, 0.13), iron)
-		block(band, Vector3(0.08, 0.025, 0.14), _glow)
+		block(band, Vector3(0.18, 0.03, 0.1), iron)
 		_bands.append(band)
 	_head = Node3D.new()
 	add_child(_head)
-	block(_head, Vector3(0.28, 0.17, 0.17), iron)
-	block(_head, Vector3(0.2, 0.09, 0.22), iron, Vector3(0, 0.05, 0))
-	block(_head, Vector3(0.22, 0.022, 0.18), _glow, Vector3(0, -0.06, 0))
+	var collar := CylinderMesh.new()
+	collar.top_radius = 0.055
+	collar.bottom_radius = 0.055
+	collar.height = 0.05
+	collar.radial_segments = 10
+	var ring := MeshInstance3D.new()
+	ring.mesh = collar
+	ring.material_override = _glow
+	ring.rotation.z = PI / 2
+	_head.add_child(ring)
 	_lamp = OmniLight3D.new()
 	_lamp.light_color = Color(1.0, 0.5, 0.2)
 	_lamp.omni_range = 2.6
@@ -97,45 +108,53 @@ func _place(i: int, hand: Vector3, dir: Vector3) -> Vector3:
 	var a := _out(i)
 	var across := dir.cross(Vector3.UP)
 	across = across.normalized() if across.length() > 0.05 else Vector3.RIGHT
-	var wide := 0.085 * _fat() * sqrt(maxf(0.0, 1.0 - pow(a, 8.0))) * (0.6 + 0.5 * a)
+	var wide := THICK * (1.04 + 0.35 * smoothstep(0.7, 0.9, a)) * sqrt(maxf(0.0, 1.0 - pow(a, 12.0)))
 	return hand + dir * (a * REACH - 0.12) + across * wide * (-1.0 if i < N / 2 else 1.0)
 
 # swinging: the blow is live, so leave a streak. charge: 0 to 1.
 func drive(delta: float, hand: Vector3, dir: Vector3, swinging: bool, charge: float) -> void:
+	_now += delta
 	if p.size() == 0 or p[0].distance_to(hand) > 3.0:
+		_led.clear()
 		p.resize(N)
 		v.resize(N)
 		for i in N:
 			p[i] = _place(i, hand, dir)
-			v[i] = Vector3.ZERO
+	_led.push_front([_now, dir])
+	while _led.size() > 2 and _now - _led[-2][0] > LAG * 1.5:
+		_led.pop_back()
 	was = p.duplicate()
-	if delta > 0.0:
-		var steps := maxi(1, int(ceil(delta * 240.0)))
-		var h := delta / steps
-		for s in steps:
-			for i in N:
-				var far := _out(i)
-				if far < 0.06:
-					p[i] = _place(i, hand, dir)
-					v[i] = Vector3.ZERO
-					continue
-				var k := lerpf(4200.0, 1700.0, far)
-				v[i] += ((_place(i, hand, dir) - p[i]) * k - v[i] * sqrt(k) * 0.9) * h
-				v[i].y -= 12.0 * far * h
-				p[i] += v[i] * h
-				if p[i].y < 0.07:
-					p[i].y = 0.07
-					v[i] *= 0.9
-					v[i].y = maxf(0.0, v[i].y)
-		if swinging and v[N / 2].length() > 5.0:
-			_past.push_front([p[5].lerp(p[N - 6], 0.5), p[N / 2]])
-			if _past.size() > 10:
-				_past.pop_back()
-		else:
-			for k in 2:
-				if _past.size():
-					_past.pop_back()
+	for i in N:
+		var far := _out(i)
+		# It is heavy cable, not string: the fold never trails the fist by more than BEND.
+		var trail := _late(far * far * LAG)
+		var bent := trail.angle_to(dir)
+		if bent > BEND * far:
+			trail = dir.slerp(trail, BEND * far / bent)
+		var at := _place(i, hand, trail)
+		at.y = maxf(at.y, THICK)
+		p[i] = at
+		v[i] = (at - was[i]) / maxf(delta, 0.001)
+	if swinging and v[N / 2].length() > 7.0:
+		for k in range(3, -1, -1):
+			var d := _late(LAG + delta * k / 4.0)
+			_past.push_front([hand + d * REACH * 0.8, hand + d * (REACH - 0.05)])
+		while _past.size() > 32:
+			_past.pop_back()
+	elif _past.size():
+		_past.resize(maxi(0, _past.size() - 6))
 	_draw(charge)
+
+# Which way it pointed this long ago.
+func _late(ago: float) -> Vector3:
+	var then := _now - ago
+	for i in range(1, _led.size()):
+		if _led[i][0] <= then:
+			var a: Array = _led[i]
+			var b: Array = _led[i - 1]
+			var k: float = (then - a[0]) / maxf(b[0] - a[0], 0.0001)
+			return (a[1] as Vector3).slerp(b[1], clampf(k, 0.0, 1.0))
+	return _led[-1][1]
 
 func tip() -> Vector3:
 	return p[N / 2]
@@ -166,7 +185,7 @@ func _draw(charge: float) -> void:
 			var fade := pow(1.0 - float(i) / _past.size(), 2.0)
 			_trail.surface_set_color(Color(0, 0, 0, 0))
 			_trail.surface_add_vertex(_past[i][0])
-			_trail.surface_set_color(Color(1.0, 0.55, 0.2, 0.55 * fade))
+			_trail.surface_set_color(Color(1.0, 0.55, 0.2, 0.3 * fade))
 			_trail.surface_add_vertex(_past[i][1])
 		_trail.surface_end()
 
