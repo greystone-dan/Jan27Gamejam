@@ -21,11 +21,15 @@ var broken: Array = []
 var fogs: Array = []
 var fx: Node3D
 var room: Node3D
+var layout := "arena"
+var extra: Array = []
+var gaps: Array = []
 var flickers: Array = []
 var time := 0.0
 
 func _ready() -> void:
 	room = Room.new()
+	room.gaps = gaps
 	add_child(room)
 	flickers = room.lamps
 	for r in room.blocks:
@@ -33,7 +37,7 @@ func _ready() -> void:
 		low.append(false)
 		owners.append(null)
 	# Waist-high cover: crouch behind it, shoot over it. Each kind breaks in its own way.
-	for c in [
+	for c in extra if layout != "arena" else [
 		["concrete", Vector2(0, 3.2), Vector2(3.0, 0.7)], ["wood", Vector2(-4.5, -1), Vector2(0.5, 2.72)],
 		["concrete", Vector2(4.5, -0.5), Vector2(0.7, 3.0)], ["metal", Vector2(0, -5), Vector2(3.0, 0.7)],
 		["wood", Vector2(5.5, -7.5), Vector2(2.72, 0.5)], ["concrete", Vector2(-6, -8), Vector2(2.5, 0.7)],
@@ -211,10 +215,20 @@ func _process(delta: float) -> void:
 			f.l.light_energy = f.e * dip * float(T.v.lamps)
 
 # Push a circle out of walls and the arena edge.
-func resolve(p: Vector2, r: float) -> Vector2:
+func gap_at(p: Vector2) -> bool:
+	for g: Rect2 in gaps:
+		if g.has_point(p):
+			return true
+	return false
+
+# flying: passes over anything low.
+func resolve(p: Vector2, r: float, flying := false) -> Vector2:
 	p.x = clampf(p.x, -HALF.x + r, HALF.x - r)
 	p.y = clampf(p.y, -HALF.y + r, HALF.y - r)
-	for w in walls:
+	for i in walls.size():
+		if flying and low[i]:
+			continue
+		var w := walls[i]
 		var near := p.clamp(w.position, w.end)
 		var d := p - near
 		var dist := d.length()

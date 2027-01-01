@@ -6,7 +6,7 @@ const CYAN := Color(0.4, 1.0, 0.92)
 const AMBER := Color(1.0, 0.72, 0.25)
 const WHITE := Color(0.85, 0.88, 0.88)
 const GREY := Color(0.55, 0.65, 0.66)
-const SWITCHES := [["still", "Freeze enemies  (F)"], ["slow", "Slow motion  (V)"], ["god", "Cannot die  (G)"], ["endless_ammo", "Endless ammo"], ["waves_on", "Enemy waves"], ["cord_on", "Cord plugged in"], ["robot", "Old robot body"]]
+const SWITCHES := [["still", "Freeze enemies  (H)"], ["slow", "Slow motion  (V)"], ["god", "Cannot die  (G)"], ["endless_ammo", "Endless ammo"], ["waves_on", "Enemy waves"], ["cord_on", "Power cable"], ["robot", "Old robot body"]]
 
 var game: Node
 var draw: Control
@@ -61,8 +61,8 @@ func _build_title() -> void:
 	box.add_theme_constant_override("separation", 18)
 	title.add_child(box)
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
-	_text(box, "cover shooter sandbox      you are on a cord: watch your slack", 30, Color(0.6, 0.7, 0.72))
-	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      C crouch\nIn cover, fire without aiming to shoot blind\nSpace take cover (hold a direction to jump to the next)      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      3 to 0 place an enemy at the crosshair      B place cover      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, B crouch, D-pad lean, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
+	_text(box, "cover shooter sandbox      you run on a power cable: watch your slack", 30, Color(0.6, 0.7, 0.72))
+	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      C crouch\nIn cover, fire without aiming to shoot blind\nCable: hold X to reel yourself in, hold Z to lock it tight and trip enemies, F to plug into a socket\nLine: hold middle mouse or Alt, flick and let go to throw it, then hold X to winch in. Flick while holding Z to shake the cable\nSpace take cover (hold a direction to jump to the next)      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      N next cable room      3 to 0 place an enemy at the crosshair      B place cover      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, B crouch, D-pad lean, LB dash, Y swap, X reload\nGamepad cable: D-pad down to reel in, press left stick to lock, D-pad up to plug in, hold right stick and flick to throw", 30, Color(0.88, 0.9, 0.9))
 	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
 
 func _build_panel() -> void:
@@ -196,6 +196,10 @@ func _sandbox_page(parent: Node) -> Control:
 	var flips := _grid(page, 2)
 	for row in SWITCHES:
 		switches[row[0]] = _button(flips, row[1], func() -> void: game.toggle(row[0]), true)
+	_text(page, "Cable rooms (N for the next one)", 18, GREY)
+	var rooms := _grid(page, 5)
+	for name in game.Puzzle.ORDER:
+		_button(rooms, game.Puzzle.ROOMS[name].name, func() -> void: game.go_to_room(name))
 	_text(page, "Clean up", 18, GREY)
 	var clean := _grid(page, 2)
 	_button(clean, "Clear enemies  (Backspace)", func() -> void: game.clear_all())
@@ -332,6 +336,7 @@ func _paint() -> void:
 
 	if game.mode == "play":
 		_paint_cover(font, p, cyan)
+		_paint_puzzle(font, left, room)
 		_paint_damage(font)
 
 	# Crosshair: opens up as the gun blooms and kicks on each shot.
@@ -356,12 +361,42 @@ func _paint_cord(font: Font) -> void:
 	var full: float = game.cord.longest()
 	var caught: int = game.cord.corners.size()
 	var tone := CYAN if left > 6.0 else (AMBER if left > 2.0 else Color(1.0, 0.25, 0.2))
-	var text := "CORD   %d m" % floori(left) if left > 0.3 else "CORD   TIGHT"
+	var text := "CABLE   %d m" % floori(left) if left > 0.3 else "CABLE   TIGHT"
 	if caught > 0:
 		text += "     CAUGHT ON %d" % caught
+	if game.cord.braced:
+		text = "CABLE   LOCKED"
+		tone = Color(0.55, 0.85, 1.0)
+	elif game.player.reeling:
+		text = "CABLE   DRAGGING" if game.puzzle.towing > 0.0 else "CABLE   REELING IN"
 	draw.draw_string(font, Vector2(430, 52), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, tone)
 	draw.draw_rect(Rect2(430, 64, 304, 22), Color(0, 0, 0, 0.55))
 	draw.draw_rect(Rect2(432, 66, 300 * clampf(left / full, 0.0, 1.0), 18), tone)
+
+# What to do in a cable room, and prompts beside things you can use.
+func _paint_puzzle(font: Font, left: float, room: float) -> void:
+	var z: Node = game.puzzle
+	var goal: String = z.info.goal
+	if goal != "":
+		if z.total() > 0:
+			goal += "     %d / %d" % [z.live(), z.total()]
+		if z.pad.live and z.total() > 0:
+			goal = "The lift has power. Stand on it to go on"
+		draw.draw_string(font, Vector2(left, 128), goal, HORIZONTAL_ALIGNMENT_CENTER, room, 24, WHITE)
+	if z.near_socket.size() and game.cord_on:
+		_label(font, z.near_socket.p, 1.2, "F   PLUG IN", CYAN)
+	if z.pad.size() and z.pad.p.distance_to(game.player.pos2) < 5.0:
+		_label(font, z.pad.p, 1.0, ("CABLE ROOMS" if z.which == "arena" else "LIFT") if z.pad.live else "LIFT   NO POWER", CYAN if z.pad.live else AMBER)
+	for r in z.rings:
+		if r.p.distance_to(game.player.pos2) < float(T.v.throw_reach) and game.hook.state in ["off", "ready"]:
+			_label(font, r.p, 2.3, "HOOK", Color(0.55, 0.85, 1.0))
+	for b in z.blocks:
+		if not b.held and b.p.distance_to(game.player.pos2) < 4.5 and z._corners_on(b).size():
+			_label(font, b.p, 1.8, "HOLD X TO DRAG", AMBER)
+
+func _label(font: Font, at: Vector2, high: float, text: String, color: Color) -> void:
+	var spot: Vector2 = game.camera.unproject_position(Vector3(at.x, high, at.y))
+	draw.draw_string(font, spot + Vector2(-150, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 300, 22, color)
 
 # Damage dealt to each practice target in this burst, and how fast.
 func _paint_damage(font: Font) -> void:

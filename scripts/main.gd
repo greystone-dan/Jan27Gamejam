@@ -12,6 +12,8 @@ const Hud := preload("res://scripts/hud.gd")
 
 
 const Cord := preload("res://scripts/cord.gd")
+const Puzzle := preload("res://scripts/puzzle.gd")
+const Hook := preload("res://scripts/hook.gd")
 const HOME := Vector2(-2, -11.4)
 const Surface := preload("res://scripts/surface.gd")
 
@@ -61,6 +63,11 @@ var cord: Node3D
 var cord_on := true
 var hurry := false
 var pulled_back := 0
+var puzzle: Node3D
+var room_name := "arena"
+var home_at := HOME
+var stick_was := Vector2.ZERO
+var hook: Node3D
 var slow_time := 0.0
 # A press that began on the panel never fires the gun.
 var held_by_panel := false
@@ -172,10 +179,21 @@ func _start() -> void:
 	world.add_child(fx)
 	level = Level.new()
 	level.fx = fx
+	level.layout = room_name
+	level.gaps = Puzzle.ROOMS[room_name].get("gaps", [])
+	level.extra = Puzzle.ROOMS[room_name].get("covers", [])
 	world.add_child(level)
 	player = Player.new()
 	player.game = self
 	world.add_child(player)
+	home_at = HOME
+	cord = null
+	puzzle = Puzzle.new()
+	world.add_child(puzzle)
+	puzzle.build(room_name, level, self)
+	hook = Hook.new()
+	hook.game = self
+	world.add_child(hook)
 	cord = Cord.new()
 	cord.game = self
 	cord.socket = level.room.BASE
@@ -194,6 +212,10 @@ func _start() -> void:
 	hud.game = self
 	add_child(hud)
 	apply_look()
+	for foe in Puzzle.ROOMS[room_name].get("foes", []):
+		_spawn(foe[0], foe[1])
+	if room_name != "arena":
+		return
 	for at in [Vector2(-3, -7), Vector2(-2, -8), Vector2(11, 1), Vector2(-11, 8), Vector2(2, 9)]:
 		_spawn("barrel", at)
 	# Something to shoot straight away.
@@ -212,6 +234,38 @@ func _cursor() -> void:
 	var free: bool = hud.panel.visible or mode != "play"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if free else Input.MOUSE_MODE_HIDDEN
 
+# ---------------- cable rooms ----------------
+
+func go_to_room(name: String) -> void:
+	room_name = name
+	set_waves(false)
+	rebuild()
+	hud.say(Puzzle.ROOMS[name].name.to_upper(), 2.0)
+
+func next_room() -> void:
+	var i: int = Puzzle.ORDER.find(room_name) + 1
+	go_to_room(Puzzle.ORDER[i % Puzzle.ORDER.size()])
+	if i == Puzzle.ORDER.size():
+		hud.say("ALL CABLE ROOMS DONE", 3.0)
+
+# The tight cable catches something: trips it, burns it, and can take a limb off.
+func zap(e: Node, at: Vector2) -> void:
+	var away: Vector2 = (e.pos2 - at).normalized() if e.pos2.distance_to(at) > 0.01 else Vector2.from_angle(randf() * TAU)
+	var spot := Vector3(at.x, 0.5, at.y)
+	fx.spray(spot, Vector3(away.x, 0.5, away.y), Color(0.55, 0.8, 1.0), 22, 11.0, 0.9, 0.3)
+	fx.light(spot, Color(0.5, 0.8, 1.0), 5.0, 6.0, 0.16)
+	sfx.play("glass_tick", -4.0, 0.5, 0.2)
+	sfx.play("clank", -6.0, 0.7)
+	camera_kick(away * 0.1, 0.12)
+	e.trip()
+	var hit := float(T.v.cord_shock)
+	if e.flesh:
+		var limb: int = e.flesh.facing(-away)
+		if limb >= 0:
+			e.flesh.wound_limb(limb, hit, away, world)
+	if e.damage(hit, away, 5.0):
+		_kill(e, away)
+
 # ---------------- sandbox ----------------
 
 func rebuild() -> void:
@@ -221,8 +275,8 @@ func rebuild() -> void:
 # Sent out again from the base, leaving everything else as it was.
 func respawn() -> void:
 	player.hp = 100.0
-	player.pos2 = HOME
-	cord.reset(HOME)
+	player.pos2 = home_at
+	cord.reset(home_at)
 	hurry = false
 	player.vel = Vector2.ZERO
 	player.push = Vector2.ZERO
@@ -385,7 +439,11 @@ func _input(event: InputEvent) -> void:
 			level.mend()
 		elif key == KEY_BACKSPACE:
 			clear_all()
-		elif key == KEY_F:
+		elif key == KEY_F or pad == JOY_BUTTON_DPAD_UP:
+			puzzle.plug()
+		elif key == KEY_N:
+			next_room()
+		elif key == KEY_H:
 			toggle("still")
 		elif key == KEY_V:
 			toggle("slow")
@@ -445,7 +503,15 @@ func _read_input() -> Dictionary:
 		lean += 1.0
 	# Up on the stick means up on the screen, however the camera is turned.
 	move = move.rotated(-_turn())
-	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap")}
+	# How the mouse or right stick is moving, turned to match the floor, in screen heights a second.
+	var flick := Input.get_last_mouse_velocity() / maxf(1.0, float(get_window().size.y))
+	if using_pad:
+		var stick_now := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+		flick = (stick_now - stick_was) / maxf(0.001, get_process_delta_time()) * 0.25 + stick_now * 2.5
+		stick_was = stick_now
+	flick = flick.rotated(-_turn()).limit_length(8.0)
+	var throwing := Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) or Input.is_physical_key_pressed(KEY_ALT) or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_STICK)
+	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "reel": Input.is_physical_key_pressed(KEY_X) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK), "throw": throwing, "flick": flick}
 
 # A gentle pull toward enemies close to where the right stick points.
 func _assist(dir: Vector2) -> Vector2:
@@ -767,12 +833,25 @@ func hurt_player(amount: float, dir: Vector2) -> void:
 
 # The wreck reaches the base and a repaired robot goes back out.
 func _home() -> void:
-	var at := Vector3(HOME.x, 1.0, HOME.y)
+	var at := Vector3(home_at.x, 1.0, home_at.y)
 	fx.light(at, Color(1.0, 0.6, 0.25), 6.0, 9.0, 0.5)
 	fx.spray(at, Vector3.UP, Color(1.0, 0.7, 0.3), 30, 9.0, 1.2, 0.5)
 	fx.smoke(at, 2.0, 1.4)
 	sfx.play("clank", 0.0, 0.5)
 	respawn()
+
+# Over the edge. The cable catches you, and the winch brings you home.
+func fall_in() -> void:
+	if mode != "play":
+		return
+	mode = "dead"
+	player.hp = 0.0
+	player.fall()
+	hud.hurt = 0.6
+	sfx.play("hurt", -2.0, 0.7)
+	sfx.play("dash", 0.0, 0.5)
+	pulled_back += 1
+	cord.pull_in()
 
 # ---------------- feel ----------------
 
@@ -919,7 +998,18 @@ func _process(delta: float) -> void:
 			_home()
 		else:
 			player.pos2 = cord.end if cord_on else player.pos2
+			# It hangs in the gap until the winch lifts it out.
+			var deep := -2.6 if level.gap_at(player.pos2) else 0.0
+			player.position.y = lerpf(player.position.y, deep, minf(1.0, delta * 6.0))
+		if mode == "play":
+			if cord_on and cord.braced:
+				cord.sweep()
+			var here := world
+			puzzle.step(delta)
+			if world != here:
+				return
 		cord.draw(delta, player.plug())
+		hook.draw()
 		pressed.clear()
 		for e in enemies.duplicate():
 			if not e.dead:

@@ -11,6 +11,7 @@ const PITS := [[Vector2(-14, -6), Color(1.0, 0.1, 0.04)], [Vector2(-14, -2), Col
 var blocks: Array[Rect2] = []
 # Lamps: {"l": light, "e": energy, "seed": flicker, or -2 for steady}
 var lamps: Array = []
+var gaps: Array = []
 var fans: Array = []
 var dark: Material
 
@@ -23,9 +24,10 @@ func _ready() -> void:
 	_base()
 	_light()
 	_motes()
-	_hoses()
-	_debris()
-	_steam()
+	if gaps.is_empty():
+		_hoses()
+		_debris()
+		_steam()
 
 func _floor() -> void:
 	var kinds := ["Platform_DarkPlates", "Platform_Metal", "Platform_Squares", "Platform_DarkPlates", "Platform_X", "Platform_Metal2"]
@@ -35,7 +37,7 @@ func _floor() -> void:
 			var pit := false
 			for p in PITS:
 				pit = pit or p[0].distance_to(at) < 1.0
-			if pit:
+			if pit or _in_gap(at):
 				continue
 			# A clear lane down the middle, mixed plates either side.
 			var kind: String = kinds[absi(x * 7 + z * 13 + x * z) % kinds.size()]
@@ -45,7 +47,41 @@ func _floor() -> void:
 				turn = 90.0
 			S.piece(self, kind, Vector3(at.x, 0, at.y), turn, Vector3.ONE, 1.0)
 	for p in PITS:
-		_grate(p[0], p[1])
+		if not _in_gap(p[0]):
+			_grate(p[0], p[1])
+	for g: Rect2 in gaps:
+		_chasm(g)
+
+func _in_gap(at: Vector2) -> bool:
+	for g: Rect2 in gaps:
+		if g.has_point(at):
+			return true
+	return false
+
+# A drop right across the room, with machinery and a cold glow far below.
+func _chasm(g: Rect2) -> void:
+	var tape := ShaderMaterial.new()
+	tape.shader = preload("res://shaders/hazard.gdshader")
+	tape.set_shader_parameter("wear", S.WEAR)
+	var strip := PlaneMesh.new()
+	strip.size = Vector2.ONE
+	var c := g.get_center()
+	var wall := S.worn("chasm", Color(0.16, 0.16, 0.17), 0.5, 0.6, {"rust": 0.8})
+	for s in [-1.0, 1.0]:
+		var z: float = c.y + s * g.size.y / 2.0
+		var n := B.node(self, strip, tape, Vector3(c.x, 0.012, z + s * 0.2))
+		n.scale = Vector3(g.size.x, 1, 0.3)
+		B.box(self, Vector3(g.size.x, 6.0, 0.2), wall, Vector3(c.x, -3.04, z + s * 0.1))
+		for i in 9:
+			B.box(self, Vector3(0.25, 6.0, 0.3), dark, Vector3(c.x - 18.0 + i * 4.5, -3.1, z + s * 0.02))
+	B.box(self, Vector3(g.size.x, 0.2, g.size.y), dark, Vector3(c.x, -7.0, c.y))
+	var pipe := S.worn("pipe", Color(0.3, 0.2, 0.14), 0.7, 0.5, {"rust": 0.9})
+	for i in 3:
+		B.tube(self, 0.3, 0.3, g.size.x, pipe, Vector3(c.x, -3.6 - i * 0.9, c.y - 1.0 + i * 0.9), Vector3(0, 0, PI / 2))
+	for x in [-12.0, 0.0, 12.0]:
+		var l := B.lamp(self, Color(0.05, 0.55, 0.7) if x != 0.0 else Color(1.0, 0.2, 0.05), 5.0, 8.0, Vector3(c.x + x, -4.2, c.y))
+		l.light_volumetric_fog_energy = 3.0
+		lamps.append({"l": l, "e": 5.0, "seed": -2.0})
 
 # An open floor grate with slanted bars, over a lit shaft of pipes.
 func _grate(at: Vector2, color: Color) -> void:
@@ -195,7 +231,8 @@ func _props() -> void:
 		S.piece(self, c[0], c[1], c[2], Vector3.ONE * 1.25)
 	for c in [["Prop_Vent_Big", Vector3(-2, 0.07, -11.4), 0.0], ["Prop_Vent_Small", Vector3(10.2, 0.01, 11), 90.0], ["Prop_Vent_Wide", Vector3(-10.5, 0.01, -11.0), 0.0]]:
 		S.piece(self, c[0], c[1], c[2])
-	_hazard()
+	if gaps.is_empty():
+		_hazard()
 
 # Worn hazard tape around the grates and along the lane.
 func _hazard() -> void:

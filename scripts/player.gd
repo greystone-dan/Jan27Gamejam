@@ -42,6 +42,11 @@ var last_move := Vector2.ZERO
 var hidden_time := 0.0
 var offer := {}
 var pack: Node3D
+var reeling := false
+# Carried over an edge after letting go of the line.
+var hop := 0.0
+var reel_spent := false
+var hop_dir := Vector2.ZERO
 var beam: MeshInstance3D
 var lean_input := 0.0
 var tilt := 0.0
@@ -182,7 +187,23 @@ func plug() -> Vector3:
 		return Vector3(pos2.x, 0.95, pos2.y) - Vector3(aim.x, 0, aim.y) * 0.4
 	return pack.global_transform * Vector3(0, -0.3, -0.12)
 
+# Winched flat against something tall: shuffle to its nearer end.
+func _slide_past(dir: Vector2) -> Vector2:
+	var ahead := pos2 + dir * 0.15
+	for i in game.level.walls.size():
+		var w: Rect2 = game.level.walls[i]
+		if game.level.low[i] or not w.grow(RADIUS).has_point(ahead):
+			continue
+		if pos2.x > w.position.x and pos2.x < w.end.x:
+			return Vector2(-1.0 if pos2.x - w.position.x < w.end.x - pos2.x else 1.0, dir.y * 0.2)
+		if pos2.y > w.position.y and pos2.y < w.end.y:
+			return Vector2(dir.x * 0.2, -1.0 if pos2.y - w.position.y < w.end.y - pos2.y else 1.0)
+	return dir
+
 func fall() -> void:
+	hop = 0.0
+	game.hook.drop()
+	reeling = false
 	torch.visible = false
 	if game.robot:
 		visible = false
@@ -192,6 +213,7 @@ func fall() -> void:
 	body.die()
 
 func rise() -> void:
+	position.y = 0.0
 	torch.visible = true
 	visible = true
 	arms.visible = true
@@ -242,7 +264,28 @@ func control(delta: float, input: Dictionary) -> void:
 		fire_wait = maxf(fire_wait, 0.12)
 	blind = move_toward(blind, 1.0 if blind_now else 0.0, delta * 9.0)
 
-	if input.dash and dash_wait <= 0.0:
+	# The cable: hold to winch yourself in along it, or to lock it tight.
+	var cable: Node = game.cord
+	var flick: Vector2 = input.get("flick", Vector2.ZERO)
+	var line: Node = game.hook
+	line.control(input.get("throw", false), flick, delta)
+	line.zip = false
+	var line_used: bool = line.state == "stuck" or line.state == "out"
+	# After the line lets go, the button has to be pressed again before it reels the cable.
+	if not input.get("reel", false):
+		reel_spent = false
+	reeling = input.get("reel", false) and not reel_spent and (line_used or (game.cord_on and cable.used() > 1.2)) and not travel.has("hauled")
+	cable.brace(game.cord_on and input.get("brace", false) and not reeling)
+	if cable.braced and flick.length() > 1.6:
+		cable.shake(flick)
+	hop = maxf(0.0, hop - delta)
+	if reeling:
+		_leave_cover()
+		travel = {}
+		crouch_on = false
+		dash_time = 0.0
+		game.sfx.play("click", -12.0, 0.45, 0.1, 70)
+	if input.dash and dash_wait <= 0.0 and not reeling:
 		_leave_cover()
 		crouch_on = false
 		travel = {}
@@ -260,12 +303,25 @@ func control(delta: float, input: Dictionary) -> void:
 		game.fx.spray(position + Vector3(0, 0.4, 0), Vector3(-dash_dir.x, 0.1, -dash_dir.y), Color(0.3, 0.8, 1.0), 2, 5.0, 0.4, 0.2)
 		if dash_time <= 0.0:
 			vel = dash_dir * float(T.v.move_speed)
+	elif hop > 0.0:
+		vel = hop_dir * float(T.v.zip_speed) * 0.55
+	elif reeling:
+		# A heavy thing on the line comes to you; otherwise you go to the line.
+		var pulled: Vector2 = line.winch(delta)
+		if pulled != Vector2.INF:
+			vel = vel.move_toward(pulled, delta * 110.0)
+		else:
+			var heavy: bool = game.puzzle.tow(delta)
+			vel = vel.move_toward(Vector2.ZERO if heavy else _slide_past(cable.inward()) * float(T.v.self_reel), delta * 60.0)
+			if not heavy:
+				# The winch takes you through a window.
+				game.level.smash(pos2, RADIUS + 0.3, ["glass"], 1000.0, cable.inward())
 	elif not travel.is_empty():
 		_travel(delta)
 	elif cover >= 0:
 		_move_in_cover(delta, move)
 	else:
-		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming else 1.0)) * game.cord.pace()
+		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming else 1.0)) * game.cord.pace() * (float(T.v.brace_pace) if cable.braced else 1.0)
 		vel = vel.move_toward(move.limit_length(1.0) * pace, delta * float(T.v.accel if move.length() > 0.1 else T.v.brake))
 		_auto_cover(delta, move)
 	vel = game.cord.soften(vel)
@@ -285,12 +341,28 @@ func control(delta: float, input: Dictionary) -> void:
 		anchor += slid - pos2
 		pos2 = slid
 	else:
-		pos2 = game.cord.hold(game.level.resolve(pos2 + (vel + push) * delta, RADIUS), vel)
+		var flying: bool = hop > 0.0 or reeling
+		pos2 = game.cord.hold(game.level.resolve(pos2 + (vel + push) * delta, RADIUS, flying), vel)
+		# Winched along, you clear low cover and gaps.
+		var up_high := 0.0
+		if line.zip or hop > 0.0:
+			up_high = 0.9
+		elif reeling:
+			for i in game.level.walls.size():
+				if game.level.low[i] and game.level.walls[i].grow(0.3).has_point(pos2):
+					up_high = 1.1
+		position.y = lerpf(position.y, up_high, minf(1.0, delta * 14.0))
+		if game.level.gap_at(pos2) and not flying and dash_time <= 0.0:
+			game.fall_in()
+			return
 	crouched = travel.is_empty() and stand_time <= 0.0 and (cover >= 0 or crouch_on)
 	_lean_body(delta)
 	hidden_time = hidden_time + delta if crouched else maxf(0.0, hidden_time - delta * 0.5)
 	duck = lerpf(duck, 1.0 if crouched else (0.75 if crouch_on else 0.0), minf(1.0, delta * float(T.v.duck_speed)))
 	_update_beam()
+	torch.light_energy = float(T.v.torch) * (randf_range(0.15, 0.9) if cable.sick > 0.0 else 1.0)
+	if cable.sick > 0.0 and not game.god:
+		hp = maxf(minf(hp, 5.0), hp - float(T.v.cord_bite) * delta)
 
 	# Torso follows the aim; legs follow the movement.
 	torso.rotation.y = atan2(-aim.x, -aim.y)

@@ -24,6 +24,10 @@ const STATS := {
 	"mover": {"hp": 1.0, "r": 0.48, "speed": 3.5, "mass": 4.0, "y": 0.9},
 }
 
+# Held off for a moment after touching a tight cable.
+var shocked := 0.0
+# Goes for the cable instead of the robot.
+var chews := false
 var type := "drone"
 var hp := 1.0
 var radius := 0.5
@@ -78,6 +82,7 @@ func setup(kind: String, at: Vector2) -> void:
 	type = kind
 	var s: Dictionary = STATS[kind]
 	hp = s.hp
+	chews = kind == "stump" and randf() < float(T.v.chewers)
 	if kind == "stump" or kind == "clump":
 		hp = T.v[kind + "_health"]
 	radius = s.r
@@ -410,6 +415,37 @@ func _land(game: Node, dir: Vector2) -> void:
 	else:
 		game.hurt_player(float(T.v.clump_hit), dir)
 
+# Knocked off its stride.
+func trip() -> void:
+	stagger = maxf(stagger, 1.1)
+	if type == "brute":
+		stagger = 2.2
+		if state in ["charge", "windup"]:
+			state = "move"
+			vel *= 0.15
+			cooldown = 3.0
+	elif type == "stump" and state != "move":
+		state = "move"
+		cooldown = 1.2
+	vel *= 0.2
+
+# A stump crawling to the cable and gnawing on it.
+func _chew(game: Node, delta: float) -> Vector2:
+	var at: Vector2 = game.cord.nearest(pos2)
+	if at == Vector2.INF:
+		return Vector2.ZERO
+	if at.distance_to(pos2) > 0.65:
+		return game.level.steer(pos2, at, radius)
+	if stagger <= 0.0:
+		if game.cord.sick <= 0.0:
+			game.hud.say("SOMETHING IS CHEWING THE CABLE", 1.4)
+			game.sfx.play("squelch", -3.0, 0.8)
+		game.cord.sick = 0.3
+		if randf() < delta * 9.0:
+			game.fx.spray(Vector3(at.x, 0.2, at.y), Vector3.UP, Color(0.55, 0.8, 1.0), 6, 6.0, 1.0, 0.25)
+			game.fx.light(Vector3(at.x, 0.5, at.y), Color(0.5, 0.8, 1.0), 3.0, 4.0, 0.08)
+	return Vector2.ZERO
+
 func damage(amount: float, dir: Vector2, force: float) -> bool:
 	if practice():
 		if quiet > 1.5:
@@ -466,6 +502,7 @@ func think(delta: float, game: Node) -> void:
 	cooldown -= delta
 	stagger -= delta
 	timer -= delta
+	shocked -= delta
 
 	match type:
 		"gunner":
@@ -495,7 +532,10 @@ func think(delta: float, game: Node) -> void:
 			var pull := 0.35 + 1.3 * maxf(0.0, sin(time * 5.0))
 			speed = float(T.v.stump_speed) * pull * (1.0 - 0.13 * flesh.lost())
 			if state == "move":
-				want = (game.level.steer(pos2, game.player.pos2, radius) + Vector2(-dir.y, dir.x) * sin(time * 2.0) * 0.2).normalized()
+				if chews and game.cord_on and dist > 3.5 and game.mode == "play" and game.cord.nearest(pos2) != Vector2.INF:
+					want = _chew(game, delta)
+				else:
+					want = (game.level.steer(pos2, game.player.pos2, radius) + Vector2(-dir.y, dir.x) * sin(time * 2.0) * 0.2).normalized()
 				if dist < 3.6 and cooldown <= 0.0 and sees and flesh.lost() < 4:
 					state = "coil"
 					timer = 0.42
@@ -552,7 +592,10 @@ func think(delta: float, game: Node) -> void:
 	if type == "clump":
 		pos2 = home
 		return
+	var was := pos2
 	pos2 = game.level.resolve(pos2 + (vel + push) * delta, radius)
+	if type != "drone" and game.level.gap_at(pos2):
+		pos2 = was
 	if flesh:
 		position.y = 0.0
 
