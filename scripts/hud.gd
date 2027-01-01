@@ -52,7 +52,7 @@ func _build_title() -> void:
 	title.add_child(box)
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
 	_text(box, "cover shooter test  -  concept demo", 30, Color(0.6, 0.7, 0.72))
-	_text(box, "WASD move      Mouse aim      Hold left button to fire\nSpace take or leave cover      Right button pop up and aim      Shift dash      Q swap gun      R reload\nTab or T tuning panel      Esc pause\nGamepad: sticks to move and aim, RT fire, LT pop up, A cover, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
+	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim\nSpace take cover (hold a direction to jump to the next)      Shift dash      Q swap gun      R reload\nTab or T tuning panel      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
 	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
 
 func _build_panel() -> void:
@@ -163,18 +163,11 @@ func _paint() -> void:
 		draw.draw_string(font, Vector2(0, size.y * 0.52), "Wave %d, %d kills.  Press R, A or click to send another robot." % [game.wave, game.kills], HORIZONTAL_ALIGNMENT_CENTER, size.x, 32, Color.WHITE)
 
 	if game.mode == "play":
-		var hint := ""
-		if p.cover >= 0:
-			hint = "IN COVER" if p.crouched else "EXPOSED"
-		elif game.level.nearest_cover(p.pos2, 3.5) >= 0:
-			hint = "SPACE  take cover"
-		if hint != "":
-			var where: Vector2 = game.camera.unproject_position(p.position + Vector3(0, 0, 1.1))
-			draw.draw_string(font, where + Vector2(-150, 20), hint, HORIZONTAL_ALIGNMENT_CENTER, 300, 22, Color(1.0, 0.4, 0.3) if hint == "EXPOSED" else cyan)
+		_paint_cover(font, p, cyan)
 
 	# Crosshair: opens up as the gun blooms and kicks on each shot.
 	var at: Vector2 = game.crosshair()
-	var gap: float = 10.0 + p.bloom * 16.0 + p.gun_kick * 9.0 + (18.0 if p.gun == 1 else 0.0)
+	var gap: float = 10.0 - p.aim_blend * 6.0 + p.bloom * 16.0 + p.gun_kick * 9.0 + (18.0 if p.gun == 1 else 0.0)
 	var col := Color.WHITE if p.reload_time <= 0.0 else Color(1, 1, 1, 0.35)
 	for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 		draw.draw_line(at + d * gap, at + d * (gap + 12.0), col, 3.0)
@@ -187,3 +180,44 @@ func _paint() -> void:
 		var len_ := 16.0 if kill_mark > 0.0 else 10.0
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			draw.draw_line(at + d * 8.0, at + d * (8.0 + len_), c, 4.0)
+
+# Where Space will take you, who can hit you, and whether the cover is holding.
+func _paint_cover(font: Font, p: Node, cyan: Color) -> void:
+	var cam: Camera3D = game.camera
+	var red := Color(1.0, 0.3, 0.22)
+	if not p.offer.is_empty():
+		var spot: Vector2 = p.offer.p
+		var along := Vector2(absf(p.offer.n.y), absf(p.offer.n.x)) * 0.6
+		var tone := Color(cyan, 0.9) if p.offer.open == 0 else Color(1.0, 0.75, 0.25, 0.9)
+		var ends := [spot - along, spot + along]
+		var pts := []
+		for e in ends:
+			pts.append(cam.unproject_position(Vector3(e.x, 0.05, e.y)))
+		draw.draw_line(pts[0], pts[1], tone, 5.0)
+		for i in 2:
+			var tip: Vector2 = ends[i] + p.offer.n * 0.4
+			draw.draw_line(pts[i], cam.unproject_position(Vector3(tip.x, 0.05, tip.y)), tone, 5.0)
+		var label := cam.unproject_position(Vector3(spot.x, 0.05, spot.y))
+		draw.draw_string(font, label + Vector2(-60, 30), "SPACE", HORIZONTAL_ALIGNMENT_CENTER, 120, 18, tone)
+
+	var level: Node = game.level
+	var mine: Array = [] if p.crouched else level.near_cover(p.pos2)
+	var centre: Vector2 = cam.unproject_position(p.position + Vector3(0, 0.9, 0))
+	var hit := 0
+	for e in game.enemies:
+		if e.type != "gunner" and e.type != "drone":
+			continue
+		if p.pos2.distance_to(e.pos2) > 17.0 or level.ray(e.pos2, p.pos2, level.near_cover(e.pos2) + mine) <= 1.0:
+			continue
+		hit += 1
+		var to: Vector2 = cam.unproject_position(e.position) - centre
+		var dir := to.normalized()
+		var side := Vector2(-dir.y, dir.x)
+		var tip := centre + dir * 100.0
+		var hot: float = 1.0 if e.state == "peek" or e.state == "fire" or e.state == "aim" else 0.7
+		draw.draw_colored_polygon(PackedVector2Array([tip, tip - dir * 28.0 + side * 17.0, tip - dir * 28.0 - side * 17.0]), Color(red, hot))
+	if p.cover >= 0:
+		var text := "EXPOSED"
+		if p.crouched:
+			text = "IN COVER" if hit == 0 else "FLANKED"
+		draw.draw_string(font, centre + Vector2(-150, 74), text, HORIZONTAL_ALIGNMENT_CENTER, 300, 22, cyan if text == "IN COVER" else red)

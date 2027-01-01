@@ -22,6 +22,8 @@ var camera: Camera3D
 var enemies: Array = []
 var bullets: Array = []
 var bolts: Array = []
+var grenades: Array = []
+var grenade_wait := 6.0
 var queue: Array = []
 var mode := "title"
 var wave := 0
@@ -102,6 +104,8 @@ func _start() -> void:
 	enemies.clear()
 	bullets.clear()
 	bolts.clear()
+	grenades.clear()
+	grenade_wait = 6.0
 	queue.clear()
 	wave = 0
 	kills = 0
@@ -388,6 +392,38 @@ func _move_bolts(delta: float) -> void:
 			b.n.queue_free()
 			bolts.remove_at(i)
 
+# Lobbed at a player who stays ducked too long.
+func throw_grenade(from: Vector2) -> void:
+	grenade_wait = 9.0
+	var target: Vector2 = player.pos2
+	var n := Node3D.new()
+	world.add_child(n)
+	B.ball(n, 0.18, B.mat(Color(0.2, 0.2, 0.2), 0.7, 0.3, Color(1.0, 0.2, 0.05), 3.0))
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 2.45
+	ring_mesh.outer_radius = 2.6
+	var ring := B.node(world, ring_mesh, B.unshaded(Color(1.0, 0.2, 0.08, 0.8), true), Vector3(target.x, 0.06, target.y))
+	ring.scale.y = 0.1
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grenades.append({"n": n, "ring": ring, "from": from, "to": target, "t": 0.0})
+	hud.say("GRENADE", 1.0)
+	sfx.play("spawn", -2.0, 2.2)
+
+func _move_grenades(delta: float) -> void:
+	for i in range(grenades.size() - 1, -1, -1):
+		var g: Dictionary = grenades[i]
+		g.t += delta / 1.4
+		var k := minf(1.0, g.t)
+		var p: Vector2 = g.from.lerp(g.to, minf(1.0, k * 1.4))
+		g.n.position = Vector3(p.x, 0.2 + maxf(0.0, sin(minf(1.0, k * 1.4) * PI)) * 3.2, p.y)
+		g.ring.scale = Vector3(1, 0.1, 1) * (1.0 + 0.04 * sin(g.t * 40.0))
+		g.ring.scale.y = 0.1
+		if g.t >= 1.0:
+			g.n.queue_free()
+			g.ring.queue_free()
+			grenades.remove_at(i)
+			_blast(Vector3(g.to.x, 0.5, g.to.y), 2.6, 60.0, 28.0)
+
 func hurt_player(amount: float, dir: Vector2) -> void:
 	if player.invuln > 0.0 or mode != "play":
 		return
@@ -432,6 +468,9 @@ func _camera(delta: float, real: float) -> void:
 		var size := get_viewport().get_visible_rect().size
 		var m := (get_viewport().get_mouse_position() - size / 2) / (size.y / 2)
 		lead = m.limit_length(1.0) * 3.2
+	# Aiming looks further down the barrel and closes in a little.
+	lead *= 1.0 + player.aim_blend * 0.9
+	camera.fov = 38.0 - player.aim_blend * 4.5
 	look = look.lerp(player.pos2 + lead, minf(1.0, delta * 7.0))
 	var amount := trauma * trauma * float(T.v.shake)
 	var jitter := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * amount * 0.55
@@ -524,4 +563,6 @@ func _process(delta: float) -> void:
 		_separate()
 		_move_bullets(delta)
 		_move_bolts(delta)
+		_move_grenades(delta)
+		grenade_wait -= delta
 	_camera(delta, real)

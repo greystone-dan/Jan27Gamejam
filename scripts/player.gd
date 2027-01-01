@@ -27,6 +27,19 @@ var cover_normal := Vector2.ZERO
 var crouched := false
 var stand_time := 0.0
 var duck := 0.0
+var aiming := false
+var aim_blend := 0.0
+var anchor := Vector2.ZERO
+var lean := Vector2.ZERO
+var travel := {}
+var press_time := 0.0
+var away_time := 0.0
+# The push you arrived with does not count as pulling away.
+var held := Vector2.ZERO
+var last_move := Vector2.ZERO
+var hidden_time := 0.0
+var offer := {}
+var beam: MeshInstance3D
 
 var torso: Node3D
 var hips: Node3D
@@ -101,6 +114,12 @@ func _ready() -> void:
 	torch.spot_angle = 32.0
 	torch.shadow_enabled = true
 	torso.add_child(torch)
+	var line := BoxMesh.new()
+	line.size = Vector3(0.018, 0.018, 1.0)
+	beam = B.node(self, line, B.unshaded(Color(1.0, 0.15, 0.1, 0.55), true))
+	beam.top_level = true
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.visible = false
 	B.lamp(self, Color(0.65, 0.8, 0.9), 0.7, 4.5, Vector3(0, 2.6, 0.5))
 
 func control(delta: float, input: Dictionary) -> void:
@@ -114,19 +133,26 @@ func control(delta: float, input: Dictionary) -> void:
 	bloom = maxf(0.0, bloom - delta * 3.5)
 	gun_kick = lerpf(gun_kick, 0.0, minf(1.0, delta * 16.0))
 
+	last_move = move
+	if move.distance_to(held) > 0.35:
+		held = Vector2.ZERO
+	aiming = input.peek
+	aim_blend = lerpf(aim_blend, 1.0 if aiming else 0.0, minf(1.0, delta * 12.0))
+	offer = _find_offer(move)
 	if input.cover:
-		if cover >= 0:
-			cover = -1
-		else:
-			_take_cover()
+		if not offer.is_empty():
+			_go_to(offer)
+		elif cover >= 0:
+			_leave_cover()
 	if input.fire or input.peek:
 		if crouched:
 			fire_wait = maxf(fire_wait, 0.09)
-		stand_time = 0.35
+		stand_time = 0.14
 	stand_time -= delta
 
 	if input.dash and dash_wait <= 0.0:
-		cover = -1
+		_leave_cover()
+		travel = {}
 		dash_dir = move.normalized() if move.length() > 0.1 else aim
 		dash_time = 0.16
 		dash_wait = 0.75
@@ -139,16 +165,28 @@ func control(delta: float, input: Dictionary) -> void:
 		game.fx.spray(position + Vector3(0, 0.4, 0), Vector3(-dash_dir.x, 0.1, -dash_dir.y), Color(0.3, 0.8, 1.0), 2, 5.0, 0.4, 0.2)
 		if dash_time <= 0.0:
 			vel = dash_dir * float(T.v.move_speed)
+	elif not travel.is_empty():
+		_travel(delta)
 	elif cover >= 0:
 		_move_in_cover(delta, move)
 	else:
-		vel = vel.move_toward(move.limit_length(1.0) * float(T.v.move_speed), delta * 70.0)
+		var pace: float = float(T.v.move_speed) * (0.55 if aiming else 1.0)
+		vel = vel.move_toward(move.limit_length(1.0) * pace, delta * 70.0)
+		_auto_cover(delta, move)
 	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 12.0))
-	if cover >= 0:
+	if not travel.is_empty():
+		pass
+	elif cover >= 0:
 		push = Vector2.ZERO
-	pos2 = game.level.resolve(pos2 + (vel + push) * delta, RADIUS)
-	crouched = cover >= 0 and stand_time <= 0.0 and pos2.distance_to(pos2.clamp(game.level.walls[cover].position, game.level.walls[cover].end)) < RADIUS + 0.3
+		anchor = game.level.resolve(anchor + vel * delta, RADIUS)
+		lean = lean.lerp(_wanted_lean(), minf(1.0, delta * 16.0))
+		pos2 = game.level.resolve(anchor + lean, RADIUS)
+	else:
+		pos2 = game.level.resolve(pos2 + (vel + push) * delta, RADIUS)
+	crouched = cover >= 0 and travel.is_empty() and stand_time <= 0.0
+	hidden_time = hidden_time + delta if crouched else maxf(0.0, hidden_time - delta * 0.5)
 	duck = lerpf(duck, 1.0 if crouched else 0.0, minf(1.0, delta * 18.0))
+	_update_beam()
 
 	# Torso follows the aim; legs follow the movement.
 	torso.rotation.y = atan2(-aim.x, -aim.y)
@@ -191,40 +229,149 @@ func control(delta: float, input: Dictionary) -> void:
 		else:
 			_fire()
 
-func _take_cover() -> void:
-	var level: Node = game.level
-	var i: int = level.nearest_cover(pos2, 3.5)
-	if i < 0:
-		return
-	var w: Rect2 = level.walls[i]
-	# Get on the side away from where you are aiming, if it is close.
-	var spot: Vector2 = level.cover_spot(i, pos2 + aim * 12.0, RADIUS, pos2.x - w.get_center().x if w.size.x >= w.size.y else pos2.y - w.get_center().y)
-	if spot.distance_to(pos2) > 3.5:
-		var threat := w.get_center() * 2.0 - pos2
-		spot = level.cover_spot(i, threat, RADIUS, pos2.x - w.get_center().x if w.size.x >= w.size.y else pos2.y - w.get_center().y)
-	cover = i
-	var from_wall := spot - spot.clamp(w.position, w.end)
-	cover_normal = from_wall.normalized()
-	# Vault to the spot.
-	game.fx.smoke(position + Vector3(0, 0.3, 0), 0.9, 0.5)
-	position.x = spot.x
-	position.z = spot.y
-	vel = Vector2.ZERO
-	game.sfx.play("clank", -10.0, 0.6)
+# Guns that could be shooting at you.
+func _threats() -> Array:
+	var found := []
+	for e in game.enemies:
+		if (e.type == "gunner" or e.type == "drone") and pos2.distance_to(e.pos2) < 17.0:
+			found.append(e.pos2)
+	return found
 
-# Slide along the cover; push away from it to leave.
-func _move_in_cover(delta: float, move: Vector2) -> void:
-	var w: Rect2 = game.level.walls[cover]
-	if move.dot(cover_normal) > 0.75:
-		cover = -1
+# Where Space would take you right now, or {} if it would do nothing new.
+func _find_offer(move: Vector2) -> Dictionary:
+	if not travel.is_empty():
+		return {}
+	var level: Node = game.level
+	var pushing := move.length() > 0.3
+	var toward := move.normalized() if pushing else aim
+	if cover >= 0:
+		# Already in cover: only offer another piece, in the direction you push.
+		if not pushing or move.normalized().dot(cover_normal) < -0.9:
+			return {}
+		return level.best_spot(pos2, toward, true, _threats(), RADIUS, 9.5, cover)
+	return level.best_spot(pos2, toward, false, _threats(), RADIUS, 6.5)
+
+func _go_to(spot: Dictionary) -> void:
+	var from := pos2
+	cover = -1
+	lean = Vector2.ZERO
+	var length := from.distance_to(spot.p)
+	travel = {"from": from, "spot": spot, "t": 0.0, "time": clampf(length / 17.0, 0.08, 0.5)}
+	game.fx.smoke(position + Vector3(0, 0.3, 0), 0.9, 0.5)
+	game.sfx.play("dash", -10.0, 0.8)
+
+# Slide to the new cover, hopping anything low on the way.
+func _travel(delta: float) -> void:
+	travel.t += delta / travel.time
+	var k := minf(1.0, travel.t)
+	var spot: Dictionary = travel.spot
+	var at: Vector2 = travel.from.lerp(spot.p, k)
+	position.x = at.x
+	position.z = at.y
+	var over := false
+	for i in game.level.walls.size():
+		if game.level.walls[i].grow(0.3).has_point(at):
+			over = true
+	position.y = lerpf(position.y, 1.1 if over else 0.0, minf(1.0, delta * 22.0))
+	vel = (spot.p - travel.from).normalized() * 8.0
+	if k >= 1.0:
+		_enter(spot)
+		travel = {}
+
+func _enter(spot: Dictionary) -> void:
+	cover = spot.i
+	cover_normal = spot.n
+	anchor = spot.p
+	lean = Vector2.ZERO
+	vel = Vector2.ZERO
+	position.y = 0.0
+	away_time = 0.0
+	held = last_move
+	stand_time = 0.0
+	game.fx.smoke(position + Vector3(0, 0.2, 0), 0.8, 0.4)
+	game.sfx.play("clank", -12.0, 0.6)
+
+func _leave_cover() -> void:
+	cover = -1
+	lean = Vector2.ZERO
+	position.y = 0.0
+
+# Running into a piece of cover puts you into it.
+func _auto_cover(delta: float, move: Vector2) -> void:
+	if move.length() < 0.5 or aiming or stand_time > 0.0:
+		press_time = 0.0
 		return
+	var level: Node = game.level
+	for i in level.walls.size():
+		for face in level.faces(i, RADIUS):
+			var near: Vector2 = Geometry2D.get_closest_point_to_segment(pos2, face.a, face.b)
+			if near.distance_to(pos2) < 0.25 and move.normalized().dot(-face.n) > 0.85:
+				press_time += delta
+				if press_time > 0.16:
+					press_time = 0.0
+					_enter({"i": i, "p": near, "n": face.n})
+				return
+	press_time = 0.0
+
+func _face_limits() -> Dictionary:
+	var w: Rect2 = game.level.walls[cover]
 	var tangent := Vector2(absf(cover_normal.y), absf(cover_normal.x))
-	var slide := move.dot(tangent)
-	var offset := (pos2 - w.get_center()).dot(tangent)
-	var limit := tangent.dot(w.size) / 2.0 + 0.1
-	if (offset >= limit and slide > 0.0) or (offset <= -limit and slide < 0.0):
+	return {"t": tangent, "offset": (anchor - w.get_center()).dot(tangent), "half": tangent.dot(w.size) / 2.0}
+
+# Slide along the cover, round its corners, and pull away from it to leave.
+func _move_in_cover(delta: float, move: Vector2) -> void:
+	var level: Node = game.level
+	if held == Vector2.ZERO and move.dot(cover_normal) > 0.7:
+		away_time += delta
+		if away_time > 0.16:
+			_leave_cover()
+			return
+	else:
+		away_time = 0.0
+	var f := _face_limits()
+	var slide := move.dot(f.t)
+	if absf(slide) > 0.3 and f.offset * signf(slide) >= f.half - 0.05:
+		# At the end: push toward the cover as well to swing round the corner.
+		if move.dot(-cover_normal) > 0.3:
+			var side: Vector2 = f.t * signf(slide)
+			var w: Rect2 = level.walls[cover]
+			var turn: Vector2 = w.get_center() + side * (side.abs().dot(w.size) / 2.0 + RADIUS + 0.05)
+			turn += cover_normal * (cover_normal.abs().dot(w.size) / 2.0)
+			_go_to({"i": cover, "p": turn, "n": side})
 		slide = 0.0
-	vel = vel.move_toward(tangent * slide * float(T.v.move_speed) * 0.6, delta * 70.0)
+	vel = vel.move_toward(f.t * slide * float(T.v.move_speed) * 0.7, delta * 70.0)
+
+# Near an end of the cover, aiming past it leans you out round the corner.
+func _wanted_lean() -> Vector2:
+	if stand_time <= 0.0:
+		return Vector2.ZERO
+	var f := _face_limits()
+	var tall: bool = not game.level.low[cover]
+	var side := signf(aim.dot(f.t))
+	if tall and f.half <= 1.05:
+		side = 1.0 if side >= 0.0 else -1.0
+	var room: float = f.half - f.offset * side
+	var past: bool = absf(aim.dot(f.t)) > 0.35
+	if room < (2.2 if tall else 0.7) and (tall or past):
+		return f.t * side * (room + RADIUS + 0.25)
+	return Vector2.ZERO
+
+func _update_beam() -> void:
+	beam.visible = aim_blend > 0.5 and reload_time <= 0.0
+	if not beam.visible:
+		return
+	var from := muzzle.global_position
+	var start := Vector2(from.x, from.z)
+	var end := start + aim * 22.0
+	var skip: Array = game.level.near_cover(pos2)
+	var t: float = minf(1.0, game.level.ray(start, end, skip))
+	for e in game.enemies:
+		var close := Geometry2D.get_closest_point_to_segment(e.pos2, start, end)
+		if close.distance_to(e.pos2) < e.radius:
+			t = minf(t, start.distance_to(close) / 22.0)
+	var length := maxf(0.05, 22.0 * t)
+	var d3 := Vector3(aim.x, 0, aim.y)
+	beam.global_transform = Transform3D(Basis.looking_at(d3).scaled_local(Vector3(1, 1, length)), from + d3 * length * 0.5)
 
 func _reload() -> void:
 	reload_time = 0.95 if gun == 0 else 1.15
@@ -243,10 +390,10 @@ func _fire() -> void:
 	var start := pos2 + Vector2(-aim.y, aim.x) * 0.3
 	if big:
 		for i in 9:
-			var a := deg_to_rad((i - 4) * 3.4 + randf_range(-2.0, 2.0))
+			var a := deg_to_rad(((i - 4) * 3.4 + randf_range(-2.0, 2.0)) * (0.6 if aiming else 1.15))
 			game.bullet(start, aim.rotated(a), float(T.v.bullet_speed) * randf_range(0.85, 1.05), float(T.v.scatter_damage), 5.5, 0.22, true)
 	else:
-		var spread := deg_to_rad(float(T.v.carbine_spread) * (1.0 + bloom * 1.8))
+		var spread := deg_to_rad(float(T.v.carbine_spread) * (1.0 + bloom * 1.8) * (0.25 if aiming else 1.8))
 		game.bullet(start, aim.rotated(randf_range(-spread, spread)), float(T.v.bullet_speed), float(T.v.carbine_damage), 4.0, 0.6, false)
 		bloom = minf(1.0, bloom + 0.16)
 	var side := Vector3(-aim.y, 0, aim.x)

@@ -11,4 +11,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Decided: browser is how we test, work goes straight to `main`, and public assets and code are fine as long as we log them.
 - Built a first gun-feel demo: twin-stick robot, carbine and scattergun, three enemy types, explosive barrels, dynamic lights and a live tuning panel (Tab). Art and sound are made in code.
 - PC pass: darker mood, volumetric fog, waist-high cover for both sides, a gunner enemy that fights from cover, hotter sparks, rounded edges (Forward+ on PC).
-- Next: play it and tune the shooting.
+- Right button now aims (laser, tighter spread, closer camera), left fires.
+- Smarter cover: marker for where you will go, jump cover to cover, slide round corners, lean out, arrows for who can hit you. Gunners flank, lead shots and throw grenades if you stay down.
+- Next: play it and tune the shooting and cover.

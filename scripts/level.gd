@@ -227,6 +227,51 @@ func cover_spot(i: int, threat: Vector2, r: float, along := 0.0) -> Vector2:
 	var half := w.size / 2
 	return c + normal * (absf(normal.dot(half)) + r + 0.05) + tangent * clampf(along, -tangent.dot(half), tangent.dot(half))
 
+# The four sides of a wall you can shelter against: the standing line and its outward normal.
+func faces(i: int, r: float) -> Array:
+	var w := walls[i]
+	var g := w.grow(r + 0.05)
+	return [
+		{"a": Vector2(w.position.x, g.position.y), "b": Vector2(w.end.x, g.position.y), "n": Vector2.UP},
+		{"a": Vector2(w.position.x, g.end.y), "b": Vector2(w.end.x, g.end.y), "n": Vector2.DOWN},
+		{"a": Vector2(g.position.x, w.position.y), "b": Vector2(g.position.x, w.end.y), "n": Vector2.LEFT},
+		{"a": Vector2(g.end.x, w.position.y), "b": Vector2(g.end.x, w.end.y), "n": Vector2.RIGHT}]
+
+# The best place to take cover. toward is where the player is pushing or looking,
+# and threats are the guns to hide from. Returns {} if there is nowhere good.
+func best_spot(from: Vector2, toward: Vector2, strict: bool, threats: Array, r: float, reach: float, skip := -1) -> Dictionary:
+	var best := {}
+	var best_score := INF
+	for i in walls.size():
+		if i == skip:
+			continue
+		for face in faces(i, r):
+			var p: Vector2 = Geometry2D.get_closest_point_to_segment(from + toward * 1.5, face.a, face.b)
+			var d := from.distance_to(p)
+			if d > reach or resolve(p, r).distance_to(p) > 0.08 or _tall_between(from, p, i):
+				continue
+			var along := (p - from).normalized().dot(toward) if d > 0.3 else 0.0
+			if strict and along < 0.6:
+				continue
+			var open := 0
+			for t in threats:
+				if ray(t, p) > 1.0:
+					open += 1
+			var score := d * 0.7 - along * 3.5 + open * 2.5
+			if threats.is_empty():
+				# With nobody about, prefer the side away from where you look.
+				score += maxf(0.0, face.n.dot(toward)) * 2.0
+			if score < best_score:
+				best_score = score
+				best = {"i": i, "p": p, "n": face.n, "open": open}
+	return best
+
+func _tall_between(a: Vector2, b: Vector2, skip: int) -> bool:
+	for i in walls.size():
+		if i != skip and not low[i] and _slab(a, b - a, walls[i]) <= 1.0:
+			return true
+	return false
+
 # A direction toward goal that goes round whatever is in the way.
 func steer(from: Vector2, goal: Vector2, r: float) -> Vector2:
 	var d := goal - from

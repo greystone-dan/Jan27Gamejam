@@ -37,6 +37,7 @@ var cover := -1
 var spot := Vector2.ZERO
 var burst := 0
 var upper: Node3D
+var flanker := false
 
 var body: Node3D
 var legs: Array[Node3D] = []
@@ -63,6 +64,7 @@ func setup(kind: String, at: Vector2) -> void:
 	strafe = 1.0 if randf() < 0.5 else -1.0
 	time = randf() * 10.0
 	cooldown = randf_range(0.8, 2.2)
+	flanker = randf() < 0.3
 	if kind == "barrel":
 		born = 0.0
 	body = Node3D.new()
@@ -120,6 +122,9 @@ func _find_cover(game: Node) -> void:
 		if range_ < 5.5 or range_ > 15.0 or level.resolve(at, radius).distance_to(at) > 0.1:
 			continue
 		var score := pos2.distance_to(at) + absf(range_ - 9.0) * 0.6 + randf() * 3.0
+		# A flanker hunts for an angle your cover does not block.
+		if flanker and level.ray(at, threat, level.near_cover(at)) > 1.0:
+			score -= 6.0
 		if score < best_score:
 			best_score = score
 			best = i
@@ -156,6 +161,18 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 				_find_cover(game)
 				state = "move"
 			elif timer <= 0.0:
+				if game.player.hidden_time > 3.5 and game.grenade_wait <= 0.0 and dist < 15.0:
+					game.throw_grenade(pos2)
+					timer = 1.2
+					return want
+				# No more than two fire at once, so the others can be answered.
+				var firing := 0
+				for e in game.enemies:
+					if e != self and e.type == "gunner" and (e.state == "peek" or e.state == "fire"):
+						firing += 1
+				if firing >= 2:
+					timer = 0.3
+					return want
 				state = "peek"
 				timer = 0.55
 				game.sfx.play("click", -8.0, 1.8)
@@ -170,7 +187,10 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 				if burst > 0:
 					burst -= 1
 					timer = 0.16
-					game.enemy_shot(pos2 + dir * 0.7, dir.rotated(randf_range(-0.06, 0.06)), game.level.near_cover(pos2))
+					# Lead a moving target.
+					var ahead: Vector2 = game.player.pos2 + game.player.vel * (dist / 9.5) * 0.6
+					var at_you := (ahead - pos2).normalized()
+					game.enemy_shot(pos2 + at_you * 0.7, at_you.rotated(randf_range(-0.05, 0.05)), game.level.near_cover(pos2))
 				else:
 					eye_mat.emission_energy_multiplier = 3.0
 					cooldown = randf_range(1.0, 2.0)
