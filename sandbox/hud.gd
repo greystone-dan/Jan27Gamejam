@@ -64,63 +64,33 @@ func _sling_end(at: Vector2) -> void:
 	slinging = false
 	game.hands.style = _sling_style
 
-# The cone and target on the floor, and the band you are pulling.
+# A wide target the size of a loop, and the band you are pulling. Anything
+# inside the circle gets caught.
 func _draw_sling(font: Font) -> void:
 	var reach: float = game.throw_reach()
 	var spot := sling_spot()
-	var to: Vector2 = spot - game.pos
-	var far := to.length()
+	var size := maxf(1.0, float(game.tune.assist[1]))
 	var short_of_cable: bool = sling_wants() > reach + 0.05
-	var help: float = game.tune.assist[1]
-	var snapped_to := Vector2.INF
-	var best := help
-	for c in game.targets():
-		var off: float = c.p.distance_to(spot)
-		if off < best and c.p.distance_to(game.pos) <= reach + 0.5:
-			best = off
-			snapped_to = c.p
 	var colour := Color(1.0, 0.25, 0.15) if short_of_cable else Color(1.0, 0.75, 0.2)
-	if snapped_to != Vector2.INF:
-		colour = Color(0.3, 1.0, 0.55)
-	# How far you could throw at all.
-	_floor_ring(game.pos, reach, Color(1, 1, 1, 0.18), 2.0)
-	if pull().length() >= 20.0 and far > 0.2:
-		var half := atan2(maxf(0.35, help * 0.6), far)
-		var cone := PackedVector2Array([_screen(game.pos)])
-		for i in 9:
-			cone.append(_screen(game.pos + to.rotated(lerpf(-half, half, i / 8.0))))
-		draw_colored_polygon(cone, Color(colour, 0.18))
-		cone.append(cone[0])
-		draw_polyline(cone, Color(colour, 0.7), 2.0, true)
-		# The arc it will fly.
-		for i in range(1, 14):
-			var k := i / 14.0
-			draw_circle(_screen(game.pos + to * k, 1.0 + sin(k * PI) * far * 0.18), 4.0, colour)
-		var mark := snapped_to if snapped_to != Vector2.INF else spot
-		_floor_ring(mark, 0.6, colour, 4.0)
-		_floor_ring(mark, 0.15, colour, 4.0)
-		var text := "%.1f m  (%.1f m of cable)" % [far, far * 2.0]
+	for c in game.targets():
+		if c.p.distance_to(spot) < game.tune.assist[1] and c.p.distance_to(game.pos) <= reach + 0.5:
+			colour = Color(0.3, 1.0, 0.55)
+	if pull().length() >= 20.0 and spot.distance_to(game.pos) > 0.2:
+		var ring := PackedVector2Array()
+		for i in 49:
+			ring.append(_screen(spot + Vector2.from_angle(i * TAU / 48.0) * size))
+		draw_colored_polygon(ring.slice(0, 48), Color(colour, 0.22))
+		draw_polyline(ring, colour, 4.0, true)
 		if short_of_cable:
-			text += "  NO MORE SLACK"
-		# Beside the target, and below the buttons at the top.
-		var at := _screen(mark) + Vector2(-250, -30)
-		at.y = maxf(at.y, 130.0)
-		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, 500, 20, 6, Color.BLACK)
-		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, 500, 20, colour)
+			var at := _screen(spot) + Vector2(-150, 8)
+			at.y = maxf(at.y, 130.0)
+			draw_string_outline(font, at, "NO MORE CABLE", HORIZONTAL_ALIGNMENT_CENTER, 300, 20, 6, Color.BLACK)
+			draw_string(font, at, "NO MORE CABLE", HORIZONTAL_ALIGNMENT_CENTER, 300, 20, colour)
 	draw_line(_sling_from, _sling_to, Color(1, 1, 1, 0.6), 3.0, true)
-	draw_circle(_sling_from, 7.0, Color(1, 1, 1, 0.6))
-	draw_circle(_sling_to, 14.0, colour)
+	draw_circle(_sling_to, 12.0, colour)
 
 func _screen(p: Vector2, y := 0.08) -> Vector2:
 	return game.camera.unproject_position(Vector3(p.x, y, p.y))
-
-func _floor_ring(centre: Vector2, radius: float, colour: Color, width: float) -> void:
-	if radius < 0.05:
-		return
-	var line := PackedVector2Array()
-	for i in 49:
-		line.append(_screen(centre + Vector2.from_angle(i * TAU / 48.0) * radius))
-	draw_polyline(line, colour, width, true)
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
