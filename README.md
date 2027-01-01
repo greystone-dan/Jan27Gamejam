@@ -28,3 +28,5 @@ Every push to `main` that changes the game rebuilds https://greystone-dan.github
 [docs/JAM_RULES.md](docs/JAM_RULES.md) has the rules, deadlines and submission checklist. When you add an asset, add-on or AI tool, log it there in the same commit.
 
 [docs/DEVLOG.md](docs/DEVLOG.md) tracks our progress day by day.
+
+The rope sandbox in `sandbox/` is a separate Godot project: import `sandbox/project.godot` to open it.
