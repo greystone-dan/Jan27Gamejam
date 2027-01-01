@@ -8,17 +8,18 @@ const ARENA := 6.5
 const SPOTS := [Vector2(0, 2.4), Vector2(1.7, 1.5), Vector2(-1.7, 1.5), Vector2(0.4, 4.0), Vector2(-2.4, -0.6), Vector2(2.4, -0.8)]
 # What "SHOW ALL" plays: a title starts a fresh group, the rest are presses.
 const SHOW := [
-	["Light, light, light, light"], ["l"], ["l"], ["l"], ["l"],
+	["Mash HIT: swat, backswat, gun jab, chop, round again"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"],
+	["HIT, HIT, HIT, HEAVY: rising uppercut, then the leaping smash"], ["l"], ["l"], ["l"], ["h"], ["h"],
 	["Heavy, held to charge"], ["h", 1.0],
 	["Light, light, HEAVY held: whirlwind"], ["l"], ["l"], ["h", 1.3],
 	["Light, HEAVY: ram, then light"], ["l"], ["h"], ["l"],
 	["Dash, then light: lunge"], ["dash"],
 	["Jump, then light: dive slam"], ["jump"], ["l"]]
-# The video of the basic hits: real speed, half speed, then the game's camera.
+# The video of the mashed hits: real speed, half speed, then the game's camera.
 const FILM := [
-	["The four basic hits"], ["l"], ["l"], ["l"], ["l"],
+	["Mashing HIT"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"],
 	["Half speed"], ["l"], ["l"], ["l"], ["l"],
-	["Game camera"], ["l"], ["l"], ["l"], ["l"]]
+	["Game camera"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"]]
 
 var robot: Node3D
 var club: Node3D
@@ -60,6 +61,7 @@ func _ready() -> void:
 	_room()
 	robot = Robot.make(false)
 	add_child(robot)
+	robot.mat.set_shader_parameter("edge", 0.75)
 	robot.set_hand("fist")
 	club = Club.new()
 	add_child(club)
@@ -363,6 +365,9 @@ func _play(delta: float) -> void:
 		_swung = false
 	if ev.hit and not _swung:
 		_swung = true
+		if ev.kind == "jab":
+			# The muzzle is driven home: a burst off the end of the gun.
+			_burst(robot.muzzle().origin, Vector3(sin(face), 0.1, cos(face)), 7)
 		sfx.play("dash", -4.0, 0.6 if ev.kind in ["slam", "spin"] else 0.9)
 	var ahead := Vector2(sin(face), cos(face))
 	if combo.busy():
@@ -418,6 +423,10 @@ func _hit(ev: Dictionary, ahead: Vector2) -> void:
 		if d in struck:
 			continue
 		var at: Vector2 = d.pos
+		if ev.kind == "jab":
+			if pos.distance_to(at) < 1.7 and absf(ahead.angle_to(at - pos)) < 0.6:
+				_strike(d, ev, ahead, Vector3(at.x, 1.1, at.y))
+			continue
 		if ev.kind == "ram":
 			if pos.distance_to(at) < 0.95:
 				_strike(d, ev, (at - pos).normalized() * 0.5 + ahead, Vector3(at.x, 1.0, at.y))
