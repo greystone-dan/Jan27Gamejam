@@ -6,8 +6,8 @@ const HALF := Vector2(18, 13)
 const BASE := Vector3(0, 0.6, 11.0)
 const HAND_MIN := 1.4
 const HAND_MAX := 8.0
-# How thick the cable looks. It still bumps into things at its old size (Rope.RADIUS).
-const DRAWN := 0.042
+# How thick the cable looks, to compare. It still bumps into things at its old size (Rope.RADIUS).
+const THICK := [0.02, 0.03, 0.042, 0.055, 0.07] # radius of each look, thinnest first
 const VIEW := Vector3(0, 10.0, 6.2) # where the camera sits from the robot
 
 # name, value, step, lowest, highest
@@ -57,13 +57,14 @@ var _look_at := Vector2.ZERO
 var _held_keys := {} # finger -> button name
 var _locked := false
 var _pad: Control
-const BUTTONS := ["THROW", "PULL", "GRAB", "LOCK", "HOME", "RESET"]
+const BUTTONS := ["THROW", "PULL", "GRAB", "LOCK", "HOME", "THICK", "RESET"]
 
 var camera: Camera3D
 var robot: Node3D
 var _hand_node: MeshInstance3D
 var _tip: MeshInstance3D
 var _drum: MeshInstance3D
+var thick := 2
 var _cable_mm: MultiMesh
 var _line_mm: MultiMesh
 var _info: Label
@@ -213,6 +214,12 @@ func _barrels(delta: float) -> void:
 
 # ---------------- actions ----------------
 
+func set_thick(i: int) -> void:
+	thick = i
+	for mm in [_cable_mm, _line_mm]:
+		mm.mesh.top_radius = THICK[i]
+		mm.mesh.bottom_radius = THICK[i]
+
 func throw_end() -> void:
 	var to := aim - pos
 	var reach := clampf(to.length(), 2.5, HAND_MAX)
@@ -254,10 +261,11 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_E: grab()
 			KEY_TAB: _panel.visible = not _panel.visible
 			KEY_BACKSPACE: reset()
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: set_thick(e.physical_keycode - KEY_1)
 
 func _button_rect(i: int) -> Rect2:
 	var view := get_viewport().get_visible_rect().size
-	var size := Vector2(112, 84)
+	var size := Vector2(100, 84)
 	return Rect2(Vector2(view.x - (BUTTONS.size() - i) * (size.x + 8), view.y - size.y - 10), size)
 
 # Left half walks, right half aims and swings, buttons along the bottom.
@@ -299,6 +307,7 @@ func _press(what: String, finger: int) -> void:
 		"GRAB": grab()
 		"LOCK": _locked = not _locked
 		"RESET": reset()
+		"THICK": set_thick((thick + 1) % THICK.size())
 		_: _held_keys[finger] = what
 
 func _draw_pad() -> void:
@@ -352,8 +361,10 @@ func _draw_all(delta: float) -> void:
 	_info.text = "Cable out %.1f of %.0f m   stretch %.1f%%   rope physics %.1f ms a frame   %d fps\n" % [
 		cable.length(), tune.max[1], stretch, solve_ms, Engine.get_frames_per_second()]
 	if touch:
+		_info.text += "Cable thickness %d of 5 (THICK button changes it)\n" % (thick + 1)
 		_info.text += "Left thumb walks, right thumb aims and swings. Turn the phone sideways."
 	else:
+		_info.text += "Cable thickness %d of 5 (keys 1 to 5)\n" % (thick + 1)
 		_info.text += "WASD move   mouse aim and swing   left click throw   right hold pull back   wheel line length\nE hook/drop a barrel   Q hold winch lock   R hold winch home   Tab tuning   Backspace reset"
 
 # Smooth the chain into a round cable with two short tubes per link.
@@ -416,8 +427,8 @@ func _wall(x: float, z: float, w: float, d: float, top: float) -> void:
 
 func _many(count: int, c: Color) -> MultiMesh:
 	var m := CylinderMesh.new()
-	m.top_radius = DRAWN
-	m.bottom_radius = DRAWN
+	m.top_radius = THICK[thick]
+	m.bottom_radius = THICK[thick]
 	m.height = 1.0
 	m.radial_segments = 4 if phone else 6
 	m.rings = 1
