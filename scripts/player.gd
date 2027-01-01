@@ -358,6 +358,11 @@ func _travel(delta: float) -> void:
 	position.y = lerpf(position.y, 1.1 if over else 0.0, minf(1.0, delta * 22.0))
 	vel = (spot.p - travel.from).normalized() * 8.0
 	if k >= 1.0:
+		if travel.has("hauled"):
+			travel = {}
+			vel = Vector2.ZERO
+			position.y = 0.0
+			return
 		_enter(spot)
 		travel = {}
 
@@ -373,6 +378,15 @@ func _enter(spot: Dictionary) -> void:
 	stand_time = 0.0
 	game.fx.smoke(position + Vector3(0, 0.2, 0), 0.8, 0.4)
 	game.sfx.play("clank", -12.0, 0.6)
+
+# Hauled off your feet and out of cover.
+func grab(to: Vector2) -> void:
+	_leave_cover()
+	crouch_on = false
+	travel = {}
+	stand_time = 0.4
+	hidden_time = 0.0
+	travel = {"from": pos2, "spot": {"p": to}, "t": 0.0, "time": 0.28, "hauled": true}
 
 func _leave_cover() -> void:
 	cover = -1

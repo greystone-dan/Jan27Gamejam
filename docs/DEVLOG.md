@@ -26,5 +26,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Added Quaternius's free Universal Animation Library (46 animations, CC0).
 - Drawing program: sketches now save themselves, with a My sketches list.
 - The player now has an animated body (the library's mannequin): legs run where you go, the upper body follows the aim, both hands hold the gun. The old robot is a switch in the Spawn tab.
-- Next: flesh enemies from Daniel's sketch.
+- Two flesh enemies from Daniel's sketch: a stump that drags itself along and lunges (replaces the crawler), and a rooted clump of tentacles that slams over cover and hauls you out if you hide. Limbs can be shot off.
+- Next: see how the flesh enemies play.
 - Still to do: pick the game idea.

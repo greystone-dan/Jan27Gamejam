@@ -62,7 +62,7 @@ func _build_title() -> void:
 	title.add_child(box)
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
 	_text(box, "cover shooter sandbox", 30, Color(0.6, 0.7, 0.72))
-	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      C crouch\nIn cover, fire without aiming to shoot blind\nSpace take cover (hold a direction to jump to the next)      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      3 to 9 place an enemy at the crosshair      B place cover      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, B crouch, D-pad lean, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
+	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      C crouch\nIn cover, fire without aiming to shoot blind\nSpace take cover (hold a direction to jump to the next)      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      3 to 0 place an enemy at the crosshair      B place cover      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, B crouch, D-pad lean, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
 	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
 
 func _build_panel() -> void:
@@ -178,16 +178,16 @@ func _sandbox_page(parent: Node) -> Control:
 	page.add_theme_constant_override("separation", 8)
 	parent.add_child(page)
 	_text(page, "Click to add one nearby, or press the key to place it at the crosshair", 18, GREY)
-	var spawns := _grid(page, 3)
+	var spawns := _grid(page, 4)
 	for i in game.SPAWNS.size():
 		var row: Array = game.SPAWNS[i]
-		_button(spawns, "%s  (%d)" % [row[1], i + 3], func() -> void: game.spawn_near(row[0]))
+		_button(spawns, "%s  (%d)" % [row[1], (i + 3) % 10], func() -> void: game.spawn_near(row[0]))
 	_button(spawns, "5 gunners", func() -> void:
 		for i in 5:
 			game.spawn_near("gunner"))
-	_button(spawns, "10 crawlers", func() -> void:
+	_button(spawns, "10 stumps", func() -> void:
 		for i in 10:
-			game.spawn_near("crawler"))
+			game.spawn_near("stump"))
 	_text(page, "Cover: click to add, B puts the last one at the crosshair", 18, GREY)
 	var kinds := _grid(page, 4)
 	for kind in game.Cover.KINDS:

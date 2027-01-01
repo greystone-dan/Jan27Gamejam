@@ -57,8 +57,8 @@ var panel_tab := 0
 # A press that began on the panel never fires the gun.
 var held_by_panel := false
 const SLOW_SPEED := 0.25
-# Number keys 3 to 9, in order.
-const SPAWNS := [["gunner", "Gunner"], ["crawler", "Crawler"], ["drone", "Drone"], ["brute", "Brute"], ["dummy", "Dummy"], ["mover", "Moving dummy"], ["barrel", "Barrel"]]
+# Number keys 3 to 9 and then 0, in order.
+const SPAWNS := [["gunner", "Gunner"], ["stump", "Stump"], ["drone", "Drone"], ["brute", "Brute"], ["dummy", "Dummy"], ["mover", "Mover"], ["barrel", "Barrel"], ["clump", "Tentacles"]]
 
 var tracer_mesh: BoxMesh
 var tracer_mat: StandardMaterial3D
@@ -343,6 +343,8 @@ func _input(event: InputEvent) -> void:
 	if mode == "play":
 		if key >= KEY_3 and key <= KEY_9:
 			spawn_at_cursor(SPAWNS[key - KEY_3][0])
+		elif key == KEY_0:
+			spawn_at_cursor(SPAWNS[7][0])
 		elif key == KEY_B:
 			build_at_cursor()
 		elif key == KEY_M:
@@ -449,7 +451,7 @@ func _fly(b: Dictionary, delta: float, skip: Array, find: Callable) -> Dictionar
 		if not body.is_empty() and (wall.is_empty() or body.t <= wall.t):
 			b.p = from.lerp(to, body.t)
 			b.gone += from.distance_to(b.p)
-			return {"who": body.who, "at": b.p}
+			return {"who": body.who, "at": b.p, "limb": body.get("limb", -1)}
 		if wall.is_empty():
 			b.p = to
 			b.gone += left
@@ -509,7 +511,7 @@ func _move_bullets(delta: float) -> void:
 	# Cover beside anything standing tall does not protect it.
 	var open := []
 	for e in enemies:
-		if e.type == "drone" or e.type == "brute" or e.practice() or (e.type == "gunner" and not e.crouched):
+		if e.type == "drone" or e.type == "brute" or e.type == "clump" or e.practice() or (e.type == "gunner" and not e.crouched):
 			open.append_array(level.near_cover(e.pos2))
 	for i in range(bullets.size() - 1, -1, -1):
 		var b: Dictionary = bullets[i]
@@ -523,7 +525,7 @@ func _move_bullets(delta: float) -> void:
 		var thick := float(T.v.tracer_width)
 		n.scale = Vector3((0.8 if b.pellet else 1.0) * thick, thick, maxf(length, 0.05))
 		if hit.has("who"):
-			_hit_enemy(hit.who, b, Vector3(end.x, Player.GUN_Y, end.y))
+			_hit_enemy(hit.who, b, hit.limb, Vector3(end.x, Player.GUN_Y, end.y))
 		if not hit.is_empty() or b.life <= 0.0:
 			n.queue_free()
 			bullets.remove_at(i)
@@ -538,6 +540,13 @@ func _enemy_between(from: Vector2, to: Vector2) -> Dictionary:
 			var t := from.distance_to(close) / maxf(from.distance_to(to), 0.001)
 			if best.is_empty() or t < best.t:
 				best = {"t": t, "who": e}
+		if e.flesh:
+			for part in e.flesh.targets(e.pos2):
+				var pair := Geometry2D.get_closest_points_between_segments(from, to, part[0], part[1])
+				if pair[0].distance_to(pair[1]) < part[2] + 0.06:
+					var t := from.distance_to(pair[0]) / maxf(from.distance_to(to), 0.001)
+					if best.is_empty() or t < best.t:
+						best = {"t": t, "who": e, "limb": part[3]}
 	return best
 
 func _player_between(from: Vector2, to: Vector2) -> Dictionary:
@@ -546,10 +555,10 @@ func _player_between(from: Vector2, to: Vector2) -> Dictionary:
 		return {"t": from.distance_to(close) / maxf(from.distance_to(to), 0.001), "who": player}
 	return {}
 
-func _hit_enemy(e: Node, b: Dictionary, at: Vector3) -> void:
+func _hit_enemy(e: Node, b: Dictionary, limb: int, at: Vector3) -> void:
 	var dir: Vector2 = b.d
 	var d3 := Vector3(dir.x, 0, dir.y)
-	var fleshy: bool = e.type == "crawler" or e.type == "brute"
+	var fleshy: bool = e.is_flesh() or e.type == "brute"
 	var died: bool = e.damage(b.dmg, dir, b.f * float(T.v.knockback))
 	if fleshy:
 		fx.spray(at, -d3 * 0.4 + d3, Color(0.9, 0.08, 0.1), 5, 9.0, 0.6, 0.25)
@@ -561,6 +570,16 @@ func _hit_enemy(e: Node, b: Dictionary, at: Vector3) -> void:
 	fx.flash(at - d3 * 0.2, Color(1.0, 0.9, 0.8), 0.8, 0.07)
 	sfx.play("hit", -7.0, 1.0, 0.12, 30)
 	hud.hit_mark = 0.08
+	if e.flesh and not died:
+		if limb < 0:
+			limb = e.flesh.facing(dir)
+		if limb >= 0 and e.flesh.wound_limb(limb, b.dmg, dir, world):
+			# It comes off.
+			fx.gibs(at, d3, Color(0.3, 0.02, 0.03), 12, 6.0)
+			fx.spray(at, d3, Color(0.8, 0.04, 0.06), 16, 9.0, 1.0, 0.35)
+			fx.mark(at, Color(0.2, 0.0, 0.01, 0.85), 1.6)
+			sfx.play("squelch", 1.0, 0.75, 0.1)
+			_freeze(50)
 	if died:
 		_kill(e, dir)
 	else:
@@ -574,6 +593,8 @@ func _kill(e: Node, dir: Vector2) -> void:
 	var at: Vector3 = e.position
 	var d3 := Vector3(dir.x, 0, dir.y)
 	var type: String = e.type
+	if e.flesh:
+		e.flesh.burst(dir, world)
 	e.queue_free()
 	if type == "barrel":
 		_blast(at, 3.6, 90.0, 20.0)
@@ -591,7 +612,16 @@ func _kill(e: Node, dir: Vector2) -> void:
 			sfx.play("boom", -7.0, 1.7, 0.1, 40)
 			_freeze(45)
 			camera_kick(dir * 0.1, 0.18)
-		"crawler":
+		"clump":
+			at.y = 0.6
+			fx.gibs(at, d3, Color(0.3, 0.025, 0.035), 34, 9.0)
+			fx.spray(at, Vector3.UP, Color(0.8, 0.05, 0.07), 34, 12.0, 1.3, 0.4)
+			fx.mark(at, Color(0.18, 0.0, 0.01, 0.9), 5.0)
+			sfx.play("squelch", 4.0, 0.45)
+			_freeze(90)
+			camera_kick(dir * 0.2, 0.35)
+		"stump":
+			at.y = 0.5
 			fx.gibs(at, d3, Color(0.45, 0.04, 0.05), 16)
 			fx.spray(at, d3, Color(0.85, 0.05, 0.08), 20, 9.0, 1.0, 0.35)
 			for i in 3:
@@ -751,7 +781,7 @@ func _next_wave() -> void:
 	for i in 2 + wave:
 		queue.append("gunner")
 	for i in wave:
-		queue.append("crawler")
+		queue.append("stump")
 	for i in wave - 1:
 		queue.append("drone")
 	for i in (wave - 1) / 2 + (1 if wave == 2 else 0):

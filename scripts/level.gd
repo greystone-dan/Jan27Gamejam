@@ -306,6 +306,9 @@ func ray(a: Vector2, b: Vector2, skip: Array = []) -> float:
 		best = minf(best, (signf(d.y) * HALF.y - a.y) / d.y)
 	return best
 
+func all_low() -> Array:
+	return range(walls.size()).filter(func(i: int) -> bool: return low[i])
+
 func near_cover(p: Vector2, reach := REACH) -> Array:
 	var found := []
 	for i in walls.size():

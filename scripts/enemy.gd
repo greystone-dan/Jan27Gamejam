@@ -2,18 +2,21 @@ extends Node3D
 # Four enemy types, an explosive barrel and practice targets.
 #  gunner:  a rifle robot that runs to cover, ducks, pops up and fires bursts
 #  drone:   a floating robot that keeps its distance and fires slow bolts
-#  crawler: flesh with tentacles that rushes and lunges
+#  stump:   drags itself along on five limbs and lunges
+#  clump:   rooted tentacles that slam down over cover, and drag you out of it if you hide
 #  brute:   flesh fused into a machine frame; winds up, then charges
 #  barrel:  does not move; explodes
 #  dummy:   a practice target that cannot die and shows the damage you deal
 #  mover:   the same, sliding from side to side
 const T := preload("res://scripts/tune.gd")
+const Flesh := preload("res://scripts/flesh.gd")
 const B := preload("res://scripts/build.gd")
 
 const STATS := {
 	"gunner": {"hp": 60.0, "r": 0.48, "speed": 4.6, "mass": 1.4, "y": 0.9},
 	"drone": {"hp": 55.0, "r": 0.5, "speed": 4.0, "mass": 1.0, "y": 1.0},
-	"crawler": {"hp": 38.0, "r": 0.48, "speed": 6.0, "mass": 0.8, "y": 0.5},
+	"stump": {"hp": 90.0, "r": 0.5, "speed": 3.4, "mass": 1.6, "y": 0.0},
+	"clump": {"hp": 280.0, "r": 0.75, "speed": 0.0, "mass": 200.0, "y": 0.0},
 	"brute": {"hp": 320.0, "r": 0.95, "speed": 2.6, "mass": 4.5, "y": 1.1},
 	"barrel": {"hp": 30.0, "r": 0.5, "speed": 0.0, "mass": 100.0, "y": 0.7},
 	"dummy": {"hp": 1.0, "r": 0.48, "speed": 0.0, "mass": 4.0, "y": 0.9},
@@ -45,6 +48,9 @@ var upper: Node3D
 var flanker := false
 # Damage taken while ducked: bullets are coming through the cover.
 var rattled := 0.0
+var flesh: Node3D
+var line: MeshInstance3D
+var grabbing := false
 var avoid := -1
 # Practice targets: where they stand, how far they have been knocked, and damage taken.
 var home := Vector2.ZERO
@@ -71,6 +77,8 @@ func setup(kind: String, at: Vector2) -> void:
 	type = kind
 	var s: Dictionary = STATS[kind]
 	hp = s.hp
+	if kind == "stump" or kind == "clump":
+		hp = T.v[kind + "_health"]
 	radius = s.r
 	speed = s.speed * randf_range(0.9, 1.1)
 	mass = s.mass
@@ -87,8 +95,14 @@ func setup(kind: String, at: Vector2) -> void:
 	body = Node3D.new()
 	add_child(body)
 	flash_mat = B.unshaded(Color(1.6, 1.5, 1.4))
-	call("_build_" + ("dummy" if practice() else kind))
-	_collect(body)
+	if is_flesh():
+		_build_flesh()
+	else:
+		call("_build_" + ("dummy" if practice() else kind))
+		_collect(body)
+
+func is_flesh() -> bool:
+	return type == "stump" or type == "clump"
 
 func practice() -> bool:
 	return type == "dummy" or type == "mover"
@@ -246,23 +260,11 @@ func _build_drone() -> void:
 		B.tube(body, 0.28, 0.28, 0.12, dark, Vector3(0.62 * side, 0.05, 0))
 		B.box(body, Vector3(0.14, 0.14, 0.7), dark, Vector3(0.3 * side, -0.2, -0.25))
 
-func _build_crawler() -> void:
-	var flesh := B.mat(Color(0.55, 0.13, 0.13), 0.0, 0.3, Color(0.35, 0.02, 0.02), 0.6)
-	eye_mat = B.mat(Color(0.3, 0.2, 0.0), 0, 1, Color(1.0, 0.85, 0.2), 2.5)
-	B.ball(body, 0.46, flesh, Vector3.ZERO, 0.75)
-	B.ball(body, 0.28, flesh, Vector3(0.12, 0.18, 0.28))
-	B.ball(body, 0.09, eye_mat, Vector3(-0.13, 0.12, -0.4))
-	B.ball(body, 0.06, eye_mat, Vector3(0.14, 0.2, -0.37))
-	for i in 6:
-		var pivot := Node3D.new()
-		pivot.rotation.y = TAU * i / 6.0 + 0.5
-		body.add_child(pivot)
-		var knee := Node3D.new()
-		knee.position = Vector3(0, -0.1, 0.35)
-		pivot.add_child(knee)
-		for j in 4:
-			B.ball(knee, 0.14 - j * 0.028, flesh, Vector3(0, -j * 0.09, j * 0.17))
-		legs.append(knee)
+# The flesh enemies draw themselves: see flesh.gd.
+func _build_flesh() -> void:
+	flesh = Flesh.new()
+	body.add_child(flesh)
+	flesh.build(type)
 
 func _build_brute() -> void:
 	var steel := B.mat(Color(0.48, 0.5, 0.55), 0.25, 0.45)
@@ -323,6 +325,90 @@ func _practice(delta: float, game: Node) -> void:
 	var to: Vector2 = game.player.pos2 - pos2
 	rotation.y = atan2(-to.x, -to.y)
 
+# A red strip on the floor shows where the blow will land.
+func _warn_line(game: Node, show: bool, at := Vector2.ZERO) -> void:
+	if not line:
+		line = B.node(game.world, PlaneMesh.new(), B.unshaded(Color(1.0, 0.1, 0.05, 0.3), true))
+		line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tree_exiting.connect(line.queue_free)
+	line.visible = show
+	if show:
+		var to := at - pos2
+		line.position = Vector3(pos2.x + to.x / 2, 0.05, pos2.y + to.y / 2)
+		line.rotation.y = atan2(to.x, to.y)
+		line.scale = Vector3(0.45 if grabbing else 0.3, 1, to.length() / 2)
+
+func _clump(delta: float, game: Node, dir: Vector2, dist: float) -> void:
+	var reach := float(T.v.clump_reach)
+	match state:
+		"move":
+			flesh.wound = move_toward(flesh.wound, 0.0, delta * 3.0)
+			flesh.struck = move_toward(flesh.struck, 0.0, delta * 2.2)
+			flesh.glow = move_toward(flesh.glow, 0.0, delta * 2.0)
+			if cooldown <= 0.0 and dist < reach and flesh.struck <= 0.0 and game.player.hp > 0.0:
+				var arm: int = flesh.pick_striker(dir)
+				# Tall walls stop it; low cover does not.
+				if arm < 0 or game.level.ray(pos2, game.player.pos2, game.level.all_low()) <= 1.0:
+					cooldown = 0.4
+					return
+				flesh.striker = arm
+				grabbing = game.player.hidden_time > float(T.v.clump_grab)
+				state = "rear"
+				timer = float(T.v.clump_warn) * (1.25 if grabbing else 1.0)
+				game.sfx.play("squelch", -2.0, 0.5)
+				game.sfx.play("spawn", -10.0, 0.5)
+		"rear":
+			var whole: float = float(T.v.clump_warn) * (1.25 if grabbing else 1.0)
+			var k := clampf(1.0 - timer / whole, 0.0, 1.0)
+			flesh.wound = k
+			flesh.glow = k * 0.9
+			# It follows you, then commits for the last moment.
+			if timer > 0.22:
+				spot = game.player.pos2 + dir * 0.4
+				if spot.distance_to(pos2) > reach:
+					spot = pos2 + (spot - pos2).normalized() * reach
+			flesh.target = Vector3(spot.x - pos2.x, 0, spot.y - pos2.y)
+			_warn_line(game, true, spot)
+			if timer <= 0.0:
+				state = "slam"
+				timer = 0.13
+		"slam":
+			flesh.struck = clampf(1.0 - timer / 0.13, 0.0, 1.0)
+			if timer <= 0.0:
+				flesh.struck = 1.0
+				state = "hold"
+				timer = 0.45
+				_warn_line(game, false)
+				_land(game, dir)
+		"hold":
+			if timer <= 0.0:
+				state = "move"
+				cooldown = float(T.v.clump_wait) * randf_range(0.8, 1.2) * (1.0 + 0.12 * flesh.lost())
+
+func _land(game: Node, dir: Vector2) -> void:
+	var at := Vector3(spot.x, 0.2, spot.y)
+	game.fx.smoke(at, 1.6, 0.9, Color(0.3, 0.24, 0.24, 0.35))
+	game.fx.gibs(at, Vector3.UP * 0.4, Color(0.25, 0.02, 0.03), 5, 4.0)
+	game.fx.mark(at, Color(0.14, 0.0, 0.01, 0.7), 1.5)
+	game.sfx.play("squelch", 1.0, 0.7)
+	game.sfx.play("crumble", -8.0, 0.8)
+	game.camera_kick(Vector2.ZERO, 0.3)
+	if not grabbing:
+		# Only the last stretch comes down on the floor; the rest arches over.
+		game.level.blast(spot, 0.9, 45.0)
+	var p: Node = game.player
+	var along := Geometry2D.get_closest_point_to_segment(p.pos2, spot - dir * 1.2, spot)
+	if p.pos2.distance_to(along) > 0.75 or p.invuln > 0.0:
+		return
+	if grabbing:
+		game.hurt_player(float(T.v.clump_hit) * 0.5, -dir)
+		# Over the cover and toward it, but never into it.
+		var pull := minf(float(T.v.clump_pull), maxf(0.0, p.pos2.distance_to(pos2) - radius - 0.9))
+		p.grab(game.level.resolve(p.pos2 - dir * pull, p.RADIUS))
+		game.hud.say("GRABBED", 0.8)
+	else:
+		game.hurt_player(float(T.v.clump_hit), dir)
+
 func damage(amount: float, dir: Vector2, force: float) -> bool:
 	if practice():
 		if quiet > 1.5:
@@ -338,7 +424,7 @@ func damage(amount: float, dir: Vector2, force: float) -> bool:
 	hp -= amount / (1.0 if type == "barrel" else float(T.v.enemy_health))
 	hit_flash = 0.07
 	push += dir * force / mass
-	if type != "barrel" and (type != "brute" or amount > 30.0):
+	if type != "barrel" and type != "clump" and (type != "brute" or amount > 30.0):
 		stagger = maxf(stagger, 0.08)
 	return hp <= 0.0
 
@@ -348,6 +434,9 @@ func think(delta: float, game: Node) -> void:
 	var lit := hit_flash > 0.0
 	for m in meshes:
 		m.material_override = flash_mat if lit else m.get_meta("mat")
+	if flesh:
+		flesh.flash = 0.35 if lit else 0.0
+		flesh.move(0.0 if game.still else delta, position, vel, state)
 
 	if born > 0.0:
 		born -= delta
@@ -400,22 +489,29 @@ func think(delta: float, game: Node) -> void:
 					strafe = -strafe
 					eye_mat.emission_energy_multiplier = 3.0
 					game.enemy_shot(pos2 + dir * 0.7, dir)
-		"crawler":
+		"stump":
+			# Heaves itself along in pulls, and is slower with every limb it loses.
+			var pull := 0.35 + 1.3 * maxf(0.0, sin(time * 5.0))
+			speed = float(T.v.stump_speed) * pull * (1.0 - 0.13 * flesh.lost())
 			if state == "move":
-				want = (game.level.steer(pos2, game.player.pos2, radius) + Vector2(-dir.y, dir.x) * sin(time * 4.0) * 0.25).normalized()
-				if dist < 2.6 and cooldown <= 0.0:
+				want = (game.level.steer(pos2, game.player.pos2, radius) + Vector2(-dir.y, dir.x) * sin(time * 2.0) * 0.2).normalized()
+				if dist < 3.6 and cooldown <= 0.0 and sees and flesh.lost() < 4:
 					state = "coil"
-					timer = 0.22
+					timer = 0.42
+					game.sfx.play("squelch", -6.0, 0.6)
 			elif state == "coil":
 				if timer <= 0.0:
 					state = "lunge"
-					timer = 0.25
-					vel = dir * 13.0
+					timer = 0.3
+					vel = dir * float(T.v.stump_lunge)
 			elif timer <= 0.0:
 				state = "move"
-				cooldown = 0.9
-			if dist < radius + 0.6:
-				game.hurt_player(8.0, dir)
+				cooldown = 1.3
+				game.fx.mark(position, Color(0.16, 0.0, 0.01, 0.6), 1.3)
+			if dist < radius + 0.55:
+				game.hurt_player(float(T.v.stump_hit), dir)
+		"clump":
+			_clump(delta, game, dir, dist)
 		"brute":
 			if state == "move":
 				want = game.level.steer(pos2, game.player.pos2, radius)
@@ -452,10 +548,16 @@ func think(delta: float, game: Node) -> void:
 		vel = vel.lerp(Vector2.ZERO, minf(1.0, delta * 10.0))
 
 	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
+	if type == "clump":
+		pos2 = home
+		return
 	pos2 = game.level.resolve(pos2 + (vel + push) * delta, radius)
+	if flesh:
+		position.y = 0.0
 
 	var face := dir if state != "charge" else vel.normalized()
-	rotation.y = lerp_angle(rotation.y, atan2(-face.x, -face.y), minf(1.0, delta * 10.0))
+	if not flesh:
+		rotation.y = lerp_angle(rotation.y, atan2(-face.x, -face.y), minf(1.0, delta * 10.0))
 
 	match type:
 		"gunner":
@@ -467,11 +569,9 @@ func think(delta: float, game: Node) -> void:
 		"drone":
 			position.y = height + sin(time * 3.0) * 0.12
 			body.rotation.x = -0.18 * clampf(vel.length() / speed, 0.0, 1.0)
-		"crawler":
-			position.y = height + absf(sin(time * 9.0)) * 0.08
-			body.scale = Vector3(1, 0.7, 1.15) if state == "coil" else Vector3.ONE
-			for i in legs.size():
-				legs[i].rotation.x = sin(time * 14.0 + i * 2.1) * 0.35
+		"stump":
+			var air := sin(clampf(1.0 - timer / 0.3, 0.0, 1.0) * PI) * 0.45 if state == "lunge" else 0.0
+			position.y = air
 		"brute":
 			position.y = height + absf(sin(time * 5.0)) * 0.09
 			for i in legs.size():
