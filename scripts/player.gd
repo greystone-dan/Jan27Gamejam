@@ -135,11 +135,8 @@ func _pose_body(delta: float) -> void:
 		pose["reload"] = 1.0 - reload_time / reload_length()
 	var line: Node = game.hook
 	var busy := false
-	if game.club.busy() and game.club.p.size():
-		var up: Vector3 = game.club.pointing()
-		var x := up.cross(Vector3(aim.x, 0, aim.y))
-		x = x.normalized() if x.length() > 0.1 else Vector3(-aim.y, 0, aim.x)
-		pose["hand"] = Transform3D(Basis(x, up, x.cross(up)), game.club.hand)
+	if game.club.busy():
+		pose.merge(game.club.pose(), true)
 		busy = true
 	elif line.state in ["ready", "out", "stuck", "held"]:
 		var at: Vector3 = line._hand()
@@ -150,7 +147,9 @@ func _pose_body(delta: float) -> void:
 	var want := "fist" if busy else "club"
 	if body.held != want:
 		body.set_hand(want)
+	body.position.y = game.club.lift()
 	body.drive(delta, vel, aim, pose)
+	game.club.follow(delta, body)
 	torch.global_position = body.lamp().origin + Vector3(aim.x, 0.0, aim.y) * 0.1
 
 # Winched flat against something tall: shuffle to its nearer end.
@@ -257,6 +256,9 @@ func control(delta: float, input: Dictionary) -> void:
 	var swing_now: bool = input.get("whip", false)
 	if swing_now and line.state in ["ready", "out", "stuck"]:
 		line.drop()
+	if swing_now and line.state != "held":
+		_leave_cover()
+		travel = {}
 	club.control(swing_now and line.state != "held", input.get("whip_held", false) and line.state == "off", delta)
 	line_used = line.state == "stuck" or line.state == "out"
 	reeling = ((input.get("reel", false) and not reel_spent) or (line.auto and line.state == "stuck")) and (line_used or (game.cord_on and cable.used() > 1.2)) and not travel.has("hauled")
@@ -273,7 +275,13 @@ func control(delta: float, input: Dictionary) -> void:
 		crouch_on = false
 		dash_time = 0.0
 		game.sfx.play("click", -12.0, 0.45, 0.1, 70)
-	if input.dash and dash_wait <= 0.0 and not reeling and not air:
+	if club.busy():
+		# A blow runs its course. After that, moving, firing or aiming ends it.
+		if club.striking():
+			fire_wait = maxf(fire_wait, 0.08)
+		elif reeling or input.dash or ((input.fire or aiming) and club.combo.t > float(club.combo.MOVES[club.combo.move].cancel) + 0.15):
+			club.stow()
+	if input.dash and dash_wait <= 0.0 and not reeling and not air and not club.striking():
 		_leave_cover()
 		crouch_on = false
 		travel = {}
@@ -310,6 +318,8 @@ func control(delta: float, input: Dictionary) -> void:
 		_move_in_cover(delta, move)
 	else:
 		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming and not air else 1.0)) * game.cord.pace() * (float(T.v.brace_pace) if cable.braced else 1.0) * (float(T.v.carry_pace) if line.state == "held" else 1.0)
+		if club.striking() and not air:
+			pace *= 0.15
 		if air:
 			# You can bend a jump, not stop it.
 			vel = vel.move_toward(move.limit_length(1.0) * pace, delta * float(T.v.jump_steer) * (1.0 if move.length() > 0.1 else 0.2))
@@ -337,7 +347,7 @@ func control(delta: float, input: Dictionary) -> void:
 		# Winding a pulley or hauling something in does not hold you up.
 		var winched: bool = hop > 0.0 or (reeling and (line.zip or not line.state in ["stuck", "out"]))
 		var flying: bool = winched or air or position.y > 0.9
-		pos2 = game.cord.hold(game.level.resolve(pos2 + (vel + push) * delta, RADIUS, flying), vel)
+		pos2 = game.cord.hold(game.level.resolve(pos2 + (vel + push) * delta + club.face * club.travel, RADIUS, flying), vel)
 		if not winched and (air or position.y > 0.3):
 			_fall(delta)
 		# Winched along, you clear low cover and gaps.
@@ -364,7 +374,7 @@ func control(delta: float, input: Dictionary) -> void:
 	if cable.sick > 0.0 and not game.god:
 		hp = maxf(minf(hp, 5.0), hp - float(T.v.cord_bite) * delta)
 
-	torso.rotation.y = atan2(-aim.x, -aim.y) - club.twist()
+	torso.rotation.y = atan2(-aim.x, -aim.y)
 	if vel.length() > 0.5 and not air:
 		var before := step
 		step += delta * vel.length() * 1.7

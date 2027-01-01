@@ -47,6 +47,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Cable thickness picked by Daniel (between 3 and 4 of 5 in the Rope Lab). The main cable, the length down the arm, the throw and the club are now all one thickness.
 - CAMERA button (O on a keyboard): sliders for zoom, turn and height, and a button to save the view as your own default.
 - The cable in the demo is now the physical one from the Rope Lab: it drags, slides round corners, hangs into gaps and pushes barrels. Thrown and fired lines use the same rope. The club is hand-animated, no physics, as Daniel asked.
+- Club combos from the melee lab are in: whole-body chain, charged smash, ram, whirlwind, lunge and dive. The club is now plainly the same cable folded over, without bulky clamps.
 - Idea for later, from Daniel: cleared sectors become fast travel, riding the cable like a zip line.
 - Next: see how the club, jump, cover and live cable play.
 - Still to do: pick the game idea.
