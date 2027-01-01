@@ -607,8 +607,8 @@ func _input(event: InputEvent) -> void:
 			_held.erase(-1)
 			if pulling and _pull_id == -event.button_index:
 				_pull_end()
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_pull_start(event.position, -2)
+		elif event.button_index == MOUSE_BUTTON_MIDDLE:
+			_pull_start(event.position, -MOUSE_BUTTON_MIDDLE)
 		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			for id in _buttons:
 				if _buttons[id].visible and _buttons[id].get_global_rect().has_point(event.position):
@@ -618,9 +618,13 @@ func _input(event: InputEvent) -> void:
 						_tap(id)
 					_held[-1] = id
 					return
+			if show_at < 0:
+				_tap("hit")   # the same buttons as the demo: left clubs, wheel throws
 	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and event.button_mask:
 		if pulling:
 			_pull_move(event.position)
+			return
+		if not event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 			return
 		orbit += Vector2(-event.relative.x, event.relative.y) * 0.006
 	elif event is InputEventKey and event.pressed and not event.echo:
@@ -757,7 +761,7 @@ func _process(real: float) -> void:
 	_step(real * rate)
 	_march += real * clampf(absf(arm.flow), 0.0, 3.0) * 0.5
 	_camera(real)
-	_title.text = SCRIPT[show_at][0] if show_at >= 0 else ("" if filming else "Right mouse, or the THROW button: drag back, let go. WASD walks, left drag looks round." if not arm.busy() and not arm.is_club else "")
+	_title.text = SCRIPT[show_at][0] if show_at >= 0 else ("" if filming else "Press the mouse wheel, or THROW: drag back, let go. Left click clubs, right drag looks round." if not arm.busy() and not arm.is_club else "")
 	for id in ["hit", "club", "throw", "out", "in"]:
 		_buttons[id].visible = show_at < 0 and not filming and not pulling
 	_buttons["show"].get_child(0).text = "TRY IT" if show_at >= 0 else "SHOW ME"
