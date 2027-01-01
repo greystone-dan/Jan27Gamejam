@@ -561,7 +561,7 @@ func _chevron(at: Vector2, dir: Vector2, side: Vector2, wide: float, deep: float
 
 # Big enough to read at a glance, with a dark edge so it shows on any floor.
 func _sign(font: Font, at: Vector2, high: float, text: String, tone: Color) -> void:
-	var spot: Vector2 = game.camera.unproject_position(Vector3(at.x, high, at.y)) - Vector2(220, 0)
+	var spot: Vector2 = game.camera.unproject_position(Vector3(at.x, high, at.y)) - Vector2(220, 30)
 	var room: Vector2 = draw.get_viewport_rect().size
 	spot = Vector2(clampf(spot.x, 20.0, room.x - 460.0), clampf(spot.y, 120.0, room.y - 60.0))
 	draw.draw_string_outline(font, spot, text, HORIZONTAL_ALIGNMENT_CENTER, 440, 34, 10, Color(0, 0, 0, 0.75))
