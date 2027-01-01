@@ -47,13 +47,13 @@ const ROOMS := {
 		"covers": [["concrete", Vector2(11.5, 0.5), Vector2(0.7, 3.0)], ["metal", Vector2(0, 2.8), Vector2(3.0, 0.7)], ["wood", Vector2(-12, 8.5), Vector2(0.5, 2.72)], ["concrete", Vector2(7.5, 10), Vector2(0.7, 2.5)]],
 		"foes": [["scrapper", Vector2(14, 2.5)], ["scrapper", Vector2(-13, 2)], ["scrapper", Vector2(-14, 11)], ["gunner", Vector2(10, 11.5)]]},
 	"gap": {
-		"name": "4. The gap", "goal": "Hold E, pull the mouse back and let go to loop a hook ring. Then hold E to winch across", "cable": 50.0,
+		"name": "4. The gap", "goal": "Hold the wheel button, pull the mouse back and let go to loop a hook ring. Then hold the wheel button to winch across", "cable": 50.0,
 		"gaps": [Rect2(-20, -4, 40, 4), Rect2(-20, 4, 40, 4)], "posts": [Vector2(-10, 2)],
 		"rings": [Vector2(0, 1.2), Vector2(-3, 9.2)], "pad": Vector2(13, 11),
 		"covers": [["concrete", Vector2(5, 2), Vector2(0.7, 2.5)], ["metal", Vector2(4.5, 10.5), Vector2(0.7, 3.0)]],
 		"foes": [["drone", Vector2(8, 2)], ["gunner", Vector2(12, 9)], ["drone", Vector2(-12, 11)]]},
 	"pulleys": {
-		"name": "5. Pulleys", "goal": "Throw a loop round a pulley handle, then hold E to wind it. The gate sinks when you let go, so be quick", "cable": 46.0,
+		"name": "5. Pulleys", "goal": "Throw a loop round a pulley handle, then hold the wheel button to wind it. The gate sinks when you let go, so be quick", "cable": 46.0,
 		"gaps": [Rect2(-20, -5, 40, 3.6)],
 		"bulkheads": [Rect2(-19, 4, 21, 0.6), Rect2(5, 4, 14, 0.6)],
 		"pulleys": [{"p": Vector2(-7, -7), "kind": "bridge", "r": Rect2(2.2, -5, 2.6, 3.6), "up": 1.8},

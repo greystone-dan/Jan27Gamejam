@@ -546,9 +546,15 @@ func use_line() -> void:
 		return
 	cable_spent = true
 
+# When the cable button was last down. The wheel can roll a notch as it is pressed or let go,
+# and that must not swap the gun.
+var wheel_up := -1000
+
 func _cable_down() -> bool:
 	var down: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON2) or Input.is_physical_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER) or touch.held("throw")
-	if not down:
+	if down:
+		wheel_up = Time.get_ticks_msec()
+	else:
 		cable_spent = false
 	return down and not cable_spent
 
@@ -655,13 +661,13 @@ func _input(event: InputEvent) -> void:
 			toggle("god")
 		elif key == KEY_G:
 			cord.power()
-	if pad == JOY_BUTTON_Y or (click and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]):
+	if pad == JOY_BUTTON_Y or (click and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and not _cable_down() and Time.get_ticks_msec() - wheel_up > 250):
 		pressed["swap"] = true
 	if key == KEY_1 and player.gun != 0 or key == KEY_2 and player.gun != 1:
 		pressed["swap"] = true
 	if mode == "play" and (click and event.button_index in [MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON2] or pad == JOY_BUTTON_LEFT_SHOULDER):
 		use_line()
-	if mode == "play" and click and event.button_index == MOUSE_BUTTON_XBUTTON1:
+	if mode == "play" and click and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_XBUTTON1]:
 		pressed["whip"] = true
 	if mode == "play" and click and event.button_index == MOUSE_BUTTON_RIGHT:
 		pressed["drop"] = true
@@ -708,10 +714,11 @@ func _read_input() -> Dictionary:
 		if dir.y < -0.01:
 			var hit := from + dir * ((Player.GUN_Y - from.y) / dir.y)
 			aim = Vector2(hit.x, hit.z) - player.pos2
+		# The right button aims and shoots, the left one clubs, the wheel button throws.
 		peek = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not held_by_panel
-		fire = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not held_by_panel
+		fire = peek
 	var lean := 0.0
-	# Q and E lean only while you aim. Otherwise they work the cable.
+	# Q and E lean only while you aim and shoot. Otherwise they work the cable.
 	if peek and Input.is_physical_key_pressed(KEY_Q) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_LEFT):
 		lean -= 1.0
 	if peek and Input.is_physical_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT):
@@ -769,7 +776,7 @@ func _read_input() -> Dictionary:
 			if aim_moved > 20.0:
 				aim_kept = Vector2.ZERO
 	pulling_back = throwing
-	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "jump": pressed.has("jump"), "low": pressed.has("low"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "whip_held": Input.is_physical_key_pressed(KEY_F) or Input.is_physical_key_pressed(KEY_V) or Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON1) or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER) or touch.held("whip"), "reel": (Input.is_physical_key_pressed(KEY_Q) and not leaning) or Input.is_physical_key_pressed(KEY_X) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or touch.held("brace"), "throw": throwing, "pull": pull, "far": far, "drop": pressed.has("drop"), "flick": flick}
+	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "jump": pressed.has("jump"), "low": pressed.has("low"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "whip_held": Input.is_physical_key_pressed(KEY_F) or Input.is_physical_key_pressed(KEY_V) or Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON1) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not held_by_panel and not touch.active or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER) or touch.held("whip"), "reel": (Input.is_physical_key_pressed(KEY_Q) and not leaning) or Input.is_physical_key_pressed(KEY_X) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or touch.held("brace"), "throw": throwing, "pull": pull, "far": far, "drop": pressed.has("drop"), "flick": flick}
 
 # A gentle pull toward enemies close to where the right stick points.
 func _assist(dir: Vector2) -> Vector2:

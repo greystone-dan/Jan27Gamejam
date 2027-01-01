@@ -10,10 +10,10 @@ const SWITCHES := [["still", "Freeze enemies  (H)"], ["slow", "Slow motion  (J)"
 
 const KEYS := [
 	["WASD  +  mouse", "move and aim"],
-	["Left button", "shoot      (right button: aim down the barrel)"],
-	["F", "club: tap, tap, tap for slashes, hold for a heavy blow"],
-	["E  or  middle button", "cable: hold, pull the mouse back, let go to throw a loop. A tap throws at what you point at"],
-	["E  again", "hold to wind in what it caught, or yourself to it. Tap to let go. Near a socket, plug in"],
+	["Right button", "aim and shoot, for as long as you hold it"],
+	["Left button", "club: tap, tap, tap for slashes, hold for a heavy blow"],
+	["Wheel button", "cable: press, drag the mouse back, let go to throw a loop. A tap throws at what you point at"],
+	["Wheel again", "hold to wind in what it caught, or yourself to it. Tap to let go. Near a socket, plug in"],
 	["Q", "reel yourself back along your cable"],
 	["Space   Shift   C   R", "jump      dash      cover      reload"]]
 
@@ -88,7 +88,7 @@ func _build_title() -> void:
 		for i in 2:
 			var l := _text(keys, row[i], 30, AMBER if i == 0 else Color(0.88, 0.9, 0.9))
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if i == 0 else HORIZONTAL_ALIGNMENT_LEFT
-	_text(box, "More: G power down the cable     Z lock it tight     1 2 or wheel swap gun     Q E lean while aiming     Tab sandbox panel     L graphics     O camera     N next room     Esc pause\nGamepad: RT shoot, LT aim, RB club, LB cable (right stick sets the throw), A jump, B dash, X reload, Y swap, right stick press cover, D-pad down reel, up power", 22, GREY)
+	_text(box, "More: G power down the cable     Z lock it tight     1 2 or roll the wheel to swap gun     Q E lean while shooting     F and E also club and throw     Tab sandbox panel     L graphics     O camera     N next room     Esc pause\nGamepad: RT shoot, LT aim, RB club, LB cable (right stick sets the throw), A jump, B dash, X reload, Y swap, right stick press cover, D-pad down reel, up power", 22, GREY)
 
 # Where to begin.
 func _menu(box: Node) -> void:
@@ -530,8 +530,8 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 	if z.stage >= 0:
 		goal = z.steps()[z.stage].say
 	if game.touch.active:
-		goal = goal.replace("Hold E", "Hold THROW").replace("hold E", "hold THROW").replace("press E", "tap THROW").replace("(Q)", "(REEL IN)").replace("(F)", "(CLUB)").replace("(G)", "(POWER)").replace("the mouse back", "back")
-		for swap in [["(E", "(THROW"], ["tap F", "tap CLUB"], ["(hold Z)", "(LOCK)"], ["(WASD)", "(left thumb)"], ["left button, R reloads", "push the right thumb out"], ["Cover is C", "Cover is COVER"]]:
+		goal = goal.replace("Hold the wheel button", "Hold THROW").replace("hold the wheel button", "hold THROW").replace("press E", "tap THROW").replace("(Q)", "(REEL IN)").replace("(F)", "(CLUB)").replace("(G)", "(POWER)").replace("the mouse back", "back")
+		for swap in [["(E", "(THROW"], ["tap the left button", "tap CLUB"], ["(hold Z)", "(LOCK)"], ["(WASD)", "(left thumb)"], ["hold the right button, R reloads", "push the right thumb out"], ["Cover is C", "Cover is COVER"]]:
 			goal = goal.replace(swap[0], swap[1])
 	if goal != "":
 		if z.total() > 0 and (z.stage < 0 or z.steps()[z.stage].has("live")):

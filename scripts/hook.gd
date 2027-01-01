@@ -142,7 +142,7 @@ func _grab(e: Node) -> void:
 	game.player.reel_spent = true
 	game.sfx.play("clank", -2.0, 0.7)
 	game.camera_kick(-game.player.aim * 0.2, 0.2)
-	game.hud.say("GOT IT   PRESS AGAIN TO THROW" if game.touch.active else "GOT IT   E TO THROW", 1.2)
+	game.hud.say("GOT IT   PRESS AGAIN TO THROW" if game.touch.active else "GOT IT   PRESS THE WHEEL TO THROW", 1.2)
 
 func _place(e: Node, at: Vector2) -> void:
 	e.pos2 = at
@@ -348,7 +348,7 @@ func _bite() -> void:
 		if what.e.type != "barrel":
 			game.zap(what.e, what.e.pos2)
 	if not auto:
-		game.hud.say("CAUGHT   HOLD THROW TO WIND IN" if game.touch.active else "CAUGHT   HOLD E TO WIND IN", 0.9)
+		game.hud.say("CAUGHT   HOLD THROW TO WIND IN" if game.touch.active else "CAUGHT   HOLD THE WHEEL BUTTON TO WIND IN", 0.9)
 
 func _hold_point() -> Vector3:
 	match what.get("kind", ""):
