@@ -112,7 +112,7 @@ Any edit or new build needs another scan and review, so submit early. Leave the 
 
 | Tool | Used for | First used |
 |---|---|---|
-| Claude | Rules research, planning, project setup, code, code-made sound effects, the music tool, and music written or edited in it at Daniel's request | Jan 1, 2027 |
+| Claude | Rules research, planning, project setup, code, code-made sound effects and 3D models, the music tool, and music written or edited in it at Daniel's request | Jan 1, 2027 |
 
 ## Asset and code log
 
@@ -131,3 +131,5 @@ Log everything we didn't make ourselves, in the same commit that adds it: art, a
 | Blender 5.3 (Python module) | Modelling tool | Blender Foundation | https://pypi.org/project/bpy/ | GPL (the tool only; what it makes is ours) | tools/rope_arm, to build the rope arm model | None, not shipped with the game | Jan 1, 2027 | No |
 | VSCO 2 Community Edition (selected notes) | Orchestra, piano, organ and drum recordings | Versilian Studios; organ by Simon Dalzell (Ivy Audio) | https://github.com/sgossner/VSCO-2-CE | CC0 1.0 | tools/composer/samples (the music tool; in the game only through music exported from it) | Trimmed, level-matched, looped, converted to mp3 | Jan 1, 2027 | No (credit encouraged) |
 | VexFlow 4.2.5 | Sheet music library | Mohit Muthanna Cheppudira and contributors | https://www.vexflow.com | MIT (license beside the file) | tools/composer/vendor, music tool only | None | Jan 1, 2027 | No, not shipped with the game |
+| Universal Animation Library (Standard, free) | 3D mannequin and 46 animations | Quaternius | https://quaternius.com/packs/universalanimationlibrary.html (downloaded from https://opengameart.org/content/universal-animation-library) | CC0 1.0 | assets/animations/universal_animation_library, not used in the game now (it was the player's body until the robot model), kept for later | None, only the Godot GLB and license file kept | Jan 1, 2027 | No |
+| Modular SciFi MegaKit (Standard, free) | 3D walls, floors, props and their textures | Quaternius | https://quaternius.com (downloaded from https://opengameart.org/content/modular-sci-fi-megakit) | CC0 1.0 | assets/environment/modular_scifi_megakit, the room | Only the pieces we use kept, moved into one folder; darkened and aged by our own shader in the game | Jan 1, 2027 | No |
