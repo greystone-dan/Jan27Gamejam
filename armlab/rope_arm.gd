@@ -28,6 +28,7 @@ const IH := 0.060
 const FOLD := 0.046
 const CARRY := 0.85              # metres in the loop when nothing is going on
 const CLUB := 3.0
+const LONGEST := 4.4              # a stiff loop longer than this would be too heavy to hold
 const POST := 0.112              # the loop's radius pulled tight round a post
 const KEEP := 0.5                # always left on the winch
 const N := 48                    # points in the loop
@@ -72,6 +73,8 @@ var ring_r := 0.1
 var grip := "pair"
 var rigid := 1.0
 var is_club := false
+var feed := 0.0                  # set to 1 or -1 to run the loop out or in
+var _feed := 0.0
 var hooked := false
 
 var p := PackedVector3Array()
@@ -305,6 +308,17 @@ func _act(dt: float) -> void:
 				_rig = {}
 			pull = 0.35 if is_club else 0.12
 			grip = "pair"
+			if feed != 0.0:
+				# Held by the player: the rollers run the loop out or in, and stop where he lets go.
+				_toward(SHOW, 9.0, dt)
+				_feed = move_toward(_feed, feed * 1.9, dt * 6.0)
+				grip = "loose"
+				pull = 0.1 if feed > 0.0 else 0.5
+			else:
+				_feed = move_toward(_feed, 0.0, dt * 9.0)
+			if _feed != 0.0:
+				out = clampf(out + _feed * dt, CARRY, minf(LONGEST, maxf(out, total - base_out - KEEP)))
+				is_club = out > 2.0
 		"push_out":
 			_toward(SHOW, 9.0, dt)
 			pull = 0.1
@@ -687,6 +701,10 @@ func _to_base(dt: float) -> void:
 					_bp[i].y = RC * K
 		_bp[0] = base
 		_bp[NB - 1] = from
+		# A heavy cable can't fold into zigzags, so neighbours pull each other smooth.
+		var even := _bp.duplicate()
+		for i in range(1, NB - 1):
+			_bp[i] = even[i].lerp((even[i - 1] + even[i + 1]) * 0.5, 0.35)
 		for i in range(1, NB - 1):
 			if base_tension > 0.02:
 				# Pulled tight it lifts off the floor into a near straight line.

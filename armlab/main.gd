@@ -38,6 +38,7 @@ var _stick_from := Vector2.ZERO
 var _stick := Vector2.ZERO
 var _turn_id := -1
 var _press := {}
+var _held := {}
 var _buttons := {}
 var _down := {}
 var _over: Control
@@ -67,6 +68,8 @@ func _ready() -> void:
 	get_window().size_changed.connect(_fit_screen)
 	_fit_screen()
 	filming = "film" in args
+	if "clean" in args:
+		_over.get_parent().hide()
 	for a in args:
 		if a.begins_with("view="):
 			view = a.substr(5)
@@ -225,6 +228,8 @@ func _ui() -> void:
 	_button(layer, "throw", "THROW", Vector2(-176, -296), Vector2(160, 110), Control.PRESET_BOTTOM_RIGHT)
 	_button(layer, "club", "CLUB", Vector2(-346, -296), Vector2(160, 110), Control.PRESET_BOTTOM_RIGHT)
 	_button(layer, "hit", "HIT", Vector2(-176, -416), Vector2(160, 110), Control.PRESET_BOTTOM_RIGHT)
+	_button(layer, "out", "LOOP +", Vector2(-346, -536), Vector2(160, 110), Control.PRESET_BOTTOM_RIGHT)
+	_button(layer, "in", "LOOP -", Vector2(-176, -536), Vector2(160, 110), Control.PRESET_BOTTOM_RIGHT)
 	_button(layer, "show", "SHOW ME", Vector2(16, 12), Vector2(180, 64), Control.PRESET_TOP_LEFT)
 	_button(layer, "view", "VIEW", Vector2(-136, 12), Vector2(120, 64), Control.PRESET_TOP_RIGHT)
 	_button(layer, "slow", "SLOW", Vector2(-266, 12), Vector2(120, 64), Control.PRESET_TOP_RIGHT)
@@ -346,7 +351,7 @@ func _paint_over() -> void:
 			var big := 22
 			var room := size.x * (0.42 if tall else 0.33)
 			var box := _font.get_multiline_string_size(e[1], HORIZONTAL_ALIGNMENT_LEFT, room, big)
-			var ty := clampf(e[0].y - box.y * 0.5, last, size.y - (440.0 if side == 1 and show_at < 0 else 190.0))
+			var ty := clampf(e[0].y - box.y * 0.5, last, size.y - (560.0 if side == 1 and show_at < 0 else 190.0))
 			if tall:
 				ty = last   # the empty sky above him is the place for names on a phone
 			var tx := 22.0 if side == 0 else size.x - box.x - 22.0
@@ -389,6 +394,7 @@ func _input(event: InputEvent) -> void:
 			for id in _buttons:
 				if _buttons[id].visible and _buttons[id].get_global_rect().has_point(event.position):
 					_tap(id)
+					_held[event.index] = id
 					return
 			if event.position.x < half.x * 0.4 and event.position.y > half.y * 0.5:
 				_stick_id = event.index
@@ -397,6 +403,7 @@ func _input(event: InputEvent) -> void:
 			else:
 				_turn_id = event.index
 		else:
+			_held.erase(event.index)
 			if event.index == _stick_id:
 				_stick_id = -1
 				_stick = Vector2.ZERO
@@ -408,15 +415,18 @@ func _input(event: InputEvent) -> void:
 		elif event.index == _turn_id:
 			orbit += Vector2(-event.relative.x, event.relative.y) * 0.006
 	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if not event.pressed:
+			_held.erase(-1)
 		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			for id in _buttons:
 				if _buttons[id].visible and _buttons[id].get_global_rect().has_point(event.position):
 					_tap(id)
+					_held[-1] = id
 					return
 	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and event.button_mask:
 		orbit += Vector2(-event.relative.x, event.relative.y) * 0.006
 	elif event is InputEventKey and event.pressed and not event.echo:
-		var id: String = {KEY_E: "throw", KEY_F: "club", KEY_J: "hit", KEY_1: "show", KEY_V: "view", KEY_T: "slow", KEY_N: "names"}.get(event.physical_keycode, "")
+		var id: String = {KEY_E: "throw", KEY_F: "club", KEY_J: "hit", KEY_1: "show", KEY_R: "out", KEY_Q: "in", KEY_V: "view", KEY_T: "slow", KEY_N: "names"}.get(event.physical_keycode, "")
 		if id != "":
 			_tap(id)
 		elif event.physical_keycode in [KEY_W, KEY_A, KEY_S, KEY_D]:
@@ -443,6 +453,7 @@ const SCRIPT := [
 	["RETRACT: the winch winds in, the ratchet holds, the loop pulls tight.", "haul", "haul", 0.55],
 	["CLUB: the rollers push the same loop out, stiff.", "arm", "club", 0.7],
 	["Now he can swing it.", "all", "hits", 1.0],
+	["One loop, larger or smaller. The rollers run it out and in.", "all", "size", 1.0],
 	["THE LIMIT: with the club out, there is less cable left for walking.", "all", "limit", 1.0],
 	["Pull the club back in and he can go further.", "all", "unclub", 1.0],
 ]
@@ -459,6 +470,7 @@ func _start_show() -> void:
 
 func _end_show() -> void:
 	if show_at >= 0:
+		arm.feed = 0.0
 		show_at = -1
 		wish = Vector2.ZERO
 		if view in ["throw", "side", "haul"]:
@@ -496,6 +508,9 @@ func _run_show(real: float) -> void:
 			if combo.ready_for_more() and show_t < 2.3 and show_t > 0.3:
 				_press["hit"] = true
 			done = show_t > 3.0 and not combo.busy()
+		"size":
+			arm.feed = 1.0 if show_t > 0.4 and show_t < 1.3 else (-1.0 if show_t > 1.9 and show_t < 3.7 else (1.0 if show_t > 4.1 and show_t < 5.2 else 0.0))
+			done = show_t > 5.8
 		"limit":
 			wish = Vector2(-0.08, 0.6)
 			done = at_limit and show_t > 4.2
@@ -524,7 +539,7 @@ func _process(real: float) -> void:
 	_step(real * rate)
 	_camera(real)
 	_title.text = SCRIPT[show_at][0] if show_at >= 0 else ("" if filming else "Drag left to walk, drag right to look round" if not arm.busy() and not arm.is_club else "")
-	for id in ["hit", "club", "throw"]:
+	for id in ["hit", "club", "throw", "out", "in"]:
 		_buttons[id].visible = show_at < 0 and not filming
 	_buttons["show"].get_child(0).text = "TRY IT" if show_at >= 0 else "SHOW ME"
 	_over.queue_redraw()
@@ -544,6 +559,10 @@ func _step(delta: float) -> void:
 	var ev: Dictionary = combo.step(delta, _press.has("hit") and arm.is_club and not arm.busy(), false, false)
 	if _press.has("hit") and not arm.is_club and not arm.busy():
 		arm.set_club(true)
+	if show_at < 0:
+		arm.feed = 0.0
+	if show_at < 0 and not combo.busy():
+		arm.feed = float("out" in _held.values() or Input.is_physical_key_pressed(KEY_R)) - float("in" in _held.values() or Input.is_physical_key_pressed(KEY_Q))
 	_press.clear()
 	if ev.started != "":
 		sfx.play("dash", -6.0, 0.8)
