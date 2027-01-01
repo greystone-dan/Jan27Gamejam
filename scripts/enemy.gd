@@ -188,7 +188,7 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 					burst -= 1
 					timer = 0.16
 					# Lead a moving target.
-					var ahead: Vector2 = game.player.pos2 + game.player.vel * (dist / 9.5) * 0.6
+					var ahead: Vector2 = game.player.pos2 + game.player.vel * (dist / 27.0) * 0.8
 					var at_you := (ahead - pos2).normalized()
 					game.enemy_shot(pos2 + at_you * 0.7, at_you.rotated(randf_range(-0.05, 0.05)), game.level.near_cover(pos2))
 				else:

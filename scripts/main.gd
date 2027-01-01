@@ -9,7 +9,8 @@ const Fx := preload("res://scripts/fx.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const Hud := preload("res://scripts/hud.gd")
 
-const CAM_OFFSET := Vector3(0, 16.5, 10.0)
+const BOLT_SPEED := 27.0
+const CAM_OFFSET := Vector3(0, 14.2, 8.8)
 
 var world: Node3D
 var level: Node3D
@@ -49,10 +50,9 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	add_child(sfx)
 	tracer_mesh = BoxMesh.new()
-	tracer_mesh.size = Vector3(0.09, 0.09, 1.0)
-	tracer_mat = B.unshaded(Color(1.0, 0.85, 0.45), true)
-	bolt_mat = B.unshaded(Color(1.0, 0.25, 0.65), true, B.blob(0.4))
-	bolt_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	tracer_mesh.size = Vector3(0.028, 0.028, 1.0)
+	tracer_mat = B.unshaded(Color(2.6, 2.1, 1.3), true)
+	bolt_mat = B.unshaded(Color(3.0, 0.45, 0.25), true)
 	_environment()
 	_start()
 
@@ -169,7 +169,7 @@ func _input(event: InputEvent) -> void:
 		mode = "play"
 	if key == KEY_TAB or key == KEY_T or pad == JOY_BUTTON_BACK:
 		hud.panel.visible = not hud.panel.visible
-	if key == KEY_Q or pad == JOY_BUTTON_Y or (click and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]):
+	if pad == JOY_BUTTON_Y or (click and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]):
 		pressed["swap"] = true
 	if key == KEY_1 and player.gun != 0 or key == KEY_2 and player.gun != 1:
 		pressed["swap"] = true
@@ -177,8 +177,10 @@ func _input(event: InputEvent) -> void:
 		pressed["reload"] = true
 	if key == KEY_SHIFT or pad == JOY_BUTTON_LEFT_SHOULDER:
 		pressed["dash"] = true
-	if key == KEY_SPACE or key == KEY_C or key == KEY_CTRL or pad == JOY_BUTTON_A:
+	if key == KEY_SPACE or pad == JOY_BUTTON_A:
 		pressed["cover"] = true
+	if key == KEY_C or key == KEY_CTRL or pad == JOY_BUTTON_B:
+		pressed["crouch"] = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if hud.panel.visible or mode == "paused" else Input.MOUSE_MODE_HIDDEN
 
 func _read_input() -> Dictionary:
@@ -214,7 +216,12 @@ func _read_input() -> Dictionary:
 			aim = Vector2(hit.x, hit.z) - player.pos2
 		peek = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 		fire = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not hud.over_panel()
-	return {"move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap")}
+	var lean := 0.0
+	if Input.is_physical_key_pressed(KEY_Q) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_LEFT):
+		lean -= 1.0
+	if Input.is_physical_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT):
+		lean += 1.0
+	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap")}
 
 # A gentle pull toward enemies close to where the right stick points.
 func _assist(dir: Vector2) -> Vector2:
@@ -271,7 +278,7 @@ func _move_bullets(delta: float) -> void:
 		b.gone += from.distance_to(end)
 		b.p = end
 		var n: MeshInstance3D = b.n
-		var length := minf(b.gone, 0.6 if b.pellet else 1.5)
+		var length := minf(b.gone, 0.5 if b.pellet else 2.6)
 		n.visible = b.gone > 1.2
 		n.position = Vector3(end.x - b.d.x * length * 0.5, Player.GUN_Y, end.y - b.d.y * length * 0.5)
 		n.scale = Vector3(0.8 if b.pellet else 1.0, 1.0, maxf(length, 0.05))
@@ -363,14 +370,14 @@ func _blast(at: Vector3, radius: float, dmg: float, player_dmg: float) -> void:
 		hurt_player(player_dmg, to_p.normalized())
 
 func enemy_shot(from: Vector2, dir: Vector2, skip: Array = []) -> void:
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * 0.85
-	var n := B.node(world, quad, bolt_mat, Vector3(from.x, Player.GUN_Y, from.y))
+	var n := B.node(world, tracer_mesh, bolt_mat, Vector3(from.x, Player.GUN_Y, from.y))
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	B.ball(n, 0.13, B.unshaded(Color(1.0, 0.8, 0.9)))
-	bolts.append({"skip": skip, "n": n, "p": from, "v": dir * 9.5, "life": 3.0})
-	fx.light(n.position, Color(1.0, 0.2, 0.6), 2.0, 5.0, 0.2)
-	sfx.play("bolt", -8.0)
+	n.rotation.y = atan2(-dir.x, -dir.y)
+	n.scale = Vector3(1.6, 1.6, 1.3)
+	bolts.append({"skip": skip, "n": n, "p": from, "v": dir * BOLT_SPEED, "life": 2.0})
+	fx.muzzle(n.position, Vector3(dir.x, 0, dir.y), false, Color(1.0, 0.25, 0.15))
+	fx.light(n.position, Color(1.0, 0.3, 0.2), 2.5, 5.0, 0.08)
+	sfx.play("enemy_shot", -6.0, 1.0, 0.1)
 
 func _move_bolts(delta: float) -> void:
 	for i in range(bolts.size() - 1, -1, -1):
@@ -380,15 +387,14 @@ func _move_bolts(delta: float) -> void:
 		b.life -= delta
 		b.p = to
 		b.n.position = Vector3(to.x, Player.GUN_Y, to.y)
-		fx.spray(b.n.position, Vector3(-b.v.x, 0, -b.v.y).normalized(), Color(1.0, 0.2, 0.55), 1, 2.0, 0.3, 0.18)
 		var gone: bool = b.life <= 0.0 or level.ray(from, to, b.skip + ([] if player.crouched else level.near_cover(player.pos2))) <= 1.0
-		var close := Geometry2D.get_closest_point_to_segment(player.pos2, from, to)
-		if close.distance_to(player.pos2) < Player.RADIUS + 0.15 and player.invuln <= 0.0:
-			hurt_player(10.0, b.v.normalized())
+		var close := Geometry2D.get_closest_point_to_segment(player.hit_point(), from, to)
+		if close.distance_to(player.hit_point()) < player.hit_radius() + 0.1 and player.invuln <= 0.0:
+			hurt_player(8.0, b.v.normalized())
 			gone = true
 		if gone:
-			fx.spray(b.n.position, Vector3(-b.v.x, 0, -b.v.y).normalized(), Color(1.0, 0.35, 0.5), 10, 9.0, 1.0, 0.3)
-			fx.flash(b.n.position, Color(1.0, 0.25, 0.6), 1.3, 0.12)
+			fx.spray(b.n.position, Vector3(-b.v.x, 0, -b.v.y).normalized(), Color(1.0, 0.55, 0.2), 12, 11.0, 1.0, 0.3)
+			fx.flash(b.n.position, Color(1.0, 0.5, 0.25), 0.6, 0.08)
 			b.n.queue_free()
 			bolts.remove_at(i)
 

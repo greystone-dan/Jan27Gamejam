@@ -78,7 +78,7 @@ func gibs(pos: Vector3, dir: Vector3, color: Color, count: int, speed := 7.0) ->
 func shell(pos: Vector3, dir: Vector3, big := false) -> void:
 	var color := Color(0.8, 0.15, 0.08) if big else Color(0.95, 0.68, 0.22)
 	var vel := dir * randf_range(2.0, 4.0) + Vector3.UP * randf_range(2.5, 4.5)
-	_add(chunks, pos, vel, 3.5, 0.75 if big else 0.55, color, 20.0, 0.8, 2.2)
+	_add(chunks, pos, vel, 3.5, 0.6 if big else 0.4, color, 20.0, 0.8, 2.4)
 
 func light(pos: Vector3, color: Color, energy: float, reach: float, life: float) -> void:
 	var slot: Dictionary = lights[0]
@@ -126,6 +126,29 @@ func impact(at: Vector3, back: Vector3, heavy := true) -> void:
 		smoke(at + back * 0.2, 0.5, 0.8)
 		light(at + back * 0.3, Color(1.0, 0.6, 0.25), 2.2, 4.0, 0.09)
 
+# A ragged star of flame at the barrel, gone in a blink.
+func muzzle(pos: Vector3, dir: Vector3, big: bool, tint := Color(1.0, 0.62, 0.22)) -> void:
+	var base := Basis.looking_at(dir)
+	var length := (1.0 if big else 0.6) * randf_range(0.75, 1.25)
+	var spikes := [[dir, length, 0.075]]
+	for i in (6 if big else 4):
+		var a := TAU * i / (6.0 if big else 4.0) + randf() * 0.9
+		var out: Vector3 = (dir * randf_range(0.6, 1.4) + base.x * cos(a) + base.y * sin(a) * 0.6).normalized()
+		spikes.append([out, length * randf_range(0.3, 0.65), 0.035])
+	for s in spikes:
+		var mesh := PrismMesh.new()
+		mesh.size = Vector3(s[2] * (1.8 if big else 1.0), s[1], 0.012)
+		var m := B.unshaded(Color(tint.r * 3.5, tint.g * 3.5, tint.b * 3.5), true)
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var n := B.node(self, mesh, m, pos + s[0] * s[1] * 0.5)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# The prism points up its own Y, so turn Y along the spike.
+		n.basis = Basis(Quaternion(Vector3.UP, s[0]))
+		flashes.append({"n": n, "m": m, "life": 0.045, "max": 0.045, "grow": 0.25, "a": 1.0})
+	flash(pos, Color(tint.r, tint.g, tint.b, 0.7), 0.75 if big else 0.4, 0.04, 0.2)
+	if big or randf() < 0.3:
+		smoke(pos + dir * 0.3, 0.55 if big else 0.3, 0.7, Color(0.3, 0.3, 0.32, 0.22))
+
 func mark(pos: Vector3, color: Color, size: float) -> void:
 	var m := marks[mark_next]
 	mark_next = (mark_next + 1) % marks.size()
@@ -163,7 +186,7 @@ func _process(delta: float) -> void:
 			flashes.remove_at(i)
 			continue
 		var k: float = f.life / f.max
-		f.n.scale = Vector3.ONE * (1.0 + (1.0 - k) * f.grow)
+		f.n.scale = f.n.scale if f.n.mesh is PrismMesh else Vector3.ONE * (1.0 + (1.0 - k) * f.grow)
 		f.m.albedo_color.a = f.a * k
 		f.n.position.y += f.get("rise", 0.0) * delta
 

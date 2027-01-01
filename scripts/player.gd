@@ -2,6 +2,7 @@ extends Node3D
 # The robot: movement, aiming, dashing and both guns.
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
+const Guns := preload("res://scripts/guns.gd")
 const RADIUS := 0.5
 const GUN_Y := 0.95
 
@@ -40,6 +41,12 @@ var last_move := Vector2.ZERO
 var hidden_time := 0.0
 var offer := {}
 var beam: MeshInstance3D
+var lean_input := 0.0
+var tilt := 0.0
+var reach := Vector2.ZERO
+var crouch_on := false
+var blind := 0.0
+var arms: Node3D
 
 var torso: Node3D
 var hips: Node3D
@@ -83,26 +90,31 @@ func _ready() -> void:
 	for side in [-1.0, 1.0]:
 		B.box(torso, Vector3(0.24, 0.3, 0.38), paint, Vector3(0.5 * side, 0.08, 0))
 
-	var carbine := Node3D.new()
-	carbine.position = Vector3(0.5, -0.06, -0.3)
-	torso.add_child(carbine)
-	B.box(carbine, Vector3(0.18, 0.2, 0.6), dark, Vector3(0, 0, -0.15))
-	B.tube(carbine, 0.055, 0.055, 0.55, steel, Vector3(0, 0.02, -0.65), Vector3(PI / 2, 0, 0))
-	B.box(carbine, Vector3(0.1, 0.22, 0.14), steel, Vector3(0, -0.17, -0.1))
+	# Gun and arms move together, so the whole lot can be raised to fire over cover.
+	arms = Node3D.new()
+	torso.add_child(arms)
+	var carbine := Guns.carbine()
+	carbine.position = Vector3(0.34, -0.02, -0.34)
+	arms.add_child(carbine)
 	gun_nodes.append(carbine)
 
-	var scatter := Node3D.new()
+	var scatter := Guns.scattergun()
 	scatter.position = carbine.position
-	torso.add_child(scatter)
-	B.box(scatter, Vector3(0.28, 0.24, 0.5), dark, Vector3(0, 0, -0.1))
-	for side in [-1.0, 1.0]:
-		B.tube(scatter, 0.085, 0.085, 0.5, steel, Vector3(0.08 * side, 0.02, -0.55), Vector3(PI / 2, 0, 0))
+	arms.add_child(scatter)
 	scatter.visible = false
 	gun_nodes.append(scatter)
 
+	# Right hand on the grip, left hand reaching across to the front.
+	for arm in [[Vector3(0.52, 0.06, -0.02), Vector3(0.36, -0.12, -0.27)], [Vector3(-0.52, 0.06, -0.02), Vector3(0.28, -0.08, -0.8)]]:
+		var from: Vector3 = arm[0]
+		var to: Vector3 = arm[1]
+		var limb := B.box(arms, Vector3(0.13, 0.13, from.distance_to(to)), dark, (from + to) / 2.0)
+		limb.basis = Basis.looking_at((to - from).normalized())
+		B.ball(arms, 0.085, steel, to)
+
 	muzzle = Marker3D.new()
-	muzzle.position = Vector3(0.5, -0.04, -1.3)
-	torso.add_child(muzzle)
+	muzzle.position = Vector3(0.34, -0.01, -1.38)
+	arms.add_child(muzzle)
 
 	torch = SpotLight3D.new()
 	torch.position = Vector3(0, 0.45, -0.4)
@@ -120,7 +132,7 @@ func _ready() -> void:
 	beam.top_level = true
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	beam.visible = false
-	B.lamp(self, Color(0.65, 0.8, 0.9), 0.7, 4.5, Vector3(0, 2.6, 0.5))
+	B.lamp(self, Color(0.75, 0.82, 0.9), 1.25, 4.0, Vector3(-0.6, 2.4, 0.4))
 
 func control(delta: float, input: Dictionary) -> void:
 	var move: Vector2 = input.move
@@ -144,14 +156,24 @@ func control(delta: float, input: Dictionary) -> void:
 			_go_to(offer)
 		elif cover >= 0:
 			_leave_cover()
-	if input.fire or input.peek:
+	if input.crouch:
+		crouch_on = not crouch_on
+	lean_input = input.lean
+	# In cover the trigger alone fires blind; aiming or leaning brings you up.
+	var up: bool = input.peek or lean_input != 0.0 or (input.fire and cover < 0)
+	if up:
 		if crouched:
-			fire_wait = maxf(fire_wait, 0.09)
+			fire_wait = maxf(fire_wait, 0.08)
 		stand_time = 0.14
 	stand_time -= delta
+	var blind_now: bool = cover >= 0 and travel.is_empty() and input.fire and stand_time <= 0.0
+	if blind_now and blind < 0.5:
+		fire_wait = maxf(fire_wait, 0.12)
+	blind = move_toward(blind, 1.0 if blind_now else 0.0, delta * 9.0)
 
 	if input.dash and dash_wait <= 0.0:
 		_leave_cover()
+		crouch_on = false
 		travel = {}
 		dash_dir = move.normalized() if move.length() > 0.1 else aim
 		dash_time = 0.16
@@ -170,7 +192,7 @@ func control(delta: float, input: Dictionary) -> void:
 	elif cover >= 0:
 		_move_in_cover(delta, move)
 	else:
-		var pace: float = float(T.v.move_speed) * (0.55 if aiming else 1.0)
+		var pace: float = float(T.v.move_speed) * (0.5 if crouch_on else (0.55 if aiming else 1.0))
 		vel = vel.move_toward(move.limit_length(1.0) * pace, delta * 70.0)
 		_auto_cover(delta, move)
 	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 12.0))
@@ -183,9 +205,10 @@ func control(delta: float, input: Dictionary) -> void:
 		pos2 = game.level.resolve(anchor + lean, RADIUS)
 	else:
 		pos2 = game.level.resolve(pos2 + (vel + push) * delta, RADIUS)
-	crouched = cover >= 0 and travel.is_empty() and stand_time <= 0.0
+	crouched = travel.is_empty() and stand_time <= 0.0 and (cover >= 0 or crouch_on)
+	_lean_body(delta)
 	hidden_time = hidden_time + delta if crouched else maxf(0.0, hidden_time - delta * 0.5)
-	duck = lerpf(duck, 1.0 if crouched else 0.0, minf(1.0, delta * 18.0))
+	duck = lerpf(duck, 1.0 if crouched else (0.75 if crouch_on else 0.0), minf(1.0, delta * 18.0))
 	_update_beam()
 
 	# Torso follows the aim; legs follow the movement.
@@ -201,9 +224,19 @@ func control(delta: float, input: Dictionary) -> void:
 	legs[1].rotation.x = -swing
 	torso.position.y = GUN_Y + absf(cos(step)) * 0.05 - duck * 0.45
 	hips.scale.y = 1.0 - duck * 0.5
-	gun_nodes[gun].position.z = -0.3 + gun_kick * 0.28
-	gun_nodes[gun].rotation.x = gun_kick * 0.2
-	torso.rotation.x = gun_kick * (0.08 if gun == 1 else 0.025)
+	gun_nodes[gun].position.z = -0.34 + gun_kick * 0.13
+	gun_nodes[gun].rotation.x = gun_kick * 0.09
+	gun_nodes[gun].rotation.z = randf_range(-0.05, 0.05) * gun_kick
+	# Blind fire holds the gun up over the cover.
+	arms.position = Vector3(0, blind * 0.78, -blind * 0.18)
+	torso.rotation.x = gun_kick * (0.07 if gun == 1 else 0.018)
+	# Bend at the hips into a lean.
+	var right := Vector3(cos(torso.rotation.y), 0, -sin(torso.rotation.y))
+	var side := Vector2(-aim.y, aim.x)
+	var across := reach.dot(side)
+	torso.position.x = right.x * across
+	torso.position.z = right.z * across
+	torso.rotation.z = -tilt * 0.42
 
 	if input.swap:
 		gun = 1 - gun
@@ -343,7 +376,16 @@ func _move_in_cover(delta: float, move: Vector2) -> void:
 
 # Near an end of the cover, aiming past it leans you out round the corner.
 func _wanted_lean() -> Vector2:
-	if stand_time <= 0.0:
+	if lean_input != 0.0:
+		# Leaning near a corner steps you just far enough to see round it.
+		var side_of := Vector2(-aim.y, aim.x) * lean_input
+		var lim := _face_limits()
+		var s := signf(side_of.dot(lim.t))
+		if absf(side_of.dot(lim.t)) > 0.3 and lim.half - lim.offset * s < 1.5:
+			return lim.t * s * (lim.half - lim.offset * s + 0.15)
+		return Vector2.ZERO
+	# Blind fire round the end of tall cover reaches out too.
+	if stand_time <= 0.0 and (blind <= 0.0 or game.level.low[cover]):
 		return Vector2.ZERO
 	var f := _face_limits()
 	var tall: bool = not game.level.low[cover]
@@ -355,6 +397,22 @@ func _wanted_lean() -> Vector2:
 	if room < (2.2 if tall else 0.7) and (tall or past):
 		return f.t * side * (room + RADIUS + 0.25)
 	return Vector2.ZERO
+
+# The upper body swings out to the side while Q or E is held.
+func _lean_body(delta: float) -> void:
+	tilt = lerpf(tilt, lean_input if travel.is_empty() and dash_time <= 0.0 else 0.0, minf(1.0, delta * 13.0))
+	var want := Vector2(-aim.y, aim.x) * tilt * 0.7
+	# Do not lean into a wall.
+	reach = game.level.resolve(pos2 + want, 0.2) - pos2
+
+# What an enemy has to hit: only head and shoulder while leaning.
+func hit_point() -> Vector2:
+	return pos2 + reach
+
+func hit_radius() -> float:
+	if absf(tilt) > 0.5:
+		return 0.28
+	return 0.36 if crouch_on or cover >= 0 else RADIUS
 
 func _update_beam() -> void:
 	beam.visible = aim_blend > 0.5 and reload_time <= 0.0
@@ -387,29 +445,30 @@ func _fire() -> void:
 	var m := muzzle.global_position
 	var d3 := Vector3(aim.x, 0, aim.y)
 	# Bullets start at the robot's chest so nothing point-blank can be missed.
-	var start := pos2 + Vector2(-aim.y, aim.x) * 0.3
+	var start := hit_point() + Vector2(-aim.y, aim.x) * 0.25
+	var loose := 1.0 + blind * 3.5
+	if crouch_on and cover < 0:
+		loose *= 0.7
 	if big:
 		for i in 9:
-			var a := deg_to_rad(((i - 4) * 3.4 + randf_range(-2.0, 2.0)) * (0.6 if aiming else 1.15))
+			var a := deg_to_rad(((i - 4) * 3.4 + randf_range(-2.0, 2.0)) * (0.6 if aiming else 1.15) * (1.0 + blind * 0.8))
 			game.bullet(start, aim.rotated(a), float(T.v.bullet_speed) * randf_range(0.85, 1.05), float(T.v.scatter_damage), 5.5, 0.22, true)
 	else:
-		var spread := deg_to_rad(float(T.v.carbine_spread) * (1.0 + bloom * 1.8) * (0.25 if aiming else 1.8))
+		var spread := deg_to_rad(float(T.v.carbine_spread) * (1.0 + bloom * 1.8) * (0.25 if aiming else 1.8) * loose)
 		game.bullet(start, aim.rotated(randf_range(-spread, spread)), float(T.v.bullet_speed), float(T.v.carbine_damage), 4.0, 0.6, false)
 		bloom = minf(1.0, bloom + 0.16)
 	var side := Vector3(-aim.y, 0, aim.x)
-	game.fx.shell(position + side * 0.55 + Vector3(0, GUN_Y, 0) + d3 * 0.2, side, big)
-	var power := 2.6 if big else 1.0
-	game.fx.flash(m, Color(1.0, 0.78, 0.4), 1.1 * (1.7 if big else 1.0) * randf_range(0.8, 1.2), 0.06, 0.4)
-	game.fx.flash(m + d3 * 0.45, Color(1.0, 0.5, 0.15), 0.6 * power, 0.05, 0.2)
-	game.fx.light(m + Vector3(0, 0.35, 0), Color(1.0, 0.68, 0.32), 5.5 * float(T.v.flash) * (1.6 if big else 1.0), 9.0 if big else 7.0, 0.09)
-	game.fx.spray(m, d3, Color(1.0, 0.7, 0.25), int(5 * power), 14.0, 0.35, 0.14)
+	game.fx.shell(arms.global_position + side * 0.4 + d3 * 0.25, side, big)
+	game.fx.muzzle(m, d3, big)
+	game.fx.light(m + Vector3(0, 0.35, 0), Color(1.0, 0.72, 0.4), 6.5 * float(T.v.flash) * (1.6 if big else 1.0), 10.0 if big else 7.5, 0.06)
+	game.fx.spray(m, d3, Color(1.0, 0.65, 0.2), 7 if big else 2, 16.0, 0.3, 0.12)
 	gun_kick = 1.0
-	push -= aim * (7.0 if big else 0.9) * float(T.v.recoil_push)
+	push -= aim * (7.0 if big else 0.7) * float(T.v.recoil_push)
 	game.camera_kick(-aim * (0.55 if big else 0.13), 0.34 if big else 0.09)
 	if big:
-		game.sfx.play("scatter", 1.0)
+		game.sfx.play("scatter", 2.0, 1.0, 0.05)
 	else:
-		game.sfx.play("shot", -3.0, 1.0, 0.09)
+		game.sfx.play("shot%d" % (randi() % 3), 0.0, 1.0, 0.05)
 	# Pitch the click up as the magazine runs low, as a warning you can hear.
 	if ammo[gun] <= (1 if big else 7):
 		game.sfx.play("click", -6.0, 1.6 - ammo[gun] * 0.06)

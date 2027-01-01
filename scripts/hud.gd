@@ -52,7 +52,7 @@ func _build_title() -> void:
 	title.add_child(box)
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
 	_text(box, "cover shooter test  -  concept demo", 30, Color(0.6, 0.7, 0.72))
-	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim\nSpace take cover (hold a direction to jump to the next)      Shift dash      Q swap gun      R reload\nTab or T tuning panel      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
+	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      C crouch\nIn cover, fire without aiming to shoot blind\nSpace take cover (hold a direction to jump to the next)      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T tuning panel      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, B crouch, D-pad lean, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
 	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
 
 func _build_panel() -> void:
@@ -144,7 +144,7 @@ func _paint() -> void:
 
 	var base := Vector2(36, size.y - 40)
 	var name: String = ["CARBINE", "SCATTERGUN"][p.gun]
-	draw.draw_string(font, base + Vector2(0, -44), name + "   (Q)", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, amber)
+	draw.draw_string(font, base + Vector2(0, -44), name + "   (1 / 2)", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, amber)
 	var width := 10.0 if p.gun == 0 else 34.0
 	for i in p.mag[p.gun]:
 		var c := amber if i < p.ammo[p.gun] else Color(0.25, 0.2, 0.12, 0.8)
@@ -202,12 +202,13 @@ func _paint_cover(font: Font, p: Node, cyan: Color) -> void:
 
 	var level: Node = game.level
 	var mine: Array = [] if p.crouched else level.near_cover(p.pos2)
+	var target: Vector2 = p.hit_point()
 	var centre: Vector2 = cam.unproject_position(p.position + Vector3(0, 0.9, 0))
 	var hit := 0
 	for e in game.enemies:
 		if e.type != "gunner" and e.type != "drone":
 			continue
-		if p.pos2.distance_to(e.pos2) > 17.0 or level.ray(e.pos2, p.pos2, level.near_cover(e.pos2) + mine) <= 1.0:
+		if p.pos2.distance_to(e.pos2) > 17.0 or level.ray(e.pos2, target, level.near_cover(e.pos2) + mine) <= 1.0:
 			continue
 		hit += 1
 		var to: Vector2 = cam.unproject_position(e.position) - centre
@@ -220,4 +221,8 @@ func _paint_cover(font: Font, p: Node, cyan: Color) -> void:
 		var text := "EXPOSED"
 		if p.crouched:
 			text = "IN COVER" if hit == 0 else "FLANKED"
-		draw.draw_string(font, centre + Vector2(-150, 74), text, HORIZONTAL_ALIGNMENT_CENTER, 300, 22, cyan if text == "IN COVER" else red)
+			if p.blind > 0.5 and hit == 0:
+				text = "BLIND FIRE"
+		elif absf(p.tilt) > 0.5:
+			text = "LEANING"
+		draw.draw_string(font, centre + Vector2(-150, 74), text, HORIZONTAL_ALIGNMENT_CENTER, 300, 22, red if text == "EXPOSED" or text == "FLANKED" else cyan)

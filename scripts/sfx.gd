@@ -23,6 +23,11 @@ func _ready() -> void:
 	sounds["bolt"] = _make(0.22, 0.15, 20.0, 0.6, 620.0, 180.0, 0.6, 13.0, 1.4)
 	sounds["hurt"] = _make(0.35, 0.7, 11.0, 0.35, 240.0, 70.0, 0.9, 8.0, 2.4)
 	sounds["spawn"] = _make(0.6, 0.25, 3.0, 0.1, 60.0, 240.0, 0.45, 2.5, 1.0)
+	# Gunshots are layered: a sharp crack, a body, a low thump and a tail off the walls.
+	for i in 3:
+		sounds["shot%d" % i] = _gun(0.5, 1.0, 0.85, 150.0 - i * 9.0, 0.8, 0.3)
+	sounds["scatter"] = _gun(0.9, 1.0, 1.3, 95.0, 1.3, 0.5)
+	sounds["enemy_shot"] = _gun(0.4, 0.7, 0.6, 120.0, 0.6, 0.25)
 	randomize()
 	for i in 24:
 		var p := AudioStreamPlayer.new()
@@ -47,6 +52,36 @@ func _make(length: float, noise: float, noise_decay: float, lowpass: float, f0: 
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = RATE
+	w.data = data
+	return w
+
+func _gun(length: float, crack: float, body: float, thump_hz: float, thump: float, tail: float) -> AudioStreamWAV:
+	var rate := 44100
+	var n := int(length * rate)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var mid := 0.0
+	var deep := 0.0
+	var last := 0.0
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / rate
+		var white := randf_range(-1.0, 1.0)
+		mid += (white - mid) * 0.22
+		deep += (white - deep) * 0.035
+		var sharp := white - last
+		last = white
+		phase += TAU * (42.0 + thump_hz * exp(-t * 45.0)) / rate
+		var s := sharp * crack * exp(-t * 260.0) * 1.4
+		s += mid * body * exp(-t * 38.0) * 2.2
+		s += sin(phase) * thump * exp(-t * 20.0)
+		s += deep * tail * exp(-t * 6.0) * 3.0 * minf(1.0, t * 60.0)
+		s = tanh(s * 1.7) * 0.75
+		s *= minf(1.0, float(n - i) / 900.0)
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
 	w.data = data
 	return w
 
