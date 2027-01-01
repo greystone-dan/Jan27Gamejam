@@ -71,12 +71,12 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	add_child(sfx)
 	_room(cheap)
-	robot = Robot.make(cheap)
+	robot = Robot.make(cheap and not "small" in args, "small" in args)
 	add_child(robot)
-	arm = RopeArm.fit(robot, cheap)
+	arm = RopeArm.fit(robot, cheap, "small" in args)
 	arm.base = BASE
 	arm.event.connect(_heard)
-	winch = BaseWinch.fit(arm, cheap)
+	winch = BaseWinch.fit(arm, cheap, "small" in args)
 	add_child(winch)
 	winch.position = WINCH
 	camera = Camera3D.new()
@@ -450,7 +450,7 @@ func _paint_over() -> void:
 			_over.draw_multiline_string(_font, Vector2(tx, ty + _font.get_ascent(big)), e[1], HORIZONTAL_ALIGNMENT_LEFT, room, big, -1, Color(1, 1, 1))
 
 func _inset() -> bool:
-	return view != "base" and view != "game" and not pulling
+	return view != "base" and view != "both" and view != "game" and not pulling
 
 func _inset_rect() -> Rect2:
 	var size := _over.size

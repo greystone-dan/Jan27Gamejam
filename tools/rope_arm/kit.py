@@ -6,6 +6,7 @@ from mathutils import Vector as V, Matrix, Quaternion
 SLOT = dict(steel=0, dark=1, black=2, chrome=3, rust=4, glass=5, glow=6, cable=7, bone=8, tan=9, iron=10, slot=11, lamp0=12, lamp1=13, lamp2=14, mark=15)
 X, Y, Z = V((1, 0, 0)), V((0, 1, 0)), V((0, 0, 1))
 LITE = False
+GAME = False     # lighter still, for the game's camera: no bolts, chamfers or fine curves (set LITE too)
 parts = {}       # part name -> list of objects
 _part = None
 _T = Matrix()
@@ -36,7 +37,7 @@ def frame(d, up=Z):
 def _add(me, slot, m=None, bevel=0, seg=1, angle=35):
     ob = bpy.data.objects.new('p', me); bpy.context.scene.collection.objects.link(ob)
     ob.matrix_world = _T @ (m or Matrix())
-    if bevel and not (LITE and bevel < .004):
+    if bevel and not GAME and not (LITE and bevel < .004):
         b = ob.modifiers.new('b', 'BEVEL'); b.width = bevel; b.segments = seg if not LITE else 1
         b.limit_method = 'ANGLE'; b.angle_limit = math.radians(30); b.harden_normals = False; b.use_clamp_overlap = True
     w = ob.modifiers.new('w', 'WEIGHTED_NORMAL'); w.keep_sharp = True; w.weight = 80
@@ -57,7 +58,7 @@ def box(c, size, slot, bevel=.004, rot=None, seg=1, taper=None):
         if taper and v.co.y > 0: v.co.x *= taper[0]; v.co.z *= taper[1]
     return _add(_bm(bm), slot, Matrix.Translation(V(c)) @ (rot.to_4x4() if rot else Matrix()), bevel, seg)
 
-def N(n): return max(6, int(n * .5)) if LITE else n
+def N(n): return max(5, int(n * .36)) if GAME else max(6, int(n * .5)) if LITE else n
 
 def lathe(a, d, prof, slot, n=32, mod=None, closed=False, angle=35):
     "profile of (radius, height) turned about the line from a along d"
@@ -78,24 +79,28 @@ def lathe(a, d, prof, slot, n=32, mod=None, closed=False, angle=35):
 def cyl(a, b, r, slot, n=20, c=.003, r2=None):
     "capped rod from a to b with a small chamfer"
     a, b = V(a), V(b); L = (b - a).length; r2 = r if r2 is None else r2; c = min(c, r * .5, L * .4)
+    if GAME: return lathe(a, b - a, [(0, 0), (r, 0), (r2, L), (0, L)], slot, n)
     return lathe(a, b - a, [(0, 0), (r - c, 0), (r, c), (r2, L - c), (r2 - c, L), (0, L)], slot, n)
 
 def ring(c, d, ri, ro, w, slot, n=36, ch=.003):
     h = w / 2
+    if GAME: return lathe(c, d, [(ri, -h), (ro, -h), (ro, h), (ri, h)], slot, n, closed=True)
     return lathe(c, d, [(ri, -h + ch), (ri + ch, -h), (ro - ch, -h), (ro, -h + ch), (ro, h - ch), (ro - ch, h), (ri + ch, h), (ri, h - ch)], slot, n, closed=True)
 
 def ball(c, r, slot, n=28):
-    k = 5 if LITE else 12
+    k = 4 if GAME else 5 if LITE else 12
     return lathe(c, Y, [(r * math.sin(math.pi * i / k) if 0 < i < k else 0, -r * math.cos(math.pi * i / k)) for i in range(k + 1)], slot, n, angle=80)
 
 def hexbolt(c, d, r=.007, slot='chrome', h=.005):
+    if GAME and r < .0125: return
     return lathe(c, d, [(r, 0), (r, h * .7), (r * .8, h), (0, h)], slot, 12 if LITE else 6, angle=25)
 
 def dome(c, d, r=.005, slot='chrome'):
+    if GAME: return
     return lathe(c, d, [(r, 0), (r * .8, r * .45), (0, r * .65)], slot, 8, angle=70)
 
 def tube(pts, r, slot, n=4, res=6):
-    cu = bpy.data.curves.new('c', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r; cu.bevel_resolution = 1 if LITE else n // 2 + 1; cu.resolution_u = 3 if LITE else res; cu.use_fill_caps = True
+    cu = bpy.data.curves.new('c', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r; cu.bevel_resolution = 0 if GAME else 1 if LITE else n // 2 + 1; cu.resolution_u = (1 if len(pts) > 20 else 2) if GAME else 3 if LITE else res; cu.use_fill_caps = True
     s = cu.splines.new('NURBS'); s.points.add(len(pts) - 1)
     for p, q in zip(s.points, pts): p.co = (*q, 1)
     s.use_endpoint_u = True; s.order_u = min(4, len(pts))
@@ -110,7 +115,7 @@ def _curve(cu, slot, angle=35, m=None):
 
 def fillet(pts, r, k=4):
     "round the corners of a polygon; r is a number or one per corner"
-    out = []; n = len(pts); k = 2 if LITE else k
+    out = []; n = len(pts); k = 1 if GAME else 2 if LITE else k
     for i, p in enumerate(pts):
         p = V(p); a = V(pts[i - 1]) - p; b = V(pts[(i + 1) % n]) - p
         rr = r[i] if isinstance(r, (list, tuple)) else r
@@ -124,7 +129,7 @@ def circle(c, r, n=24):
     n = N(n); return [V((c[0] + r * math.cos(i * 2 * math.pi / n), c[1] + r * math.sin(i * 2 * math.pi / n))) for i in range(n)]
 
 def slotted(a, b, r, n=8):
-    a, b = V(a), V(b); d = (b - a).normalized(); t = math.atan2(d.y, d.x); n = 4 if LITE else n
+    a, b = V(a), V(b); d = (b - a).normalized(); t = math.atan2(d.y, d.x); n = 3 if GAME else 4 if LITE else n
     return [a + V((math.cos(t + math.pi / 2 + i * math.pi / n), math.sin(t + math.pi / 2 + i * math.pi / n))) * r for i in range(n + 1)] + [b + V((math.cos(t - math.pi / 2 + i * math.pi / n), math.sin(t - math.pi / 2 + i * math.pi / n))) * r for i in range(n + 1)]
 
 def plate(outline, holes, x, t, slot, bevel=.0025, axes='zy'):
@@ -142,6 +147,7 @@ def plate(outline, holes, x, t, slot, bevel=.0025, axes='zy'):
 
 def gear(r, teeth, x, t, slot, c=(0, 0), axes='zy', bore=0, holes=(), depth=.0085, phase=0):
     "r is the pitch radius"
+    if GAME and depth < .009: return plate(circle(c, r, teeth), ([circle(c, bore)] if bore else []), x, t, slot, 0, axes)
     pts = []
     for i in range(teeth):
         for f, k in ((-.30, -1), (-.16, 1), (.16, 1), (.30, -1)):

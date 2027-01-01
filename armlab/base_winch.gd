@@ -3,12 +3,12 @@ extends Node3D
 # A chain from the drum turns a screw that walks the guide sideways, so the cable always leaves
 # straight. The disc brake holds the drum whenever nothing moves.
 #
-#   var winch = BaseWinch.fit(arm, light)   add it to the scene; it faces +Z
+#   var winch = BaseWinch.fit(arm, light, small)   add it to the scene; it faces +Z
 #   winch.drive(delta)                      before arm.drive(); sets arm.base to the guide
 #   winch.rate    metres a second going out (negative: coming in)
 #   winch.text()  what it is doing, in words
-const ROBOT := preload("res://robot_body.gd")
-const ARM := preload("res://rope_arm.gd")
+const ROBOT := preload("robot_body.gd")
+const ARM := preload("rope_arm.gd")
 const H := 0.72
 const R := 0.336
 const PITCH := 0.084
@@ -26,6 +26,7 @@ const CHAIN_X := -0.551
 
 var arm: Node3D
 var light := false
+var small := false
 var rate := 0.0
 var full := 18.0                 # longest cable the drum could show
 var turned := 0.0                # the drum's angle
@@ -41,14 +42,15 @@ var _brake := 1.0
 var _roll := 0.0
 var _clock := 0.0
 
-static func fit(to: Node3D, cheap := false) -> Node3D:
-	var me: Node3D = load("res://base_winch.gd").new()
+static func fit(to: Node3D, cheap := false, small := false) -> Node3D:
+	var me: Node3D = new()
+	me.small = small
 	me.arm = to
 	me.light = cheap
 	return me
 
 func _ready() -> void:
-	var kind := "_lite" if light else ""
+	var kind := "_game" if small else "_lite" if light else ""
 	var scene: Node = (load("res://assets/arm/base_winch%s.glb" % kind) as PackedScene).instantiate()
 	add_child(scene)
 	_bones = scene.find_children("*", "Skeleton3D", true, false)[0]
@@ -76,7 +78,7 @@ func _ready() -> void:
 	mesh.material_override = mat
 	# The cable, from the drum to the guide.
 	var tube := MeshInstance3D.new()
-	tube.mesh = ARM._tube(240 if light else 420, 8 if light else 12)
+	tube.mesh = ARM._tube(240 if light or small else 420, 8 if light or small else 12)
 	tube.custom_aabb = AABB(Vector3(-0.6, -0.6, -0.6), Vector3(1.2, 1.2, 1.6))
 	tube.position.y = H
 	_cable = ShaderMaterial.new()
@@ -151,7 +153,8 @@ func _make_chain() -> void:
 	pin.top_radius = 0.008
 	pin.bottom_radius = 0.008
 	pin.height = 0.03
-	pin.radial_segments = 8
+	pin.radial_segments = 5
+	pin.rings = 0
 	for s in [-1, 1]:
 		tool.append_from(plate, 0, Transform3D(Basis(), Vector3(s * 0.011, 0, 0)))
 		tool.append_from(pin, 0, Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(0, 0, s * LINK * 0.5)))

@@ -276,7 +276,7 @@ def winch():
     part('XScrew')     # cut with a left and a right thread, so the eye goes across and comes back
     cyl((-WD - .03, 0, 0), (WD + .03, 0, 0), .0105, 'steel', 16)
     for h in (-1, 1):
-        m = 48 if kit.LITE else 140; tube([(-.125 + .25 * t / m, .0115 * math.sin(h * t / m * .25 / .034 * 2 * math.pi), .0115 * math.cos(h * t / m * .25 / .034 * 2 * math.pi)) for t in range(m + 1)], .0035, 'chrome', 4, 1)
+        m = 30 if kit.GAME else 48 if kit.LITE else 140; tube([(-.125 + .25 * t / m, .0115 * math.sin(h * t / m * .25 / .034 * 2 * math.pi), .0115 * math.cos(h * t / m * .25 / .034 * 2 * math.pi)) for t in range(m + 1)], .0035, 'chrome', 4, 1)
     part('Eye')        # slides along the bar with the cable through it
     ring((0, 0, 0), Y, RC + .004, RC + .017, .030, 'dark', 32); ring((0, 0, 0), Y, RC + .002, RC + .010, .042, 'steel', 32)
     box((0, 0, RC + .030), (.060, .040, .040), 'tan', .005); hexbolt((.018, .020, RC + .030), Y, .006); hexbolt((-.018, .020, RC + .030), Y, .006)
@@ -326,7 +326,7 @@ def mast():
     box((0, -.285, 0), (.150, .026, .060), 'dark', .005)
     for s in (-1, 1): hexbolt((s * .042, -.298, 0), (0, -1, 0), .012)
     part('Spring')  # one unit tall, squashed to fit between the two blocks
-    n, m = 7, (40 if kit.LITE else 84)
+    n, m = (5, 22) if kit.GAME else (7, 40 if kit.LITE else 84)
     for s in (-1, 1): tube([(s * .042 + .0185 * math.cos(t * n * 2 * math.pi / m), t / m * .135, .0185 * math.sin(t * n * 2 * math.pi / m)) for t in range(m + 1)], .0048, 'rust', 4, 2)
     part('MFrame')  # braces from the posts to the shoulder bar and the pack frame; drawn round the posts' foot
     tube([(.02, 0, .0), (.10, -.03, .06), (.16, -.06, .11)], .015, 'steel', 6); tube([(-.02, .0, .0), (.02, -.03, .09), (.06, -.05, .20)], .015, 'steel', 6)

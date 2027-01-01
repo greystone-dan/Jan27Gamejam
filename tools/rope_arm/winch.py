@@ -21,7 +21,7 @@ RX = .066
 
 def grooves():
     "barrel cut with one long spiral groove; x rises as the angle falls, like the cable"
-    n, k = (28, 4) if kit.LITE else (72, 10)
+    n, k = (16, 3) if kit.GAME else (28, 4) if kit.LITE else (72, 10)
     bm = bmesh.new(); rows = []
     m = int(round(2 * W / PITCH * k))
     for i in range(m + 1):
@@ -75,7 +75,7 @@ def motor():
 def guide():
     part('Screw')
     cyl((-(W + .19), 0, 0), (W + .10, 0, 0), .017, 'steel', 20)
-    n = (W - .01) * 2 / LEAD; m = int(n * (10 if kit.LITE else 20))
+    n = (W - .01) * 2 / LEAD; m = int(n * (5 if kit.GAME else 10 if kit.LITE else 20))
     tube([(-(W - .01) + LEAD * n * i / m, .0185 * math.sin(-2 * math.pi * n * i / m), .0185 * math.cos(-2 * math.pi * n * i / m)) for i in range(m + 1)], .0065, 'chrome', 4, 1)
     sprocket(SX, R2, S2); hexbolt((-(W + .19), 0, 0), (-1, 0, 0), .014, h=.01)
     part('Carriage')   # origin where the cable passes

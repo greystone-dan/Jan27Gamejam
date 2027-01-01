@@ -4,7 +4,7 @@ extends Node3D
 # fist, up the inside of the arm and into his head. There is no free end: he throws a loop.
 # It hangs on the robot's own skeleton, so the walk and the melee combos still move it.
 #
-#   var arm = RopeArm.fit(robot, light)     hides the robot's old right arm and cable
+#   var arm = RopeArm.fit(robot, light, small)     hides the robot's old right arm and cable
 #   arm.base = Vector3                      where the cable starts, in the world
 #   robot.drive(delta, vel, aim, pose)      with arm.pose(face) merged into pose
 #   arm.drive(delta)                        straight after
@@ -14,6 +14,8 @@ extends Node3D
 #   arm.throw_at(point, what)   the same throw in one call   arm.set_club(on)   arm.reel()
 #   arm.busy()   arm.action   arm.reach()   how far he may be from the base right now, metres
 #   arm.p   arm.v   arm.tip()               the loop past the fist, for hits
+#   arm.behind = false    the game draws and simulates the cable behind him itself: end it at
+#       arm.clamp(), and set arm.base_out to its length each frame (the base winch reads it)
 # The back winch is a reel that stores the loop's cable, like an extension lead's. The cable from
 # the base is clamped to its frame and goes in through the hollow axle, so taking the loop in
 # fills the back reel and never moves the cable behind him. Only walking moves that side, and only
@@ -21,7 +23,7 @@ extends Node3D
 # how far he may go, and `back` on the reel and in the loop, which is how far he can throw.
 # The thumb locks the head side, so the loop is fed from the reel side only and a yank never
 # reaches his head.
-const ROBOT := preload("res://robot_body.gd")
+const ROBOT := preload("robot_body.gd")   # beside this file, so both can move to any folder
 const K := 1.08                  # the robot's scale
 const RC := 0.0333               # cable radius in model units: 0.036 m
 const RS := 0.115
@@ -74,6 +76,8 @@ var total := 13.0                # base winch to his back
 var back := 8.7                  # back reel and loop
 var base := Vector3(0, 0.3, -5)
 var light := false
+var small := false
+var behind := true               # false: the cable from the base is not ours
 var robot: Node3D
 var skel: Skeleton3D
 var bones: Skeleton3D
@@ -130,6 +134,7 @@ var _next := ""
 var _clock := 0.0
 var _clicks := 0
 var _pawl := 0.0
+var _still := 0.0
 var _keep := 0.115
 var _reel: ShaderMaterial
 var _pts := PackedVector4Array()
@@ -138,8 +143,10 @@ var _curve := Curve3D.new()
 var _flip := 1.0
 var _ready_ := false
 
-static func fit(to: Node3D, cheap := false) -> Node3D:
-	var me: Node3D = load("res://rope_arm.gd").new()
+# small: the game model (19k triangles), for a camera that stays back
+static func fit(to: Node3D, cheap := false, small := false) -> Node3D:
+	var me: Node3D = new()
+	me.small = small
 	me.robot = to
 	me.light = cheap
 	me.skel = to.skel
@@ -150,7 +157,7 @@ func _build() -> void:
 	robot.rope_on = false
 	_strip()
 	robot.skel.add_child(self)
-	var kind := "_lite" if light else ""
+	var kind := "_game" if small else "_lite" if light else ""
 	var scene: Node = (load("res://assets/arm/rope_arm%s.glb" % kind) as PackedScene).instantiate()
 	add_child(scene)
 	bones = scene.find_children("*", "Skeleton3D", true, false)[0]
@@ -173,7 +180,7 @@ func _build() -> void:
 		mat.set_shader_parameter("wear", ROBOT._wear_map())
 	mesh.material_override = mat
 	cable = MeshInstance3D.new()
-	cable.mesh = _tube(ALL * (1 if light else 2), 8 if light else 14)
+	cable.mesh = _tube(ALL * (1 if light or small else 2), 8 if light or small else 14)
 	cable.custom_aabb = AABB(Vector3(-20, -4, -20), Vector3(40, 12, 40))
 	cable_mat = ShaderMaterial.new()
 	cable_mat.shader = load("res://shaders/cable.gdshader")
@@ -182,7 +189,7 @@ func _build() -> void:
 	# What is wound on his back. It sits on the drum's axle and never turns itself: the shader
 	# moves the cable.
 	_coil = MeshInstance3D.new()
-	_coil.mesh = _tube(220 if light else 420, 8 if light else 12)
+	_coil.mesh = _tube(220 if light or small else 420, 8 if light or small else 12)
 	_coil.custom_aabb = AABB(Vector3(-0.3, -0.3, -0.3), Vector3(0.6, 0.6, 0.6))
 	_reel = ShaderMaterial.new()
 	_reel.shader = load("res://shaders/reel_cable.gdshader")
@@ -272,6 +279,10 @@ func store() -> float:
 # The limit: everything between the base and his back, less what stays on the base reel.
 func reach() -> float:
 	return total - KEEP
+
+# Where the cable from the base is held on his back, in the world. It comes in from below.
+func clamp() -> Vector3:
+	return skel.global_transform * (_D * CLAMP)
 
 func tip() -> Vector3:
 	return p[N / 2]
@@ -670,7 +681,7 @@ func _line(dt: float) -> void:
 		out = clampf(_need() * 1.05, out, back - 0.1)
 	if dt <= 0.0:
 		return
-	var steps := 4 if rigid > 0.3 else 3
+	var steps := (2 if dt < 0.02 else 3) if rigid > 0.3 else 3
 	var h := dt / steps
 	var low := RC * K
 	var at := PackedFloat32Array()
@@ -702,7 +713,7 @@ func _line(dt: float) -> void:
 			if rigid > 0.02:
 				var far := 1.0 - absf(2.0 * i / (N - 1) - 1.0)
 				var k := lerpf(4200.0, 1500.0, far) * rigid * rigid
-				v[i] += ((goal[i] - p[i]) * k - v[i] * sqrt(k)) * h
+				v[i] = (v[i] + (goal[i] - p[i]) * k * h) / (1.0 + sqrt(k) * h * 0.6 + k * h * h)
 			v[i].y -= 11.0 * h * (1.0 - rigid * 0.5)
 			v[i] *= 1.0 - 0.6 * h
 			p[i] += v[i] * h
@@ -756,6 +767,10 @@ func _to_base(dt: float) -> void:
 			var q := base.lerp(from, float(i) / (NB - 1))
 			_bp[i] = Vector3(q.x, maxf(RC * K, q.y - 1.2 * sin(PI * i / (NB - 1))), q.z)
 			_bv[i] = Vector3.ZERO
+	if not behind:
+		_bp.fill(from)
+		base_tension = lerpf(base_tension, smoothstep(0.3, 0.05, total - KEEP - base_out), 1.0 - exp(-dt * 10.0))
+		return
 	# The base winch keeps a little slack on the floor, until the one length runs out.
 	var far := from.distance_to(base)
 	var most := maxf(far * 0.9, total - KEEP)
@@ -767,6 +782,13 @@ func _to_base(dt: float) -> void:
 	base_tension = lerpf(base_tension, smoothstep(0.22, 0.05, base_out - far), 1.0 - exp(-dt * 10.0))
 	if dt <= 0.0:
 		return
+	# Asleep: nothing has moved at either end and the cable lies still.
+	if from.distance_to(_bp[NB - 1]) + base.distance_to(_bp[0]) < 0.0006 and base_tension < 0.02:
+		_still += dt
+		if _still > 1.5:
+			return
+	else:
+		_still = 0.0
 	var h := dt / 2.0
 	var seg := base_out / (NB - 1)
 	for n in 2:
@@ -985,7 +1007,7 @@ func _draw() -> void:
 		# The base side is measured from the axle, since that end of it stays put on him.
 		run = 0.0 if i == NB + NC * 2 - 3 else run + line[i].distance_to(line[i + 1])
 		mark[i] = run
-	base_mark = mark[0]
+	base_mark = mark[0] if behind else mark[0] + base_out / K
 	_reel.set_shader_parameter("spare", store() / K)
 	_reel.set_shader_parameter("mark", mark[NB + NC * 2])
 	for i in N:
@@ -1038,7 +1060,7 @@ func _draw() -> void:
 			var d := (line[mini(i + 1, ALL - 1)] - line[maxi(i - 1, 0)]).normalized()
 			n = (n - d * n.dot(d)).normalized()
 			_pts[i] = Vector4(line[i].x, line[i].y, line[i].z, mark[i])
-			_side[i] = Vector4(n.x, n.y, n.z, 1.0 if i >= NB + NC * 2 - 4 and i < NB + NC * 2 else 0.0)
+			_side[i] = Vector4(n.x, n.y, n.z, 1.0 if i >= NB + NC * 2 - 4 and i < NB + NC * 2 or not behind and i < NB - 1 else 0.0)
 			i += way
 	cable_mat.set_shader_parameter("pts", _pts)
 	cable_mat.set_shader_parameter("side", _side)
@@ -1068,7 +1090,7 @@ static func _leave(r: float) -> float:
 
 func _smooth(key: PackedVector3Array) -> float:
 	_curve.clear_points()
-	_curve.bake_interval = 0.02
+	_curve.bake_interval = 0.045
 	for i in key.size():
 		var a := key[maxi(i - 1, 0)]
 		var b := key[mini(i + 1, key.size() - 1)]

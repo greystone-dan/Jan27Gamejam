@@ -3,6 +3,8 @@ extends Node3D
 # the right. It only looks the part. Movement, aiming and shooting stay with the player.
 #
 #   var robot = RobotBody.make(light)       light: the cheap model, for phones
+#   var robot = RobotBody.make(false, true) the game model: a third of the triangles, and no right
+#                                           arm of its own, so fit rope_arm.gd to it
 #   robot.drive(delta, vel, aim, pose)      once a frame; vel and aim are flat (x, z)
 #   robot.set_gun(0 or 1)                   autocannon or scattergun
 #   robot.set_hand("club" / "fist" / "hook")
@@ -18,6 +20,7 @@ extends Node3D
 #   hand (global Transform3D: where the fist grips, Y along the club)
 #   rig, rig_w (a whole-body attack pose from combo.gd, and how much of it to use 0-1)
 const FULL := "res://assets/robot/operator.glb"
+const GAME := "res://assets/robot/operator_game.glb"
 const LIGHT := "res://assets/robot/operator_lite.glb"
 const SIZE := 1.08
 # Standing height of the hips, and how far ahead of them the feet sit.
@@ -39,6 +42,7 @@ const PALETTE := [
 static var _wear: Texture2D
 
 var light := false
+var armless := false
 var fallen := false
 # The cable from the winch to the hand.
 var rope_radius := 0.016
@@ -119,14 +123,15 @@ var _hand_goal := Transform3D()
 var _rope: MultiMesh
 var _rope_node: MultiMeshInstance3D
 
-static func make(cheap := false) -> Node3D:
+static func make(cheap := false, for_rope_arm := false) -> Node3D:
 	var me: Node3D = load("res://robot_body.gd").new()
 	me.light = cheap
+	me.armless = for_rope_arm and not cheap
 	me._build()
 	return me
 
 func _build() -> void:
-	model = (load(LIGHT if light else FULL) as PackedScene).instantiate()
+	model = (load(LIGHT if light else (GAME if armless else FULL)) as PackedScene).instantiate()
 	model.scale = Vector3.ONE * SIZE
 	add_child(model)
 	skel = model.find_children("*", "Skeleton3D", true, false)[0]
@@ -390,6 +395,8 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 			s.y = global_position.y
 			_feet[i].at = (_feet[i].at as Vector3).lerp(s, rig_w)
 			_feet[i].q = 1.0
+	else:
+		_move("UpperArmR", _rest("UpperArmR"))
 	_bend(Basis(_quat("Chest")))
 	_pistons()
 	_cable()
@@ -922,7 +929,13 @@ func _rig(rig: Dictionary, w: float) -> void:
 	# Chest over the hips, and the head holding its eye on the enemy.
 	var lean: float = rig.lean
 	var coil: float = -float(rig.chest_turn)
+	# The back stretches and arches to wind up, then squashes and bows into the blow.
+	_bow.x = lerpf(_bow.x, float(rig.get("bow", 0.0)), w)
+	_rise.x = lerpf(_rise.x, float(rig.get("rise", 0.0)), w)
 	_bend(Basis(Vector3.RIGHT, lean) * Basis(Vector3.UP, coil) * Basis(Vector3.BACK, float(rig.roll)))
+	# The shoulders are thrown back and driven through.
+	_move("UpperArmR", _rest("UpperArmR") + _ruf(rig.get("shoulder_r", Vector3.ZERO)) * w)
+	_move("UpperArmL", skel.get_bone_pose_position(_b["UpperArmL"]) + _ruf(rig.get("shoulder_l", Vector3.ZERO)) * w)
 	var look := clampf(-(coil + turn) - float(rig.spin) * 0.0, -1.2, 1.2)
 	_turn("Neck", Basis(Vector3.RIGHT, -lean * 0.55))
 	_turn("Head", Basis.from_euler(Vector3(-lean * 0.25 + float(rig.nod), look, 0)))
