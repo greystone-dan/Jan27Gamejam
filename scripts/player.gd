@@ -720,10 +720,10 @@ func _fire() -> void:
 		var width := float(T.v.scatter_width)
 		for i in pellets:
 			var a := deg_to_rad((width * (float(i) / maxf(pellets - 1, 1) - 0.5) + randf_range(-2.0, 2.0)) * (0.6 if aiming else 1.15) * (1.0 + blind * 0.8))
-			game.bullet(start, aim.rotated(a), float(T.v.bullet_speed) * randf_range(0.85, 1.05), float(T.v.scatter_damage), 5.5, 0.22, true)
+			game.bullet(start, aim.rotated(a), float(T.v.bullet_speed) * randf_range(0.85, 1.05), float(T.v.scatter_damage), 5.5, 0.22, true, m)
 	else:
 		var spread := deg_to_rad(float(T.v.carbine_spread) * (1.0 + bloom * float(T.v.bloom)) * (float(T.v.aim_tight) if aiming else float(T.v.hip_loose)) * loose)
-		game.bullet(start, aim.rotated(randf_range(-spread, spread)), float(T.v.bullet_speed), float(T.v.carbine_damage), 4.0, 0.6, false)
+		game.bullet(start, aim.rotated(randf_range(-spread, spread)), float(T.v.bullet_speed), float(T.v.carbine_damage), 4.0, 0.6, false, m)
 		bloom = minf(1.0, bloom + 0.16)
 	var side := Vector3(-aim.y, 0, aim.x)
 	game.fx.shell(m - d3 * 0.55, -side, big)

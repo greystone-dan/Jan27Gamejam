@@ -11,7 +11,7 @@ const S := preload("res://scripts/surface.gd")
 const Combo := preload("res://scripts/combo.gd")
 # Held this long, a press becomes the heavy blow.
 const HOLD := 0.17
-const N := 19
+const N := 33
 const BANDS := [0.14, 0.55]
 
 var game: Node
@@ -40,6 +40,7 @@ var _led: Array = []
 var _now := 0.0
 const LAG := 0.055
 var _strands: MultiMesh
+var _hand_was := Vector3.ZERO
 var _bands: Array[Node3D] = []
 var _head: Node3D
 var _lamp: OmniLight3D
@@ -288,7 +289,13 @@ func _hit() -> void:
 			if e.pos2.distance_to(mine) < e.radius + 0.75:
 				_club(e, ((e.pos2 - mine).normalized() * 0.5 + face).normalized(), Vector3(e.pos2.x, 1.0, e.pos2.y))
 			continue
-		for i in range(3, N - 3):
+		# A punch with the gun arm: only what is right in front of you.
+		if ev.kind == "jab":
+			if e.pos2.distance_to(mine) < e.radius + 1.1 and absf(face.angle_to(e.pos2 - mine)) < 0.6 and not game.level._tall_between(mine, e.pos2, -1):
+				var front: Vector2 = e.pos2 - (e.pos2 - mine).normalized() * e.radius
+				_club(e, face, Vector3(front.x, 1.1, front.y))
+			continue
+		for i in range(5, N - 5):
 			if v[i].length() < 3.0 or p[i].y > e.height + 1.7:
 				continue
 			var at := Vector2(p[i].x, p[i].z)
@@ -349,21 +356,23 @@ func _club(e: Node, way: Vector2, at: Vector3) -> void:
 	game.sfx.play("boom", -14.0, 2.0, 0.1)
 	game.camera_kick(way * 0.3, 0.3)
 	game._freeze(95 if heavy else 65)
-	if live():
+	if live() and ev.kind != "jab":
 		game.arc_from(e, _hurt() * 0.5)
 
 # ---------------- looks ----------------
 
 func _remember(_delta: float) -> void:
-	if ev.get("hit", false) and v[N / 2].length() > 7.0:
+	if ev.get("hit", false) and ev.kind != "jab" and v[N / 2].length() > 7.0:
 		# A few spots a frame, so a fast swing still draws a smooth curve. Only the outer end leaves a streak.
 		for k in range(3, -1, -1):
 			var dir := _late(LAG + _delta * k / 4.0)
-			_past.push_front([hand + dir * reach() * 0.8, hand + dir * (reach() - 0.05)])
+			var from := hand.lerp(_hand_was, k / 4.0)
+			_past.push_front([from + dir * reach() * 0.8, from + dir * (reach() - 0.05)])
 		while _past.size() > 32:
 			_past.pop_back()
 	elif _past.size():
 		_past.resize(maxi(0, _past.size() - 6))
+	_hand_was = hand
 
 func draw() -> void:
 	if not busy() or p.size() == 0:
@@ -383,7 +392,7 @@ func draw() -> void:
 		var b := p[N - 1 - i].lerp(p[N - 2 - i], at - i)
 		_bands[k].transform = _frame((a + b) / 2.0, b - a, p[i + 1] - p[i]).scaled_local(fat)
 	var end := N / 2
-	_head.transform = _frame(tip(), p[end + 2] - p[end - 2], tip() - (p[end - 2] + p[end + 2]) / 2.0).scaled_local(fat)
+	_head.transform = _frame(tip(), p[end + 3] - p[end - 3], tip() - (p[end - 3] + p[end + 3]) / 2.0).scaled_local(fat)
 	var hot := live()
 	var tone := Color(0.5, 0.8, 1.0) if hot else Color(1.0, 0.45, 0.1)
 	_glow.emission = tone
