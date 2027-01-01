@@ -59,7 +59,7 @@ const GROUPS := [
 		["cord_dash", 0.6, "Dash strength while plugged in", 0.2, 1.0, 0.05],
 		["self_reel", 10.0, "Reeling yourself in (Q)", 2.0, 25.0, 0.5],
 		["brace_pace", 0.65, "Speed while it is locked (Z)", 0.2, 1.0, 0.05],
-		["live_time", 5.0, "Seconds of live cable (G)", 1.0, 30.0, 0.5],
+		["live_time", 5.0, "Seconds of live cable (F)", 1.0, 30.0, 0.5],
 		["live_rest", 5.0, "Seconds to recharge it", 0.5, 30.0, 0.5],
 		["circuit_time", 1.2, "Seconds to power a circuit", 0.1, 6.0, 0.1],
 		["cleat_turn", 135.0, "Wrap needed on a cleat (degrees)", 90.0, 700.0, 10.0],

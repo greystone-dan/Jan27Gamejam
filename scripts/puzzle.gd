@@ -47,13 +47,13 @@ const ROOMS := {
 		"covers": [["concrete", Vector2(11.5, 0.5), Vector2(0.7, 3.0)], ["metal", Vector2(0, 2.8), Vector2(3.0, 0.7)], ["wood", Vector2(-12, 8.5), Vector2(0.5, 2.72)], ["concrete", Vector2(7.5, 10), Vector2(0.7, 2.5)]],
 		"foes": [["scrapper", Vector2(14, 2.5)], ["scrapper", Vector2(-13, 2)], ["scrapper", Vector2(-14, 11)], ["gunner", Vector2(10, 11.5)]]},
 	"gap": {
-		"name": "4. The gap", "goal": "Hold the wheel button, pull the mouse back and let go to loop a hook ring. Then hold the wheel button to winch across", "cable": 50.0,
+		"name": "4. The gap", "goal": "Hold E, point, let go to loop a hook ring. Then hold E to winch across", "cable": 50.0,
 		"gaps": [Rect2(-20, -4, 40, 4), Rect2(-20, 4, 40, 4)], "posts": [Vector2(-10, 2)],
 		"rings": [Vector2(0, 1.2), Vector2(-3, 9.2)], "pad": Vector2(13, 11),
 		"covers": [["concrete", Vector2(5, 2), Vector2(0.7, 2.5)], ["metal", Vector2(4.5, 10.5), Vector2(0.7, 3.0)]],
 		"foes": [["drone", Vector2(8, 2)], ["gunner", Vector2(12, 9)], ["drone", Vector2(-12, 11)]]},
 	"pulleys": {
-		"name": "5. Pulleys", "goal": "Throw a loop round a pulley handle, then hold the wheel button to wind it. The gate sinks when you let go, so be quick", "cable": 46.0,
+		"name": "5. Pulleys", "goal": "Throw a loop round a pulley handle, then hold E to wind it. The gate sinks when you let go, so be quick", "cable": 46.0,
 		"gaps": [Rect2(-20, -5, 40, 3.6)],
 		"bulkheads": [Rect2(-19, 4, 21, 0.6), Rect2(5, 4, 14, 0.6)],
 		"pulleys": [{"p": Vector2(-7, -7), "kind": "bridge", "r": Rect2(2.2, -5, 2.6, 3.6), "up": 1.8},
@@ -62,7 +62,7 @@ const ROOMS := {
 		"covers": [["metal", Vector2(9, 1), Vector2(0.7, 3.0)], ["concrete", Vector2(-3, 8), Vector2(0.7, 2.5)], ["concrete", Vector2(6, 9), Vector2(2.5, 0.7)]],
 		"foes": [["barrel", Vector2(1, -8)], ["barrel", Vector2(7, 2.6)], ["scrapper", Vector2(12, 1)], ["gunner", Vector2(-9, 11)], ["scrapper", Vector2(-6, 10)], ["scrapper", Vector2(0, 11)]]},
 	"wire": {
-		"name": "6. Live wire", "goal": "Loop the cable round the back of a cleat, then power it (G)", "cable": 68.0,
+		"name": "6. Live wire", "goal": "Loop the cable round the back of a cleat, then power it (F)", "cable": 68.0,
 		"gaps": [Rect2(-20, -7, 40, 2.2)],
 		"bulkheads": [Rect2(-19, 1, 16, 0.6), Rect2(0, 1, 19, 0.6)],
 		"cleats": [Vector2(-9, -2), Vector2(-9, 6.5), Vector2(6, 7.6)], "pairs": [[1, 2]],

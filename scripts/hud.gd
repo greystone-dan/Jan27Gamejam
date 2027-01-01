@@ -6,14 +6,14 @@ const CYAN := Color(0.4, 1.0, 0.92)
 const AMBER := Color(1.0, 0.72, 0.25)
 const WHITE := Color(0.85, 0.88, 0.88)
 const GREY := Color(0.55, 0.65, 0.66)
-const SWITCHES := [["still", "Freeze enemies  (H)"], ["slow", "Slow motion  (J)"], ["god", "Cannot die  (K)"], ["endless_ammo", "Endless ammo"], ["waves_on", "Enemy waves"], ["cord_on", "Power cable"], ["simple", "Graphics level  (L)"]]
+const SWITCHES := [["still", "Freeze enemies  (H)"], ["slow", "Slow motion  (J)"], ["god", "Cannot die  (K)"], ["endless_ammo", "Endless ammo"], ["drag_throw", "Throw by dragging back (E)"], ["waves_on", "Enemy waves"], ["cord_on", "Power cable"], ["simple", "Graphics level  (L)"]]
 
 const KEYS := [
 	["WASD  +  mouse", "move and aim"],
 	["Right button", "aim and shoot, for as long as you hold it"],
 	["Left button", "club: tap, tap, tap for slashes, hold for a heavy blow"],
-	["Wheel button", "cable: press, drag the mouse back, let go to throw a loop. Tap to throw at the cursor"],
-	["Wheel again", "hold to wind in what it caught, or yourself to it. Tap to let go. Near a socket, plug in"],
+	["E", "throw the cable: hold it, point with the mouse, let go. A tap throws right away"],
+	["E  again", "hold to wind in what it caught, or yourself to it. Tap to let go. Near a socket, plug in"],
 	["Q", "reel yourself back along your cable"],
 	["Space   Shift   C   R", "jump      dash      cover      reload"]]
 
@@ -88,7 +88,7 @@ func _build_title() -> void:
 		for i in 2:
 			var l := _text(keys, row[i], 30, AMBER if i == 0 else Color(0.88, 0.9, 0.9))
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if i == 0 else HORIZONTAL_ALIGNMENT_LEFT
-	_text(box, "More: G power down the cable     Z lock it tight     1 2 or roll the wheel to swap gun     Q E lean while shooting     Tab sandbox panel     L graphics\nO camera     N next room     Esc pause     P video tape look     F and E also club and throw\nGamepad: RT shoot, LT aim, RB club, LB cable (right stick sets the throw), A jump, B dash, X reload, Y swap, right stick press cover, D-pad down reel, up power", 22, GREY)
+	_text(box, "More: F power down the cable     Z lock it tight     1 2 or wheel swap gun     Alt + A D lean     Tab sandbox panel     L graphics\nO camera     N next room     Esc pause     P video tape look\nGamepad: RT shoot, LT aim, RB club, LB cable (right stick sets the throw), A jump, B dash, X reload, Y swap, right stick press cover, D-pad down reel, up power", 22, GREY)
 
 # Where to begin.
 func _menu(box: Node) -> void:
@@ -459,7 +459,7 @@ func _paint() -> void:
 		_paint_puzzle(font, left, room)
 		_paint_damage(font)
 
-	if game.mode == "play" and game.hook.state == "ready" and game.hook.power > 0.0 and game.pulled.length() > 20.0:
+	if game.mode == "play" and game.hook.state == "ready" and game.hook.power > 0.0 and (game.pulled.length() > 20.0 or not game.drag_throw):
 		_paint_sling(font, p)
 		return
 	# Crosshair: opens up as the gun blooms and kicks on each shot.
@@ -511,7 +511,7 @@ func _paint_sling(font: Font, p: Node) -> void:
 			_label(font, h.spot, 0.1, "WALL IN THE WAY", Color(1.0, 0.25, 0.15))
 		elif short_of_it:
 			_label(font, h.spot, 0.1, "ALL THE CABLE", tone)
-	if not game.using_pad and not game.touch.active:
+	if game.drag_throw and not game.using_pad and not game.touch.active:
 		# The band runs from him, whatever corner the mouse was in.
 		var him: Vector2 = cam.unproject_position(p.position + Vector3.UP * 0.9)
 		var grip: Vector2 = him - game.pulled.limit_length(game.FULL_PULL) * 0.5
@@ -543,7 +543,7 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 	if z.stage >= 0:
 		goal = z.steps()[z.stage].say
 	if game.touch.active:
-		goal = goal.replace("Hold the wheel button", "Hold THROW").replace("hold the wheel button", "hold THROW").replace("press E", "tap THROW").replace("(Q)", "(REEL IN)").replace("(F)", "(CLUB)").replace("(G)", "(POWER)").replace("the mouse back", "back")
+		goal = goal.replace("Hold E", "Hold THROW").replace("hold E", "hold THROW").replace("press E", "tap THROW").replace("(Q)", "(REEL IN)").replace("(F)", "(POWER)").replace("point, let go", "pull back, let go")
 		for swap in [["(E", "(THROW"], ["tap the left button", "tap CLUB"], ["(hold Z)", "(LOCK)"], ["(WASD)", "(left thumb)"], ["hold the right button, R reloads", "push the right thumb out"], ["Cover is C", "Cover is COVER"]]:
 			goal = goal.replace(swap[0], swap[1])
 	if goal != "":
