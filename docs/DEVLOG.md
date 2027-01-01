@@ -16,4 +16,5 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Shortlisted free packs and code for environments, effects and destruction. Nothing added to the game yet.
 - Added Quaternius's free Universal Animation Library (46 animations, CC0). Not used in the game yet.
 - Drawing program: sketches now save themselves, with a My sketches list.
+- Added menu, upgrade console and decal code candidates to the shortlist.
 - Next: pick the game idea.
