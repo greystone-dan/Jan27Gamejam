@@ -1,6 +1,6 @@
 shader_type spatial;
-// One black power cable. The mesh is a plain tube; the vertex shader lays it along the points.
-// pts.xyz is the line, pts.w the distance from the fist, so the printed marks travel with the cable.
+// The one cable. The mesh is a plain tube; the vertex shader lays it along the points.
+// pts.xyz is the line, pts.w the distance from the fist, so the stripes travel with the cable.
 const int N = 220;
 uniform vec4 pts[220];
 uniform vec4 side[220];
@@ -33,14 +33,12 @@ void vertex() {
 }
 
 void fragment() {
-	// Moulded grooves, and worn white print: a ring every half metre with dashes between.
-	float groove = 0.5 + 0.5 * cos(along * 330.0);
-	float ring = fract(along * 2.0);
-	float print = step(ring, 0.045) + step(0.075, ring) * step(ring, 0.095);
-	float dash = step(0.3, ring) * step(ring, 0.8) * step(0.45, fract(along * 24.0)) * step(abs(abs(turn - 0.5) - 0.25), 0.035);
-	float scuff = fract(sin(dot(floor(vec2(along * 260.0, turn * 70.0)), vec2(12.99, 78.23))) * 43758.5);
-	float ink = clamp(print + dash, 0.0, 1.0) * step(0.28, scuff);
-	ALBEDO = mix(vec3(0.016, 0.016, 0.018) * (0.75 + 0.5 * groove), vec3(0.38, 0.365, 0.33), ink * 0.8);
-	ROUGHNESS = mix(0.66, 0.52, groove) + ink * 0.2;
+	// Yellow and black caution stripes, wound round the cable and fixed to it.
+	float s = fract(along * 7.0 + turn);
+	float w = fwidth(along) * 7.0 + 0.01;
+	float yellow = smoothstep(0.0, w, s) * smoothstep(0.5 + w, 0.5, s);
+	float scuff = 0.9 + 0.1 * sin(along * 61.0 + sin(turn * 25.0) * 2.0) * sin(along * 23.0);
+	ALBEDO = mix(vec3(0.014, 0.014, 0.016), vec3(0.60, 0.37, 0.012) * scuff, yellow);
+	ROUGHNESS = 0.58;
 	SPECULAR = 0.38;
 }
