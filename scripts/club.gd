@@ -209,7 +209,7 @@ func _fat() -> float:
 	return float(T.v.cord_thick) / 0.042
 
 func reach() -> float:
-	return float(T.v.whip_length)
+	return float(T.v.club_length)
 
 # 0 at the fist, 1 at the fold.
 func _out(i: int) -> float:

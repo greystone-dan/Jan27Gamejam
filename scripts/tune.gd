@@ -68,7 +68,7 @@ const GROUPS := [
 		["cord_prize", 3.0, "Cable won per room cleared", 0.0, 15.0, 1.0],
 		["throw_power", 1.0, "How hard you throw the line", 0.4, 2.0, 0.05],
 		["throw_reach", 11.0, "How far the line reaches", 4.0, 25.0, 0.5],
-		["whip_length", 1.8, "Club length (V)", 1.0, 4.0, 0.1],
+		["club_length", 1.44, "Club length (V)", 0.8, 3.0, 0.02],
 		["whip_time", 0.2, "Seconds per swing", 0.08, 0.8, 0.02],
 		["whip_hurt", 48.0, "Club damage", 0.0, 200.0, 2.0],
 		["whip_shove", 15.0, "Club knockback", 0.0, 50.0, 1.0],

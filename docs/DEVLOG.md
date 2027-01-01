@@ -54,4 +54,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Still to do: pick the game idea.
 - Player robot moves with weight now: each foot stays where it lands, and he leans into starts, stops and turns. First plain steel armor panels on chest, gun shoulder, thighs and shins, and better worn metal.
 - Livelier robot: a spine that bends, the gun carried low and brought up to fire, real recoil and reload moves. Shots now leave the barrel.
-- Club: quick diagonal slashes you can mash, back and forth, with the whole back and shoulders behind every blow. The uppercut and leaping smash moved to the held heavy blow.
+- Club: quick diagonal slashes you can mash, back and forth (slowed a little, with a shorter club), with the whole back and shoulders behind every blow. The uppercut and leaping smash moved to the held heavy blow.
