@@ -99,6 +99,36 @@ func wind(metres: float) -> void:
 		first += seg
 	first = maxf(first, seg * 0.5)
 
+# The cable slides along itself: a little of what lies bunched up goes to where it is stretched.
+# A pull cannot travel the whole length in one frame, so without this the winch pays out more and
+# more into a heap while the far end strains. False if there is nothing lying spare.
+func slide() -> bool:
+	var n := p.size()
+	var most := seg * 1.004
+	var at := -1
+	for i in range(maxi(1, awake), n - 2):
+		var d := p[i].distance_to(p[i + 1])
+		if d > most:
+			most = d
+			at = i
+	var least := seg * 1.75
+	var from := -1
+	for i in range(2, at - 3):
+		var d := p[i - 1].distance_to(p[i + 1])
+		if d < least:
+			least = d
+			from = i
+	if from < 0:
+		return false
+	wake(from - 3)
+	var mid := (p[at] + p[at + 1]) * 0.5
+	var was := (q[at] + q[at + 1]) * 0.5
+	p.insert(at + 1, mid)
+	q.insert(at + 1, was)
+	p.remove_at(from)
+	q.remove_at(from)
+	return true
+
 # How much longer the links are than they should be, added up.
 func excess() -> float:
 	var sum := maxf(0.0, p[0].distance_to(p[1]) - first)
@@ -192,6 +222,9 @@ func step(delta: float, boxes: Array) -> void:
 			var v := p[i]
 			var ground := RADIUS if level_floor else floors[i]
 			if v.y < ground:
+				# Lifted onto a step or out of a drop, it is set down there, not thrown up.
+				if ground - v.y > 0.03:
+					q[i].y = ground
 				v.y = ground
 				var mx := v.x - q[i].x
 				var mz := v.z - q[i].z
@@ -280,7 +313,10 @@ func _out(i: int, mask: int) -> void:
 	var s := _shift(p[i], mask)
 	if s != Vector3.ZERO:
 		p[i] += s
-		q[i] = q[i].lerp(p[i], 0.01)
+		if s.length_squared() > 0.0025:
+			q[i] += s
+		else:
+			q[i] = q[i].lerp(p[i], 0.01)
 
 func _middle(i: int, mask: int, lo: int, hi: int) -> void:
 	var s := _shift((p[i] + p[i + 1]) * 0.5, mask)

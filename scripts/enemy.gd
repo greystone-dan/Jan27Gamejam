@@ -26,6 +26,13 @@ const STATS := {
 
 # Held off for a moment after touching a tight cable.
 var shocked := 0.0
+# On the ground after catching its feet on the cable: seconds left, out of how many, and which way it went over.
+var down := 0.0
+var down_all := 1.0
+var down_way := Vector2.ZERO
+var down_hit := false
+# It steps over the cable for a while after it has got up.
+var wary := 0.0
 # Goes for the cable instead of the robot.
 var chews := false
 var type := "drone"
@@ -387,6 +394,53 @@ func trip() -> void:
 		cooldown = 1.2
 	vel *= 0.2
 
+# Its feet catch on the cable and it goes over the way it was heading.
+func fall(way: Vector2, seconds: float) -> void:
+	if down > 0.0 or type in ["drone", "barrel", "assembler"] or practice() or grabbed:
+		return
+	trip()
+	down = seconds
+	down_all = seconds
+	down_way = way.normalized()
+	down_hit = false
+	wary = seconds + 2.5
+	crouched = false
+	cover = -1 if type == "gunner" else cover
+	state = "move"
+	eye_mat.emission_energy_multiplier = 1.0
+	vel = way.limit_length(5.0) * 0.7
+
+# Over in a quarter of a second, flat for a while, then up again.
+func _lie(delta: float, game: Node) -> void:
+	down -= delta
+	var gone := down_all - down
+	var k := minf(1.0, pow(gone / 0.26, 2.0)) * smoothstep(0.0, 0.55, down)
+	if gone >= 0.26 and not down_hit:
+		down_hit = true
+		k = 1.0
+		var heavy := type == "loader"
+		game.sfx.play("clank", -1.0 if heavy else -6.0, 0.45 if heavy else 0.75, 0.1)
+		game.fx.smoke(Vector3(pos2.x + down_way.x * 0.7, 0.15, pos2.y + down_way.y * 0.7), 0.8 if heavy else 0.5, 0.7)
+		game.fx.spray(Vector3(pos2.x + down_way.x * 0.7, 0.1, pos2.y + down_way.y * 0.7), Vector3(down_way.x, 0.6, down_way.y), Color(1.0, 0.7, 0.35), 14 if heavy else 7, 5.0, 1.1, 0.25)
+		if heavy:
+			game.camera_kick(down_way * 0.2, 0.3)
+	vel = vel.lerp(Vector2.ZERO, minf(1.0, delta * (3.0 if gone < 0.26 else 10.0)))
+	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
+	var was := pos2
+	pos2 = game.level.resolve(pos2 + (vel + push) * delta, radius)
+	if game.level.gap_at(pos2):
+		pos2 = was
+	# A low crawler only pitches onto its face; the tall ones go right down.
+	var most: float = {"scrapper": 0.5, "loader": 1.15}.get(type, 1.4)
+	var tip := (-flinch - down_way * most * k).rotated(rotation.y)
+	rotation.x = -tip.y
+	rotation.z = tip.x
+	position.y = height * (1.0 - k * (0.62 if type == "gunner" else 0.4))
+	if down <= 0.0:
+		down = 0.0
+		cooldown = maxf(cooldown, 0.7)
+		eye_mat.emission_energy_multiplier = 3.0
+
 # A piece of scrap worth going for: any, when it has lost limbs; only a close one otherwise.
 func _look_for_scrap(game: Node, dist: float) -> void:
 	find = null
@@ -478,6 +532,7 @@ func think(delta: float, game: Node) -> void:
 		rig.move(0.0 if game.still and not grabbed else delta, position, vel, state, rotation.y, look)
 
 	if grabbed:
+		down = 0.0
 		return
 	if born > 0.0:
 		born -= delta
@@ -503,6 +558,11 @@ func think(delta: float, game: Node) -> void:
 		position.y = height
 		return
 
+	wary -= delta
+	shocked -= delta
+	if down > 0.0:
+		_lie(delta, game)
+		return
 	var to: Vector2 = game.player.pos2 - pos2
 	var dist := to.length()
 	var dir := to / maxf(dist, 0.01)
@@ -511,7 +571,6 @@ func think(delta: float, game: Node) -> void:
 	cooldown -= delta
 	stagger -= delta
 	timer -= delta
-	shocked -= delta
 
 	match type:
 		"gunner":
