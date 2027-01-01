@@ -1,6 +1,7 @@
 # Dev log
 
 Newest day first. A few short bullets a day: what changed, what was decided, what's next.
+- Faster video drafts: `tools/film.sh` records at 720p without anti-aliasing, about 3 times less time per frame than a 1080p final (`--final`).
 
 ## Jan 1, 2027 (day 1 of 28)
 
