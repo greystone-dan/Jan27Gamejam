@@ -112,7 +112,7 @@ Any edit or new build needs another scan and review, so submit early. Leave the 
 
 | Tool | Used for | First used |
 |---|---|---|
-| Claude | Rules research, planning, project setup, code, code-made sound effects, the music tool, and music written or edited in it at Daniel's request | Jan 1, 2027 |
+| Claude | Rules research, planning, project setup, code, code-made sound effects, 3D models built by script, the music tool, and music written or edited in it at Daniel's request | Jan 1, 2027 |
 
 ## Asset and code log
 
