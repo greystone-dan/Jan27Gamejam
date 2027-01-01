@@ -1,0 +1,121 @@
+# Jam rules and requirements tracker
+
+Source: [rules](https://joinaigamejam.com/#/rules), [FAQ](https://joinaigamejam.com/#/faq), [draft terms](https://joinaigamejam.com/#/terms), [safety](https://joinaigamejam.com/#/safety). Read January 1, 2027. The terms are still a draft, so recheck before submitting.
+
+Tick a box only when it has been checked, not when it is planned.
+
+## Key rules (breaking one can disqualify us)
+
+| # | Rule | What it means for us |
+|---|------|----------------------|
+| K1 | Game-specific work starts on or after Jan 1, 2027, 12:00 AM Central | No earlier prototypes, levels, art or design docs for this game |
+| K2 | At least 30 minutes of gameplay, with a clear beginning and ending | Sets the minimum scope. Ask organizers before relying on repeated rounds or an endless mode |
+| K3 | Windows PC or browser | Pick the export target early |
+| K4 | Free to play throughout the event | No purchase or subscription |
+| K5 | Rights to everything included | Log the source and license of each asset as it is added |
+| K6 | Every AI tool disclosed (code, art, writing, audio) | Log tools as we use them, Claude included |
+| K7 | No real person's name, likeness, voice or persona without written permission | Includes Asmongold, AI voice clones and lookalikes |
+| K8 | One game per person | The first submission locks the team, project and listing |
+| K9 | No builds, store links or playtest requests in the jam Discord, including DMs | Find playtesters elsewhere |
+| K10 | No paid votes, vote trades, bots or alternate accounts | Promoting the trailer is fine |
+| K11 | Suitable for livestreaming, and no malware, hidden downloads or undisclosed data collection | Applies to add-ons and AI-written code too |
+
+## Dates
+
+| Milestone | Central | Eastern |
+|---|---|---|
+| Building opens | Jan 1, 12:00 AM | Jan 1, 1:00 AM |
+| **Entry deadline** | **Jan 28, 11:59 PM** | **Jan 29, 12:59 AM** |
+| Trailer voting | Jan 29, 12:00 AM to Jan 31, 11:59 PM | Jan 29, 1:00 AM to Feb 1, 12:59 AM |
+| Live finals | Feb 1, time not announced | Feb 1 |
+
+## 1. Eligibility (Daniel, do first)
+
+- [ ] Discord account created before Dec 1, 2026, 12:00 AM Central (`/verify` in the jam server checks it)
+- [ ] 18 or older, and of legal age where you live
+- [ ] Local law allows entering and receiving prizes
+- [ ] Joined the jam Discord through the official site
+- [ ] Twitch linked
+- [ ] itch.io account ready to link (not needed for Spawn)
+- [ ] Any teammates meet the same rules, with the prize split agreed in writing
+
+## 2. During development
+
+- [ ] Git history running from the first day, as dated proof of work
+- [ ] Dated screenshots or exports saved along the way
+- [ ] AI tool log kept up to date (below)
+- [ ] Asset and library log kept up to date (below)
+- [ ] Full playthrough timed at 30 minutes or more
+- [ ] Clear beginning and ending in the game
+- [ ] Tested on a Windows PC or in a browser, outside the Godot editor
+
+## 3. Build and game page (itch.io route)
+
+- [ ] Public itch.io page, first published on or after Jan 1, 2027
+- [ ] One free standalone ZIP as the only upload, not marked as a demo
+- [ ] ZIP is 512 MiB or less, and 2 GiB or less unpacked
+- [ ] No file over 512 MiB, and no more than 10,000 entries
+- [ ] Stored or Deflate compression, with expansion of 200x or less
+- [ ] No password, nested archives, disk images or file links
+- [ ] Browser game: playable export included in the ZIP
+- [ ] No installer, special hardware or separate login, unless organizers approve it
+
+Alternative: a free browser game hosted on Spawn, which needs no ZIP or itch.io account.
+
+## 4. Trailer
+
+- [ ] On YouTube or Vimeo
+- [ ] At least 60 seconds long
+- [ ] At least 30 seconds of unedited gameplay, ideally one continuous take at normal speed
+- [ ] No download links, store links, QR codes or "DM for a build" in the video, description, thumbnail or end card
+
+Both community votes ($90,000 of the prizes) are based on the trailer alone.
+
+## 5. Entry form
+
+- [ ] Title, developer or team name, and credits
+- [ ] Private contact
+- [ ] Game page link
+- [ ] Description and genre
+- [ ] Controls and setup instructions
+- [ ] Estimated playtime
+- [ ] Cover image (the YouTube thumbnail counts)
+- [ ] Trailer link, with the unedited gameplay time in seconds
+- [ ] AI and asset disclosures
+- [ ] Creator award only: channel with 500 or more followers registered
+- [ ] Final terms read and accepted by Daniel
+- [ ] Submitted in My entry (a saved draft does not count)
+- [ ] Verification code added to the itch.io description
+- [ ] Entry shows as approved
+
+Any edit or new build needs another scan and review, so submit early. Leave the ZIP unchanged after submitting.
+
+## 6. After the deadline
+
+- [ ] Check My entry for an identity check request and its deadline
+- [ ] If notified of a prize, respond within 14 days
+
+## Judges' Choice scoring ($10,000, finalists only)
+
+| Fun and gameplay | Originality | Polish | Visuals and audio | Replayability |
+|---|---|---|---|---|
+| 40% | 20% | 15% | 15% | 10% |
+
+## Open questions
+
+- [ ] When do entries open? Not announced.
+- [ ] Are the final terms published, and did anything change?
+- [ ] What time are the live finals?
+- [ ] Does the scanner accept Godot `.pck` files? The rules name Unreal and Electron files, not Godot's. Ask in #submission-support.
+
+## AI tool log
+
+| Tool | Used for | First used |
+|---|---|---|
+| Claude | Rules research, planning, project setup and code | Jan 1, 2027 |
+
+## Asset and library log
+
+| Item | Source | License | Credit needed |
+|---|---|---|---|
+| Godot Engine 4.8 | https://godotengine.org | MIT | Yes, include the Godot license text with the game |

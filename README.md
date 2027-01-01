@@ -1,0 +1,23 @@
+# Jan27 Game Jam
+
+Our entry for the January 2027 game jam. The name is a placeholder until the game has one.
+
+## Open it
+
+1. Download [Godot 4.8](https://godotengine.org/download/archive/4.8-stable/), the standard version (not .NET).
+2. Clone this repository.
+3. In Godot, choose **Import** and pick `project.godot`.
+
+## Folders
+
+| Folder | Holds |
+|---|---|
+| `scenes/` | Scenes (`.tscn`). `main.tscn` is what runs first |
+| `scripts/` | GDScript files |
+| `assets/` | `art/`, `audio/` and `fonts/` |
+| `docs/` | Notes and the jam rules. Godot ignores this folder |
+| `builds/` | Exported builds, on your computer only. Git ignores this folder |
+
+## Jam rules
+
+[docs/JAM_RULES.md](docs/JAM_RULES.md) has the rules, deadlines and submission checklist. When you add an asset, add-on or AI tool, log it there in the same commit.
