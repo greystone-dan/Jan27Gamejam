@@ -459,9 +459,12 @@ func _paint() -> void:
 		_paint_puzzle(font, left, room)
 		_paint_damage(font)
 
-	if game.mode == "play" and game.hook.state == "ready" and game.hook.power > 0.0 and (game.pulled.length() > 20.0 or not game.drag_throw):
+	if game.mode == "play" and game.hook.state == "ready" and game.hook.power > 0.06:
 		_paint_sling(font, p)
 		return
+	if game.mode == "play" and game.hook.state == "out":
+		# Where it is coming down, until it does.
+		_ring(game.hook.spot, float(T.v.throw_catch), Color(1, 1, 1, 0.35), 4.0)
 	# Crosshair: opens up as the gun blooms and kicks on each shot.
 	var at: Vector2 = game.crosshair()
 	var gap: float = 10.0 - p.aim_blend * 6.0 + p.bloom * 16.0 + p.gun_kick * 9.0 + (18.0 if p.gun == 1 else 0.0)
@@ -478,45 +481,103 @@ func _paint() -> void:
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			draw.draw_line(at + d * 8.0, at + d * (8.0 + len_), c, 4.0)
 
-# The slingshot: a half circle where the loop will come down, and the band you are pulling.
+# Aiming a throw, drawn on the floor so it lies in the room: arrows running the way it will go, the
+# arc of the loop through the air, a ring the size of the loop where it comes down, and what it will do.
 func _paint_sling(font: Font, p: Node) -> void:
 	var h: Node = game.hook
-	var short_of_it: bool = h.pull.length() > h.reach_now() + 0.05
-	var tone := Color(0.3, 1.0, 0.55) if not h.caught_by_spot.is_empty() else (Color(1.0, 0.25, 0.15) if short_of_it else AMBER)
+	var got: Dictionary = h.caught_by_spot
+	var short_of_it: bool = h.pull.length() > h.reach_now() - 0.02 and got.is_empty()
+	var tone := Color(0.3, 1.0, 0.55) if not got.is_empty() else (Color(1.0, 0.3, 0.2) if h.blocked else AMBER)
 	var cam: Camera3D = game.camera
-	if h.spot.distance_to(p.pos2) > 0.2:
-		var dir: Vector2 = (h.spot - p.pos2).normalized()
-		# The way it will fly, as dashes along the floor.
-		var end: Vector2 = h.caught_by_spot.get("p", h.spot)
-		var far: float = end.distance_to(p.pos2)
-		var at_ := 0.9
-		while at_ < far - 0.3:
-			var a_: Vector2 = p.pos2 + (end - p.pos2) / far * at_
-			var b_: Vector2 = p.pos2 + (end - p.pos2) / far * minf(at_ + 0.35, far - 0.3)
-			draw.draw_line(cam.unproject_position(Vector3(a_.x, 0.06, a_.y)), cam.unproject_position(Vector3(b_.x, 0.06, b_.y)), Color(tone, 0.8), 5.0, true)
-			at_ += 0.6
+	var end: Vector2 = got.get("p", h.spot)
+	var far: float = end.distance_to(p.pos2)
+	var wide := float(T.v.throw_catch)
+	if far > 0.4:
+		var dir: Vector2 = (end - p.pos2) / far
 		var side := Vector2(-dir.y, dir.x)
-		var arc := PackedVector2Array()
+		# As far as the cable goes.
+		var edge := PackedVector2Array()
+		for i in 17:
+			var e: Vector2 = p.pos2 + dir.rotated(lerpf(-0.45, 0.45, i / 16.0)) * h.reach_now()
+			edge.append(cam.unproject_position(Vector3(e.x, 0.05, e.y)))
+		draw.draw_polyline(edge, Color(tone, 0.9 if short_of_it else 0.25), 3.0, true)
+		# Arrows running towards it, faster the harder he pulls.
+		var last := far - wide * 0.75
+		var run := fmod(Time.get_ticks_msec() * 0.001 * (1.2 + 2.6 * h.power), 0.75)
+		var d := 0.8 + run
+		while d < last:
+			var fade := smoothstep(0.7, 1.3, d) * smoothstep(last, last - 0.4, d)
+			_chevron(p.pos2 + dir * d, dir, side, 0.2 + 0.12 * d / far, 0.17, Color(tone, 0.85 * fade))
+			d += 0.75
+		# The loop's way through the air.
+		var from: Vector3 = p.hand()
+		var to := Vector3(end.x, 0.5 if got.is_empty() else float(got.get("high", 0.8)), end.y)
+		var up: float = float(h.feel().arc) * minf(0.16 * far, 1.1) * 4.0
+		var way := PackedVector2Array()
 		for i in 25:
-			var a := lerpf(-PI / 2.0, PI / 2.0, i / 24.0)
-			var at: Vector2 = h.spot + (dir * cos(a) + side * sin(a)) * float(T.v.throw_catch)
-			arc.append(cam.unproject_position(Vector3(at.x, 0.08, at.y)))
-		if Geometry2D.triangulate_polygon(arc).size():
-			draw.draw_colored_polygon(arc, Color(tone, 0.2))
-		draw.draw_polyline(arc, tone, 5.0, true)
-		if not h.caught_by_spot.is_empty():
-			var c: Vector2 = h.caught_by_spot.p
-			draw.draw_arc(cam.unproject_position(Vector3(c.x, 0.5, c.y)), 34.0, 0.0, TAU, 32, tone, 4.0, true)
-		if h.blocked and h.caught_by_spot.is_empty():
-			_label(font, h.spot, 0.1, "WALL IN THE WAY", Color(1.0, 0.25, 0.15))
+			var u := i / 24.0
+			way.append(cam.unproject_position(from.lerp(to, u) + Vector3.UP * up * u * (1.0 - u)))
+		draw.draw_polyline(way, Color(0, 0, 0, 0.5), 9.0, true)
+		draw.draw_polyline(way, Color(1, 1, 1, 0.9), 4.0, true)
+		# Where it comes down.
+		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+		var ring := _ring(end, wide, tone, 6.0)
+		if Geometry2D.triangulate_polygon(ring).size():
+			draw.draw_colored_polygon(ring, Color(tone, 0.16))
+		if not got.is_empty():
+			_ring(end, wide * (0.5 + 0.12 * beat), tone, 4.0)
+			_sign(font, end, 2.0, _what_for(h, got), tone)
+		elif h.blocked:
+			for k in [1.0, -1.0]:
+				var x: Vector2 = (dir + side * k) * 0.35
+				draw.draw_line(cam.unproject_position(Vector3(end.x + x.x, 0.1, end.y + x.y)), cam.unproject_position(Vector3(end.x - x.x, 0.1, end.y - x.y)), tone, 7.0, true)
+			_sign(font, end, 1.1, "WALL IN THE WAY", tone)
 		elif short_of_it:
-			_label(font, h.spot, 0.1, "ALL THE CABLE", tone)
-	if game.drag_throw and not game.using_pad and not game.touch.active:
+			_sign(font, end, 1.1, "ALL THE CABLE", tone)
+	if game.drag_throw and not game.using_pad and not game.touch.active and game.pulled.length() > 20.0:
 		# The band runs from him, whatever corner the mouse was in.
 		var him: Vector2 = cam.unproject_position(p.position + Vector3.UP * 0.9)
 		var grip: Vector2 = him - game.pulled.limit_length(game.FULL_PULL) * 0.5
 		draw.draw_line(him, grip, Color(1, 1, 1, 0.45), 3.0, true)
 		draw.draw_circle(grip, 12.0, tone)
+
+func _ring(at: Vector2, wide: float, tone: Color, thick: float) -> PackedVector2Array:
+	var line := PackedVector2Array()
+	for i in 37:
+		var o: Vector2 = at + Vector2.from_angle(TAU * i / 36.0) * wide
+		line.append(game.camera.unproject_position(Vector3(o.x, 0.07, o.y)))
+	draw.draw_polyline(line, tone, thick, true)
+	line.resize(36)
+	return line
+
+# An arrowhead lying on the floor.
+func _chevron(at: Vector2, dir: Vector2, side: Vector2, wide: float, deep: float, tone: Color) -> void:
+	var shape := PackedVector2Array()
+	for q in [[0.0, 1.0], [1.0, 0.0], [0.0, -1.0], [-1.0, -1.0], [0.0, 0.0], [-1.0, 1.0]]:
+		var o: Vector2 = at + dir * deep * float(q[0]) + side * wide * float(q[1])
+		shape.append(game.camera.unproject_position(Vector3(o.x, 0.06, o.y)))
+	if tone.a > 0.02 and Geometry2D.triangulate_polygon(shape).size():
+		draw.draw_colored_polygon(shape, tone)
+
+# Big enough to read at a glance, with a dark edge so it shows on any floor.
+func _sign(font: Font, at: Vector2, high: float, text: String, tone: Color) -> void:
+	var spot: Vector2 = game.camera.unproject_position(Vector3(at.x, high, at.y)) - Vector2(220, 0)
+	var room: Vector2 = draw.get_viewport_rect().size
+	spot = Vector2(clampf(spot.x, 20.0, room.x - 460.0), clampf(spot.y, 120.0, room.y - 60.0))
+	draw.draw_string_outline(font, spot, text, HORIZONTAL_ALIGNMENT_CENTER, 440, 34, 10, Color(0, 0, 0, 0.75))
+	draw.draw_string(font, spot, text, HORIZONTAL_ALIGNMENT_CENTER, 440, 34, tone)
+
+# What winding in will do with it.
+func _what_for(h: Node, got: Dictionary) -> String:
+	match got.kind:
+		"foe":
+			var heavy: float = h.weight(got.e)
+			return "PULL IT IN" if heavy < 3.0 else ("PULL YOU IN" if heavy > 1000.0 else "PULL TOGETHER")
+		"block":
+			return "DRAG IT"
+		"pulley":
+			return "WIND IT"
+	return "PULL YOU IN"
 
 # How much cord is left, and how many corners it is caught on.
 func _paint_cord(font: Font) -> void:
