@@ -19,4 +19,5 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Added menu, upgrade console and decal code candidates to the shortlist.
 - Drawing program: added a Concept art shelf for reference pictures (kept out of the repo).
 - Rope sandbox (`sandbox/`, its own Godot project): a plain room for trying the cable, hook, lasso, blade loop, pulley door and drag puzzles. Published at `/sandbox/` beside the web game.
+- Rope sandbox: throws now run on a real point-by-point rope, with six throw styles, a lasso loop, four rope weights, and a folded-cable club.
 - Next: pick the game idea.

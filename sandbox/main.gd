@@ -1,27 +1,41 @@
 extends Node3D
 # Rope sandbox: plain shapes, one room, every cable idea in it. Not part of the game's build.
 const Cable := preload("res://cable.gd")
-const Line := preload("res://line.gd")
+const Tool := preload("res://tool.gd")
+const Sfx := preload("res://sfx.gd")
 const Hud := preload("res://hud.gd")
 
 const HALF := Vector2(22, 14)
 const BASE := Vector2(0, 12.5)
 const START := Vector2(0, 9.0)
-const TOOLS := ["HOOK", "LASSO", "BLADE"]
+const TOOLS := ["HOOK", "LASSO", "CLUB"]
 
 # Numbers you can change on screen: name, value, step, lowest, highest.
 var tune := {
 	"cable": ["Cable length (m)", 60.0, 5.0, 10.0, 120.0],
 	"reach": ["Throw reach (m)", 8.0, 1.0, 3.0, 14.0],
-	"points": ["Line points", 20.0, 4.0, 8.0, 48.0],
-	"turns": ["Line stiffness", 8.0, 2.0, 2.0, 24.0],
-	"gravity": ["Line gravity", 17.0, 3.0, 5.0, 38.0],
+	"points": ["Rope points", 28.0, 4.0, 12.0, 48.0],
+	"steps": ["Physics steps", 10.0, 2.0, 4.0, 20.0],
 	"assist": ["Aim help (m)", 1.5, 0.5, 0.0, 4.0],
 	"speed": ["Walk speed", 6.0, 1.0, 3.0, 12.0],
 }
 
 var cable := Cable.new()
-var line := Line.new()
+var hands := Tool.new()
+var sfx: Node
+var shake := 0.0
+var freeze := 0.0 # a short stop when something heavy lands
+var _club_mesh: MultiMesh
+var _trail_mesh: MultiMesh
+var _trail: Array[Vector3] = []
+var _rings: Array = []
+var _sparks: Array = []
+var _arm: MultiMesh
+var _camera_at := Vector3.ZERO
+var zoom := 1.0 # under 1 brings the camera closer
+var _wraps: Array = []
+var _balls: Array[MeshInstance3D] = []
+var _coil: Node3D
 var hud: Control
 
 var solids: Array[Rect2] = []
@@ -41,19 +55,7 @@ var robot: Node3D
 var camera: Camera3D
 
 var tool := 0
-# stowed, held, flying, stuck, loose, strike, lash
-var state := "stowed"
-var clock := 0.0
-var length := 2.0
-var head := Vector3.ZERO
-var head_vel := Vector3.ZERO
-var flight := 0.0
 var aim_point := Vector2.ZERO
-var grip := {}
-var loop_r := 0.6
-var swing_hit: Array = []
-var snare := false
-
 var reel := false
 # Set when reeling finishes a catch, so the same press does not then haul you home.
 var reel_spent := false
@@ -99,8 +101,14 @@ func _ready() -> void:
 		_box(self, Vector3(HALF.x * 2, 0.01, 0.04), Color(0.3, 0.31, 0.34), Vector3(0, 0.005, z))
 
 	_cable_mesh = _many(0.07, Color(0.04, 0.04, 0.05), 400)
-	_line_mesh = _many(0.055, Color(1.0, 0.72, 0.15), 80)
-	_loop_mesh = _many(0.055, Color(1.0, 0.72, 0.15), 24)
+	_line_mesh = _many(0.055, Color(1.0, 0.72, 0.15), 200)
+	_loop_mesh = _many(0.055, Color(1.0, 0.85, 0.35), 24)
+	_arm = _many(0.1, Color(0.6, 0.65, 0.72), 2)
+	_club_mesh = _many(0.12, Color(1.0, 0.6, 0.1), 40)
+	_trail_mesh = _many(0.04, Color(1.0, 0.95, 0.75), 10)
+	sfx = Sfx.new()
+	add_child(sfx)
+	hands.game = self
 
 	_tube(self, 0.7, 0.4, Color(0.9, 0.55, 0.1), _at(BASE, 0.2))
 	_label("BASE", _at(BASE, 1.1))
@@ -176,6 +184,18 @@ func _ready() -> void:
 	mark.outer_radius = 0.33
 	_mesh(_aim_node, mark, Color(1, 1, 1), Vector3(0, 0.08, 0))
 
+	_coil = Node3D.new()
+	add_child(_coil)
+	for i in 3:
+		var t := TorusMesh.new()
+		t.inner_radius = 0.24 + i * 0.03
+		t.outer_radius = 0.31 + i * 0.03
+		_mesh(_coil, t, Color(1.0, 0.72, 0.15), Vector3(0, -i * 0.05, 0)).rotation.x = 0.5
+	var ball := SphereMesh.new()
+	ball.radius = 0.16
+	ball.height = 0.32
+	for i in 6:
+		_balls.append(_mesh(self, ball, Color(0.85, 0.87, 0.9), Vector3.ZERO))
 	cable.solids = solids
 	cable.socket = BASE
 	var layer := CanvasLayer.new()
@@ -188,15 +208,14 @@ func _ready() -> void:
 func reset() -> void:
 	pos = START
 	cable.reset(START)
-	state = "stowed"
-	grip = {}
+	hands.stow()
 	locked = false
 	wave = -1.0
 	zipping = false
 	door.lift = 0.0
 	door.from = -1.0
 	_shut(true)
-	_move_block(Vector2(13, 1) - block.p)
+	move_block(Vector2(13, 1) - block.p)
 	for d in dummies:
 		d.p = d.home
 		d.stun = 0.0
@@ -281,21 +300,17 @@ func _at(p: Vector2, y: float) -> Vector3:
 
 func pick(i: int) -> void:
 	tool = i
-	stow()
-
-func stow() -> void:
-	state = "stowed"
-	grip = {}
-	zipping = false
+	hands.stow()
 
 func lock() -> void:
 	locked = not locked
 	lock_len = cable.used()
 
-func shake() -> void:
-	if state == "stuck" and grip.get("kind") == "dummy":
+func jolt() -> void:
+	sfx.play("twang", -6.0, 0.7)
+	if hands.state == "stuck" and hands.grip.get("kind") == "dummy":
 		# Slam what you are holding.
-		var d: Dictionary = grip.d
+		var d: Dictionary = hands.grip.d
 		d.stun = 2.0
 		if not d.heavy:
 			d.push = (d.p - pos).orthogonal().normalized() * 14.0
@@ -303,51 +318,13 @@ func shake() -> void:
 		wave = 0.0
 
 func press() -> void:
-	if state == "stuck" or state == "loose":
-		stow()
-		return
-	if state != "stowed":
-		return
-	state = "held"
-	clock = 0.0
-	length = 1.6
-	line.count = int(tune.points[1])
-	line.lay(_hand())
+	hands.press()
 
 func release() -> void:
-	if state != "held":
-		return
-	if tool == 2:
-		snare = reel
-		state = "strike" if clock < 0.35 else "lash"
-		clock = 0.0
-		swing_hit = []
-		return
-	# Throw at the aim point, or at whatever is close to it.
-	var reach: float = tune.reach[1]
-	var to := (aim_point - pos).limit_length(reach)
-	var target := pos + to
-	var best: float = tune.assist[1]
-	var y := 0.1
-	for c in _targets():
-		var off: float = c.p.distance_to(target)
-		if off < best and c.p.distance_to(pos) <= reach:
-			best = off
-			aim_point = c.p
-			y = c.y
-	if best < float(tune.assist[1]):
-		target = aim_point
-	var from := _hand()
-	var flat := target - Vector2(from.x, from.z)
-	flight = clampf(flat.length() / 16.0, 0.22, 0.65)
-	head = from
-	head_vel = Vector3(flat.x / flight, (y - from.y) / flight + 0.5 * 20.0 * flight, flat.y / flight)
-	length = reach
-	state = "flying"
-	clock = 0.0
+	hands.release()
 
 # Things worth throwing at.
-func _targets() -> Array:
+func targets() -> Array:
 	var found: Array = []
 	for r in rings:
 		found.append({"kind": "ring", "p": r, "y": 1.6, "r": 0.34})
@@ -363,9 +340,9 @@ func _targets() -> Array:
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
-	clock += delta
-	line.turns = int(tune.turns[1])
-	line.gravity = tune.gravity[1]
+	if freeze > 0.0:
+		freeze -= delta
+		delta *= 0.08
 	aim_point = hud.aim_at(pos, face)
 	if aim_point.distance_to(pos) > 0.2:
 		face = (aim_point - pos).normalized()
@@ -373,16 +350,15 @@ func _process(delta: float) -> void:
 	if not reel:
 		reel_spent = false
 	_walk(delta)
-	_tool(delta)
+	hands.process(delta)
 	_dummies(delta)
 	_puzzles(delta)
+	_effects(delta)
 	_draw_all(delta)
 
 # How much cable the working end has taken from the cable.
 func in_hand() -> float:
-	if state == "stowed":
-		return 0.0
-	return length
+	return hands.length
 
 func limit() -> float:
 	var most := maxf(2.0, float(tune.cable[1]) - in_hand())
@@ -391,16 +367,19 @@ func limit() -> float:
 func _walk(delta: float) -> void:
 	var move: Vector2 = hud.move()
 	var next := pos + move * float(tune.speed[1]) * delta
+	# A raised club is heavy.
+	if tool == 2 and hands.state in ["held", "slam"]:
+		next = pos + (next - pos) * 0.5
 	zipping = false
-	if reel and state == "stuck" and grip.kind in ["ring", "heavy"]:
+	if reel and hands.state == "stuck" and hands.grip.kind in ["ring", "heavy"]:
 		# Winch yourself to it, over pits too.
 		zipping = true
-		next = pos.move_toward(grip.p, 13.0 * delta)
-		if next.distance_to(grip.p) < 1.2:
-			stow()
+		next = pos.move_toward(hands.grip.p, 13.0 * delta)
+		if next.distance_to(hands.grip.p) < 1.2:
+			hands.stow()
 			reel_spent = true
 			zipping = false
-	elif reel and not reel_spent and state == "stowed" and not _drag_by_cable(delta) and cable.used() > 0.6:
+	elif reel and tool != 2 and not reel_spent and hands.state == "stowed" and not _drag_by_cable(delta) and cable.used() > 0.6:
 		# Reel yourself back along the cable.
 		var to := cable.last()
 		if pos.distance_to(to) < 0.6:
@@ -409,18 +388,18 @@ func _walk(delta: float) -> void:
 		next = pos.move_toward(to, 9.0 * delta)
 		if locked:
 			lock_len = minf(lock_len, cable.used())
-	next = _resolve(next, 0.4, not zipping)
+	next = resolve(next, 0.4, not zipping)
 	cable.follow(next)
 	# The end of the cable.
 	var over := cable.used() - limit()
 	if over > 0.0 and not zipping:
 		var back := cable.last() - next
-		next = _resolve(next + back.normalized() * minf(over, back.length()), 0.4, true)
+		next = resolve(next + back.normalized() * minf(over, back.length()), 0.4, true)
 		cable.follow(next)
 	pos = next
 
 # Push a circle out of walls (and pits).
-func _resolve(p: Vector2, r: float, mind_pits: bool) -> Vector2:
+func resolve(p: Vector2, r: float, mind_pits: bool) -> Vector2:
 	var all: Array[Rect2] = []
 	for i in solids.size():
 		if not (i == door.i and not door.shut):
@@ -454,10 +433,10 @@ func _drag_by_cable(delta: float) -> bool:
 			pull += (p[i - 1] - p[i]).normalized() + (p[i + 1] - p[i]).normalized()
 	if pull.length() < 0.05:
 		return false
-	_move_block(pull.normalized() * 2.5 * delta)
+	move_block(pull.normalized() * 2.5 * delta)
 	return true
 
-func _move_block(by: Vector2) -> void:
+func move_block(by: Vector2) -> void:
 	var old: Rect2 = solids[block.i]
 	var next := Rect2(old.position + by, old.size)
 	for i in solids.size():
@@ -475,160 +454,74 @@ func _move_block(by: Vector2) -> void:
 	block.p = c
 	_block_node.position = _at(c, 0.5)
 
-func _hand() -> Vector3:
-	var side := Vector2(-face.y, face.x) * 0.45
-	return _at(pos + side, 1.7 if state == "held" and tool != 2 else 1.0)
-
-func _shut_solids() -> Array:
-	var r: Array[Rect2] = []
-	var t: Array[float] = []
+# What the rope can rest on.
+func boxes() -> Array:
+	var found: Array = []
 	for i in solids.size():
 		if not (i == door.i and not door.shut):
-			r.append(solids[i])
-			t.append(tops[i])
-	return [r, t]
+			found.append([solids[i], tops[i]])
+	return found
 
-func _tool(delta: float) -> void:
-	if state == "stowed":
-		return
-	var hand := _hand()
-	var s := _shut_solids()
-	match state:
-		"held":
-			if tool == 2:
-				return
-			# Whirl it over your head. The lasso loop opens the longer you hold.
-			length = 1.2
-			loop_r = clampf(0.5 + clock * 0.8, 0.5, 1.6)
-			var a := clock * 11.0
-			var at := hand + Vector3(cos(a), 0.2, sin(a)) * 1.1
-			line.step(delta, hand, length, at, s[0], s[1])
-		"flying":
-			flight -= delta
-			head_vel.y -= 20.0 * delta
-			var next := head + head_vel * delta
-			if Vector2(next.x - hand.x, next.z - hand.z).length() > tune.reach[1]:
-				head_vel.x = 0.0
-				head_vel.z = 0.0
-				next = Vector3(head.x, next.y, head.z)
-			# Walls stop the head.
-			var flat := Vector2(next.x, next.z)
-			for i in s[0].size():
-				if next.y < s[1][i] and s[0][i].has_point(flat) and not (solids[block.i] == s[0][i]):
-					head_vel = Vector3(0, minf(0.0, head_vel.y), 0)
-					next = Vector3(head.x, next.y, head.z)
-					break
-			head = next
-			line.step(delta, hand, maxf(1.2, minf(length, hand.distance_to(head) * 1.08)), head, s[0], s[1])
-			if tool == 0:
-				_try_hook()
-			# The loop closes where it was aimed, not where it would fall to.
-			if state == "flying" and tool == 1 and (flight <= 0.0 or head.y <= 0.15):
-				_try_lasso()
-			if state == "flying" and (head.y <= 0.15 or flight < -0.35 or (tool == 1 and flight <= 0.0)):
-				head.y = maxf(head.y, 0.1)
-				if state == "flying":
-					state = "loose"
-					length = clampf(hand.distance_to(head) * 1.1, 1.2, tune.reach[1])
-		"loose":
-			head.y = move_toward(head.y, 0.1, 6.0 * delta)
-			line.step(delta, hand, length, head, s[0], s[1])
-			if reel:
-				head = head.move_toward(hand, 14.0 * delta)
-				length = hand.distance_to(head)
-				if length < 1.2:
-					stow()
-					reel_spent = true
-		"stuck":
-			_hold(delta, hand, s)
-		"strike", "lash":
-			_swing(delta, hand)
-
-func _try_hook() -> void:
-	for c in _targets():
-		if Vector2(head.x, head.z).distance_to(c.p) < c.r + 0.35 and head.y < 2.4:
-			_bite(c)
-			return
-
-func _try_lasso() -> void:
-	var at := Vector2(head.x, head.z)
-	var best := {}
-	var near := loop_r
-	for c in _targets():
-		if at.distance_to(c.p) < near:
-			near = at.distance_to(c.p)
-			best = c
-	if not best.is_empty():
-		_bite(best)
-
-func _bite(c: Dictionary) -> void:
-	grip = c.duplicate()
-	if grip.kind == "dummy" and grip.d.heavy:
-		grip.kind = "heavy"
-	state = "stuck"
-	clock = 0.0
-	length = clampf(pos.distance_to(c.p) + 0.5, 1.2, float(tune.reach[1]) + 0.5)
-
-func _hold(delta: float, hand: Vector3, s: Array) -> void:
-	if grip.has("d"):
-		grip.p = grip.d.p
-	elif grip.kind == "block":
-		grip.p = block.p
-	var far := pos.distance_to(grip.p)
-	if grip.kind == "dummy":
-		var d: Dictionary = grip.d
-		if reel:
-			length = maxf(1.2, length - 7.0 * delta)
-		# It cannot get further from you than the line.
-		if far > length:
-			d.p = _resolve(d.p.move_toward(pos, far - length), d.r, true)
-		d.stun = maxf(d.stun, 0.1)
-		if reel and far < 1.4:
-			d.stun = 2.0
-			stow()
-			reel_spent = true
-			return
-	elif grip.kind == "block":
-		if reel and far > 1.9:
-			_move_block((pos - block.p).normalized() * 3.0 * delta)
-		length = maxf(1.2, pos.distance_to(block.p))
-	else:
-		# Rings, posts and the heavy dummy do not budge: they hold you.
-		if far > length and not reel:
-			pos = _resolve(pos.move_toward(grip.p, far - length), 0.4, true)
-			cable.follow(pos)
-	if far > float(tune.reach[1]) + 2.0:
-		stow()
-		return
-	head = _at(grip.p, grip.y)
-	loop_r = lerpf(loop_r, grip.r + 0.1, minf(1.0, delta * 14.0))
-	line.step(delta, hand, maxf(length, hand.distance_to(head)), head, s[0], s[1])
-
-# The loop used as a sword, or paid out as a whip.
-func _swing(delta: float, hand: Vector3) -> void:
-	var lash := state == "lash"
-	var time := 0.28 if lash else 0.2
-	var k := clampf(clock / time, 0.0, 1.0)
-	var reach := 5.0 if lash else 2.3
-	var turn := 0.0 if lash else lerpf(-1.25, 1.25, k)
-	var far := reach * (sin(k * PI) * 0.8 + 0.2 if lash else 1.0)
-	var tip := pos + face.rotated(turn) * far
-	length = far
-	head = _at(tip, 0.9)
+# Round things. Whatever the loop is cinched on is left out.
+func rounds(held: Variant) -> Array:
+	var found: Array = []
 	for d in dummies:
-		if d in swing_hit:
+		if held == null or not is_same(d, held):
+			found.append([d.p, d.r, 1.3])
+	return found
+
+# A dummy moving fast knocks over the ones it hits.
+func knock(mover: Dictionary, v: Vector2) -> void:
+	if v.length() < 6.0:
+		return
+	for d in dummies:
+		if is_same(d, mover) or d.p.distance_to(mover.p) > d.r + mover.r + 0.1 or d.stun > 0.0:
 			continue
-		var at := Geometry2D.get_closest_point_to_segment(d.p, pos, tip)
-		if at.distance_to(d.p) < d.r + 0.25:
-			swing_hit.append(d)
-			d.stun = 1.2
-			if snare and not d.heavy:
-				_bite({"kind": "dummy", "p": d.p, "y": 0.9, "r": d.r, "d": d})
-				line.lay(hand)
-				return
-			d.push = (d.p - pos).normalized() * (3.0 if d.heavy else 11.0)
-	if clock > time:
-		stow()
+		d.stun = 1.5
+		d.push = (d.p - mover.p).normalized() * minf(14.0, v.length() * (0.25 if d.heavy else 0.8))
+		sfx.play("thud", -3.0, 0.8)
+		burst(_at(d.p, 0.9))
+		shake = maxf(shake, 0.35)
+
+# Wrapped up by a bolas.
+func tie(d: Dictionary) -> void:
+	d.tied = 5.0
+	d.stun = 1.0
+	_wraps.append({"d": d, "t": 0.0})
+	sfx.play("clank", -8.0, 1.4)
+	sfx.play("whoosh", -6.0, 1.8)
+	burst(_at(d.p, 0.9))
+	shake = maxf(shake, 0.25)
+
+# A shock ring where something slams into the floor.
+func ring(at: Vector2) -> void:
+	var t := TorusMesh.new()
+	t.inner_radius = 0.85
+	t.outer_radius = 1.0
+	var n := _mesh(self, t, Color(1.0, 0.85, 0.5), _at(at, 0.06))
+	_rings.append({"n": n, "t": 0.0})
+
+func burst(at: Vector3) -> void:
+	for i in 10:
+		var n := _box(self, Vector3(0.09, 0.09, 0.09), Color(1.0, 0.85, 0.3), at)
+		_sparks.append({"n": n, "v": Vector3(randf_range(-4, 4), randf_range(1, 6), randf_range(-4, 4)), "t": randf_range(0.2, 0.45)})
+
+func _effects(delta: float) -> void:
+	shake = maxf(0.0, shake - delta * 1.6)
+	for r in _rings.duplicate():
+		r.t += delta
+		var k: float = r.t / 0.28
+		r.n.scale = Vector3(0.3 + k * 1.5, maxf(0.05, 1.0 - k), 0.3 + k * 1.5)
+		if k >= 1.0:
+			r.n.queue_free()
+			_rings.erase(r)
+	for s in _sparks.duplicate():
+		s.t -= delta
+		s.v.y -= 20.0 * delta
+		s.n.position += s.v * delta
+		if s.t <= 0.0:
+			s.n.queue_free()
+			_sparks.erase(s)
 
 func _dummies(delta: float) -> void:
 	for d in dummies:
@@ -638,7 +531,8 @@ func _dummies(delta: float) -> void:
 			var aim: Vector2 = d.home + Vector2(sin(Time.get_ticks_msec() * 0.0007) * 5.0, 0)
 			d.p = d.p.move_toward(aim, 2.0 * delta)
 		if d.push.length() > 0.1:
-			d.p = _resolve(d.p + d.push * delta, d.r, true)
+			d.p = resolve(d.p + d.push * delta, d.r, true)
+			knock(d, d.push)
 			d.push = d.push.move_toward(Vector2.ZERO, 30.0 * delta)
 		# Run a full circle round one, trailing the cable, and it is tied.
 		var from: Vector2 = pos - d.p
@@ -752,35 +646,7 @@ func _draw_all(delta: float) -> void:
 	for i in n:
 		_piece(_cable_mesh, i, spots[i], spots[i + 1])
 	_cable_mesh.visible_instance_count = n
-	# The working end.
-	var count := 0
-	var loop_at := Vector3.ZERO
-	var loop_size := 0.0
-	if state in ["held", "flying", "loose", "stuck"] and tool != 2 or (state == "stuck" and tool == 2):
-		count = line.pts.size() - 1
-		for i in count:
-			_piece(_line_mesh, i, line.pts[i], line.pts[i + 1])
-		loop_at = line.pts[count]
-		loop_size = loop_r if tool == 1 else (grip.r + 0.1 if tool == 2 else 0.16)
-	elif tool == 2 and state != "stowed":
-		# A long narrow loop: the blade.
-		var hand := _hand()
-		var tip := head
-		if state == "held":
-			tip = _at(pos + face.rotated(-1.25) * 2.2, 1.2)
-		var side := (tip - hand).cross(Vector3.UP).normalized() * 0.2
-		var mid := hand.lerp(tip, 0.6)
-		var shape := [hand, mid + side, tip, mid - side, hand]
-		for i in 4:
-			_piece(_line_mesh, i, shape[i], shape[i + 1])
-		count = 4
-	_line_mesh.visible_instance_count = count
-	if loop_size > 0.0:
-		for i in 20:
-			var a := i * TAU / 20.0
-			var b := (i + 1) * TAU / 20.0
-			_piece(_loop_mesh, i, loop_at + Vector3(cos(a), 0, sin(a)) * loop_size, loop_at + Vector3(cos(b), 0, sin(b)) * loop_size)
-	_loop_mesh.visible_instance_count = 20 if loop_size > 0.0 else 0
+	_draw_hands()
 	# Red marks where the cable crosses itself.
 	var hits := cable.crossings()
 	while _crosses.size() < hits.size():
@@ -793,6 +659,113 @@ func _draw_all(delta: float) -> void:
 	# The camera follows. Held upright, a phone keeps the same width in view.
 	var size := get_viewport().get_visible_rect().size
 	camera.keep_aspect = Camera3D.KEEP_WIDTH if size.x < size.y else Camera3D.KEEP_HEIGHT
-	var want := _at(pos, 0) + Vector3(0, 18, 11)
-	camera.position = want if camera.position == Vector3.ZERO else camera.position.lerp(want, minf(1.0, delta * 6.0))
-	camera.rotation = Vector3(-atan2(18.0, 11.0), 0, 0)
+	var want := _at(pos, 0) + Vector3(0, 15, 9.5) * zoom
+	_camera_at = want if _camera_at == Vector3.ZERO else _camera_at.lerp(want, minf(1.0, delta * 6.0))
+	camera.position = _camera_at + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * shake * 1.4
+	camera.rotation = Vector3(-atan2(15.0, 9.5), 0, 0)
+
+# The arm, the coil of spare cable, the line and the loop or club on its end.
+func _draw_hands() -> void:
+	var state: String = hands.state
+	var side := Vector2(-face.y, face.x)
+	var shoulder := _at(pos + side * 0.38, 1.0)
+	var hand: Vector3 = hands.hand
+	var elbow := shoulder.lerp(hand, 0.5) + _at(side * 0.22, -0.18)
+	_piece(_arm, 0, shoulder, elbow)
+	_piece(_arm, 1, elbow, hand)
+	_arm.visible_instance_count = 2
+	# Lean into the throw.
+	robot.rotation.x = 0.0
+	if state == "held" and (hands.style in [0, 4] or tool == 2):
+		robot.rotation.x = 0.18 * minf(1.0, hands.clock / 0.25)
+	elif state == "cast" or (state == "flying" and hands.clock < 0.2):
+		robot.rotation.x = -0.25
+	var n := 0
+	var loop := 0
+	var shown := 0
+	var thick := 0
+	if tool == 2 and (state == "stuck" or state == "grab"):
+		_piece(_line_mesh, 0, hand, _at(hands.grip.p, 0.9))
+		n = 1
+	elif tool == 2 and hands.club.p.size() > 0:
+		var c: PackedVector3Array = hands.club.p
+		for i in c.size() - 1:
+			_piece(_club_mesh, i, c[i], c[i + 1])
+		thick = c.size() - 1
+		# The two ends wrapped together in the fist.
+		var back: Vector3 = (hand - c[c.size() / 2]).normalized()
+		_piece(_club_mesh, thick, hand - back * 0.12, hand + back * 0.28)
+		thick += 1
+	elif tool != 2 and state != "stowed" and hands.rope.p.size() > 2:
+		var r = hands.rope
+		# A smooth curve through the points.
+		var last: int = r.count - 1
+		var from: Vector3 = r.p[0]
+		for i in last:
+			var a: Vector3 = r.p[maxi(0, i - 1)]
+			var b: Vector3 = r.p[i]
+			var c: Vector3 = r.p[i + 1]
+			var d: Vector3 = r.p[mini(last, i + 2)]
+			for k in range(1, 4):
+				var to: Vector3 = b.cubic_interpolate(c, a, d, k / 3.0)
+				_piece(_line_mesh, n, from, to)
+				from = to
+				n += 1
+		for i in r.ring:
+			_piece(_loop_mesh, i, r.p[r.count + i], r.p[r.count + (i + 1) % r.ring])
+		loop = r.ring
+		if r.balls:
+			for i in r.balls:
+				var at: Vector3 = r.p[r.count + i]
+				_balls[shown].position = at
+				shown += 1
+				_piece(_loop_mesh, i, r.p[last], at)
+			loop = r.balls
+		elif r.ring:
+			_piece(_line_mesh, n, from, r.p[r.count])
+			n += 1
+		else:
+			# The hook on the end.
+			var tip: Vector3 = r.p[last]
+			var way: Vector3 = (tip - r.p[last - 1]).normalized()
+			if way.length() > 0.5:
+				_piece(_loop_mesh, 0, tip - way * 0.05, tip + way * 0.3)
+				var across := way.cross(Vector3.UP).normalized() * 0.22
+				_piece(_loop_mesh, 1, tip + way * 0.3 - across, tip + way * 0.3 + across)
+				loop = 2
+	# Weights still winding round what they caught.
+	for w in _wraps.duplicate():
+		w.t += get_process_delta_time()
+		if w.t > 0.6:
+			_wraps.erase(w)
+			continue
+		for i in 3:
+			if shown >= _balls.size():
+				break
+			var a: float = w.t * 22.0 + i * TAU / 3.0
+			var rad: float = w.d.r + 0.12 + maxf(0.0, 0.5 - w.t)
+			_balls[shown].position = _at(w.d.p + Vector2.from_angle(a) * rad, 1.1 - w.t - i * 0.12)
+			shown += 1
+	for i in _balls.size():
+		_balls[i].visible = i < shown
+	_line_mesh.visible_instance_count = n
+	_loop_mesh.visible_instance_count = loop
+	_club_mesh.visible_instance_count = thick
+	# A streak behind the far end of the club while it is moving fast.
+	if thick > 0 and state in ["strike", "slam"]:
+		_trail.push_front(hands.club.tip())
+	elif _trail.size():
+		_trail.pop_back()
+	while _trail.size() > 9:
+		_trail.pop_back()
+	for i in _trail.size() - 1:
+		_piece(_trail_mesh, i, _trail[i], _trail[i + 1])
+	_trail_mesh.visible_instance_count = maxi(0, _trail.size() - 1)
+	# Cable you have not paid out, coiled in the hand.
+	var spare := 0.0
+	if tool != 2 and state in ["held", "cast", "flying", "stuck", "loose"]:
+		spare = clampf(1.0 - hands.length / float(tune.reach[1]), 0.0, 1.0)
+	_coil.visible = spare > 0.05
+	_coil.position = hand + Vector3(0, -0.18, 0)
+	_coil.scale = Vector3.ONE * (0.35 + spare * 0.65)
+	_aim_node.visible = not (state == "held" and hands.style == hands.FLICK)

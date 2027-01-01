@@ -10,14 +10,28 @@ var helping := true
 var _down := {}
 var _buttons: Array = []
 var _aim_drag := Vector2.ZERO
-var _reel_key := false
+var _message := ""
+var _message_left := 0.0
+var _press_mouse := Vector2.ZERO
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	touch = DisplayServer.is_touchscreen_available()
 
-func _process(_delta: float) -> void:
+func say(text: String, time: float) -> void:
+	_message = text
+	_message_left = time
+
+# The drag of the throwing finger or mouse, in metres on the floor.
+func drag_now() -> Vector2:
+	for f in _down.values():
+		if f.role == "aim":
+			return (f.at - f.from) / (60.0 if touch else 90.0)
+	return Vector2.ZERO
+
+func _process(delta: float) -> void:
+	_message_left -= delta
 	size = get_viewport_rect().size
 	_layout()
 	queue_redraw()
@@ -70,6 +84,8 @@ func _layout() -> void:
 	_add(Rect2(12, 12, 110, 52), "RESET", "reset", false)
 	_add(Rect2(12, 72, 110, 52), "TUNE", "tune", tuning)
 	_add(Rect2(12, 132, 110, 52), "HELP", "help", helping)
+	_add(Rect2(w / 2 - 232, h - 76, 228, 64), "THROW: " + game.hands.STYLES[game.hands.style], "style", false)
+	_add(Rect2(w / 2 + 4, h - 76, 228, 64), game.hands.FEELS[game.hands.feel][0], "feel", false)
 	_add(Rect2(w - 150, h - 150, 136, 136), "REEL\n(hold X)", "reel", reeling())
 	_add(Rect2(w - 150, h - 246, 136, 84), "LOCK (C)", "lock", game.locked)
 	_add(Rect2(w - 150, h - 342, 136, 84), "SHAKE (F)", "shake", false)
@@ -95,6 +111,9 @@ func _draw() -> void:
 	var info := "Cable %d m   out %d m   in hand %.1f m" % [int(game.tune.cable[1]), int(round(game.cable.used())), game.in_hand()]
 	draw_string_outline(font, Vector2(0, 104), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 22, 6, Color.BLACK)
 	draw_string(font, Vector2(0, 104), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 22)
+	if _message_left > 0.0:
+		draw_string_outline(font, Vector2(0, 146), _message, HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, 8, Color.BLACK)
+		draw_string(font, Vector2(0, 146), _message, HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, Color(1.0, 0.85, 0.35))
 	if tuning:
 		var y := 233.0
 		for k in game.tune:
@@ -105,8 +124,8 @@ func _draw() -> void:
 	elif helping:
 		var lines := (["Left side: drag to walk", "Right side: drag to aim, let go to throw",
 			"Tap again: let go of what you hold"] if touch else
-			["WASD: walk. 1 2 3: pick tool", "Hold left mouse, let go to throw", "Click again: let go. R: reset"])
-		lines += ["BLADE: tap = strike, hold = lash", "BLADE + REEL: strike snares", "Circle a dummy to tie it",
+			["WASD: walk. 1 2 3: pick tool", "Hold left mouse, let go to throw", "Click again: let go. R: reset", "Q: throw style. E: rope feel"])
+		lines += ["Holding a dummy: drag to swing it, let go to fling", "CLUB: tap = heavy swing, hold = overhead slam", "CLUB + REEL: a hit snares", "Circle a dummy to tie it",
 			"REEL with cable round the battery drags it"]
 		draw_rect(Rect2(12, 196, 420, 14 + lines.size() * 26), Color(0, 0, 0, 0.6))
 		for i in lines.size():
@@ -136,7 +155,9 @@ func _input(e: InputEvent) -> void:
 			KEY_2: game.pick(1)
 			KEY_3: game.pick(2)
 			KEY_C: game.lock()
-			KEY_F: game.shake()
+			KEY_F: game.jolt()
+			KEY_Q: game.hands.pick_style((game.hands.style + 1) % game.hands.STYLES.size())
+			KEY_E: game.hands.pick_feel((game.hands.feel + 1) % game.hands.FEELS.size())
 			KEY_R: game.reset()
 			KEY_TAB: tuning = not tuning
 			KEY_H: helping = not helping
@@ -176,7 +197,11 @@ func _click(id: String) -> void:
 	elif id == "lock":
 		game.lock()
 	elif id == "shake":
-		game.shake()
+		game.jolt()
+	elif id == "style":
+		game.hands.pick_style((game.hands.style + 1) % game.hands.STYLES.size())
+	elif id == "feel":
+		game.hands.pick_feel((game.hands.feel + 1) % game.hands.FEELS.size())
 	elif id.begins_with("minus:") or id.begins_with("plus:"):
 		var t: Array = game.tune[id.get_slice(":", 1)]
 		t[1] = clampf(t[1] + t[2] * (-1.0 if id.begins_with("minus:") else 1.0), t[3], t[4])
