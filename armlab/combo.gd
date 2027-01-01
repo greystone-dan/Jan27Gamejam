@@ -72,7 +72,61 @@ static var MOVES := {
 			"hand": Vector3(-0.34, -0.50, 0.40), "elbow": Vector3(0.4, -0.9, 0.2), "club": Vector2(-1.3, -0.55), "gunarm": Vector2(0.6, 0.5), "gun": Vector2(-0.9, -0.2)}],
 		[0.86, "out", {"hip": Vector3(-0.09, 0.45, 0.37), "lean": 0.5, "hand": Vector3(-0.40, -0.52, 0.30), "club": Vector2(-1.5, -0.58)}]]},
 
-	"upper": {"name": "Rising uppercut", "kind": "launch", "dmg": 30.0, "shove": 4.0, "hit": [0.22, 0.4], "cancel": 0.46, "end": 0.98,
+	# Drag sideways: wound right round one side, then swept through a wide arc at chest height.
+	"sweep_r": {"name": "Sweep to the right", "kind": "spin", "dmg": 48.0, "shove": 12.0, "hit": [0.34, 0.54], "hold": 0.28, "cancel": 0.78, "end": 1.22,
+		"next": {"l": "l1", "h": "heavy"}, "keys": [
+		[0.28, "out", {"hip": Vector3(-0.08, 0.56, -0.08), "hip_turn": -0.60, "chest_turn": -1.10, "lean": 0.1, "roll": -0.10, "footR": Vector3(0.32, 0.0, -0.2), "footL": Vector3(0.26, 0.0, 0.34),
+			"hand": Vector3(-0.46, -0.02, 0.22), "elbow": Vector3(0.5, -0.9, 0.0), "club": Vector2(-2.30, 0.25), "gunarm": Vector2(-0.5, 0.4), "gun": Vector2(-0.1, 0.0)}],
+		[0.42, "lin", {"hip": Vector3(0.0, 0.52, 0.18), "hip_turn": 0.0, "chest_turn": 0.0, "lean": 0.24, "roll": 0.0, "adv": 0.2, "footL": Vector3(0.28, 0.0, 0.54),
+			"hand": Vector3(0.10, -0.12, 0.70), "elbow": Vector3(0.7, -0.7, -0.3), "club": Vector2(0.0, 0.02), "gunarm": Vector2(0.0, 0.6)}],
+		[0.54, "lin", {"hip": Vector3(0.08, 0.54, 0.22), "hip_turn": 0.55, "chest_turn": 1.00, "lean": 0.22, "roll": 0.10, "adv": 0.24,
+			"hand": Vector3(0.66, -0.16, -0.10), "elbow": Vector3(0.8, -0.6, -0.5), "club": Vector2(2.10, 0.05), "gunarm": Vector2(0.4, 0.7), "gun": Vector2(-0.6, 0.0)}],
+		[0.8, "out", {"chest_turn": 1.15, "lean": 0.18, "club": Vector2(2.50, -0.15)}]]},
+
+	# Drag sideways: wound right round one side, then swept through a wide arc at chest height.
+	"sweep_l": {"name": "Sweep to the left", "kind": "spin", "dmg": 48.0, "shove": 12.0, "hit": [0.34, 0.54], "hold": 0.28, "cancel": 0.78, "end": 1.22,
+		"next": {"l": "l1", "h": "heavy"}, "keys": [
+		[0.28, "out", {"hip": Vector3(0.08, 0.56, -0.08), "hip_turn": 0.60, "chest_turn": 1.10, "lean": 0.1, "roll": 0.10, "footL": Vector3(0.32, 0.0, -0.2), "footR": Vector3(0.26, 0.0, 0.34),
+			"hand": Vector3(0.50, -0.02, -0.14), "elbow": Vector3(0.5, -0.9, 0.0), "club": Vector2(2.30, 0.25), "gunarm": Vector2(-0.5, 0.4), "gun": Vector2(-0.1, 0.0)}],
+		[0.42, "lin", {"hip": Vector3(0.0, 0.52, 0.18), "hip_turn": 0.0, "chest_turn": 0.0, "lean": 0.24, "roll": 0.0, "adv": 0.2, "footR": Vector3(0.28, 0.0, 0.54),
+			"hand": Vector3(0.10, -0.12, 0.70), "elbow": Vector3(0.7, -0.7, -0.3), "club": Vector2(0.0, 0.02), "gunarm": Vector2(0.0, 0.6)}],
+		[0.54, "lin", {"hip": Vector3(-0.08, 0.54, 0.22), "hip_turn": -0.55, "chest_turn": -1.00, "lean": 0.22, "roll": -0.10, "adv": 0.24,
+			"hand": Vector3(-0.48, -0.20, 0.20), "elbow": Vector3(0.8, -0.6, -0.5), "club": Vector2(-2.10, 0.05), "gunarm": Vector2(0.4, 0.7), "gun": Vector2(-0.6, 0.0)}],
+		[0.8, "out", {"chest_turn": -1.15, "lean": 0.18, "club": Vector2(-2.50, -0.15)}]]},
+
+	# Held up across the body. It stays there as long as you hold block.
+	"block": {"name": "Block", "kind": "", "dmg": 0.0, "shove": 0.0, "hold": 0.12, "cancel": 0.06, "end": 0.34,
+		"next": {"l": "ram", "h": "heavy"}, "keys": [
+		[0.1, "out", {"hip": Vector3(0.0, 0.58, -0.05), "hip_turn": 0.25, "chest_turn": 0.1, "lean": 0.16, "footR": Vector3(0.3, 0.0, -0.18), "footL": Vector3(0.26, 0.0, 0.3),
+			"hand": Vector3(0.22, -0.12, 0.46), "elbow": Vector3(1.0, -0.5, -0.2), "club": Vector2(-1.45, 0.45), "nod": -0.1, "gunarm": Vector2(-0.9, 0.2), "gun": Vector2(0.5, 0.1)}],
+		[0.16, "io", {"hip": Vector3(0.0, 0.57, -0.05)}]]},
+
+	"parry": {"name": "Parry", "kind": "", "dmg": 0.0, "shove": 0.0, "cancel": 0.12, "end": 0.5,
+		"next": {"l": "ram", "h": "upper"}, "keys": [
+		[0.07, "out", {"hip": Vector3(0.0, 0.66, 0.08), "chest_turn": -0.35, "lean": 0.0, "hand": Vector3(0.3, 0.1, 0.62), "club": Vector2(0.4, 1.2), "gunarm": Vector2(-0.3, 0.7)}],
+		[0.24, "io", {"chest_turn": -0.45, "hand": Vector3(0.42, 0.14, 0.5), "club": Vector2(0.9, 1.1)}]]},
+
+	"dodge_f": {"name": "Dodge", "kind": "", "dmg": 0.0, "shove": 0.0, "cancel": 0.14, "end": 0.36,
+		"next": {"l": "lunge", "h": "heavy"}, "keys": [
+		[0.08, "out", {"hip": Vector3(0.0, 0.44, 0.16), "lean": 0.5, "roll": 0.0, "footR": Vector3(0.34, 0.06, 0.06), "footL": Vector3(0.34, 0.0, 0.36), "nod": -0.15, "club": Vector2(1.2, -0.2), "gunarm": Vector2(-0.5, 0.5)}],
+		[0.22, "io", {"hip": Vector3(0.0, 0.5, 0.096)}]]},
+
+	"dodge_b": {"name": "Dodge", "kind": "", "dmg": 0.0, "shove": 0.0, "cancel": 0.14, "end": 0.36,
+		"next": {"l": "lunge", "h": "heavy"}, "keys": [
+		[0.08, "out", {"hip": Vector3(0.0, 0.44, -0.18), "lean": -0.28, "roll": 0.0, "footR": Vector3(0.34, 0.06, -0.28), "footL": Vector3(0.34, 0.0, 0.020000000000000018), "nod": -0.15, "club": Vector2(1.2, -0.2), "gunarm": Vector2(-0.5, 0.5)}],
+		[0.22, "io", {"hip": Vector3(0.0, 0.5, -0.108)}]]},
+
+	"dodge_r": {"name": "Dodge", "kind": "", "dmg": 0.0, "shove": 0.0, "cancel": 0.14, "end": 0.36,
+		"next": {"l": "lunge", "h": "heavy"}, "keys": [
+		[0.08, "out", {"hip": Vector3(0.16, 0.44, 0.0), "lean": 0.18, "roll": 0.34, "footR": Vector3(0.34, 0.06, -0.1), "footL": Vector3(0.34, 0.0, 0.2), "nod": -0.15, "club": Vector2(1.2, -0.2), "gunarm": Vector2(-0.5, 0.5)}],
+		[0.22, "io", {"hip": Vector3(0.096, 0.5, 0.0)}]]},
+
+	"dodge_l": {"name": "Dodge", "kind": "", "dmg": 0.0, "shove": 0.0, "cancel": 0.14, "end": 0.36,
+		"next": {"l": "lunge", "h": "heavy"}, "keys": [
+		[0.08, "out", {"hip": Vector3(-0.16, 0.44, 0.0), "lean": 0.18, "roll": -0.34, "footR": Vector3(0.34, 0.06, -0.1), "footL": Vector3(0.34, 0.0, 0.2), "nod": -0.15, "club": Vector2(1.2, -0.2), "gunarm": Vector2(-0.5, 0.5)}],
+		[0.22, "io", {"hip": Vector3(-0.096, 0.5, 0.0)}]]},
+
+	"upper": {"name": "Rising uppercut", "kind": "launch", "dmg": 42.0, "shove": 4.0, "hit": [0.22, 0.4], "hold": 0.18, "cancel": 0.46, "end": 0.98,
 		"next": {"l": "l1", "h": "smash"}, "keys": [
 		[0.16, "out", {"hip": Vector3(0.05, 0.42, 0.02), "hip_turn": 0.5, "chest_turn": 0.8, "lean": 0.48, "roll": 0.18, "footR": Vector3(0.32, 0.0, -0.18), "footL": Vector3(0.28, 0.03, 0.48),
 			"hand": Vector3(0.36, -0.6, -0.2), "elbow": Vector3(1.0, 0.0, -0.5), "club": Vector2(2.5, -0.5), "gunarm": Vector2(-0.85, 0.3), "gun": Vector2(-0.2, -1.1)}],
@@ -125,7 +179,7 @@ static var MOVES := {
 		[0.68, "out", {"hip": Vector3(-0.08, 0.5, 0.46), "hip_turn": -0.55, "chest_turn": -0.85, "lean": 0.28, "footR": Vector3(0.34, 0.0, 0.16), "spin": -TAU - 0.2,
 			"hand": Vector3(-0.36, -0.3, 0.38), "elbow": Vector3(0.4, -0.8, 0.3), "club": Vector2(-1.9, -0.18), "gunarm": Vector2(1.1, 0.85), "gun": Vector2(-2.4, 0.1)}]]},
 
-	"lunge": {"name": "Lunge thrust", "kind": "thrust", "dmg": 34.0, "shove": 10.0, "hit": [0.16, 0.36], "cancel": 0.46, "end": 0.86,
+	"lunge": {"name": "Lunge thrust", "kind": "thrust", "dmg": 45.0, "shove": 10.0, "hit": [0.16, 0.36], "hold": 0.13, "cancel": 0.46, "end": 0.86,
 		"next": {"l": "l2", "h": "whirl"}, "keys": [
 		[0.14, "out", {"hip": Vector3(0.02, 0.48, 0.1), "hip_turn": 0.7, "chest_turn": 0.75, "lean": 0.34, "footR": Vector3(0.28, 0.0, -0.22), "footL": Vector3(0.2, 0.12, 0.6),
 			"hand": Vector3(0.32, -0.22, -0.46), "elbow": Vector3(1.0, -0.2, -0.3), "club": Vector2(0.05, 0.06), "gunarm": Vector2(-1.55, 0.0), "gun": Vector2(0.0, 0.0)}],
@@ -149,6 +203,8 @@ static var MOVES := {
 		[0.62, "out", {"hip": Vector3(0.0, 0.38, 1.02), "lean": 0.72}]]},
 }
 
+# Set by the caller: stay wound up at the hold point for as long as the button is down.
+var waiting := false
 var move := ""
 var t := 0.0
 var weight := 0.0
@@ -174,6 +230,12 @@ func ready_for_more() -> bool:
 	return not busy() or t >= float(MOVES[move].cancel)
 
 # This blow has landed or missed; only the follow-through is left.
+# The blow itself is in the air: nothing can interrupt it.
+func swinging() -> bool:
+	if not busy() or not MOVES[move].has("hit"):
+		return false
+	return t >= float(MOVES[move].hit[0]) and t <= float(MOVES[move].hit[1])
+
 func past_blow() -> bool:
 	return busy() and MOVES[move].has("hit") and t > float(MOVES[move].hit[1])
 
@@ -228,7 +290,7 @@ func step(delta: float, light: bool, heavy: bool, heavy_down: bool, jump := fals
 	var was := t
 	t += delta
 	# A held heavy stays wound up; a held whirlwind goes round again.
-	if m.has("hold") and heavy_down and was <= float(m.hold) and t > float(m.hold) and charge < 1.0:
+	if m.has("hold") and heavy_down and was <= float(m.hold) and t > float(m.hold) and (waiting or charge < 1.0):
 		t = m.hold
 		charge = minf(1.0, charge + delta / 0.8)
 	if m.has("loop") and heavy_down and was < float(m.loop[1]) and t >= float(m.loop[1]) and loops < 2:
@@ -282,6 +344,7 @@ func _start(to: String, ev: Dictionary) -> void:
 	move = to
 	t = 0.0
 	charge = 0.0
+	waiting = false
 	loops = 0
 	_slammed = false
 	_keys = [[0.0, "lin", from]]

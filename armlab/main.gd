@@ -68,6 +68,12 @@ var _kick := 0.0
 var _near_on := 0
 
 func _ready() -> void:
+	# The same web page holds the electric club, at #volt.
+	if OS.has_feature("web") and (get_script() as Script).resource_path.ends_with("/main.gd") and str(JavaScriptBridge.eval("location.hash")) == "#volt":
+		set_process(false)
+		set_process_input(false)
+		get_tree().change_scene_to_file.call_deferred("res://volt.tscn")
+		return
 	var args := OS.get_cmdline_user_args()
 	var cheap := OS.has_feature("web") or "light" in args
 	sfx = Sfx.new()
