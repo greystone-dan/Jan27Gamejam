@@ -20,6 +20,7 @@ const Club := preload("res://scripts/club.gd")
 const Hook := preload("res://scripts/hook.gd")
 const HOME := Vector2(-2, -11.4)
 const Surface := preload("res://scripts/surface.gd")
+const Vhs := preload("res://scripts/vhs.gd")
 
 var world: Node3D
 var level: Node3D
@@ -52,6 +53,7 @@ var pad_aim := Vector2(0, -1)
 var pressed := {}
 var bot: Callable
 var env: Environment
+var vhs: CanvasLayer
 
 # Sandbox switches, set from the panel or the keyboard.
 var still := false
@@ -126,6 +128,8 @@ func _ready() -> void:
 	touch = Touch.new()
 	touch.game = self
 	add_child(touch)
+	vhs = Vhs.new()
+	add_child(vhs)
 	_start()
 
 func _environment() -> void:
@@ -238,6 +242,12 @@ func apply_look() -> void:
 	player.torch.spot_angle = T.v.torch_wide
 	player.torch.light_volumetric_fog_energy = T.v.torch_beam
 	hud.screen.set_shader_parameter("edges", T.v.edges)
+	# The liminal look wants flat, sickly light and a haze, not deep black.
+	var washed: bool = vhs.repaints_room()
+	env.ambient_light_color = Color(0.62, 0.56, 0.32) if washed else Color(0.2, 0.36, 0.42)
+	env.ambient_light_energy += 0.5 if washed else 0.0
+	env.volumetric_fog_albedo = Color(0.75, 0.7, 0.45) if washed else Color(0.62, 0.68, 0.7)
+	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Color(0.05, 0.07, 0.1)
 
 func _start() -> void:
 	if world:
@@ -597,6 +607,9 @@ func _input(event: InputEvent) -> void:
 
 	if key == KEY_L:
 		toggle("simple")
+	if key == KEY_P:
+		vhs.next()
+		apply_look()
 	if mode == "title":
 		if click and event.device == InputEvent.DEVICE_ID_EMULATION:
 			touch.active = true
