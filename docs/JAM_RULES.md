@@ -128,3 +128,4 @@ Log everything we didn't make ourselves, in the same commit that adds it: art, a
 |---|---|---|---|---|---|---|---|---|
 | Godot Engine 4.8 | Engine | Godot Engine contributors | https://godotengine.org | MIT | Whole game | None | Jan 1, 2027 | Yes, include the Godot license text with the game |
 | Universal Animation Library (Standard, free) | 3D mannequin and 46 animations | Quaternius | https://quaternius.com/packs/universalanimationlibrary.html (downloaded from https://opengameart.org/content/universal-animation-library) | CC0 1.0 | assets/animations/universal_animation_library, not used in the game yet | None, only the Godot GLB and license file kept | Jan 1, 2027 | No |
+| Blender 5.3 (Python module) | Modelling tool | Blender Foundation | https://pypi.org/project/bpy/ | GPL (the tool only; what it makes is ours) | tools/rope_arm, to build the rope arm model | None, not shipped with the game | Jan 1, 2027 | No |
