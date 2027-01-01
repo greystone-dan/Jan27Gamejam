@@ -47,6 +47,14 @@ const GROUPS := [
 		["cam_follow", 7.0, "Camera follow (higher is tighter)", 1.0, 25.0, 0.5],
 		["cam_lead", 3.2, "Camera looks toward cursor", 0.0, 8.0, 0.2],
 	]],
+	["Cord", [
+		["cord_length", 27.0, "Cord length (metres)", 8.0, 80.0, 1.0],
+		["cord_drag", 0.5, "How much the cord slows you", 0.0, 1.5, 0.05],
+		["cord_give", 2.5, "Slowing before it pulls tight", 0.0, 8.0, 0.25],
+		["cord_dash", 0.6, "Dash strength while plugged in", 0.2, 1.0, 0.05],
+		["reel_wait", 0.9, "Wait before it reels you in", 0.0, 3.0, 0.1],
+		["reel_speed", 13.0, "Reel-in speed", 3.0, 40.0, 1.0],
+	]],
 	["Aim + lean", [
 		["aim_tight", 0.25, "Spread while aiming", 0.0, 1.0, 0.05],
 		["hip_loose", 1.8, "Spread from the hip", 0.5, 5.0, 0.1],

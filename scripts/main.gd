@@ -11,6 +11,8 @@ const Cover := preload("res://scripts/cover.gd")
 const Hud := preload("res://scripts/hud.gd")
 
 
+const Cord := preload("res://scripts/cord.gd")
+const HOME := Vector2(-2, -11.4)
 const Surface := preload("res://scripts/surface.gd")
 
 var world: Node3D
@@ -55,6 +57,10 @@ var panel_open := true
 # What B puts down.
 var material := "concrete"
 var panel_tab := 0
+var cord: Node3D
+var cord_on := true
+var hurry := false
+var pulled_back := 0
 var slow_time := 0.0
 # A press that began on the panel never fires the gun.
 var held_by_panel := false
@@ -170,6 +176,15 @@ func _start() -> void:
 	player = Player.new()
 	player.game = self
 	world.add_child(player)
+	cord = Cord.new()
+	cord.game = self
+	cord.socket = level.room.BASE
+	cord.drum = level.room.drum
+	world.add_child(cord)
+	player.pos2 = HOME
+	cord.reset(HOME)
+	look = HOME
+	pulled_back = 0
 	camera = Camera3D.new()
 	camera.fov = 38.0
 	world.add_child(camera)
@@ -203,13 +218,15 @@ func rebuild() -> void:
 	_start()
 	connect_link()
 
-# Get up again where you started, leaving everything else as it was.
+# Sent out again from the base, leaving everything else as it was.
 func respawn() -> void:
 	player.hp = 100.0
-	player.pos2 = Vector2.ZERO
+	player.pos2 = HOME
+	cord.reset(HOME)
+	hurry = false
 	player.vel = Vector2.ZERO
 	player.push = Vector2.ZERO
-	player.invuln = 1.5
+	player.invuln = 2.5
 	player.cover = -1
 	player.travel = {}
 	player.rise()
@@ -241,6 +258,8 @@ func toggle(what: String) -> void:
 		set_waves(not waves_on)
 	else:
 		set(what, not get(what))
+	if what == "cord_on":
+		cord.reset(player.pos2)
 	if what == "robot":
 		player.use_robot(robot)
 
@@ -349,7 +368,7 @@ func _input(event: InputEvent) -> void:
 				return
 	if mode == "dead":
 		if key == KEY_R or pad == JOY_BUTTON_A or (click and event.button_index == MOUSE_BUTTON_LEFT):
-			respawn()
+			hurry = true
 		return
 	if key == KEY_ESCAPE or pad == JOY_BUTTON_START:
 		mode = "paused" if mode == "play" else "play"
@@ -743,6 +762,17 @@ func hurt_player(amount: float, dir: Vector2) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		fx.explosion(player.position + Vector3.UP, 2.0)
 		player.fall()
+		pulled_back += 1
+		cord.pull_in()
+
+# The wreck reaches the base and a repaired robot goes back out.
+func _home() -> void:
+	var at := Vector3(HOME.x, 1.0, HOME.y)
+	fx.light(at, Color(1.0, 0.6, 0.25), 6.0, 9.0, 0.5)
+	fx.spray(at, Vector3.UP, Color(1.0, 0.7, 0.3), 30, 9.0, 1.2, 0.5)
+	fx.smoke(at, 2.0, 1.4)
+	sfx.play("clank", 0.0, 0.5)
+	respawn()
 
 # ---------------- feel ----------------
 
@@ -885,6 +915,11 @@ func _process(delta: float) -> void:
 			player.control(delta, input)
 			if waves_on:
 				_waves(delta)
+		elif cord.haul(delta, hurry):
+			_home()
+		else:
+			player.pos2 = cord.end if cord_on else player.pos2
+		cord.draw(delta, player.plug())
 		pressed.clear()
 		for e in enemies.duplicate():
 			if not e.dead:

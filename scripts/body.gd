@@ -56,6 +56,15 @@ func _setup() -> void:
 		[[Vector3(-0.01, -0.11, -0.5), Vector3(0.75, 0.25, -0.6), Vector3(-0.15, 1, 0)], [Vector3(0.0, -0.13, 0.09), Vector3(-0.1, -0.3, -1), Vector3(-1, 0, 0.1)]]]
 	skel.add_child(self)
 
+# Hang something on a bone. at is in the body's own axes: X left, Y up, Z forward.
+func carry(bone: String, what: Node3D, at: Vector3) -> void:
+	var hook := BoneAttachment3D.new()
+	hook.bone_name = "DEF-" + bone
+	skel.add_child(hook)
+	hook.add_child(what)
+	var rest := skel.get_bone_global_rest(bones[bone])
+	what.transform = rest.affine_inverse() * Transform3D(Basis(), rest.origin + at)
+
 func die() -> void:
 	dead = true
 	anim.speed_scale = 1.0

@@ -289,7 +289,7 @@ func faces(i: int, r: float) -> Array:
 
 # The best place to take cover. toward is where the player is pushing or looking,
 # and threats are the guns to hide from. Returns {} if there is nowhere good.
-func best_spot(from: Vector2, toward: Vector2, strict: bool, threats: Array, r: float, reach: float, skip := -1) -> Dictionary:
+func best_spot(from: Vector2, toward: Vector2, strict: bool, threats: Array, r: float, reach: float, skip := -1, allowed := Callable()) -> Dictionary:
 	var best := {}
 	var best_score := INF
 	for i in walls.size():
@@ -299,6 +299,8 @@ func best_spot(from: Vector2, toward: Vector2, strict: bool, threats: Array, r: 
 			var p: Vector2 = Geometry2D.get_closest_point_to_segment(from + toward * 1.5, face.a, face.b)
 			var d := from.distance_to(p)
 			if d > reach or resolve(p, r).distance_to(p) > 0.08 or _tall_between(from, p, i):
+				continue
+			if allowed.is_valid() and not allowed.call(p):
 				continue
 			# Not outside the room, and not through something too tall to hop.
 			if absf(p.x) > HALF.x - r + 0.05 or absf(p.y) > HALF.y - r + 0.05 or (not low[i] and _slab(from, p - from, walls[i]) <= 1.0):

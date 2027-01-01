@@ -41,6 +41,7 @@ var held := Vector2.ZERO
 var last_move := Vector2.ZERO
 var hidden_time := 0.0
 var offer := {}
+var pack: Node3D
 var beam: MeshInstance3D
 var lean_input := 0.0
 var tilt := 0.0
@@ -150,6 +151,18 @@ func _ready() -> void:
 		if part is MeshInstance3D:
 			robot_parts.append(part)
 	body = Body.make(self)
+	pack = Node3D.new()
+	body.carry("spine.003", pack, Vector3(0, -0.02, -0.2))
+	var shell := B.mat(Color(0.12, 0.12, 0.12), 0.6, 0.45)
+	var iron := B.mat(Color(0.25, 0.25, 0.24), 0.7, 0.4)
+	B.box(pack, Vector3(0.34, 0.44, 0.17), shell)
+	B.box(pack, Vector3(0.22, 0.16, 0.06), iron, Vector3(0, 0.06, -0.1))
+	# A small winch hangs under it; the big one is at the base.
+	for x in [-0.14, 0.14]:
+		B.box(pack, Vector3(0.03, 0.2, 0.16), iron, Vector3(x, -0.28, -0.03))
+		B.tube(pack, 0.085, 0.085, 0.025, iron, Vector3(x * 0.72, -0.3, -0.04), Vector3(0, 0, PI / 2), 14)
+	B.tube(pack, 0.055, 0.055, 0.25, shell, Vector3(0, -0.3, -0.04), Vector3(0, 0, PI / 2), 12)
+	B.ball(pack, 0.035, B.mat(Color(0.2, 0.08, 0.02), 0, 1, Color(1.0, 0.45, 0.1), 2.5), Vector3(0.11, 0.15, -0.09))
 	use_robot(game.robot)
 	B.lamp(self, Color(0.75, 0.82, 0.9), 0.9, 4.0, Vector3(-0.6, 2.4, 0.4))
 
@@ -163,7 +176,14 @@ func use_robot(on: bool) -> void:
 		g.scale = Vector3.ONE * (1.0 if on else Body.GUN_SIZE)
 	muzzle.position = Vector3(0.34, -0.01, -0.34 - 1.04 * (1.0 if on else Body.GUN_SIZE))
 
+# Where the cord goes in.
+func plug() -> Vector3:
+	if game.robot:
+		return Vector3(pos2.x, 0.95, pos2.y) - Vector3(aim.x, 0, aim.y) * 0.4
+	return pack.global_transform * Vector3(0, -0.3, -0.12)
+
 func fall() -> void:
+	torch.visible = false
 	if game.robot:
 		visible = false
 		return
@@ -172,6 +192,7 @@ func fall() -> void:
 	body.die()
 
 func rise() -> void:
+	torch.visible = true
 	visible = true
 	arms.visible = true
 	body.revive()
@@ -233,7 +254,7 @@ func control(delta: float, input: Dictionary) -> void:
 
 	if dash_time > 0.0:
 		dash_time -= delta
-		vel = dash_dir * float(T.v.dash_speed)
+		vel = dash_dir * float(T.v.dash_speed) * (float(T.v.cord_dash) if game.cord_on else 1.0)
 		# Dash straight through a window.
 		game.level.smash(pos2, RADIUS + 0.45, ["glass"], 1000.0, dash_dir)
 		game.fx.spray(position + Vector3(0, 0.4, 0), Vector3(-dash_dir.x, 0.1, -dash_dir.y), Color(0.3, 0.8, 1.0), 2, 5.0, 0.4, 0.2)
@@ -244,19 +265,27 @@ func control(delta: float, input: Dictionary) -> void:
 	elif cover >= 0:
 		_move_in_cover(delta, move)
 	else:
-		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming else 1.0))
+		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming else 1.0)) * game.cord.pace()
 		vel = vel.move_toward(move.limit_length(1.0) * pace, delta * float(T.v.accel if move.length() > 0.1 else T.v.brake))
 		_auto_cover(delta, move)
+	vel = game.cord.soften(vel)
 	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 12.0))
 	if not travel.is_empty():
-		pass
+		var held_at: Vector2 = game.cord.hold(pos2, vel)
+		if held_at.distance_to(pos2) > 0.05:
+			travel = {}
+			_leave_cover()
+		pos2 = held_at
 	elif cover >= 0:
 		push = Vector2.ZERO
 		anchor = game.level.resolve(anchor + vel * delta, RADIUS)
 		lean = lean.lerp(_wanted_lean(), minf(1.0, delta * 16.0))
 		pos2 = game.level.resolve(anchor + lean, RADIUS)
+		var slid: Vector2 = game.cord.hold(pos2, vel)
+		anchor += slid - pos2
+		pos2 = slid
 	else:
-		pos2 = game.level.resolve(pos2 + (vel + push) * delta, RADIUS)
+		pos2 = game.cord.hold(game.level.resolve(pos2 + (vel + push) * delta, RADIUS), vel)
 	crouched = travel.is_empty() and stand_time <= 0.0 and (cover >= 0 or crouch_on)
 	_lean_body(delta)
 	hidden_time = hidden_time + delta if crouched else maxf(0.0, hidden_time - delta * 0.5)
@@ -335,8 +364,8 @@ func _find_offer(move: Vector2) -> Dictionary:
 		# Already in cover: only offer another piece, in the direction you push.
 		if not pushing or move.normalized().dot(cover_normal) < -0.9:
 			return {}
-		return level.best_spot(pos2, toward, true, _threats(), RADIUS, float(T.v.cover_jump), cover)
-	return level.best_spot(pos2, toward, false, _threats(), RADIUS, float(T.v.cover_reach))
+		return level.best_spot(pos2, toward, true, _threats(), RADIUS, float(T.v.cover_jump), cover, game.cord.reaches)
+	return level.best_spot(pos2, toward, false, _threats(), RADIUS, float(T.v.cover_reach), -1, game.cord.reaches)
 
 func _go_to(spot: Dictionary) -> void:
 	var from := pos2

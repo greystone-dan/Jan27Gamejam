@@ -6,7 +6,7 @@ const CYAN := Color(0.4, 1.0, 0.92)
 const AMBER := Color(1.0, 0.72, 0.25)
 const WHITE := Color(0.85, 0.88, 0.88)
 const GREY := Color(0.55, 0.65, 0.66)
-const SWITCHES := [["still", "Freeze enemies  (F)"], ["slow", "Slow motion  (V)"], ["god", "Cannot die  (G)"], ["endless_ammo", "Endless ammo"], ["waves_on", "Enemy waves"], ["robot", "Old robot body"]]
+const SWITCHES := [["still", "Freeze enemies  (F)"], ["slow", "Slow motion  (V)"], ["god", "Cannot die  (G)"], ["endless_ammo", "Endless ammo"], ["waves_on", "Enemy waves"], ["cord_on", "Cord plugged in"], ["robot", "Old robot body"]]
 
 var game: Node
 var draw: Control
@@ -61,7 +61,7 @@ func _build_title() -> void:
 	box.add_theme_constant_override("separation", 18)
 	title.add_child(box)
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
-	_text(box, "cover shooter sandbox", 30, Color(0.6, 0.7, 0.72))
+	_text(box, "cover shooter sandbox      you are on a cord: watch your slack", 30, Color(0.6, 0.7, 0.72))
 	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      C crouch\nIn cover, fire without aiming to shoot blind\nSpace take cover (hold a direction to jump to the next)      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      3 to 0 place an enemy at the crosshair      B place cover      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, B crouch, D-pad lean, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
 	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
 
@@ -82,7 +82,7 @@ func _build_panel() -> void:
 	panel.add_child(box)
 	_text(box, "SANDBOX   (Tab to close)", 24, CYAN)
 
-	var tabs := _grid(box, 5)
+	var tabs := _grid(box, 6)
 	var pages: Array[Control] = []
 	var heads: Array[Button] = []
 	var one_lit := ButtonGroup.new()
@@ -306,6 +306,9 @@ func _paint() -> void:
 	draw.draw_rect(Rect2(38, 66, 360 * frac, 18), cyan if frac > 0.3 else Color(1.0, 0.25, 0.2))
 	draw.draw_string(font, Vector2(size.x - 360, 52), ("WAVE %d    KILLS %d" % [game.wave, game.kills]) if game.waves_on else "SANDBOX    KILLS %d" % game.kills, HORIZONTAL_ALIGNMENT_RIGHT, 324, 28, cyan)
 
+	if game.cord_on:
+		_paint_cord(font)
+
 	var base := Vector2(36, size.y - 40)
 	var name: String = ["CARBINE", "SCATTERGUN"][p.gun]
 	draw.draw_string(font, base + Vector2(0, -44), name + "   (1 / 2)", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, amber)
@@ -323,9 +326,9 @@ func _paint() -> void:
 	if game.mode == "paused":
 		draw.draw_string(font, Vector2(left, size.y * 0.45), "PAUSED  -  Esc or click to resume", HORIZONTAL_ALIGNMENT_CENTER, room, 44, cyan)
 	if game.mode == "dead":
-		draw.draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0, 0, 0.6))
-		draw.draw_string(font, Vector2(left, size.y * 0.42), "SIGNAL LOST", HORIZONTAL_ALIGNMENT_CENTER, room, 84, Color(1.0, 0.3, 0.25))
-		draw.draw_string(font, Vector2(left, size.y * 0.52), "Press R, A or click to get back up.", HORIZONTAL_ALIGNMENT_CENTER, room, 32, Color.WHITE)
+		draw.draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0, 0, 0.25))
+		draw.draw_string(font, Vector2(left, size.y * 0.16), "SIGNAL LOST", HORIZONTAL_ALIGNMENT_CENTER, room, 84, Color(1.0, 0.3, 0.25))
+		draw.draw_string(font, Vector2(left, size.y * 0.21), "Pulling you back to base. Hold on, or click to speed it up.", HORIZONTAL_ALIGNMENT_CENTER, room, 32, Color.WHITE)
 
 	if game.mode == "play":
 		_paint_cover(font, p, cyan)
@@ -346,6 +349,19 @@ func _paint() -> void:
 		var len_ := 16.0 if kill_mark > 0.0 else 10.0
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			draw.draw_line(at + d * 8.0, at + d * (8.0 + len_), c, 4.0)
+
+# How much cord is left, and how many corners it is caught on.
+func _paint_cord(font: Font) -> void:
+	var left: float = game.cord.left()
+	var full: float = game.cord.longest()
+	var caught: int = game.cord.corners.size()
+	var tone := CYAN if left > 6.0 else (AMBER if left > 2.0 else Color(1.0, 0.25, 0.2))
+	var text := "CORD   %d m" % floori(left) if left > 0.3 else "CORD   TIGHT"
+	if caught > 0:
+		text += "     CAUGHT ON %d" % caught
+	draw.draw_string(font, Vector2(430, 52), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, tone)
+	draw.draw_rect(Rect2(430, 64, 304, 22), Color(0, 0, 0, 0.55))
+	draw.draw_rect(Rect2(432, 66, 300 * clampf(left / full, 0.0, 1.0), 18), tone)
 
 # Damage dealt to each practice target in this burst, and how fast.
 func _paint_damage(font: Font) -> void:
