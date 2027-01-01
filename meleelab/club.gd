@@ -1,7 +1,7 @@
 extends Node3D
 # The cable folded in half and held like a club, drawn as the demo draws it (scripts/club.gd on
 # the demo branch): the far end follows the fist a moment later, so it drags and whips through.
-const N := 19
+const N := 33
 const BANDS := [0.14, 0.55]
 const LAG := 0.055
 const BEND := 0.9
