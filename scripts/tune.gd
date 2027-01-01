@@ -66,6 +66,7 @@ const GROUPS := [
 		["cord_shock", 22.0, "Damage from a tight cable", 0.0, 100.0, 2.0],
 		["cord_prize", 3.0, "Cable won per room cleared", 0.0, 15.0, 1.0],
 		["throw_reach", 9.0, "How far you can throw the loop", 4.0, 14.0, 0.5],
+		["throw_feel", 1.0, "Throw feel: 1 heavy, 2 snap, 3 heavy auto (Y)", 1.0, 3.0, 1.0],
 		["throw_speed", 20.0, "How fast a full throw flies", 8.0, 40.0, 1.0],
 		["haul_speed", 12.0, "How fast it winds in what you caught", 4.0, 30.0, 1.0],
 		["throw_help", 1.0, "How much the throw helps you aim", 0.0, 2.0, 0.1],

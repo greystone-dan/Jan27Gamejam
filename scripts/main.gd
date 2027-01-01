@@ -565,6 +565,14 @@ func use_line() -> void:
 		return
 	cable_spent = true
 
+# The next way the throw can feel.
+func next_feel() -> void:
+	T.v.throw_feel = fmod(float(T.v.throw_feel), float(Hook.FEELS.size())) + 1.0
+	T.save()
+	var now: Dictionary = hook.feel()
+	hud.say("THROW: %s\n%s" % [now.name, now.about], 2.2)
+	sfx.play("click", -4.0, 1.2)
+
 func _cable_down() -> bool:
 	var down: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON1) or Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON2) or Input.is_physical_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER) or touch.held("throw")
 	if not down:
@@ -610,6 +618,8 @@ func _input(event: InputEvent) -> void:
 
 	if key == KEY_L:
 		toggle("simple")
+	if key == KEY_Y:
+		next_feel()
 	if key == KEY_P:
 		vhs.next()
 		apply_look()
@@ -771,6 +781,8 @@ func _read_input() -> Dictionary:
 	var by_mouse: bool = not using_pad and not touch.active
 	var by_drag: bool = by_mouse and drag_throw
 	var can_put: bool = by_drag and get_window().has_focus() and not OS.has_feature("web")
+	# The loop goes where you point, unless the switch for dragging back is on.
+	var pointing: bool = by_mouse and not drag_throw
 	if throwing and not pulling_back:
 		pull_age = 0
 		pressed_at = mouse_at
@@ -782,10 +794,11 @@ func _read_input() -> Dictionary:
 	pull_age += 1
 	if throwing and pull_age < 4:
 		pull_from = mouse_at
-	if throwing and hook.state == "ready" and by_mouse and not drag_throw:
-		# The loop goes where you point. Everything else works as it does without it.
-		pull = aim.limit_length(hook.reach_now())
-		far = pull.length()
+	if pointing:
+		pulled = Vector2.ZERO
+		aim_kept = Vector2.ZERO
+		if throwing and hook.state == "ready":
+			pull = aim.normalized() * clampf(far, 1.2, hook.reach_now())
 	elif throwing and hook.state == "ready":
 		if using_pad:
 			pulled = Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)) * FULL_PULL

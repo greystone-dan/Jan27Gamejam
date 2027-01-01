@@ -151,6 +151,8 @@ func _pose_body(delta: float) -> void:
 	arm.hauling = reeling and game.hook.state == "stuck"
 	# The whole body goes into a throw when he stands. On the move, or shooting, only the arm does.
 	arm.still = vel.length() < 0.8 and not aiming and fire_wait <= 0.0 and not air and position.y < 0.2 and duck < 0.5 and not reeling
+	if arm.action in ["whip", "fly"] and not air and position.y < 0.2 and duck < 0.5:
+		arm.still = true # he plants his feet to let it go
 	if game.club.busy():
 		pose.merge(game.club.pose(), true)
 		arm.swinging = game.club
@@ -348,7 +350,7 @@ func control(delta: float, input: Dictionary) -> void:
 	elif cover >= 0:
 		_move_in_cover(delta, move)
 	else:
-		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming and not air else 1.0)) * game.cord.pace() * (float(T.v.brace_pace) if cable.braced else 1.0) * (float(T.v.carry_pace) if line.state == "held" else (0.55 if line.state == "ready" and line.power > 0.06 else 1.0))
+		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming and not air else 1.0)) * game.cord.pace() * (float(T.v.brace_pace) if cable.braced else 1.0) * (float(T.v.carry_pace) if line.state == "held" else (0.55 if line.state == "ready" and line.power > 0.06 else (0.3 if arm.action in ["whip", "fly"] else 1.0)))
 		if club.striking() and not air:
 			pace *= 0.15
 		if air:

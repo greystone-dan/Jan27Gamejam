@@ -1,8 +1,8 @@
 extends Node3D
 # What a throw of the loop does in the game. The rope arm (arm.gd) makes the throw and draws the
 # cable; this decides where it goes, what it catches, and what winding it in does.
-#   The slingshot: hold the cable button, pull back, let go. Further back throws further.
-#   A quick tap throws straight at what you point at.
+#   Hold the cable button, point, let go: the loop goes there. A quick tap throws right away.
+#   On a gamepad or a touch screen the throw is pulled back like a slingshot instead.
 #   The loop is a thing in the air: the first wall or robot in its way stops it.
 #   Once it has caught something, hold the button to wind in. The winch pulls on both ends, so the
 #   lighter one moves: you go to anything solid, anything light comes to you, and a loader and you
@@ -10,8 +10,18 @@ extends Node3D
 const T := preload("res://scripts/tune.gd")
 const SIDE := 20.0 # a pull shorter than this, in pixels, is a tap
 
+# Three ways it can feel; Y steps through them while you play.
+#   speed: how fast it leaves, against the Tab panel's number. ease: how much of that it loses on the way.
+#   arc: how high it goes over. wind: seconds his body takes to swing into it. wave: the whip in the cable.
+#   cinch: seconds the loop takes to close before the winch bites. surge: how much winding in comes in heaves.
+#   go: it winds in by itself.
+const FEELS := [
+	{"name": "HEAVY", "about": "SLOW AND WEIGHTY   HOLD E TO WIND IN", "speed": 1.1, "ease": 0.45, "arc": 1.0, "wind": 0.2, "wave": 0.16, "cinch": 0.24, "surge": 1.0, "ramp": 0.38, "go": false},
+	{"name": "SNAP", "about": "FAST   WINDS IN BY ITSELF", "speed": 1.7, "ease": 0.0, "arc": 0.2, "wind": 0.07, "wave": 0.05, "cinch": 0.07, "surge": 0.0, "ramp": 0.12, "go": true},
+	{"name": "HEAVY AUTO", "about": "WEIGHTY   WINDS IN BY ITSELF", "speed": 1.1, "ease": 0.45, "arc": 1.0, "wind": 0.2, "wave": 0.16, "cinch": 0.24, "surge": 1.0, "ramp": 0.38, "go": true},
+]
 var game: Node
-# off, ready (pulling back), out (in the air), stuck (round something), held (something in your grip)
+# off, ready (aiming), out (in the air), stuck (round something), held (something in your grip)
 var state := "off"
 var what := {}
 var held := false
@@ -33,7 +43,10 @@ var _arm: Node3D
 # The loop's end in the air: where it is, how fast, and what it is meant for.
 var _head := Vector3.ZERO
 var _speed := 0.0
-var _rise := 0.0
+var _from_y := 0.0
+var _whole := 1.0               # the length of this flight
+var _cinch := 0.0               # until the loop has closed
+var _pulls := 0.0               # how long it has been winding, for the heaves
 var _last := false
 var _path := Vector2.ZERO
 var _aside := Vector2.ZERO
@@ -57,7 +70,6 @@ const GRIP := 175.0              # what your feet hold against the winch
 const MOST := 450.0              # all the winch has
 const STIFF := 2500.0            # the give in the cable
 const DAMP := 60.0
-const GRAVITY := 14.0
 var _time := 0.0
 var _down := 0.0
 var _quick := 0.0
@@ -66,6 +78,9 @@ var _flying := 0.0
 func _ready() -> void:
 	_mark = Node3D.new()
 	add_child(_mark)
+
+func feel() -> Dictionary:
+	return FEELS[clampi(int(T.v.throw_feel) - 1, 0, FEELS.size() - 1)]
 
 func arm() -> Node3D:
 	return game.player.arm
@@ -166,10 +181,16 @@ func control(pressed: bool, want: Vector2, delta: float) -> void:
 		"out":
 			_follow_mark()
 			if arm().action == "fly":
+				if not _last:
+					_fired()
 				_fly(delta)
 			elif arm().action != "whip":
 				drop()
 		"stuck":
+			if _cinch > 0.0:
+				_cinch -= delta
+				if _cinch <= 0.0:
+					_taut()
 			_follow_mark()
 			_keep_hold()
 		"held":
@@ -469,9 +490,16 @@ func _throw() -> void:
 	if not what.is_empty():
 		_follow_mark()
 		at = _mark.global_position
+	arm().feel = feel()
 	arm().let_go(at, null)
 	arm().catch_r = what.get("size", 0.13)
-	# It is fired, not tossed: a clack of the rollers, a flash at the fist and a kick.
+	game.sfx.play("cord", -9.0, 0.7)
+
+# The moment it leaves: a clack of the rollers, a flash at the fist and a kick.
+func _fired() -> void:
+	# He swings at where it is now, not where it was when the button came up.
+	if what.get("kind", "") == "foe" and is_instance_valid(what.e) and not what.e.dead and what.e.pos2.distance_to(spot) < 2.5:
+		spot = what.e.pos2
 	var hard: float = 0.5 + 0.5 * power
 	game.sfx.play("clank", -3.0, 1.7)
 	game.sfx.play("dash", -1.0, 1.5)
@@ -491,7 +519,7 @@ func _fly(delta: float) -> void:
 	if not _last:
 		_last = true
 		_head = a._head
-		_speed = lerpf(0.6, 1.0, power) * float(T.v.throw_speed)
+		_speed = lerpf(0.65, 1.0, power) * float(T.v.throw_speed) * float(feel().speed)
 		# It leaves from his right hand but flies the line he aimed along, so a corner beside him
 		# never catches what he could see past.
 		var from: Vector2 = game.player.pos2
@@ -504,9 +532,8 @@ func _fly(delta: float) -> void:
 		if clear < 1.0:
 			_stop(Vector3(_path.x, _head.y, _path.y), Vector3(to.x, 0, to.y).normalized())
 			return
-		var far := to.length() - ahead
-		var time := maxf(far / _speed, 0.02)
-		_rise = (goal.y - _head.y) / time + 0.5 * GRAVITY * time
+		_whole = maxf(to.length() - ahead, 0.05)
+		_from_y = _head.y
 	var flat := Vector2(goal.x, goal.z) - _path
 	var step := minf(_speed * delta, flat.length())
 	var here := _path
@@ -527,12 +554,15 @@ func _fly(delta: float) -> void:
 			var at := here.lerp(next, maxf(0.0, wall - 0.02))
 			_stop(Vector3(at.x, _head.y, at.y), Vector3(flat.x, 0, flat.y).normalized())
 			return
-	_rise -= GRAVITY * delta
 	_path = next
+	# Over in an arc, and it slows as it pulls cable off the reel behind it.
+	var done := clampf(1.0 - (flat.length() - step) / _whole, 0.0, 1.0)
+	_speed = maxf(_speed * (1.0 - float(feel().ease) * step / _whole * 1.2), 7.0)
+	var high := lerpf(_from_y, goal.y, done) + float(feel().arc) * minf(0.16 * _whole, 1.1) * 4.0 * done * (1.0 - done)
 	_aside = _aside.move_toward(Vector2.ZERO, step * 0.5)
 	if _aside != Vector2.ZERO and _tall_ray(here, next + _aside * 1.2) < 1.0:
 		_aside = Vector2.ZERO
-	_head = Vector3(next.x + _aside.x, maxf(_head.y + _rise * delta, game.level.top_at(next) + 0.06), next.y + _aside.y)
+	_head = Vector3(next.x + _aside.x, maxf(high, game.level.top_at(next) + 0.06), next.y + _aside.y)
 	var left := flat.length() - step
 	if left < 0.02 or _flying > 1.3:
 		_head = Vector3(goal.x, goal.y, goal.z) if left < 0.02 else _head
@@ -548,6 +578,7 @@ func _fly(delta: float) -> void:
 		game.fx.spray(_head, Vector3.UP, Color(1.0, 0.75, 0.4), 5, 4.0, 1.0, 0.2)
 		drop()
 		return
+	a.along_way = done
 	a.fly_to(_head)
 
 # Into a wall: a clang, a shower of sparks, and it drops at the foot of it.
@@ -627,7 +658,9 @@ func _bite() -> void:
 	arm().catch_r = what.get("size", 0.13)
 	arm().bite(_mark, _head)
 	state = "stuck"
-	auto = what.kind == "foe" and what.e.type in LIGHT
+	auto = false
+	_cinch = float(feel().cinch)
+	_pulls = 0.0
 	turns = 0.0
 	_stall = 0.0
 	_foe_v = Vector2.ZERO
@@ -650,7 +683,7 @@ func _bite() -> void:
 			game.zap(e, e.pos2)
 	elif what.kind == "ring":
 		game.sfx.play("cord", -4.0, 1.3)
-	if state == "stuck" and not auto:
+	if state == "stuck" and not _goes():
 		game.hud.say("CAUGHT   HOLD THROW TO WIND IN" if game.touch.active else "CAUGHT   HOLD E TO WIND IN", 0.9)
 
 # How hard it is to move. Barrels and practice targets have their own numbers for being shot at.
@@ -670,6 +703,22 @@ func _hold_point() -> Vector3:
 		"ring":
 			return Vector3(what.p.x, what.high, what.p.y)
 	return _mark.global_position
+
+# Winds in by itself once it has closed.
+func _goes() -> bool:
+	return what.kind == "foe" and what.e.type in LIGHT or feel().go and what.kind in ["foe", "ring"]
+
+# The loop has dropped over it and the fingers close: the slack runs out and the line cracks tight.
+func _taut() -> void:
+	auto = _goes()
+	arm().snap()
+	var at := _hold_point()
+	var dir: Vector2 = (Vector2(at.x, at.z) - game.player.pos2).normalized()
+	var hard := float(feel().surge)
+	game.sfx.play("clank", -3.0, 0.75)
+	game.sfx.play("cord", -2.0, 0.9)
+	game.camera_kick(dir * (0.15 + 0.2 * hard), 0.12 + 0.1 * hard)
+	game.fx.spray(at, Vector3(-dir.x, 0.6, -dir.y), Color(1.0, 0.75, 0.35), 8, 5.0, 1.0, 0.2)
 
 func _keep_hold() -> void:
 	if what.kind == "foe" and (not is_instance_valid(what.e) or what.e.dead):
@@ -803,10 +852,14 @@ func winch(delta: float) -> Vector2:
 	var come: Vector2 = ((bends[-1] if bends.size() else p.pos2) - mark).normalized()
 	var mine := length
 	rest = minf(rest, length + 0.1)
+	# In heaves: he leans back, the winch takes what that gives, and he sets his feet again.
+	_pulls += delta
+	var surge := float(feel().surge)
+	var want := top * lerpf(1.0, (0.45 if light else 0.75) + (0.75 if light else 0.4) * (0.5 - 0.5 * cos(_pulls * 13.0)), surge)
 	var n := maxi(1, ceili(delta * 240.0))
 	var h := delta / n
 	for k in n:
-		turns = move_toward(turns, top, top / 0.22 * h)
+		turns = move_toward(turns, want, top / float(feel().ramp) * h)
 		rest = maxf(0.3, maxf(rest - turns * h, mine - MOST / STIFF))
 		var closing := v.dot(dir) + _foe_v.dot(come)
 		var force := clampf(STIFF * (mine - rest) - DAMP * closing + DAMP * turns, 0.0, MOST) if mine > rest else 0.0
@@ -941,7 +994,7 @@ func _haul_in(e: Node, by: Vector2, delta: float) -> void:
 
 # Held down with something on the loop: wind in.
 func winding() -> bool:
-	return state == "stuck" and (held and _down > 0.16 or _carry_on)
+	return state == "stuck" and _cinch <= 0.0 and (held and _down > 0.16 or _carry_on)
 
 func cancel() -> void:
 	if state == "ready":
