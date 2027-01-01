@@ -8,3 +8,7 @@
 .DS_Store
 Thumbs.db
 __pycache__/
+
+# Google sign-in files, never commit
+client_secret*.json
+.youtube-upload.json

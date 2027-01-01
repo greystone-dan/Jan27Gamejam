@@ -42,3 +42,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - HIT reworked to quick sword-style cuts on the 45, back and forth, with a stiffer club and no gun hit.
 - Club hits use the new five-piece spine and push the body further: arch and stretch to wind up, a deeper, rounded drop on the hit, shoulders thrown back and driven through.
 - Basic cuts slowed by about a quarter and the club shortened by a fifth (1.8 to 1.44 m), from Daniel's notes.
+- YouTube publishing: `tools/youtube/` previews and uploads a video from a small post file, only after Daniel's yes. Tested against a stand-in for Google; the channel is not connected yet.
