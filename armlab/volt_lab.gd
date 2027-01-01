@@ -38,7 +38,7 @@ var _frames := 0
 var _f := 0
 var _pace := 1.0
 var _stills := false
-var _from_eye := Vector3(-2.6, 0.75, 3.1)
+var _from_eye := Vector3(-3.9, 0.7, 1.65)
 var _caption: Label
 
 func _fit(cheap: bool, little: bool) -> Node3D:
@@ -175,7 +175,7 @@ func _camera(real: float) -> void:
 	off = off.rotated(off.cross(Vector3.UP).normalized(), clampf(orbit.y, -0.25, 1.2))
 	var open: bool = _panel != null and _ui_root.visible and _panel.visible
 	camera.fov = 42.0 if not tall else 50.0
-	_eye = _eye.lerp(Vector3(pos.x * 0.5, 0.98, pos.y * 0.5 + 0.35), 1.0 - exp(-real * 5.0))
+	_eye = _eye.lerp(Vector3(pos.x * 0.5, 1.12, pos.y * 0.5 + 0.5), 1.0 - exp(-real * 5.0))
 	if tall:
 		off *= 1.75
 	camera.position = _eye + off * zoomed
