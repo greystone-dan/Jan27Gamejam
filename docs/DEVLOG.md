@@ -55,3 +55,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Player robot moves with weight now: each foot stays where it lands, and he leans into starts, stops and turns. First plain steel armor panels on chest, gun shoulder, thighs and shins, and better worn metal.
 - Livelier robot: a spine that bends, the gun carried low and brought up to fire, real recoil and reload moves. Shots now leave the barrel.
 - Club: quick diagonal slashes you can mash, back and forth, with the whole back and shoulders behind every blow. The uppercut and leaping smash moved to the held heavy blow.
+- Lighter robot for the PC build: 20,000 triangles instead of 58,000, armor on, head plug in. The rope arm, slingshot throw, club and back reel all ran on it in a test scene.
