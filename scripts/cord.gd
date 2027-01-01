@@ -1,5 +1,6 @@
 extends Node3D
-# The black power cable that feeds the robot, from a socket at the base to the backpack.
+# The power cable that feeds the robot, from the winch at the base to the clamp on his back. The
+# last of it is drawn by his arm (arm.gd), where it runs on as the loop and into his head.
 # Its route is the shortest line round everything the robot has walked past: a list of corners,
 # which grows when the cord catches on one and shrinks when you walk back round it.
 # That route decides how far you can go and what the cable is wrapped round. The cable you see is
@@ -9,14 +10,29 @@ const T := preload("res://scripts/tune.gd")
 const Rope := preload("res://scripts/rope.gd")
 const MOST := 500
 const GAP := 0.1
+const POLES := 10000
+const TAIL := 4 # pieces at the robot's end that the arm draws
+
+# What the base winch has to know: it was made to read a rope arm.
+class Reel extends Node3D:
+	var base := Vector3.ZERO
+	var base_mark := 0.0
+	var base_tension := 0.0
+	var left := 17.0
+	func spare() -> float:
+		return left
 
 var game: Node
 var socket := Vector2.ZERO
 var corners: Array[Vector2] = []
 var end := Vector2.ZERO
 var taut := 0.0
+var _skin: ShaderMaterial
 var strain := 0.0
-var drum: Node3D
+# How many robots have fallen over the cable.
+var tripped := 0
+var winch: Node3D
+var reel := Reel.new()
 var was_taut := false
 var beacon: OmniLight3D
 # Braced: the winch on your back locks, so the cable stays at this length and pulls tight.
@@ -46,6 +62,12 @@ var _snug := -1.0
 var _wrong := 0.0
 var relaid := 0
 var _seen: Array = []
+# Low things he went over the top of: the cable lies across them and does not catch on them.
+# By wall number; what only the cable minds (poles) counts on from POLES.
+var over: Array[int] = []
+var _poles: Array = []
+var _bumps: Array = []
+var _snags: Array = []
 var _drawn := 0
 var _drawn_size := 0
 var _drawn_thick := 0.0
@@ -62,18 +84,17 @@ func _ready() -> void:
 	hose.height = 1.0
 	hose.radial_segments = 10
 	hose.rings = 1
-	var rubber := StandardMaterial3D.new()
-	rubber.albedo_color = Color(0.022, 0.022, 0.025)
-	rubber.roughness = 0.32
-	rubber.metallic_specular = 0.75
-	rubber.rim_enabled = true
-	rubber.rim = 0.5
-	_links = _many(hose, rubber, MOST)
+	_skin = ShaderMaterial.new()
+	_skin.shader = preload("res://shaders/cord.gdshader")
+	add_child(reel)
+	_links = _many(hose, _skin, 0)
+	_links.use_custom_data = true
+	_links.instance_count = MOST
 	# Collars with a strip of light, where sections of cable join.
 	var bead := CylinderMesh.new()
-	bead.top_radius = 1.3
-	bead.bottom_radius = 1.3
-	bead.height = 0.055
+	bead.top_radius = 1.25
+	bead.bottom_radius = 1.25
+	bead.height = 0.05
 	bead.radial_segments = 10
 	bead.rings = 1
 	var lit := StandardMaterial3D.new()
@@ -191,6 +212,7 @@ func _tied(leg: Array) -> bool:
 
 # A tight cable trips and burns whatever it touches, and a live one shocks it, tight or not.
 func sweep() -> void:
+	_catch_feet()
 	var near := 0.3 if live else 0.12
 	var all := braced or live
 	var found := [] if all else legs().filter(_tied)
@@ -209,11 +231,47 @@ func sweep() -> void:
 		if at == Vector2.INF or (not live and at.distance_to(end) < 0.6):
 			continue
 		e.shocked = 0.45 if all else 0.9
+		var heading: Vector2 = e.vel
 		game.zap(e, at)
+		if heading.length() > 0.6 and e.wary <= 0.0:
+			e.fall(heading, FALLS.get(e.type, 1.0))
 		if live:
 			game.fx.arc(Vector3(at.x, 0.15, at.y), Vector3(e.pos2.x, 1.0, e.pos2.y), 0.1, 0.03)
 			game.arc_from(e, float(T.v.cord_shock) * 0.5)
 		strain = 1.0
+
+# Seconds on the ground, by robot.
+const FALLS := {"scrapper": 0.95, "gunner": 1.3, "loader": 1.7}
+
+# A robot that walks over the cable catches its feet on it, loose or tight.
+func _catch_feet() -> void:
+	for e in game.enemies:
+		if e.dead or not FALLS.has(e.type) or e.wary > 0.0 or e.down > 0.0 or e.grabbed or e.born > 0.0 or e.position.y > e.height + 0.25:
+			continue
+		var speed: float = e.vel.length()
+		if speed < 0.6:
+			continue
+		var way: Vector2 = e.vel / speed
+		var a: Vector2 = e.pos2 - way * 0.1
+		var b: Vector2 = e.pos2 + way * (0.2 + e.radius * 0.4)
+		for i in range(2, cable.p.size() - 2, 2):
+			var u := cable.p[i - 2]
+			if u.y > 0.5 or absf(u.x - a.x) > 1.5 or absf(u.z - a.y) > 1.5:
+				continue
+			var v := cable.p[i]
+			var hit = Geometry2D.segment_intersects_segment(a, b, Vector2(u.x, u.z), Vector2(v.x, v.z))
+			# Not the last bit behind his heels: that swings about too much to be fair.
+			if v.y > 0.5 or hit == null or end.distance_to(hit) < 0.9:
+				continue
+			e.fall(e.vel, FALLS[e.type])
+			tripped += 1
+			# The cable is dragged along by the foot, and he feels the tug.
+			cable.wake(maxi(1, i - 8))
+			for k in range(maxi(1, i - 6), mini(cable.p.size() - 1, i + 6)):
+				cable.q[k] -= Vector3(way.x, 0.25, way.y) * 0.07 * (1.0 - absf(k - i + 1) / 7.0)
+			strain = maxf(strain, 0.6)
+			game.sfx.play("cord", -4.0, 0.8)
+			break
 
 # Where the cable itself touches something this big, or INF.
 func _touching(p: Vector2, reach: float) -> Vector2:
@@ -305,6 +363,8 @@ func reaches(p: Vector2) -> bool:
 func reset(p: Vector2) -> void:
 	corners.clear()
 	cable.p.clear()
+	over.clear()
+	_furnish()
 	end = p
 	pulling = false
 	braced = false
@@ -313,6 +373,7 @@ func reset(p: Vector2) -> void:
 
 # Move the robot's end, catching on any corner the cord sweeps over.
 func follow(p: Vector2) -> void:
+	_climb(p)
 	if p.distance_to(end) > 0.0005:
 		var path: Array[Vector2] = [socket]
 		path.append_array(corners)
@@ -347,7 +408,72 @@ func _tighten(path: Array[Vector2]) -> Array[Vector2]:
 	return path.slice(1, path.size() - 1)
 
 func _solids() -> Array:
-	return game.level.walls
+	return _snags if _snags.size() else game.level.walls
+
+func _solid(i: int) -> Rect2:
+	return _poles[i - POLES] if i >= POLES else game.level.walls[i]
+
+# What stands in the room that only the cable minds: thin poles it bends round, and low plates it lies on.
+func _furnish() -> void:
+	_poles.clear()
+	_bumps.clear()
+	var z: Node = game.puzzle
+	for r in z.rings:
+		_poles.append(Rect2(r.p - Vector2(0.06, 0.06), Vector2(0.12, 0.12)))
+	for q in z.pulleys:
+		for x in [-0.75, 0.75]:
+			_poles.append(Rect2(q.p + Vector2(x - 0.07, -0.57), Vector2(0.14, 0.14)))
+	for d in z.sockets:
+		if not d.has("base"):
+			_bumps.append([d.p, 0.34, 0.37])
+			_bumps.append([d.p, 0.66, 0.08])
+	for d in z.cleats:
+		_bumps.append([d.p, 0.75, 0.07])
+	for d in z.plates:
+		_bumps.append([d.p, 1.0, 0.08])
+	if z.pad.has("p"):
+		_bumps.append([z.pad.p, 1.3, 0.11])
+
+# Going over the top of something low takes the cable over with him. It stays across it until the
+# cable has slid off the end or he has gone back round.
+func _climb(p: Vector2) -> void:
+	var walls: Array = game.level.walls
+	for i in walls.size():
+		if game.level.low[i] and not i in over and walls[i] != game.level.GONE and game.level._slab(end, p - end, walls[i].grow(0.2)) <= 1.0:
+			over.append(i)
+	for i in _poles.size():
+		if not i + POLES in over and game.level._slab(end, p - end, _poles[i].grow(GAP + 0.01)) <= 1.0:
+			over.append(i + POLES)
+	if over.size():
+		over = over.filter(func(i: int) -> bool: return _across(i, p))
+	_snags = walls.duplicate()
+	_snags.append_array(_poles)
+	for i in over:
+		_snags[i - POLES + walls.size() if i >= POLES else i] = game.level.GONE
+
+func _across(i: int, p: Vector2) -> bool:
+	var r := _solid(i)
+	if r == game.level.GONE:
+		return false
+	if r.grow(0.25).has_point(p):
+		return true
+	var g := r.grow(GAP)
+	var from := socket
+	for c in corners + ([p] as Array[Vector2]):
+		if game.level._slab(from, c - from, g) <= 1.0:
+			return true
+		from = c
+	for v in cable.p:
+		if r.has_point(Vector2(v.x, v.z)):
+			return true
+	return false
+
+func _top(i: int) -> float:
+	if i >= POLES:
+		return 9.0
+	if game.level.owners[i]:
+		return game.level.owners[i].data.high
+	return 0.66 if game.level.walls[i].size.x < 0.6 else 1.05
 
 # Is b a corner that the cord is really bent round?
 func _holds(a: Vector2, b: Vector2, c: Vector2) -> bool:
@@ -518,17 +644,21 @@ func draw(delta: float, back: Vector3) -> void:
 	var slack := longest() - long
 	var want := 1.0 if (pulling and pull_wait <= 0.0) or braced or game.player.reeling else clampf(1.0 - slack / 6.0, 0.0, 1.0)
 	taut = lerpf(taut, want, minf(1.0, delta * 10.0))
-	if drum:
-		drum.rotation.z = -_time * 9.0 if pulling and pull_wait <= 0.0 else -long * 1.6
 	_run_cable(delta, back)
 	beacon.position = back + Vector3(0, 0.7, 0)
 	beacon.visible = pulling
 	beacon.light_energy = 3.0 + 2.0 * sin(_time * 14.0)
 	var spots := cable.p
-	var count := mini(MOST, spots.size())
+	# The arm carries on from a few points short of the end.
+	var join := maxi(1, spots.size() - 1 - TAIL)
+	game.player.arm.tail = spots.slice(join)
+	_skin.set_shader_parameter("shift", game.player.arm.base_mark)
+	if winch:
+		_run_winch(delta)
+	var count := mini(MOST, join + 1)
 	_links.visible_instance_count = maxi(0, count - 1)
 	var beads := 0
-	var r := float(T.v.cord_thick)
+	var r := T.CABLE
 	var danger := clampf(1.0 - slack / 4.0, 0.0, 1.0)
 	if pulling:
 		danger = 1.0
@@ -536,6 +666,8 @@ func draw(delta: float, back: Vector3) -> void:
 	var calm := Color(0.9, 0.5, 0.12).lerp(Color(0.45, 0.8, 1.0), lock_glow).lerp(Color(1.0, 0.07, 0.03), danger)
 	if live:
 		calm = Color(0.45, 0.85, 1.6) * (2.0 + 2.0 * randf())
+	# Collars of light only when there is something to say. Otherwise it is plain cable.
+	var lit := live or braced or pulling or danger > 0.05 or sick > 0.0
 	# What sleeps has not moved since it was last drawn.
 	var fresh := count != _drawn_size or r != _drawn_thick
 	var from := 0 if fresh else maxi(0, mini(_drawn, cable.awake) - 2)
@@ -543,7 +675,7 @@ func draw(delta: float, back: Vector3) -> void:
 	_drawn_size = count
 	_drawn_thick = r
 	for k in count - 1:
-		var bead := k % 6 == 3 and beads < MOST / 4
+		var bead := k % 6 == 3 and beads < MOST / 4 and lit
 		if k < from and not bead:
 			continue
 		var a := spots[k]
@@ -553,8 +685,9 @@ func draw(delta: float, back: Vector3) -> void:
 		var x := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
 		var y := d.cross(x)
 		# Pieces overlap a little, so bends stay closed.
+		_links.set_instance_custom_data(k, Color((join - k - 1) * cable.seg / 1.08, far * 1.12 / 1.08, 0.0))
 		_links.set_instance_transform(k, Transform3D(Basis(x * r, d * far * 1.12, -y * r), a + d * far * 0.5))
-		if bead:
+		if bead and lit:
 			# Pulses of power run out from the base.
 			var pulse := pow(maxf(0.0, sin(k * 0.22 - _time * (5.0 + danger * 7.0))), 6.0)
 			_beads.set_instance_transform(beads, Transform3D(Basis(x * r, d, -y * r), a + d * far * 0.5))
@@ -570,11 +703,15 @@ func _run_cable(delta: float, back: Vector3) -> void:
 	cable.steps = 16 if light else 24
 	cable.bend = float(T.v.cord_stiff)
 	cable.friction = float(T.v.cord_floor)
-	var long := used()
-	var high := 0.75 if socket.is_equal_approx(game.level.room.BASE) else 0.35
-	if cable.p.size() < 3 or cable.seg != seg or cable.start.distance_to(Vector3(socket.x, high, socket.y)) > 0.1 or cable.end.distance_to(back) > 2.5:
+	# Up one side and down the other of what it lies across.
+	var long := used() + over.size() * 1.3
+	var home := socket.is_equal_approx(game.level.room.BASE)
+	var high := 0.72 if home else 0.35
+	var from_ := reel.base if home and reel.base != Vector3.ZERO else Vector3(socket.x, high, socket.y)
+	if cable.p.size() < 3 or cable.seg != seg or cable.start.distance_to(from_) > 0.5 or cable.end.distance_to(back) > 2.5:
 		cable.seg = seg
 		_relay(back, high)
+	cable.start = from_
 	cable.end = back
 	var tight: bool = pulling or braced or game.player.reeling or longest() - long < 0.4
 	# Take up slack once a good deal lies about. Pull it all in when it has to be tight.
@@ -586,7 +723,10 @@ func _run_cable(delta: float, back: Vector3) -> void:
 			_winding = false
 		goal = long * 1.1 + 1.9
 	var over := cable.excess()
-	if over > 0.04:
+	if over > 0.04 and cable.length() > long * 1.03 + 0.6 and cable.slide():
+		for i in mini(4, int(over / cable.seg)):
+			cable.slide()
+	elif over > 0.04:
 		cable.wind(minf(over, 32.0 * delta))
 		_snug = long
 	elif (tight or _winding) and absf(long - _snug) > 0.08 and cable.length() > goal + 0.05:
@@ -609,12 +749,27 @@ func _run_cable(delta: float, back: Vector3) -> void:
 		relaid += 1
 		_relay(back, high)
 
+# The base winch turns with what goes out. Its drum shows the share that is left.
+func _run_winch(delta: float) -> void:
+	if socket.is_equal_approx(game.level.room.BASE):
+		reel.left = 17.0 * clampf(1.0 - cable.length() / maxf(longest() * 1.1, 1.0), 0.04, 1.0)
+	reel.base_mark = game.player.arm.base_mark + (cable.p.size() - 1 - TAIL) * cable.seg / 1.08
+	reel.base_tension = 1.0 if longest() - used() < 0.4 else 0.0
+	winch.arm = reel
+	winch.drive(delta)
+
 func _relay(back: Vector3, high: float) -> void:
 	_wrong = 0.0
 	var path: Array[Vector2] = [socket]
 	path.append_array(corners)
 	path.append(Vector2(back.x, back.z))
-	cable.lay_path(path, high, back.y, used() * 1.04 + 0.4)
+	cable.lay_path(path, high, back.y, used() * 1.04 + 0.4 + over.size() * 1.5)
+	for i in over:
+		if i < POLES:
+			for k in range(1, cable.p.size() - 1):
+				if _solid(i).grow(0.1).has_point(Vector2(cable.p[k].x, cable.p[k].z)):
+					cable.p[k].y = maxf(cable.p[k].y, _top(i) + Rope.RADIUS)
+		cable.q = cable.p.duplicate()
 	# Let it settle where it was laid, out of sight.
 	_floors()
 	for i in 4:
@@ -633,19 +788,27 @@ func _boxes() -> Array:
 	for w: Rect2 in _solids():
 		if w != game.level.GONE and area.intersects(w):
 			found.append([w.grow(0.04), 9.0])
+	for i in over:
+		if i < POLES:
+			found.append([_solid(i).grow(0.04), _top(i) + Rope.RADIUS])
 	for e in game.enemies:
 		if e.type == "barrel" and not e.dead and not e.grabbed and area.has_point(e.pos2):
 			found.append([Rect2(e.pos2 - Vector2(0.4, 0.4), Vector2(0.8, 0.8)), 1.1])
 	return found.slice(0, 62)
 
 func _floors() -> void:
-	if game.level.gaps.is_empty():
+	if game.level.gaps.is_empty() and _bumps.is_empty():
 		cable.floors.clear()
 		return
 	var n := cable.p.size()
 	cable.floors.resize(n)
 	for i in range(0 if n != _drawn_size else cable.awake, n):
-		cable.floors[i] = -1.1 if game.level.gap_at(Vector2(cable.p[i].x, cable.p[i].z)) else Rope.RADIUS
+		var at := Vector2(cable.p[i].x, cable.p[i].z)
+		var high := -1.1 if game.level.gap_at(at) else Rope.RADIUS
+		for b in _bumps:
+			if at.distance_squared_to(b[0]) < b[1] * b[1]:
+				high = maxf(high, b[2] + Rope.RADIUS)
+		cable.floors[i] = high
 
 # A dragged cable pushes barrels along.
 func _shove(delta: float) -> void:

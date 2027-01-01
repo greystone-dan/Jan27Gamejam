@@ -52,13 +52,12 @@ const GROUPS := [
 	]],
 	["Cable", [
 		["cord_length", 27.0, "Cable length (metres)", 8.0, 80.0, 1.0],
-		["cord_thick", 0.048, "Cable thickness (the club too)", 0.015, 0.1, 0.002],
 		["cord_stiff", 0.3, "Cable stiffness", 0.0, 1.0, 0.05],
 		["cord_floor", 7.0, "How much it drags on the floor", 0.0, 20.0, 0.5],
 		["cord_drag", 0.5, "How much the cable slows you", 0.0, 1.5, 0.05],
 		["cord_give", 2.5, "Slowing before it pulls tight", 0.0, 8.0, 0.25],
 		["cord_dash", 0.6, "Dash strength while plugged in", 0.2, 1.0, 0.05],
-		["self_reel", 10.0, "Reeling yourself in (X)", 2.0, 25.0, 0.5],
+		["self_reel", 10.0, "Reeling yourself in (Q)", 2.0, 25.0, 0.5],
 		["brace_pace", 0.65, "Speed while it is locked (Z)", 0.2, 1.0, 0.05],
 		["live_time", 5.0, "Seconds of live cable (G)", 1.0, 30.0, 0.5],
 		["live_rest", 5.0, "Seconds to recharge it", 0.5, 30.0, 0.5],
@@ -66,22 +65,25 @@ const GROUPS := [
 		["cleat_turn", 135.0, "Wrap needed on a cleat (degrees)", 90.0, 700.0, 10.0],
 		["cord_shock", 22.0, "Damage from a tight cable", 0.0, 100.0, 2.0],
 		["cord_prize", 3.0, "Cable won per room cleared", 0.0, 15.0, 1.0],
-		["throw_power", 1.0, "How hard you throw the line", 0.4, 2.0, 0.05],
-		["throw_reach", 11.0, "How far the line reaches", 4.0, 25.0, 0.5],
-		["whip_length", 1.8, "Club length (V)", 1.0, 4.0, 0.1],
+		["throw_reach", 9.0, "How far you can throw the loop", 4.0, 14.0, 0.5],
+		["throw_feel", 1.0, "Throw feel: 1 heavy, 2 snap, 3 heavy auto (Y)", 1.0, 3.0, 1.0],
+		["throw_speed", 20.0, "How fast a full throw flies", 8.0, 40.0, 1.0],
+		["haul_speed", 12.0, "How fast it winds in what you caught", 4.0, 30.0, 1.0],
+		["throw_help", 1.0, "How much the throw helps you aim", 0.0, 2.0, 0.1],
+		["throw_pull", 520.0, "Mouse distance for a full pull", 200.0, 900.0, 20.0],
+		["throw_catch", 1.1, "How wide a throw catches", 0.3, 3.0, 0.1],
+		["club_length", 1.44, "Club length", 0.8, 3.0, 0.02],
 		["whip_time", 0.2, "Seconds per swing", 0.08, 0.8, 0.02],
 		["whip_hurt", 48.0, "Club damage", 0.0, 200.0, 2.0],
 		["whip_shove", 15.0, "Club knockback", 0.0, 50.0, 1.0],
 		["slam_wide", 1.7, "Slam shockwave size", 0.5, 5.0, 0.1],
 		["club_step", 1.0, "Step into each blow", 0.0, 3.0, 0.1],
 		["club_trail", 1.0, "Swing trail", 0.0, 4.0, 0.1],
-		["launch_reach", 16.0, "Launcher range (F)", 6.0, 30.0, 1.0],
-		["launch_wait", 0.6, "Seconds between launches", 0.1, 3.0, 0.1],
 		["grip_time", 5.0, "Seconds you can hold something", 1.0, 20.0, 0.5],
 		["carry_pace", 0.75, "Speed while holding it", 0.2, 1.0, 0.05],
-		["fling_speed", 24.0, "How hard you throw it", 8.0, 50.0, 1.0],
+		["fling_speed", 20.0, "How hard you throw it", 8.0, 50.0, 1.0],
 		["fling_hurt", 70.0, "Damage when it lands", 0.0, 300.0, 5.0],
-		["zip_speed", 15.0, "Winching to a hook (X)", 4.0, 35.0, 1.0],
+		["zip_speed", 11.5, "Winching to a hook (Q)", 4.0, 35.0, 1.0],
 		["tow_speed", 2.4, "Dragging heavy things", 0.5, 8.0, 0.1],
 		["cord_bite", 5.0, "Damage when something chews it", 0.0, 30.0, 1.0],
 		["chewers", 0.4, "Scrappers that go for the cable", 0.0, 1.0, 0.05],
@@ -203,6 +205,8 @@ const PRESETS := {
 		"enemy_damage": 2.5, "enemy_bullet": 45.0, "enemy_miss": 4.0, "enemy_warn": 0.7},
 }
 const SLOTS := 3
+# One cable, one thickness, from the base to his head. The arm's wheels are cut to fit it.
+const CABLE := 0.036
 
 static var defaults := _starting()
 static var v: Dictionary = defaults.duplicate()

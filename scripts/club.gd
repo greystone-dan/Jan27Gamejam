@@ -2,17 +2,21 @@ extends Node3D
 # The melee weapon: the end of your own cable folded in half and gripped like a club.
 # The blows are whole-body keyframes in combo.gd: no physics. The far end of the club follows the
 # fist's path a moment later, so it drags behind the swing and whips through.
-# One button. Tap for the chain: forehand, backhand, uppercut, leaping smash. Hold instead for the
-# heavy blow at that point in the chain: a charged wrecking blow, a shoulder ram, a whirlwind that
-# keeps turning while you hold. Tap out of a dash to lunge, and in the air to dive.
+# The cable itself is drawn by the rope arm (arm.gd), which asks lay() where the club is.
+# Click for the light string. Hold and drag, then let go, for a heavy blow that goes the way you
+# dragged: up lifts, down smashes, sideways sweeps. Hold still to charge a thrust. Block is its own
+# button; a dodge is the dash. Waiting a beat between clicks branches the string.
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
 const S := preload("res://scripts/surface.gd")
 const Combo := preload("res://scripts/combo.gd")
-# Held this long, a press becomes the heavy blow.
-const HOLD := 0.17
-const N := 33
-const BANDS := [0.14, 0.55]
+# Held still this long, a press becomes a charged thrust.
+const HOLD := 0.28
+# A drag this far, as a share of the screen's height, picks a heavy blow.
+const DRAG := 0.07
+# A block raised this recently turns a hit into a parry.
+const PARRY := 0.22
+const N := 48 # as many points as the arm's loop has
 
 var game: Node
 var combo := Combo.new()
@@ -23,11 +27,14 @@ var travel := 0.0
 # This frame's blow, from combo.step().
 var ev := {}
 var held := 0.0
+# Seconds left in which a click answers a parry or a late dodge.
+var counter := 0.0
+var blocked_for := 0.0
+var _aim_at_press := Vector2(0, -1)
 var charge := 0.0
 # This blow began in the air.
 var falling := false
 var landed := false
-var _before := ""
 var _pressed := false
 var _swung := false
 var struck := []
@@ -39,49 +46,12 @@ var hand := Vector3.ZERO
 var _led: Array = []
 var _now := 0.0
 const LAG := 0.035
-var _strands: MultiMesh
 var _hand_was := Vector3.ZERO
-var _bands: Array[Node3D] = []
-var _head: Node3D
 var _lamp: OmniLight3D
-var _glow: StandardMaterial3D
 var _trail: ImmediateMesh
 var _past: Array = []
 
 func _ready() -> void:
-	var rubber := StandardMaterial3D.new()
-	rubber.albedo_color = Color(0.022, 0.022, 0.025)
-	rubber.roughness = 0.32
-	rubber.metallic_specular = 0.75
-	rubber.rim_enabled = true
-	rubber.rim = 0.5
-	var hose := CylinderMesh.new()
-	hose.top_radius = 1.0
-	hose.bottom_radius = 1.0
-	hose.height = 1.0
-	hose.radial_segments = 10
-	hose.rings = 1
-	hose.material = rubber
-	_strands = MultiMesh.new()
-	_strands.transform_format = MultiMesh.TRANSFORM_3D
-	_strands.mesh = hose
-	_strands.instance_count = N - 1
-	var n := MultiMeshInstance3D.new()
-	n.multimesh = _strands
-	n.custom_aabb = AABB(Vector3(-40, -6, -40), Vector3(80, 16, 80))
-	add_child(n)
-	var iron := S.worn("club_iron", Color(0.3, 0.3, 0.3), 0.8, 0.35, {"rust": 0.5, "scuffs": 1.0, "scale": 3.0, "carried": true})
-	_glow = B.mat(Color(0.2, 0.08, 0.02), 0, 1, Color(1.0, 0.45, 0.1), 2.0)
-	# Two thin straps keep the halves together. Nothing on it is wider than the cable needs.
-	for i in BANDS.size():
-		var band := Node3D.new()
-		add_child(band)
-		B.box(band, Vector3(0.18, 0.03, 0.1), iron)
-		_bands.append(band)
-	# The same lit collar the cable has, round the fold.
-	_head = Node3D.new()
-	add_child(_head)
-	B.tube(_head, 0.055, 0.055, 0.05, _glow, Vector3.ZERO, Vector3(0, 0, PI / 2), 10)
 	_lamp = B.lamp(self, Color(1.0, 0.5, 0.2), 0.0, 2.6, Vector3.ZERO)
 	_trail = ImmediateMesh.new()
 	var m := B.unshaded(Color(1, 1, 1, 0.99), true)
@@ -108,38 +78,66 @@ func stow() -> void:
 	travel = 0.0
 	ev = {}
 	_pressed = false
+	counter = 0.0
 	p.resize(0)
 	_past.clear()
 	_trail.clear_surfaces()
 
-func control(tapped: bool, down: bool, delta: float) -> void:
+func control(tapped: bool, down: bool, delta: float, drag := Vector2.ZERO, block := false) -> void:
 	travel = 0.0
 	held = held + delta if down else 0.0
+	counter = maxf(0.0, counter - delta)
 	var who: Node3D = game.player
-	if not busy() and not tapped:
+	block = block and not who.air
+	blocked_for = blocked_for + delta if block else 0.0
+	if not busy() and not tapped and not block:
 		return
 	delta *= 0.2 / maxf(0.05, float(T.v.whip_time))
+	var queue := tapped
 	if tapped:
-		_before = combo.move if combo.busy() else ""
 		_pressed = true
+		_aim_at_press = _toward()
+		var now: String = combo.move
 		if who.air:
 			_begin("dive")
-			tapped = false
-	# A press that is still down was meant as the heavy blow.
-	if _pressed and held > HOLD and not who.air:
+			_pressed = false
+			queue = false
+		elif now == "block" or now == "parry":
+			_begin("ram")
+			queue = false
+		elif counter > 0.0:
+			counter = 0.0
+			_begin("lunge")
+			queue = false
+		elif now in ["l1", "l2"] and combo.t > float(combo.MOVES[now].cancel) + 0.2:
+			# A beat late: the string branches.
+			_begin("whirl" if now == "l1" else "upper")
+			queue = false
+	# Still held: a drag, or holding still, turns the press into a heavy blow.
+	if _pressed and down and not who.air:
+		var far: float = game.get_viewport().get_visible_rect().size.y * DRAG
+		if drag.length() > far:
+			_pressed = false
+			_wind_up(_heavy_for(drag))
+			queue = false
+		elif held > HOLD and combo.move != "lunge":
+			_wind_up("lunge")
+			queue = false
+	elif not down:
 		_pressed = false
-		var heavy: String = combo.MOVES[_before].next.get("h", "heavy") if _before != "" else "heavy"
-		if combo.move == _before and _before != "":
-			combo.step(0.0, false, true, true)
-		elif combo.move != heavy:
-			_begin(heavy)
-	if not down:
-		_pressed = false
+	# Up goes the guard, unless a blow is already on its way.
+	if block and not combo.swinging() and not combo.move in ["block", "parry", "ram"] and not combo.move.begins_with("dodge"):
+		_begin("block")
+		combo.waiting = true
+		queue = false
+	if combo.move == "block":
+		face = who.aim.normalized()
 	# A dive waits for the floor.
 	if combo.move == "dive" and who.air and combo.t + delta > 0.27:
 		combo.t = 0.27 - delta
-	combo.hold_guard = 0.9 if who.vel.length() < 0.5 and not who.air else 0.0
-	ev = combo.step(delta, tapped, false, down, false, tapped and who.dash_time > 0.0)
+	combo.hold_guard = 0.9 if who.vel.length() < 0.5 and not who.air and not combo.move.begins_with("dodge") and combo.move != "block" else 0.0
+	var keep: bool = block if combo.move == "block" else down
+	ev = combo.step(delta, queue, false, keep, false, queue and who.dash_time > 0.0)
 	if ev.started != "":
 		_started(ev.started)
 	if ev.again:
@@ -149,13 +147,81 @@ func control(tapped: bool, down: bool, delta: float) -> void:
 	if combo.move == "":
 		stow()
 		return
-	visible = true
+	visible = not combo.move.begins_with("dodge")
 	if ev.hit and not _swung:
 		_swung = true
 		game.sfx.play("dash", -3.0, 0.55 if ev.kind in ["slam", "spin"] else 0.85, 0.08)
 		game.sfx.play("cord", -9.0, 0.8, 0.1)
 	if not who.air:
 		travel = _room_ahead(float(ev.travel) * float(T.v.club_step))
+
+# Which heavy blow a drag asks for. Sideways goes the way it looks on screen.
+func _heavy_for(drag: Vector2) -> String:
+	if absf(drag.y) >= absf(drag.x):
+		return "upper" if drag.y < 0.0 else "heavy"
+	var screen_right := Vector2.RIGHT.rotated(game._turn())
+	var his_right := Vector2(-_aim_at_press.y, _aim_at_press.x)
+	var right := drag.x > 0.0
+	if his_right.dot(screen_right) < -0.3:
+		right = not right
+	return "sweep_r" if right else "sweep_l"
+
+# Start a blow that stays cocked until the button comes up.
+func _wind_up(to: String) -> void:
+	_begin(to)
+	combo.waiting = true
+	face = _aim_at_press
+
+# The dash: lean into it, whichever way it goes.
+func dodge(way: Vector2) -> void:
+	var ahead: Vector2 = game.player.aim.normalized()
+	var turn := ahead.angle_to(way)
+	var to := "dodge_f"
+	if absf(turn) > PI * 0.75:
+		to = "dodge_b"
+	elif absf(turn) > PI * 0.25:
+		to = "dodge_r" if turn > 0.0 else "dodge_l"
+	_pressed = false
+	_begin(to)
+	face = ahead
+	visible = false
+
+# Something swung at him mid-dash. The next click answers it.
+func dodged() -> void:
+	if counter <= 0.0:
+		counter = 1.0
+		game.hud.say("DODGED", 0.7)
+		game._freeze(110)
+
+# A hit coming in from `dir`. True if the guard dealt with it.
+func guard(amount: float, dir: Vector2) -> bool:
+	if not combo.move in ["block", "parry"] or face.dot(-dir) < 0.2:
+		return false
+	var who: Node3D = game.player
+	var at: Vector3 = who.position + Vector3(face.x * 0.7, 1.0, face.y * 0.7)
+	var parry := blocked_for <= PARRY or combo.move == "parry"
+	game.fx.spray(at, Vector3(face.x, 0.4, face.y), Color(1.0, 0.85, 0.5), 22 if parry else 10, 11.0, 0.7, 0.25)
+	game.fx.light(at, Color(1.0, 0.8, 0.55), 4.0 if parry else 2.0, 4.0, 0.09)
+	game.sfx.play("clank", 0.0, 1.3 if parry else 0.8)
+	if parry:
+		who.invuln = 0.5
+		counter = 1.2
+		game.hud.say("PARRY", 0.7)
+		game._freeze(130)
+		_begin("parry")
+		for e in game.enemies:
+			var to: Vector2 = e.pos2 - who.pos2
+			if not e.dead and to.length() < 2.6 + e.radius and face.dot(to.normalized()) > 0.2:
+				e.trip()
+				e.flinch = to.normalized() * 0.55
+				e.push += to.normalized() * 7.0 / e.mass
+	else:
+		who.invuln = 0.35
+		who.push += dir * 3.5
+		if not game.god:
+			who.hp = maxf(1.0, who.hp - amount * 0.15 * float(T.v.enemy_damage))
+		game.camera_kick(dir * 0.25, 0.25)
+	return true
 
 func _begin(to: String) -> void:
 	var fresh := {"started": ""}
@@ -168,7 +234,7 @@ func _started(to: String) -> void:
 	landed = false
 	falling = game.player.air
 	face = _toward()
-	if to in ["heavy", "whirl"]:
+	if to in ["heavy", "whirl", "sweep_r", "sweep_l"]:
 		game.sfx.play("servo", -8.0, 0.7)
 		game.sfx.play("cord", -6.0, 0.6)
 
@@ -194,7 +260,14 @@ func _room_ahead(far: float) -> float:
 	for e in game.enemies:
 		var to: Vector2 = e.pos2 - game.player.pos2
 		if not e.dead and absf(face.angle_to(to)) < 0.7:
-			far = minf(far, maxf(0.0, to.length() - e.radius - 0.6))
+			far = minf(far, maxf(0.0, to.length() - e.radius - 0.85))
+	# Nor does he step off an edge.
+	if not game.player.air:
+		var s := 0.0
+		while s < far + 0.5:
+			s += 0.15
+			if game.level.gap_at(game.player.pos2 + face * s):
+				return maxf(0.0, s - 0.65)
 	return far
 
 # The pose for robot_body.gd.
@@ -204,56 +277,45 @@ func pose() -> Dictionary:
 func lift() -> float:
 	return 0.0 if game.player.air else combo.lift()
 
-# The club is the cable folded in half, so it is exactly as thick as the cable. The clamps and plug grow to fit.
-func _fat() -> float:
-	return float(T.v.cord_thick) / 0.042
-
 func reach() -> float:
-	return float(T.v.whip_length)
+	return float(T.v.club_length)
 
-# 0 at the fist, 1 at the fold.
-func _out(i: int) -> float:
-	return 1.0 - absf(float(i) / (N - 1) * 2.0 - 1.0)
-
-func _place(i: int, dir: Vector3) -> Vector3:
-	var a := _out(i)
-	var across := dir.cross(Vector3.UP)
-	across = across.normalized() if across.length() > 0.05 else Vector3(-face.y, 0, face.x)
-	# The halves lie side by side, touching, and open a little just before the fold.
-	var wide := float(T.v.cord_thick) * (1.04 + 0.35 * smoothstep(0.7, 0.9, a)) * sqrt(maxf(0.0, 1.0 - pow(a, 12.0)))
-	return hand + dir * (a * reach() - 0.12) + across * wide * (-1.0 if i < N / 2 else 1.0)
-
-# Put the club in the fist, once the body has been posed.
-func follow(delta: float, body: Node3D) -> void:
-	if not busy():
-		return
-	hand = body.hand().origin
-	var dir := Vector3(face.x * 0.75 - face.y * 0.35, -0.55, face.y * 0.75 + face.x * 0.35).normalized()
-	var swung: Vector3 = body.club_dir(combo.rig(), body.model.global_rotation.y)
-	dir = dir.slerp(swung, combo.weight) if dir.dot(swung) > -0.99 else swung
+# Where the cable of the club is now. It points where the fist does, but the far end comes along
+# a moment later.
+func lay(arm: Node3D, delta: float) -> PackedVector3Array:
+	hand = arm.fist()
+	var dir: Vector3 = arm.along()
 	_now += delta
-	if p.size() == 0 or p[0].distance_to(hand) > 3.0:
+	if p.size() != N or _led.is_empty() or p[0].distance_to(hand) > 3.0:
 		_led.clear()
 		p.resize(N)
 		v.resize(N)
 		for i in N:
-			p[i] = _place(i, dir)
+			p[i] = arm.stiff(i)
 	_led.push_front([_now, dir])
 	while _led.size() > 2 and _now - _led[-2][0] > LAG * 1.5:
 		_led.pop_back()
 	was = p.duplicate()
 	for i in N:
-		var far := _out(i)
+		var far: float = arm.far(i)
 		var trail := _late(far * far * LAG)
 		# It drags behind, but never so far that it bows into a hoop.
 		var off := trail.angle_to(dir)
 		if off > 0.4 * far and off < 3.1:
 			trail = dir.slerp(trail, 0.4 * far / off)
-		var at := _place(i, trail)
+		var at: Vector3 = arm.stiff(i)
+		if off > 0.001 and off < 3.1:
+			at = hand + Quaternion(dir, trail) * (at - hand)
 		# It lies on whatever it comes down on.
-		at.y = maxf(at.y, game.level.top_at(Vector2(at.x, at.z)) + float(T.v.cord_thick))
+		at.y = maxf(at.y, game.level.top_at(Vector2(at.x, at.z)) + T.CABLE)
 		p[i] = at
 		v[i] = (at - was[i]) / maxf(delta, 0.001)
+	return p
+
+# What it meets, once the body and the arm have been posed.
+func follow(delta: float) -> void:
+	if not busy() or p.size() != N:
+		return
 	if ev.get("hit", false):
 		_hit()
 	if ev.get("slam", false):
@@ -289,7 +351,7 @@ func _hit() -> void:
 			if e.pos2.distance_to(mine) < e.radius + 0.75:
 				_club(e, ((e.pos2 - mine).normalized() * 0.5 + face).normalized(), Vector3(e.pos2.x, 1.0, e.pos2.y))
 			continue
-		for i in range(5, N - 5):
+		for i in range(7, N - 7):
 			if v[i].length() < 3.0 or p[i].y > e.height + 1.7:
 				continue
 			var at := Vector2(p[i].x, p[i].z)
@@ -337,13 +399,14 @@ func _slam(at: Vector2, heading: Vector2) -> void:
 
 func _club(e: Node, way: Vector2, at: Vector3) -> void:
 	struck.append(e)
-	var heavy: bool = ev.kind in ["slam", "launch", "ram", "spin"] or charge > 0.5
+	var heavy: bool = ev.kind in ["slam", "launch", "ram", "spin"] or charge > 0.5 or float(ev.dmg) >= 45.0
 	game._hit_enemy(e, {"d": way, "dmg": _hurt(), "f": float(T.v.whip_shove) * (0.6 + float(ev.shove) / 15.0)}, -1, at)
 	if not e.dead:
 		if heavy:
 			e.trip()
 		else:
-			e.stagger = maxf(e.stagger, 0.5)
+			e.stagger = maxf(e.stagger, 0.7)
+	e.flinch = way * (0.55 if heavy else 0.38)
 	game.fx.spray(at, Vector3(way.x, 0.4, way.y), Color(1.0, 0.8, 0.45), 16, 13.0, 0.6, 0.25)
 	game.fx.light(at, Color(1.0, 0.75, 0.45), 3.5, 5.0, 0.07)
 	game.sfx.play("clank", 0.0, 0.6, 0.1)
@@ -351,7 +414,7 @@ func _club(e: Node, way: Vector2, at: Vector3) -> void:
 	game.camera_kick(way * 0.3, 0.3)
 	# A light cut only catches on the first thing it meets, so mashing stays quick.
 	if heavy or struck.size() == 1:
-		game._freeze(95 if heavy else 40)
+		game._freeze(140 if heavy else 80)
 	if live():
 		game.arc_from(e, _hurt() * 0.5)
 
@@ -373,26 +436,8 @@ func _remember(_delta: float) -> void:
 func draw() -> void:
 	if not busy() or p.size() == 0:
 		return
-	var r := float(T.v.cord_thick)
-	var fat := Vector3(_fat(), 1.0, _fat())
-	for i in N - 1:
-		var d := p[i + 1] - p[i]
-		var far := maxf(d.length(), 0.01)
-		d /= far
-		var x := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
-		_strands.set_instance_transform(i, Transform3D(Basis(x * r, d * far * 1.15, -d.cross(x) * r), p[i] + d * far * 0.5))
-	for k in BANDS.size():
-		var at: float = BANDS[k] * (N / 2)
-		var i := int(at)
-		var a := p[i].lerp(p[i + 1], at - i)
-		var b := p[N - 1 - i].lerp(p[N - 2 - i], at - i)
-		_bands[k].transform = _frame((a + b) / 2.0, b - a, p[i + 1] - p[i]).scaled_local(fat)
-	var end := N / 2
-	_head.transform = _frame(tip(), p[end + 3] - p[end - 3], tip() - (p[end - 3] + p[end + 3]) / 2.0).scaled_local(fat)
 	var hot := live()
 	var tone := Color(0.5, 0.8, 1.0) if hot else Color(1.0, 0.45, 0.1)
-	_glow.emission = tone
-	_glow.emission_energy_multiplier = 2.0 + charge * 8.0 + (5.0 if hot else 0.0)
 	_lamp.position = tip() + Vector3.UP * 0.15
 	_lamp.light_color = tone
 	_lamp.light_energy = 0.5 + charge * 1.6 + (2.0 * randf() if hot else 0.0)

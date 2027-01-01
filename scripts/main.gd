@@ -20,6 +20,7 @@ const Club := preload("res://scripts/club.gd")
 const Hook := preload("res://scripts/hook.gd")
 const HOME := Vector2(-2, -11.4)
 const Surface := preload("res://scripts/surface.gd")
+const Vhs := preload("res://scripts/vhs.gd")
 
 var world: Node3D
 var level: Node3D
@@ -52,6 +53,7 @@ var pad_aim := Vector2(0, -1)
 var pressed := {}
 var bot: Callable
 var env: Environment
+var vhs: CanvasLayer
 
 # Sandbox switches, set from the panel or the keyboard.
 var still := false
@@ -84,6 +86,24 @@ var simple := false
 var bare: Node3D
 var fill_light: DirectionalLight3D
 var stick_was := Vector2.ZERO
+# The slingshot: where the mouse was when you took hold, and how far you have pulled since.
+var FULL_PULL: float:
+	get:
+		return float(T.v.throw_pull)
+# Off: the loop goes where the mouse points. On: drag back from him, like a slingshot.
+var drag_throw := false
+var pull_age := 0
+var pressed_at := Vector2.ZERO
+var far_kept := 7.0
+var aim_pressed := Vector2.ZERO
+var pull_from := Vector2.ZERO
+var pulled := Vector2.ZERO
+var pulling_back := false
+# The cable button did something else this time, such as plugging in.
+var cable_spent := false
+# After a throw you go on facing that way until the mouse moves again.
+var aim_kept := Vector2.ZERO
+var aim_moved := 0.0
 var hook: Node3D
 var club: Node3D
 var slow_time := 0.0
@@ -116,6 +136,8 @@ func _ready() -> void:
 	touch = Touch.new()
 	touch.game = self
 	add_child(touch)
+	vhs = Vhs.new()
+	add_child(vhs)
 	_start()
 
 func _environment() -> void:
@@ -181,8 +203,10 @@ func apply_graphics() -> void:
 	if is_instance_valid(bare):
 		bare.visible = plain
 	for n in level.room.get_children() + level.covers:
-		if n is Node3D and n != level.room.drum:
+		if n is Node3D and n != level.room.winch:
 			n.visible = not plain
+	level.room.plain = plain
+	vhs.spare(plain)
 	hud.screen_rect.visible = not plain
 	env.adjustment_enabled = not plain
 	# On a sharp phone screen the 3D picture is drawn smaller and stretched.
@@ -227,6 +251,12 @@ func apply_look() -> void:
 	player.torch.spot_angle = T.v.torch_wide
 	player.torch.light_volumetric_fog_energy = T.v.torch_beam
 	hud.screen.set_shader_parameter("edges", T.v.edges)
+	# The liminal look wants flat, sickly light and a haze, not deep black.
+	var washed: bool = vhs.repaints_room()
+	env.ambient_light_color = Color(0.62, 0.56, 0.32) if washed else Color(0.2, 0.36, 0.42)
+	env.ambient_light_energy += 0.5 if washed else 0.0
+	env.volumetric_fog_albedo = Color(0.75, 0.7, 0.45) if washed else Color(0.62, 0.68, 0.7)
+	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Color(0.05, 0.07, 0.1)
 
 func _start() -> void:
 	if world:
@@ -256,8 +286,9 @@ func _start() -> void:
 	level = Level.new()
 	level.fx = fx
 	level.layout = room_name
-	level.gaps = Puzzle.ROOMS[room_name].get("gaps", [])
-	level.extra = Puzzle.ROOMS[room_name].get("covers", [])
+	level.mood = Puzzle.data(room_name).get("mood", {})
+	level.gaps = Puzzle.data(room_name).get("gaps", [])
+	level.extra = Puzzle.data(room_name).get("covers", [])
 	world.add_child(level)
 	player = Player.new()
 	player.game = self
@@ -276,7 +307,7 @@ func _start() -> void:
 	cord = Cord.new()
 	cord.game = self
 	cord.socket = level.room.BASE
-	cord.drum = level.room.drum
+	cord.winch = level.room.winch
 	world.add_child(cord)
 	player.pos2 = HOME
 	cord.reset(HOME)
@@ -291,7 +322,7 @@ func _start() -> void:
 	hud.game = self
 	add_child(hud)
 	apply_graphics()
-	for foe in Puzzle.ROOMS[room_name].get("foes", []):
+	for foe in Puzzle.data(room_name).get("foes", []):
 		_spawn(foe[0], foe[1])
 	if room_name != "arena":
 		return
@@ -322,7 +353,7 @@ func go_to_room(name: String) -> void:
 	room_name = name
 	set_waves(false)
 	rebuild()
-	hud.say(Puzzle.ROOMS[name].name.to_upper(), 2.0)
+	hud.say(Puzzle.data(name).name.to_upper(), 2.0)
 
 # The lift carries you on. The first time through a room, the base winch gets more cable.
 func clear_room() -> void:
@@ -335,10 +366,22 @@ func clear_room() -> void:
 		hud.say("ROOM CLEARED   +%d M OF CABLE" % int(T.v.cord_prize), 3.0)
 
 func next_room() -> void:
+	var was := room_name
 	var i: int = Puzzle.ORDER.find(room_name) + 1
+	if was == Puzzle.Levels.ORDER[-1]:
+		go_to_room("arena")
+		hud.say("THAT IS THE DEMO. THANKS FOR PLAYING", 7.0)
+		return
 	go_to_room(Puzzle.ORDER[i % Puzzle.ORDER.size()])
 	if i == Puzzle.ORDER.size():
 		hud.say("ALL CABLE ROOMS DONE", 3.0)
+
+# From the title card.
+func start_at(name: String) -> void:
+	if name != room_name:
+		panel_open = false
+		go_to_room(name)
+	connect_link()
 
 # The tight cable catches something: trips it, burns it, and can take a limb off.
 func zap(e: Node, at: Vector2) -> void:
@@ -519,7 +562,22 @@ func use_line() -> void:
 	if puzzle.near_socket.size() and cord_on and hook.state != "held":
 		puzzle.plug()
 	else:
-		pressed["launch"] = true
+		return
+	cable_spent = true
+
+# The next way the throw can feel.
+func next_feel() -> void:
+	T.v.throw_feel = fmod(float(T.v.throw_feel), float(Hook.FEELS.size())) + 1.0
+	T.save()
+	var now: Dictionary = hook.feel()
+	hud.say("THROW: %s\n%s" % [now.name, now.about], 2.2)
+	sfx.play("click", -4.0, 1.2)
+
+func _cable_down() -> bool:
+	var down: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON1) or Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON2) or Input.is_physical_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER) or touch.held("throw")
+	if not down:
+		cable_spent = false
+	return down and not cable_spent
 
 func touch_button(what: String) -> void:
 	if what == "menu":
@@ -560,11 +618,20 @@ func _input(event: InputEvent) -> void:
 
 	if key == KEY_L:
 		toggle("simple")
+	if key == KEY_Y:
+		next_feel()
+	if key == KEY_P:
+		vhs.next()
+		apply_look()
 	if mode == "title":
 		if click and event.device == InputEvent.DEVICE_ID_EMULATION:
 			touch.active = true
-		if (click and event.button_index == MOUSE_BUTTON_LEFT) or pad == JOY_BUTTON_A or key == KEY_ENTER:
-			connect_link()
+		if pad == JOY_BUTTON_A or key == KEY_ENTER or key == KEY_1:
+			start_at(Puzzle.Levels.ORDER[0])
+		elif key >= KEY_2 and key <= KEY_4:
+			start_at(Puzzle.Levels.ORDER[key - KEY_1])
+		elif pad == JOY_BUTTON_B or key == KEY_0:
+			start_at("arena")
 		return
 	if key == KEY_O or mode == "view" and (key in [KEY_ESCAPE, KEY_TAB, KEY_T] or pad in [JOY_BUTTON_B, JOY_BUTTON_START, JOY_BUTTON_BACK]):
 		set_view()
@@ -604,14 +671,16 @@ func _input(event: InputEvent) -> void:
 			level.mend()
 		elif key == KEY_BACKSPACE:
 			clear_all()
-		elif key == KEY_F or pad == JOY_BUTTON_DPAD_UP:
-			use_line()
+		elif pad == JOY_BUTTON_DPAD_UP:
+			cord.power()
 		elif key == KEY_N:
 			next_room()
 		elif key == KEY_H:
 			toggle("still")
 		elif key == KEY_V:
 			pressed["whip"] = true
+		elif key == KEY_E:
+			use_line()
 		elif key == KEY_J:
 			toggle("slow")
 		elif key == KEY_K:
@@ -622,21 +691,35 @@ func _input(event: InputEvent) -> void:
 		pressed["swap"] = true
 	if key == KEY_1 and player.gun != 0 or key == KEY_2 and player.gun != 1:
 		pressed["swap"] = true
-	if mode == "play" and click and event.button_index == MOUSE_BUTTON_XBUTTON1:
+	if mode == "play" and (click and event.button_index in [MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2] or pad == JOY_BUTTON_LEFT_SHOULDER):
 		use_line()
-	if mode == "play" and (pad == JOY_BUTTON_LEFT_STICK or pad == JOY_BUTTON_RIGHT_STICK) and Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) and Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_STICK):
-		cord.power()
+	if mode == "play" and click and event.button_index == MOUSE_BUTTON_LEFT:
+		pressed["whip"] = true
+	if mode == "play" and key == KEY_Q:
+		pressed["drop"] = true
 	if pad == JOY_BUTTON_RIGHT_SHOULDER:
 		pressed["whip"] = true
 	if key == KEY_R or pad == JOY_BUTTON_X:
 		pressed["reload"] = true
-	if key == KEY_SHIFT or pad == JOY_BUTTON_LEFT_SHOULDER:
+	if key == KEY_SHIFT or pad == JOY_BUTTON_B:
 		pressed["dash"] = true
 	if key == KEY_SPACE or pad == JOY_BUTTON_A:
 		pressed["jump"] = true
-	if key == KEY_C or key == KEY_CTRL or pad == JOY_BUTTON_B:
+	if key == KEY_C or key == KEY_CTRL or pad == JOY_BUTTON_RIGHT_STICK:
 		pressed["low"] = true
 	_cursor()
+
+# How far the mouse has been pulled since the melee button went down.
+var _melee_from := Vector2.ZERO
+func _melee_drag() -> Vector2:
+	var size := get_viewport().get_visible_rect().size
+	if Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER):
+		var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+		return stick * size.y * 0.2 if stick.length() > 0.6 else Vector2.ZERO
+	var at := get_viewport().get_mouse_position()
+	if pressed.has("whip"):
+		_melee_from = at
+	return at - _melee_from if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else Vector2.ZERO
 
 func _read_input() -> Dictionary:
 	var move := Vector2.ZERO
@@ -669,12 +752,18 @@ func _read_input() -> Dictionary:
 		if dir.y < -0.01:
 			var hit := from + dir * ((Player.GUN_Y - from.y) / dir.y)
 			aim = Vector2(hit.x, hit.z) - player.pos2
+		# The right button aims and shoots, the left one clubs, E throws.
 		peek = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not held_by_panel
-		fire = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not held_by_panel
+		fire = peek
 	var lean := 0.0
-	if Input.is_physical_key_pressed(KEY_Q) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_LEFT):
+	# Alt makes A and D lean instead of walk.
+	var leaning := Input.is_physical_key_pressed(KEY_ALT)
+	if leaning and move.x != 0.0 and not using_pad:
+		lean = signf(move.x)
+		move.x = 0.0
+	if Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_LEFT):
 		lean -= 1.0
-	if Input.is_physical_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT):
+	if Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT):
 		lean += 1.0
 	if touch.active:
 		move = touch.move
@@ -697,8 +786,65 @@ func _read_input() -> Dictionary:
 	if touch.active:
 		flick = touch.flick
 	flick = flick.rotated(-_turn()).limit_length(8.0)
-	var throwing: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) or Input.is_physical_key_pressed(KEY_ALT) or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_STICK) or touch.held("throw")
-	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "jump": pressed.has("jump"), "low": pressed.has("low"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "whip_held": Input.is_physical_key_pressed(KEY_V) or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER) or touch.held("whip"), "reel": Input.is_physical_key_pressed(KEY_X) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or touch.held("brace"), "throw": throwing, "flick": flick}
+	var far := aim.length() if aim.length() > 1.01 else 7.0
+	var throwing: bool = _cable_down()
+	var pull := Vector2.ZERO
+	var mouse_at := get_viewport().get_mouse_position()
+	var by_mouse: bool = not using_pad and not touch.active
+	var by_drag: bool = by_mouse and drag_throw
+	var can_put: bool = by_drag and get_window().has_focus() and not OS.has_feature("web")
+	# The loop goes where you point, unless the switch for dragging back is on.
+	var pointing: bool = by_mouse and not drag_throw
+	if throwing and not pulling_back:
+		pull_age = 0
+		pressed_at = mouse_at
+		far_kept = far
+		aim_pressed = aim
+		if can_put and hook.state in ["off", "out"]:
+			# Start from the middle, so there is room to pull every way.
+			get_viewport().warp_mouse(get_viewport().get_visible_rect().size / 2.0)
+	pull_age += 1
+	if throwing and pull_age < 4:
+		pull_from = mouse_at
+	if pointing:
+		pulled = Vector2.ZERO
+		aim_kept = Vector2.ZERO
+		if throwing and hook.state == "ready":
+			pull = aim.normalized() * clampf(far, 1.2, hook.reach_now())
+	elif throwing and hook.state == "ready":
+		if using_pad:
+			pulled = Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)) * FULL_PULL
+		else:
+			pulled = touch.pulled * FULL_PULL / 260.0 if touch.active else pull_from - mouse_at
+		if pulled.length() > Hook.SIDE * (2.5 if using_pad else 1.0):
+			# The floor is seen at a slant. Allow for it, so the throw goes exactly opposite your pull.
+			var flat := pulled / Vector2(1.0, sin(deg_to_rad(float(T.v.cam_tilt)))) if not using_pad else pulled
+			pull = flat.rotated(-_turn()) / FULL_PULL * hook.reach_now()
+			aim = pull.normalized()
+			far = minf(pull.length(), hook.reach_now())
+			aim_kept = Vector2.ZERO if using_pad or touch.active else aim
+			aim_moved = -30.0
+		elif aim_kept == Vector2.ZERO and not using_pad and not touch.active:
+			aim_kept = aim_pressed
+			aim_moved = 0.0
+		if pull == Vector2.ZERO and by_mouse:
+			aim = aim_kept
+			far = far_kept
+	elif pulling_back and not throwing and aim_kept != Vector2.ZERO:
+		# The mouse is behind you after a pull. Put it where the loop is going.
+		if can_put and hook.state == "ready" and hook.power <= 0.06:
+			far = far_kept
+			get_viewport().warp_mouse(pressed_at)
+		elif can_put and hook.state == "ready":
+			get_viewport().warp_mouse(camera.unproject_position(Vector3(hook.spot.x, Player.GUN_Y, hook.spot.y)))
+	if not pulling_back or hook.state != "ready":
+		if aim_kept != Vector2.ZERO:
+			aim_moved += mouse_speed.length() * get_viewport().get_visible_rect().size.y * step
+			aim = aim_kept
+			if aim_moved > 20.0:
+				aim_kept = Vector2.ZERO
+	pulling_back = throwing
+	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "jump": pressed.has("jump"), "low": pressed.has("low"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "drag": _melee_drag(), "block": Input.is_physical_key_pressed(KEY_F) or touch.held("block"), "whip_held": Input.is_physical_key_pressed(KEY_V) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not held_by_panel and not touch.active or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER) or touch.held("whip"), "reel": Input.is_physical_key_pressed(KEY_Q) or Input.is_physical_key_pressed(KEY_X) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or touch.held("brace"), "throw": throwing, "pull": pull, "far": far, "drop": pressed.has("drop"), "flick": flick}
 
 # A gentle pull toward enemies close to where the right stick points.
 func _assist(dir: Vector2) -> Vector2:
@@ -1012,6 +1158,10 @@ func _move_grenades(delta: float) -> void:
 
 func hurt_player(amount: float, dir: Vector2) -> void:
 	if player.invuln > 0.0 or mode != "play":
+		if mode == "play" and player.dash_time > 0.0:
+			club.dodged()
+		return
+	if club.guard(amount, dir):
 		return
 	if hook.shields(dir):
 		var held: Node = hook.what.e
@@ -1099,6 +1249,12 @@ func _camera(delta: float, real: float) -> void:
 			lead = ((get_viewport().get_mouse_position() - size / 2 - Vector2(hud.PANEL_WIDTH / 2, 0)) / (size.y / 2)).limit_length(1.0) * float(T.v.cam_lead)
 	if not (using_pad or touch.active or bot.is_valid()):
 		lead = lead.rotated(-_turn())
+	# While you pull back, look where the throw is going, not where the mouse went.
+	# Pointing with the mouse already moves the camera, so leave that alone.
+	var steered: bool = drag_throw or using_pad or touch.active or bot.is_valid()
+	var throwing: bool = steered and (hook.state == "ready" and hook.power > 0.06 or hook.state == "out")
+	if drag_throw and hook.state == "ready" and not throwing and not using_pad and not touch.active:
+		lead = look - player.pos2
 	if mode == "view":
 		lead = Vector2.ZERO
 	# Aiming looks further down the barrel and closes in a little.
@@ -1107,6 +1263,8 @@ func _camera(delta: float, real: float) -> void:
 	lead = (lead * float(T.v.cam_zoom)).limit_length(3.4 * float(T.v.cam_zoom))
 	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom)
 	camera.h_offset = lerpf(camera.h_offset, -3.4 * float(T.v.cam_zoom) if hud.panel.visible else 0.0, minf(1.0, real * 8.0))
+	if throwing:
+		lead = ((hook.spot - player.pos2) * 0.45).limit_length(4.6 * float(T.v.cam_zoom))
 	look = look.lerp(player.pos2 + lead, minf(1.0, delta * float(T.v.cam_follow)))
 	var amount := trauma * trauma * float(T.v.shake)
 	var jitter := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * amount * 0.55

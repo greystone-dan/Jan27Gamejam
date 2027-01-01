@@ -1,6 +1,7 @@
 extends Node3D
 # What the test room looks like: a dead machine deck on a station. Nothing here decides the
 # rules of the room; solid props are reported to the level through blocks.
+const Winch := preload("res://scripts/base_winch.gd")
 const B := preload("res://scripts/build.gd")
 const S := preload("res://scripts/surface.gd")
 const HALF := Vector2(19.0, 14.0)
@@ -12,6 +13,7 @@ var blocks: Array[Rect2] = []
 # Lamps: {"l": light, "e": energy, "seed": flicker, or -2 for steady}
 var lamps: Array = []
 var gaps: Array = []
+var mood := {}
 var fans: Array = []
 var dark: Material
 
@@ -48,7 +50,7 @@ func _floor() -> void:
 			S.piece(self, kind, Vector3(at.x, 0, at.y), turn, Vector3.ONE, 1.0)
 	for p in PITS:
 		if not _in_gap(p[0]):
-			_grate(p[0], p[1])
+			_grate(p[0], mood.get("pit", p[1]))
 	for g: Rect2 in gaps:
 		_chasm(g)
 
@@ -71,10 +73,10 @@ func _chasm(g: Rect2) -> void:
 		var z: float = c.y + s * g.size.y / 2.0
 		var n := B.node(self, strip, tape, Vector3(c.x, 0.012, z + s * 0.2))
 		n.scale = Vector3(g.size.x, 1, 0.3)
-		B.box(self, Vector3(g.size.x, 6.0, 0.2), wall, Vector3(c.x, -3.04, z + s * 0.1))
+		B.box(self, Vector3(g.size.x, 12.0, 0.2), wall, Vector3(c.x, -6.04, z + s * 0.1))
 		for i in 9:
-			B.box(self, Vector3(0.25, 6.0, 0.3), dark, Vector3(c.x - 18.0 + i * 4.5, -3.1, z + s * 0.02))
-	B.box(self, Vector3(g.size.x, 0.2, g.size.y), dark, Vector3(c.x, -7.0, c.y))
+			B.box(self, Vector3(0.25, 12.0, 0.3), dark, Vector3(c.x - 18.0 + i * 4.5, -6.1, z + s * 0.02))
+	B.box(self, Vector3(g.size.x, 0.2, g.size.y), dark, Vector3(c.x, -12.5, c.y))
 	var pipe := S.worn("pipe", Color(0.3, 0.2, 0.14), 0.7, 0.5, {"rust": 0.9})
 	for i in 3:
 		B.tube(self, 0.3, 0.3, g.size.x, pipe, Vector3(c.x, -3.6 - i * 0.9, c.y - 1.0 + i * 0.9), Vector3(0, 0, PI / 2))
@@ -139,11 +141,13 @@ func _grate(at: Vector2, color: Color) -> void:
 
 var north := Node3D.new()
 var west := Node3D.new()
+# Bare graphics draw their own walls.
+var plain := false
 
 # A wall drops out of sight when the camera is turned round behind it.
 func seen_from(eye: Vector3) -> void:
-	north.visible = eye.z > -11.5
-	west.visible = eye.x > -16.5
+	north.visible = not plain and eye.z > -11.5
+	west.visible = not plain and eye.x > -16.5
 
 func _walls() -> void:
 	add_child(north)
@@ -193,24 +197,13 @@ func _solid(at: Vector2, size: Vector2) -> void:
 
 # Where the cord is plugged in: a winch in front of the door.
 const BASE := Vector2(-2, -12.65)
-var drum: Node3D
+var winch: Node3D
 
 func _base() -> void:
-	var iron := S.worn("winch", Color(0.3, 0.3, 0.29), 0.7, 0.45, {"rust": 0.6, "scale": 2.0})
-	var black := S.worn("winch_dark", Color(0.1, 0.1, 0.1), 0.6, 0.5, {"scale": 2.0})
-	for x in [-0.82, 0.82]:
-		B.box(self, Vector3(0.16, 1.25, 0.75), iron, Vector3(BASE.x + x, 0.62, -13.45))
-	B.box(self, Vector3(1.8, 0.14, 0.9), black, Vector3(BASE.x, 0.07, -13.45))
-	drum = Node3D.new()
-	drum.position = Vector3(BASE.x, 0.72, -13.45)
-	drum.rotation.y = PI / 2
-	add_child(drum)
-	B.tube(drum, 0.3, 0.3, 1.4, black, Vector3.ZERO, Vector3(PI / 2, 0, 0))
-	for z in [-0.6, -0.3, 0.0, 0.3, 0.6]:
-		B.tube(drum, 0.42 if absf(z) < 0.5 else 0.5, 0.42 if absf(z) < 0.5 else 0.5, 0.16, iron, Vector3(0, 0, z), Vector3(PI / 2, 0, 0))
-	for i in 4:
-		B.box(drum, Vector3(0.1, 0.94, 1.36), black, Vector3.ZERO, Vector3(0, 0, i * PI / 4))
-	_solid(Vector2(BASE.x, -13.5), Vector2(1.8, 1.0))
+	winch = Winch.fit(null, false, true)
+	winch.position = Vector3(BASE.x, 0, -13.45)
+	add_child(winch)
+	_solid(Vector2(BASE.x, -13.5), Vector2(2.2, 1.0))
 	var glow := B.lamp(self, Color(1.0, 0.55, 0.18), 2.4, 5.0, Vector3(BASE.x, 2.3, -12.6))
 	lamps.append({"l": glow, "e": 2.4, "seed": -1.0})
 
@@ -276,6 +269,12 @@ func _spot(color: Color, energy: float, from: Vector3, to: Vector3, angle: float
 	return l
 
 func _light() -> void:
+	for d in mood.get("lamps", []):
+		lamps.append({"l": B.lamp(self, d[1], d[2], d[3], d[0]), "e": d[2], "seed": d[4]})
+	for d in mood.get("spots", []):
+		_spot(d[0], d[1], d[2], d[3], d[4], 2.2)
+	if mood.size():
+		return
 	# Cold light pours in over the north wall; everything else is a small pool.
 	_spot(Color(0.2, 0.78, 0.82), 11.0, Vector3(-1, 11, -18), Vector3(1, 0, -6), 34.0, 2.6)
 	_spot(Color(0.22, 0.58, 0.8), 10.0, Vector3(21, 11, -15), Vector3(11, 0, -2), 27.0, 2.4)
