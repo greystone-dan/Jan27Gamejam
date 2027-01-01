@@ -2,6 +2,7 @@ extends Node3D
 # The melee weapon: the end of your own cable folded in half and gripped like a club.
 # The blows are whole-body keyframes in combo.gd: no physics. The far end of the club follows the
 # fist's path a moment later, so it drags behind the swing and whips through.
+# The cable itself is drawn by the rope arm (arm.gd), which asks lay() where the club is.
 # One button. Tap for the chain: forehand, backhand, uppercut, leaping smash. Hold instead for the
 # heavy blow at that point in the chain: a charged wrecking blow, a shoulder ram, a whirlwind that
 # keeps turning while you hold. Tap out of a dash to lunge, and in the air to dive.
@@ -11,8 +12,7 @@ const S := preload("res://scripts/surface.gd")
 const Combo := preload("res://scripts/combo.gd")
 # Held this long, a press becomes the heavy blow.
 const HOLD := 0.17
-const N := 33
-const BANDS := [0.14, 0.55]
+const N := 48 # as many points as the arm's loop has
 
 var game: Node
 var combo := Combo.new()
@@ -39,49 +39,12 @@ var hand := Vector3.ZERO
 var _led: Array = []
 var _now := 0.0
 const LAG := 0.035
-var _strands: MultiMesh
 var _hand_was := Vector3.ZERO
-var _bands: Array[Node3D] = []
-var _head: Node3D
 var _lamp: OmniLight3D
-var _glow: StandardMaterial3D
 var _trail: ImmediateMesh
 var _past: Array = []
 
 func _ready() -> void:
-	var rubber := StandardMaterial3D.new()
-	rubber.albedo_color = Color(0.022, 0.022, 0.025)
-	rubber.roughness = 0.32
-	rubber.metallic_specular = 0.75
-	rubber.rim_enabled = true
-	rubber.rim = 0.5
-	var hose := CylinderMesh.new()
-	hose.top_radius = 1.0
-	hose.bottom_radius = 1.0
-	hose.height = 1.0
-	hose.radial_segments = 10
-	hose.rings = 1
-	hose.material = rubber
-	_strands = MultiMesh.new()
-	_strands.transform_format = MultiMesh.TRANSFORM_3D
-	_strands.mesh = hose
-	_strands.instance_count = N - 1
-	var n := MultiMeshInstance3D.new()
-	n.multimesh = _strands
-	n.custom_aabb = AABB(Vector3(-40, -6, -40), Vector3(80, 16, 80))
-	add_child(n)
-	var iron := S.worn("club_iron", Color(0.3, 0.3, 0.3), 0.8, 0.35, {"rust": 0.5, "scuffs": 1.0, "scale": 3.0, "carried": true})
-	_glow = B.mat(Color(0.2, 0.08, 0.02), 0, 1, Color(1.0, 0.45, 0.1), 2.0)
-	# Two thin straps keep the halves together. Nothing on it is wider than the cable needs.
-	for i in BANDS.size():
-		var band := Node3D.new()
-		add_child(band)
-		B.box(band, Vector3(0.18, 0.03, 0.1), iron)
-		_bands.append(band)
-	# The same lit collar the cable has, round the fold.
-	_head = Node3D.new()
-	add_child(_head)
-	B.tube(_head, 0.055, 0.055, 0.05, _glow, Vector3.ZERO, Vector3(0, 0, PI / 2), 10)
 	_lamp = B.lamp(self, Color(1.0, 0.5, 0.2), 0.0, 2.6, Vector3.ZERO)
 	_trail = ImmediateMesh.new()
 	var m := B.unshaded(Color(1, 1, 1, 0.99), true)
@@ -204,56 +167,45 @@ func pose() -> Dictionary:
 func lift() -> float:
 	return 0.0 if game.player.air else combo.lift()
 
-# The club is the cable folded in half, so it is exactly as thick as the cable. The clamps and plug grow to fit.
-func _fat() -> float:
-	return float(T.v.cord_thick) / 0.042
-
 func reach() -> float:
 	return float(T.v.club_length)
 
-# 0 at the fist, 1 at the fold.
-func _out(i: int) -> float:
-	return 1.0 - absf(float(i) / (N - 1) * 2.0 - 1.0)
-
-func _place(i: int, dir: Vector3) -> Vector3:
-	var a := _out(i)
-	var across := dir.cross(Vector3.UP)
-	across = across.normalized() if across.length() > 0.05 else Vector3(-face.y, 0, face.x)
-	# The halves lie side by side, touching, and open a little just before the fold.
-	var wide := float(T.v.cord_thick) * (1.04 + 0.35 * smoothstep(0.7, 0.9, a)) * sqrt(maxf(0.0, 1.0 - pow(a, 12.0)))
-	return hand + dir * (a * reach() - 0.12) + across * wide * (-1.0 if i < N / 2 else 1.0)
-
-# Put the club in the fist, once the body has been posed.
-func follow(delta: float, body: Node3D) -> void:
-	if not busy():
-		return
-	hand = body.hand().origin
-	var dir := Vector3(face.x * 0.75 - face.y * 0.35, -0.55, face.y * 0.75 + face.x * 0.35).normalized()
-	var swung: Vector3 = body.club_dir(combo.rig(), body.model.global_rotation.y)
-	dir = dir.slerp(swung, combo.weight) if dir.dot(swung) > -0.99 else swung
+# Where the cable of the club is now. It points where the fist does, but the far end comes along
+# a moment later.
+func lay(arm: Node3D, delta: float) -> PackedVector3Array:
+	hand = arm.fist()
+	var dir: Vector3 = arm.along()
 	_now += delta
-	if p.size() == 0 or p[0].distance_to(hand) > 3.0:
+	if p.size() != N or _led.is_empty() or p[0].distance_to(hand) > 3.0:
 		_led.clear()
 		p.resize(N)
 		v.resize(N)
 		for i in N:
-			p[i] = _place(i, dir)
+			p[i] = arm.stiff(i)
 	_led.push_front([_now, dir])
 	while _led.size() > 2 and _now - _led[-2][0] > LAG * 1.5:
 		_led.pop_back()
 	was = p.duplicate()
 	for i in N:
-		var far := _out(i)
+		var far: float = arm.far(i)
 		var trail := _late(far * far * LAG)
 		# It drags behind, but never so far that it bows into a hoop.
 		var off := trail.angle_to(dir)
 		if off > 0.4 * far and off < 3.1:
 			trail = dir.slerp(trail, 0.4 * far / off)
-		var at := _place(i, trail)
+		var at: Vector3 = arm.stiff(i)
+		if off > 0.001 and off < 3.1:
+			at = hand + Quaternion(dir, trail) * (at - hand)
 		# It lies on whatever it comes down on.
-		at.y = maxf(at.y, game.level.top_at(Vector2(at.x, at.z)) + float(T.v.cord_thick))
+		at.y = maxf(at.y, game.level.top_at(Vector2(at.x, at.z)) + T.CABLE)
 		p[i] = at
 		v[i] = (at - was[i]) / maxf(delta, 0.001)
+	return p
+
+# What it meets, once the body and the arm have been posed.
+func follow(delta: float) -> void:
+	if not busy() or p.size() != N:
+		return
 	if ev.get("hit", false):
 		_hit()
 	if ev.get("slam", false):
@@ -289,7 +241,7 @@ func _hit() -> void:
 			if e.pos2.distance_to(mine) < e.radius + 0.75:
 				_club(e, ((e.pos2 - mine).normalized() * 0.5 + face).normalized(), Vector3(e.pos2.x, 1.0, e.pos2.y))
 			continue
-		for i in range(5, N - 5):
+		for i in range(7, N - 7):
 			if v[i].length() < 3.0 or p[i].y > e.height + 1.7:
 				continue
 			var at := Vector2(p[i].x, p[i].z)
@@ -373,26 +325,8 @@ func _remember(_delta: float) -> void:
 func draw() -> void:
 	if not busy() or p.size() == 0:
 		return
-	var r := float(T.v.cord_thick)
-	var fat := Vector3(_fat(), 1.0, _fat())
-	for i in N - 1:
-		var d := p[i + 1] - p[i]
-		var far := maxf(d.length(), 0.01)
-		d /= far
-		var x := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
-		_strands.set_instance_transform(i, Transform3D(Basis(x * r, d * far * 1.15, -d.cross(x) * r), p[i] + d * far * 0.5))
-	for k in BANDS.size():
-		var at: float = BANDS[k] * (N / 2)
-		var i := int(at)
-		var a := p[i].lerp(p[i + 1], at - i)
-		var b := p[N - 1 - i].lerp(p[N - 2 - i], at - i)
-		_bands[k].transform = _frame((a + b) / 2.0, b - a, p[i + 1] - p[i]).scaled_local(fat)
-	var end := N / 2
-	_head.transform = _frame(tip(), p[end + 3] - p[end - 3], tip() - (p[end - 3] + p[end + 3]) / 2.0).scaled_local(fat)
 	var hot := live()
 	var tone := Color(0.5, 0.8, 1.0) if hot else Color(1.0, 0.45, 0.1)
-	_glow.emission = tone
-	_glow.emission_energy_multiplier = 2.0 + charge * 8.0 + (5.0 if hot else 0.0)
 	_lamp.position = tip() + Vector3.UP * 0.15
 	_lamp.light_color = tone
 	_lamp.light_energy = 0.5 + charge * 1.6 + (2.0 * randf() if hot else 0.0)

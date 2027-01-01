@@ -19,7 +19,6 @@ const BUTTONS := [
 	["throw", "THROW", 540.0, 790.0, 76.0],
 	["reel", "REEL IN", 720.0, 790.0, 76.0],
 	["brace", "LOCK", 890.0, 710.0, 70.0],
-	["plug", "GRAB", 890.0, 550.0, 70.0],
 	["power", "POWER", 540.0, 410.0, 70.0],
 ]
 
@@ -33,10 +32,13 @@ var aiming := false
 var draw: Control
 # Finger index to {"from", "at"} for the two sticks.
 var sticks := {}
-# Finger index to the cable button it is holding. Drag off THROW and let go to flick the line.
+# Finger index to the cable button it is holding. Hold THROW, pull back and let go.
 var holds := {}
 var flick := Vector2.ZERO
 var moved := Vector2.ZERO
+# How far the thumb has pulled THROW back.
+var pull_from := Vector2.ZERO
+var pulled := Vector2.ZERO
 
 func _ready() -> void:
 	layer = 5
@@ -95,6 +97,8 @@ func _input(event: InputEvent) -> void:
 			_read()
 	elif event is InputEventScreenDrag and holds.has(event.index):
 		moved += event.relative
+		if holds[event.index] == "throw":
+			pulled = pull_from - event.position
 	elif event is InputEventScreenDrag and sticks.has(event.index):
 		var s: Dictionary = sticks[event.index]
 		s.at = event.position
@@ -125,10 +129,12 @@ func _down(index: int, at: Vector2) -> void:
 				game.pressed["whip"] = true
 			elif b[0] in ["throw", "reel", "brace"]:
 				holds[index] = b[0]
+				if b[0] == "throw":
+					pull_from = at
+					pulled = Vector2.ZERO
+					game.use_line()
 			elif b[0] == "power":
 				game.cord.power()
-			elif b[0] == "plug":
-				game.use_line()
 			else:
 				game.pressed[b[0]] = true
 			return

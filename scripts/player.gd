@@ -3,6 +3,7 @@ extends Node3D
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
 const Robot := preload("res://scripts/robot_body.gd")
+const Arm := preload("res://scripts/arm.gd")
 const RADIUS := 0.5
 const GUN_Y := 0.95
 
@@ -61,6 +62,11 @@ var thrown := 0.0
 var beam_mat: StandardMaterial3D
 # What you see: robot_body.gd.
 var body: Node3D
+# His right arm, with the last of the cable in it: arm.gd.
+var arm: Node3D
+# How far away you point.
+var aim_far := 7.0
+var _fist := Vector3(0.45, 1.1, 0.2)
 
 var torso: Node3D
 var torch: SpotLight3D
@@ -108,51 +114,69 @@ func dress(light: bool) -> void:
 		return
 	if body:
 		body.queue_free()
-	body = Robot.make(light)
+	# The light robot is for simple graphics. The other is a game-weight model with its plates on.
+	body = Robot.make(light, not light)
+	arm = Arm.on(body, light)
+	body.show_plug(true)
 	# A faint edge so you can find yourself in the dark. The PC renderer glows, so it needs less.
 	body.mat.set_shader_parameter("edge", 0.75 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0.22)
 	add_child(body)
 	body.set_gun(gun)
 	body.drive(0.0, Vector2.ZERO, aim)
+	arm.drive(0.0)
 
-# Where the cord goes in: the winch under the pack.
+# Where the cable from the base is clamped on: beside the reel on his back.
 func plug() -> Vector3:
-	return body.winch().origin
+	return arm.clamp_at()
 
 # The rope hand.
 func hand() -> Vector3:
-	return body.hand().origin
+	return arm.fist()
 
 func muzzle() -> Vector3:
 	return body.muzzle().origin
 
 # Dead weight on the end of the cable.
 func limp(delta: float) -> void:
+	arm.swinging = null
+	arm.still = false
 	body.drive(delta, Vector2.ZERO, aim)
+	arm.drive(delta)
 
 func _pose_body(delta: float) -> void:
-	body.rope_radius = float(T.v.cord_thick) / Robot.SIZE # one cable, one thickness, from the winch to the club
 	var pose := {"duck": duck, "blind": blind, "kick": gun_kick * minf(1.5, float(T.v.gun_kick)), "aiming": aiming, "air": air or position.y > 0.3 and hop > 0.0, "lean": tilt * float(T.v.lean_tilt), "shift": reach}
 	if reload_time > 0.0:
 		pose["reload"] = 1.0 - reload_time / reload_length()
-	var line: Node = game.hook
-	var busy := false
+	arm.swinging = null
+	arm.hauling = reeling and game.hook.state == "stuck"
+	# The whole body goes into a throw when he stands. On the move, or shooting, only the arm does.
+	arm.still = vel.length() < 0.8 and not aiming and fire_wait <= 0.0 and not air and position.y < 0.2 and duck < 0.5 and not reeling
 	if game.club.busy():
 		pose.merge(game.club.pose(), true)
-		busy = true
-	elif line.state in ["ready", "out", "stuck", "held"]:
-		var at: Vector3 = line._hand()
-		if line.state == "held":
-			at = position + Vector3(aim.x * 0.55, 1.1, aim.y * 0.55)
-		pose["hand"] = Transform3D(Basis(Vector3(-aim.y, 0, aim.x), Vector3.UP, Vector3(aim.x, 0, aim.y)), at)
-		busy = true
-	var want := "fist" if busy else "club"
-	if body.held != want:
-		body.set_hand(want)
+		arm.swinging = game.club
+	else:
+		if arm.busy() and arm.calm < 0.99:
+			_fist = _fist.lerp(_fist_for(), 1.0 - exp(-delta * 16.0))
+			var d := Vector3(aim.x, 0, aim.y)
+			var side := Vector3(-aim.y, 0, aim.x)
+			pose["hand"] = Transform3D(Basis(side, Vector3.UP, d), position + side * _fist.x + Vector3.UP * _fist.y + d * _fist.z)
+		pose.merge(arm.pose(atan2(aim.x, aim.y)), true)
 	body.position.y = game.club.lift()
 	body.drive(delta, vel, aim, pose)
-	game.club.follow(delta, body)
+	arm.drive(delta)
+	game.club.follow(delta)
 	torch.global_position = body.lamp().origin + Vector3(aim.x, 0.0, aim.y) * 0.1
+
+# Where his fist goes for each part of a throw, when his legs are busy: right, up, forward.
+func _fist_for() -> Vector3:
+	match arm.action:
+		"draw":
+			return Vector3(0.45, 1.15, 0.15 - 0.3 * arm.power)
+		"whip", "fly":
+			return Vector3(0.2, 1.25, 0.75)
+		"bite", "hold", "haul":
+			return Vector3(0.25, 1.05, 0.6)
+	return Vector3(0.4, 1.0, 0.3)
 
 # Winched flat against something tall: shuffle to its nearer end.
 func _slide_past(dir: Vector2) -> Vector2:
@@ -187,6 +211,7 @@ func control(delta: float, input: Dictionary) -> void:
 	var move: Vector2 = input.move
 	var want_aim: Vector2 = input.aim
 	if want_aim.length() > 0.1:
+		aim_far = float(input.get("far", want_aim.length() if want_aim.length() > 1.01 else 7.0))
 		want_aim = want_aim.normalized().rotated(thrown)
 		if float(T.v.gun_swing) >= 60.0:
 			aim = want_aim
@@ -246,11 +271,14 @@ func control(delta: float, input: Dictionary) -> void:
 	var cable: Node = game.cord
 	var flick: Vector2 = input.get("flick", Vector2.ZERO)
 	var line: Node = game.hook
-	line.control(input.get("throw", false), flick, delta)
+	if input.get("drop", false):
+		line.cancel()
+	line.control(input.get("throw", false), input.get("pull", Vector2.ZERO), delta)
 	line.zip = false
 	var line_used: bool = line.state == "stuck" or line.state == "out"
 	# After the line lets go, the button has to be pressed again before it reels the cable.
-	if not input.get("reel", false):
+	var reel_now: bool = input.get("reel", false) or line.winding()
+	if not reel_now:
 		reel_spent = false
 	if input.get("launch", false):
 		line.launch()
@@ -263,7 +291,7 @@ func control(delta: float, input: Dictionary) -> void:
 		travel = {}
 	club.control(swing_now and line.state != "held", input.get("whip_held", false) and line.state == "off", delta)
 	line_used = line.state == "stuck" or line.state == "out"
-	reeling = ((input.get("reel", false) and not reel_spent) or (line.auto and line.state == "stuck")) and (line_used or (game.cord_on and cable.used() > 1.2)) and not travel.has("hauled")
+	reeling = ((reel_now and not reel_spent) or (line.auto and line.state == "stuck")) and (line_used or (game.cord_on and cable.used() > 1.2)) and not travel.has("hauled")
 	cable.brace(game.cord_on and input.get("brace", false) and not reeling)
 	if cable.braced and flick.length() > 1.6:
 		cable.shake(flick)

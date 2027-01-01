@@ -1,133 +1,114 @@
 extends Node3D
-# The working end of your own cable, drawn off the small winch on your back: whatever is out
-# here is not there to walk with. Throw it, fire it, or fold it double as a club (club.gd).
-# The line you throw from the small winch on your back. It is the same physical rope (rope.gd) as
-# the cable behind you, with a weight on the end, and it feeds out as the weight flies. Hold the throw button and the head hangs from your hand and swings
-# with the mouse; let go and it flies the way you flicked. Once it bites, reeling (X) pulls you to
-# something solid, and pulls light things to you.
+# What a throw of the loop does in the game. The rope arm (arm.gd) makes the throw and draws the
+# cable; this decides where it goes, what it catches, and what winding it in does.
+#   The slingshot: hold the cable button, pull back, let go. Further back throws further.
+#   A quick tap throws straight at what you point at.
+#   Once it has caught something, hold the button to wind in: you go to anything solid, and
+#   anything light comes to you. A tap lets go.
 const T := preload("res://scripts/tune.gd")
-const B := preload("res://scripts/build.gd")
-const Rope := preload("res://scripts/rope.gd")
-const POINTS := 26
+const SIDE := 20.0 # a pull shorter than this, in pixels, is a tap
 
 var game: Node
-# off, ready, out, stuck, held (something in your grip)
+# off, ready (pulling back), out (in the air), stuck (round something), held (something in your grip)
 var state := "off"
-var pts := PackedVector3Array()
-var line := Rope.new()
-var most := 1.0
-var length := 1.0
 var what := {}
 var held := false
 var zip := false
-# Fired from the launcher: flies flat and fast, and reels in by itself.
-var fast := false
 var auto := false
-var flight := 0.0
 var wait := 0.0
 var grip := 0.0
+var length := 0.0
+# Where the slingshot points, from you, on the floor, and how hard it is pulled.
+var pull := Vector2.ZERO
+var power := 0.0
+var spot := Vector2.ZERO
+var caught_by_spot := {}
 # Things you have thrown: {"e", "v", "t"}
 var flung: Array = []
 const LIGHT := ["scrapper", "gunner", "drone", "dummy", "mover", "barrel"]
-var _line: MultiMesh
-var _head: Node3D
+var _mark: Node3D
+var _arm: Node3D
 var _time := 0.0
-var _hit_wait := 0.0
+var _down := 0.0
+var _quick := 0.0
+var _flying := 0.0
 
 func _ready() -> void:
-	var hose := CylinderMesh.new()
-	hose.top_radius = 1.0
-	hose.bottom_radius = 1.0
-	hose.height = 1.0
-	hose.radial_segments = 8
-	hose.rings = 1
-	hose.material = B.mat(Color(0.025, 0.025, 0.028), 0.1, 0.35)
-	_line = MultiMesh.new()
-	_line.transform_format = MultiMesh.TRANSFORM_3D
-	_line.mesh = hose
-	_line.instance_count = POINTS - 1
-	var n := MultiMeshInstance3D.new()
-	n.multimesh = _line
-	n.custom_aabb = AABB(Vector3(-40, -6, -40), Vector3(80, 16, 80))
-	add_child(n)
-	_head = Node3D.new()
-	add_child(_head)
-	var iron := B.mat(Color(0.3, 0.3, 0.3), 0.75, 0.35)
-	B.ball(_head, 0.11, iron)
-	for i in 3:
-		var a := i * TAU / 3.0
-		B.box(_head, Vector3(0.05, 0.05, 0.24), iron, Vector3(sin(a), 0, cos(a)) * 0.14, Vector3(0.5, a, 0))
-	B.ball(_head, 0.05, B.mat(Color(0.05, 0.1, 0.12), 0, 1, Color(0.4, 0.85, 1.0), 4.0), Vector3(0, 0.1, 0))
-	visible = false
+	_mark = Node3D.new()
+	add_child(_mark)
 
-# Cable in use here, which the main run cannot use.
+func arm() -> Node3D:
+	return game.player.arm
+
+# The loop is wound on his own back reel, so it never costs walking distance.
 func taken() -> float:
-	if state == "ready" or game.club.busy():
-		return 1.2
-	return length if state in ["out", "stuck"] else 0.0
-
-func _hand() -> Vector3:
-	var p: Node3D = game.player
-	var side := Vector2(-p.aim.y, p.aim.x) * 0.45
-	return Vector3(p.position.x + side.x + p.aim.x * 0.3, p.position.y + (1.75 if state == "ready" else 1.15), p.position.z + side.y + p.aim.y * 0.3)
-
-func _lay(at: Vector3) -> void:
-	pts.resize(POINTS)
-	for i in POINTS:
-		pts[i] = at + Vector3.DOWN * 0.05 * i
-	line.p = pts
-	line.q = pts.duplicate()
-	line.awake = 0
-	line.squash = 0.0
-	line.end_mass = 8.0
-	line.start = at
+	return 0.0
 
 func drop() -> void:
 	if state == "held" and is_instance_valid(what.e) and not what.e.dead:
 		_put_down(what.e)
+	if state != "off" and arm():
+		arm().release()
 	auto = false
-	fast = false
 	state = "off"
 	what = {}
 	zip = false
-	visible = false
+	power = 0.0
 
-# pressed: the throw button. flick: how the mouse is moving over the floor, in screen heights a second.
-func control(pressed: bool, flick: Vector2, delta: float) -> void:
+# pressed: the cable button. want: where the slingshot is asked to throw, from you; zero for a tap.
+func control(pressed: bool, want: Vector2, delta: float) -> void:
 	_time += delta
-	_hit_wait -= delta
 	wait -= delta
-	flight += delta
 	_move_flung(delta)
+	_down = _down + delta if pressed else 0.0
 	if pressed and not held:
 		if state == "held":
 			fling()
-		elif state == "stuck" or state == "out":
+		elif state == "off" and wait <= 0.0:
+			state = "ready"
+			pull = Vector2.ZERO
+			power = 0.0
+			game.sfx.play("click", -8.0, 0.8)
+	elif not pressed and held:
+		if state == "ready" and _quick <= 0.0:
+			if power > 0.06:
+				_throw()
+			elif _was_down < 0.3:
+				launch()
+			else:
+				drop()
+		elif state == "stuck" and _was_down < 0.2:
 			drop()
 			game.sfx.play("click", -4.0, 0.7)
-		else:
-			state = "ready"
-			length = 1.05
-			_lay(_hand())
-			visible = true
-	elif not pressed and held and state == "ready":
-		_throw(flick)
+	_was_down = _down
 	held = pressed
-	if state == "off":
-		return
-	if state == "held":
-		_carry(delta)
-		return
-	_simulate(delta, flick)
-	if state == "out" and fast and flight > 0.62:
-		drop()
-		return
-	if state == "out":
-		_look_for_hold()
-	elif state == "stuck":
-		_keep_hold()
+	match state:
+		"ready":
+			if _quick > 0.0:
+				_quick -= delta
+				if _quick <= 0.0:
+					_let_go()
+			else:
+				pull = want
+				power = clampf(want.length() / reach_now(), 0.0, 1.0)
+				_aim_at(game.player.pos2 + want.limit_length(reach_now()))
+			arm().draw_back(maxf(power, 0.15))
+		"out":
+			_flying += delta
+			_follow_mark()
+			if arm().action in ["bite", "hold"]:
+				_bite()
+			elif arm().action in ["lie", "home", ""] and _flying > 0.1:
+				drop()
+		"stuck":
+			_follow_mark()
+			_keep_hold()
+		"held":
+			_follow_mark()
+			_carry(delta)
+var _was_down := 0.0
 
-# The launcher button: fire the line, let go of it, or fling what you are holding.
+# One press: throw at whatever you point at, or let go of it, or throw what you hold.
 func launch() -> void:
 	if state == "held":
 		fling()
@@ -135,33 +116,33 @@ func launch() -> void:
 		drop()
 		game.sfx.play("click", -4.0, 0.7)
 	elif wait <= 0.0:
-		wait = float(T.v.launch_wait)
-		visible = true
+		var p: Node3D = game.player
+		var best := _target(p.aim)
+		if best.is_empty():
+			_aim_at(p.pos2 + p.aim * clampf(p.aim_far, 2.0, reach_now()))
+		else:
+			_aim_at(best.p)
 		state = "ready"
-		length = 1.0
-		_lay(_hand())
-		fast = true
-		_throw(Vector2.ZERO)
-		var at := _hand()
-		var a: Vector2 = game.player.aim
-		game.fx.smoke(at, 0.5, 0.5)
-		game.fx.spray(at, Vector3(a.x, 0.1, a.y), Color(0.55, 0.85, 1.0), 8, 12.0, 0.4, 0.2)
-		game.camera_kick(-a * 0.25, 0.2)
-		game.sfx.play("boom", -12.0, 2.2, 0.08)
+		power = clampf(spot.distance_to(p.pos2) / reach_now(), 0.25, 1.0)
+		_quick = 0.09
+		arm().draw_back(power)
+
+func _let_go() -> void:
+	_quick = 0.0
+	_throw()
 
 func _grab(e: Node) -> void:
 	state = "held"
-	what = {"kind": "held", "e": e}
+	what = {"kind": "foe", "e": e}
 	auto = false
 	grip = float(T.v.grip_time)
-	visible = false
 	e.trip()
 	e.grabbed = true
 	e.vel = Vector2.ZERO
 	game.player.reel_spent = true
 	game.sfx.play("clank", -2.0, 0.7)
 	game.camera_kick(-game.player.aim * 0.2, 0.2)
-	game.hud.say("GOT IT   PRESS AGAIN TO THROW" if game.touch.active else "GOT IT   F TO THROW", 1.2)
+	game.hud.say("GOT IT   PRESS AGAIN TO THROW" if game.touch.active else "GOT IT   E TO THROW", 1.2)
 
 func _place(e: Node, at: Vector2) -> void:
 	e.pos2 = at
@@ -191,6 +172,7 @@ func _carry(delta: float) -> void:
 	if not is_instance_valid(e) or e.dead:
 		state = "off"
 		what = {}
+		arm().release()
 		return
 	if grip <= 0.0:
 		drop()
@@ -207,6 +189,7 @@ func fling() -> void:
 	var e = what.e
 	state = "off"
 	what = {}
+	arm().release()
 	if not is_instance_valid(e) or e.dead:
 		return
 	flung.append({"e": e, "v": game.player.aim * float(T.v.fling_speed), "t": 0.0})
@@ -260,199 +243,137 @@ func _crash(e: Node, struck: Node, dir: Vector2) -> void:
 		if e.damage(hit, -dir, 4.0):
 			game._kill(e, dir)
 
-func _throw(flick: Vector2) -> void:
-	var hard := flick.length()
-	var dir: Vector2 = flick / hard if hard > 0.5 else game.player.aim
-	flight = 0.0
-	var speed := 36.0 if fast else clampf(8.0 + hard * 3.2, 11.0, 24.0) * float(T.v.throw_power)
-	# A throw close to something worth hooking finds it.
-	var target := _target(dir)
+# Settle on a landing place, and on what the loop would come down round there.
+func _aim_at(at: Vector2) -> void:
+	var from: Vector2 = game.player.pos2
+	var t: float = _tall_ray(from, at)
+	if t < 1.0:
+		at = from.lerp(at, maxf(0.0, t - 0.4 / maxf(0.4, from.distance_to(at))))
+	spot = at
+	caught_by_spot = {}
+	var best := float(T.v.throw_catch)
+	for c in _holds():
+		var far: float = c.p.distance_to(at) - c.r
+		if far < best and not game.level._tall_between(from, c.p, -1):
+			best = far
+			caught_by_spot = c
+
+func _throw() -> void:
 	state = "out"
-	most = reach_now() * 1.12 # the aim is measured flat, from your middle
-	length = 0.6
-	line.end_mass = 80.0 if fast else 25.0 # so the cable it drags out does not stop it
-	var from := _hand()
-	var go := Vector3(dir.x * speed, 0.0 if fast else 4.2, dir.y * speed)
-	if target != Vector2.INF:
-		var to: Vector2 = target - Vector2(from.x, from.z)
-		var time := to.length() / speed * 1.12
-		dir = to.normalized()
-		if fast:
-			from.y = 1.4
-		else:
-			go.y = (1.5 - from.y) / time + 8.5 * time
-		go.x = dir.x * speed
-		go.z = dir.y * speed
-	for i in POINTS:
-		var k := float(i) / (POINTS - 1)
-		pts[i] = from + go.normalized() * 0.3 * k
-	line.p = pts
-	line.awake = 0
-	for i in POINTS:
-		line.push(i, go * i / (POINTS - 1))
-	game.sfx.play("dash", -5.0, 1.5)
-	game.sfx.play("cord", -10.0, 1.7)
+	_flying = 0.0
+	what = caught_by_spot.duplicate()
+	wait = 0.35
+	var at := Vector3(spot.x, 0.1, spot.y)
+	if not what.is_empty():
+		_follow_mark()
+		at = _mark.global_position
+	arm().let_go(at, _mark if not what.is_empty() else null)
+	arm().catch_r = what.get("size", 0.13)
+	# It is fired, not tossed: a clack of the rollers, a flash at the fist and a kick.
+	var hard: float = 0.5 + 0.5 * power
+	game.sfx.play("clank", -3.0, 1.7)
+	game.sfx.play("dash", -1.0, 1.5)
+	game.sfx.play("cord", -4.0, 1.6)
+	game.camera_kick(-game.player.aim * 0.45 * hard, 0.22 * hard)
+	game.fx.light(game.player.hand(), Color(1.0, 0.75, 0.4), 3.0 * hard, 5.0, 0.08)
+
+# How far along a throw gets before something taller than him stops it, 0 to 1.
+func _tall_ray(a: Vector2, b: Vector2) -> float:
+	var first := 1.0
+	for i in game.level.walls.size():
+		if not game.level.low[i]:
+			first = minf(first, game.level._slab(a, b - a, game.level.walls[i]))
+	return first
 
 func reach_now() -> float:
-	var most := float(T.v.launch_reach if fast else T.v.throw_reach)
-	return minf(most, maxf(3.0, game.cord.left())) if game.cord_on else most
+	return float(T.v.throw_reach)
 
-# The best thing to hook near this direction: rings first, then a loose block, then enemies.
-func _target(dir: Vector2) -> Vector2:
-	var best := Vector2.INF
+# Everything a loop could go round: {"kind", "p", "r", "size" of the loop round it, ...}
+func _holds() -> Array:
+	var found: Array = []
+	var z: Node = game.puzzle
+	for r in z.rings:
+		found.append({"kind": "ring", "p": r.p, "r": 0.3, "size": 0.13, "high": 1.5})
+	for q in z.pulleys:
+		if not (q.live and q.kind == "bridge"):
+			found.append({"kind": "pulley", "p": q.p, "r": 0.4, "size": 0.13, "q": q})
+	for c in z.cleats:
+		found.append({"kind": "ring", "p": c.p, "r": 0.0, "size": 0.16, "high": 0.45})
+	for c in z.posts:
+		found.append({"kind": "ring", "p": c.p, "r": 0.1, "size": 0.3, "high": 1.3})
+	if z.info.get("light", false):
+		for b in z.blocks:
+			if not b.held:
+				found.append({"kind": "block", "p": b.p, "r": 0.7, "size": 0.9, "b": b})
+	for e in game.enemies:
+		if not e.dead and not e.grabbed:
+			found.append({"kind": "foe", "p": e.pos2, "r": e.radius, "size": clampf(e.radius * 0.8, 0.25, 0.8), "e": e})
+	return found
+
+# The best thing to catch near this direction.
+func _target(dir: Vector2) -> Dictionary:
+	var best := {}
 	var score := 1e9
 	var from: Vector2 = game.player.pos2
-	var found: Array = []
-	for r in game.puzzle.rings + game.puzzle.pulleys:
-		found.append([r.p, 0.25 if fast else 0.5, 0.0])
-	if game.puzzle.info.get("light", false):
-		for b in game.puzzle.blocks:
-			found.append([b.p, 0.35, 3.0])
-	for e in game.enemies:
-		if not e.dead:
-			found.append([e.pos2, 0.2 if fast else 0.3, 0.0 if fast else 5.0])
-	for c in found:
-		var to: Vector2 = c[0] - from
+	var point: Vector2 = from + dir * game.player.aim_far
+	for c in _holds():
+		var to: Vector2 = c.p - from
 		var off := absf(dir.angle_to(to))
-		if to.length() > reach_now() or to.length() < 1.2 or off > c[1]:
+		if to.length() > reach_now() + 0.3 or to.length() < 1.0 or off > (0.5 if c.kind in ["ring", "pulley"] else 0.3) + c.r / to.length():
 			continue
-		var s: float = off * 14.0 + to.length() * 0.3 + c[2]
-		if s < score and not game.level._tall_between(from, c[0], -1):
+		var s: float = off * 12.0 + point.distance_to(c.p) * 0.35 - (2.0 if c.kind in ["ring", "pulley"] else 0.0)
+		if s < score and not game.level._tall_between(from, c.p, -1):
 			score = s
-			best = c[0]
+			best = c
 	return best
 
-func _simulate(delta: float, flick: Vector2) -> void:
-	var tip := POINTS - 1
-	line.start = _hand()
-	line.pin_end = state == "stuck"
-	if line.pin_end:
-		line.end = _hold_point()
-	elif state == "out" and not game.player.reeling:
-		# It feeds out as the weight carries it, and no further than there is cable.
-		length = clampf(line.start.distance_to(pts[tip]) * 1.03 + 0.4, length, maxf(length, most))
-	elif state == "ready":
-		# Waving the mouse whirls it.
-		line.push(tip, line.velocity(tip) + Vector3(flick.x, 0.15 * flick.length(), flick.y) * 0.9)
-	line.seg = length / tip
-	line.first = line.seg
-	line.gravity = 0.0 if fast and state == "out" else 17.0
-	line.steps = 14 if game.graphics > 0 else 28
-	if game.level.gaps.size():
-		line.floors.resize(POINTS)
-		for i in POINTS:
-			line.floors[i] = -6.0 if game.level.gap_at(Vector2(pts[i].x, pts[i].z)) else Rope.RADIUS
-	else:
-		line.floors.clear()
-	line.step(delta, [] if zip or state == "ready" else _boxes())
-	pts = line.p
-	if state == "out":
-		_bounce(tip)
+func _follow_mark() -> void:
+	if not what.is_empty():
+		_mark.global_position = _hold_point()
 
-# It drapes over low cover and lies against anything tall.
-func _boxes() -> Array:
-	var area := Rect2(Vector2(pts[0].x, pts[0].z), Vector2.ZERO)
-	for v in pts:
-		area = area.expand(Vector2(v.x, v.z))
-	area = area.grow(0.8)
-	var found := []
-	for i in game.level.walls.size():
-		var w: Rect2 = game.level.walls[i]
-		if w != game.level.GONE and area.intersects(w):
-			found.append([w, 1.15 if game.level.low[i] else 2.3])
-	return found.slice(0, 62)
-
-func _bounce(tip: int) -> void:
-	var p := Vector2(pts[tip].x, pts[tip].z)
-	for i in game.level.walls.size():
-		var w: Rect2 = game.level.walls[i]
-		if w == game.level.GONE or not w.grow(0.1).has_point(p):
-			continue
-		if game.level.low[i]:
-			if pts[tip].y < 1.25:
-				_bite({"kind": "cover", "i": i, "at": Vector3(p.x, 1.15, p.y)})
-			return
-		if speed() > 3.0:
-			line.push(tip, line.velocity(tip) * 0.3)
-			game.sfx.play("clank", -8.0, 1.1, 0.1, 80)
+func _bite() -> void:
+	# It may have walked out from under the loop while that was in the air.
+	if what.is_empty() or what.kind == "foe" and (not is_instance_valid(what.e) or what.e.dead or what.e.grabbed or what.e.pos2.distance_to(spot) > float(T.v.throw_catch) + what.e.radius + 0.8):
+		what = {}
+		arm().catching(null, 0.13)
+		drop()
 		return
-	if absf(p.x) > game.level.HALF.x or absf(p.y) > game.level.HALF.y:
-		var inside := p.clamp(-game.level.HALF, game.level.HALF)
-		pts[tip] = Vector3(inside.x, pts[tip].y, inside.y)
-		line.p = pts
-		line.push(tip, Vector3.ZERO)
-
-func speed() -> float:
-	return line.velocity(POINTS - 1).length()
-
-func _look_for_hold() -> void:
-	var tip := pts[POINTS - 1]
-	var p := Vector2(tip.x, tip.z)
-	for r in game.puzzle.rings:
-		if r.p.distance_to(p) < 1.1 and tip.y < 3.2:
-			_bite({"kind": "ring", "at": Vector3(r.p.x, 1.5, r.p.y)})
-			return
-	for q in game.puzzle.pulleys:
-		if q.p.distance_to(p) < 1.1 and tip.y < 3.2:
-			_bite({"kind": "pulley", "q": q, "at": Vector3(q.p.x, 1.4, q.p.y)})
-			return
-	for b in game.puzzle.blocks:
-		if game.puzzle.info.get("light", false) and b.p.distance_to(p) < 1.1 and not b.held:
-			_bite({"kind": "block", "b": b, "at": Vector3.ZERO})
-			return
-	if speed() > 5.0:
-		for e in game.enemies:
-			if e.dead or e.pos2.distance_to(p) > e.radius + 0.3 or tip.y > 2.2:
-				continue
-			if e.grabbed:
-				continue
-			_bite({"kind": "foe", "e": e, "at": Vector3.ZERO})
-			auto = fast and e.type in LIGHT
-			if e.type != "barrel":
-				game.zap(e, p)
-			return
-
-func _bite(hold: Dictionary) -> void:
-	what = hold
 	state = "stuck"
-	auto = fast and hold.kind in ["ring", "cover"]
-	length = clampf(pts[0].distance_to(_hold_point()) * 1.06, 1.0, reach_now() * 1.1)
+	auto = what.kind == "foe" and what.e.type in LIGHT
 	game.sfx.play("clank", -1.0, 0.9)
 	var at := _hold_point()
 	game.fx.spray(at, Vector3.UP, Color(1.0, 0.75, 0.35), 14, 7.0, 1.0, 0.25)
+	if what.kind == "foe":
+		what.e.stagger = maxf(what.e.stagger, 0.5)
+		if what.e.type != "barrel":
+			game.zap(what.e, what.e.pos2)
 	if not auto:
-		game.hud.say("HOOKED   REEL IN" if game.touch.active else "HOOKED   HOLD X", 0.9)
+		game.hud.say("CAUGHT   HOLD THROW TO WIND IN" if game.touch.active else "CAUGHT   HOLD E TO WIND IN", 0.9)
 
 func _hold_point() -> Vector3:
 	match what.get("kind", ""):
 		"foe":
 			if is_instance_valid(what.e) and not what.e.dead:
 				return Vector3(what.e.pos2.x, 0.8, what.e.pos2.y)
+			return _mark.global_position
 		"pulley":
 			return game.puzzle.handle(what.q)
 		"block":
-			return Vector3(what.b.p.x, 0.9, what.b.p.y)
-		_:
-			return what.get("at", pts[POINTS - 1])
-	return pts[POINTS - 1]
+			return Vector3(what.b.p.x, 0.7, what.b.p.y)
+		"ring":
+			return Vector3(what.p.x, what.high, what.p.y)
+	return _mark.global_position
 
 func _keep_hold() -> void:
+	length = game.player.pos2.distance_to(Vector2(_mark.global_position.x, _mark.global_position.z))
 	if what.kind == "foe" and (not is_instance_valid(what.e) or what.e.dead):
 		drop()
-	elif what.kind == "cover" and game.level.walls[what.i] == game.level.GONE:
+	elif not zip and length > reach_now() * 1.5:
 		drop()
-	elif what.kind != "foe" and not zip and pts[0].distance_to(_hold_point()) > reach_now() * 1.5:
-		drop()
-	elif not zip:
-		length = maxf(length, minf(pts[0].distance_to(_hold_point()) * 1.02, reach_now() * 1.5))
 
 # Reeling with the line out. Returns the speed it gives you, or INF if the line is not in use.
 func winch(delta: float) -> Vector2:
 	if state == "out":
-		length = maxf(0.6, length - 16.0 * delta)
-		if length <= 0.7:
-			drop()
-			game.player.reel_spent = true
 		return Vector2.ZERO
 	if state != "stuck":
 		return Vector2.INF
@@ -460,7 +381,6 @@ func winch(delta: float) -> Vector2:
 	var at := _hold_point()
 	var to: Vector2 = Vector2(at.x, at.z) - p.pos2
 	var far := to.length()
-	length = maxf(0.8, far)
 	var dir := to / maxf(far, 0.01)
 	if what.kind == "foe" and what.e.type in LIGHT:
 		var e: Node3D = what.e
@@ -499,16 +419,14 @@ func winch(delta: float) -> Vector2:
 		return dir * float(T.v.zip_speed) * 0.5
 	return dir * float(T.v.zip_speed)
 
+# Held down with something on the loop: wind in.
+func winding() -> bool:
+	return state == "stuck" and held and _down > 0.16
+
+func cancel() -> void:
+	if state == "ready":
+		drop()
+		wait = 0.2
+
 func draw() -> void:
-	if state == "off" or state == "held":
-		return
-	var r := float(T.v.cord_thick)
-	for i in POINTS - 1:
-		var a := pts[i]
-		var d := pts[i + 1] - a
-		var far := maxf(d.length(), 0.01)
-		d /= far
-		var x := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
-		_line.set_instance_transform(i, Transform3D(Basis(x * r, d * far * 1.1, -d.cross(x) * r), a + d * far * 0.5))
-	_head.position = pts[POINTS - 1]
-	_head.rotation.y = _time * (8.0 if state == "out" else 0.0)
+	pass

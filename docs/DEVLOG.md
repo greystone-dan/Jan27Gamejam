@@ -55,3 +55,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Player robot moves with weight now: each foot stays where it lands, and he leans into starts, stops and turns. First plain steel armor panels on chest, gun shoulder, thighs and shins, and better worn metal.
 - Livelier robot: a spine that bends, the gun carried low and brought up to fire, real recoil and reload moves. Shots now leave the barrel.
 - Club: quick diagonal slashes you can mash, back and forth (slowed a little, with a shorter club), with the whole back and shoulders behind every blow. The uppercut and leaping smash moved to the held heavy blow.
+- It all comes together: one yellow and black cable now runs from the new base winch, through a reel on the robot's back, over the pulleys of his right arm, out as a loop and into his head. The club is that loop held stiff.
+- Slingshot throw: hold E, pull the mouse back, let go. The arm twists the loop into a spear and fires it, and it snaps open where it lands. It hooks rings, pulleys, batteries and enemies; hold E to wind in. The loop comes off his back reel, so it no longer costs walking distance.
+- New controls so shooting, club and cable work together: left button shoots, F clubs, E works the cable, Q reels you back. The armored robot is a lighter model made for the game.

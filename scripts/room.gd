@@ -1,6 +1,7 @@
 extends Node3D
 # What the test room looks like: a dead machine deck on a station. Nothing here decides the
 # rules of the room; solid props are reported to the level through blocks.
+const Winch := preload("res://scripts/base_winch.gd")
 const B := preload("res://scripts/build.gd")
 const S := preload("res://scripts/surface.gd")
 const HALF := Vector2(19.0, 14.0)
@@ -193,24 +194,13 @@ func _solid(at: Vector2, size: Vector2) -> void:
 
 # Where the cord is plugged in: a winch in front of the door.
 const BASE := Vector2(-2, -12.65)
-var drum: Node3D
+var winch: Node3D
 
 func _base() -> void:
-	var iron := S.worn("winch", Color(0.3, 0.3, 0.29), 0.7, 0.45, {"rust": 0.6, "scale": 2.0})
-	var black := S.worn("winch_dark", Color(0.1, 0.1, 0.1), 0.6, 0.5, {"scale": 2.0})
-	for x in [-0.82, 0.82]:
-		B.box(self, Vector3(0.16, 1.25, 0.75), iron, Vector3(BASE.x + x, 0.62, -13.45))
-	B.box(self, Vector3(1.8, 0.14, 0.9), black, Vector3(BASE.x, 0.07, -13.45))
-	drum = Node3D.new()
-	drum.position = Vector3(BASE.x, 0.72, -13.45)
-	drum.rotation.y = PI / 2
-	add_child(drum)
-	B.tube(drum, 0.3, 0.3, 1.4, black, Vector3.ZERO, Vector3(PI / 2, 0, 0))
-	for z in [-0.6, -0.3, 0.0, 0.3, 0.6]:
-		B.tube(drum, 0.42 if absf(z) < 0.5 else 0.5, 0.42 if absf(z) < 0.5 else 0.5, 0.16, iron, Vector3(0, 0, z), Vector3(PI / 2, 0, 0))
-	for i in 4:
-		B.box(drum, Vector3(0.1, 0.94, 1.36), black, Vector3.ZERO, Vector3(0, 0, i * PI / 4))
-	_solid(Vector2(BASE.x, -13.5), Vector2(1.8, 1.0))
+	winch = Winch.fit(null, false, true)
+	winch.position = Vector3(BASE.x, 0, -13.45)
+	add_child(winch)
+	_solid(Vector2(BASE.x, -13.5), Vector2(2.2, 1.0))
 	var glow := B.lamp(self, Color(1.0, 0.55, 0.18), 2.4, 5.0, Vector3(BASE.x, 2.3, -12.6))
 	lamps.append({"l": glow, "e": 2.4, "seed": -1.0})
 

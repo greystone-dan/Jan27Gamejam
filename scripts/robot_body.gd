@@ -3,6 +3,8 @@ extends Node3D
 # the right. It only looks the part. Movement, aiming and shooting stay with the player.
 #
 #   var robot = RobotBody.make(light)       light: the cheap model, for phones
+#   var robot = RobotBody.make(false, true) the game model: a third of the triangles, and no right
+#                                           arm of its own, so fit rope_arm.gd to it
 #   robot.drive(delta, vel, aim, pose)      once a frame; vel and aim are flat (x, z)
 #   robot.set_gun(0 or 1)                   autocannon or scattergun
 #   robot.set_hand("club" / "fist" / "hook")
@@ -18,6 +20,7 @@ extends Node3D
 #   hand (global Transform3D: where the fist grips, Y along the club)
 #   rig, rig_w (a whole-body attack pose from combo.gd, and how much of it to use 0-1)
 const FULL := "res://assets/robot/operator.glb"
+const GAME := "res://assets/robot/operator_game.glb"
 const LIGHT := "res://assets/robot/operator_lite.glb"
 const SIZE := 1.08
 # Standing height of the hips, and how far ahead of them the feet sit.
@@ -39,6 +42,7 @@ const PALETTE := [
 static var _wear: Texture2D
 
 var light := false
+var armless := false
 var fallen := false
 # The cable from the winch to the hand.
 var rope_radius := 0.016
@@ -119,14 +123,15 @@ var _hand_goal := Transform3D()
 var _rope: MultiMesh
 var _rope_node: MultiMeshInstance3D
 
-static func make(cheap := false) -> Node3D:
+static func make(cheap := false, for_rope_arm := false) -> Node3D:
 	var me: Node3D = load("res://scripts/robot_body.gd").new()
 	me.light = cheap
+	me.armless = for_rope_arm and not cheap
 	me._build()
 	return me
 
 func _build() -> void:
-	model = (load(LIGHT if light else FULL) as PackedScene).instantiate()
+	model = (load(LIGHT if light else (GAME if armless else FULL)) as PackedScene).instantiate()
 	model.scale = Vector3.ONE * SIZE
 	add_child(model)
 	skel = model.find_children("*", "Skeleton3D", true, false)[0]
