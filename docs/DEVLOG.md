@@ -12,4 +12,5 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Researched other shooters and horror games for ideas worth borrowing.
 - Looked into sound early: free CC0 packs and code-made sounds first, AI generators later. Browser builds can't use Godot's live audio effects, so effects get built into the files.
 - Made a listening test of placeholder sounds, and a script that makes the code ones (`tools/sfx/`).
+- Built a small drawing program for concept art, with freehand, vector curves and tracing (`tools/sketchpad/`).
 - Next: pick the game idea.

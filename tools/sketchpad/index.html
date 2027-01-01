@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Concept Sketchpad</title>
+<meta name="claude:search" content="A drawing program for concept art with freehand brush and eraser, plus a pen tool for editable Bezier vector curves like Adobe Illustrator. Has layers, reference images, mirror drawing, undo, and PNG and SVG export.">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1d1e22;color:#ddd;font:13px system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+#app{display:grid;grid-template:"top top top" auto "tools stage side" 1fr "status status status" auto/48px 1fr 230px;height:100%}
+button,select,input{font:inherit;color:inherit}
+button,select{background:#33353c;border:1px solid #454852;border-radius:5px;padding:4px 9px;cursor:pointer}
+button:hover{background:#3f424b}
+button.on{background:#3b6fd4;border-color:#6d9bf0;color:#fff}
+#top{grid-area:top;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:6px 10px;background:#27282d;border-bottom:1px solid #111}
+#top label{display:flex;gap:5px;align-items:center;white-space:nowrap}
+#top input[type=range]{width:90px}
+input[type=color]{width:30px;height:24px;padding:0;border:1px solid #555;background:none;border-radius:4px}
+.num{display:inline-block;min-width:26px}
+#tools{grid-area:tools;display:flex;flex-direction:column;gap:4px;padding:6px;background:#27282d;overflow:auto}
+#tools button{width:36px;height:36px;padding:0;font-size:17px;flex:none}
+#stage{grid-area:stage;position:relative;overflow:hidden;min-width:0;min-height:0}
+#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#side{grid-area:side;background:#27282d;padding:8px;overflow:auto;display:flex;flex-direction:column;gap:8px;border-left:1px solid #111}
+h3{margin:4px 0 0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#999}
+.row{display:flex;gap:4px;flex-wrap:wrap}
+.layer{display:flex;gap:5px;align-items:center;padding:4px 6px;border:1px solid #3c3e46;border-radius:5px;cursor:pointer}
+.layer.on{border-color:#6d9bf0;background:#2f3b55}
+.layer span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.layer button{padding:0 5px}
+.swatch{width:22px;height:22px;border-radius:4px;border:1px solid #0008;padding:0}
+#status{grid-area:status;padding:3px 10px;font-size:12px;color:#aaa;background:#222327;display:flex;justify-content:space-between;gap:10px}
+#help{position:absolute;inset:20px;background:#27282df5;border:1px solid #555;border-radius:10px;padding:18px 22px;overflow:auto;display:none;line-height:1.6;user-select:text}
+#help.show{display:block}
+kbd{background:#3a3c44;border-radius:4px;padding:0 5px;border:1px solid #555}
+@media(max-width:700px){#app{grid-template-columns:48px 1fr 150px}}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="top">
+  <label>Line <input type="color" id="stroke" value="#1a1a1a"><input type="checkbox" id="hasStroke" checked></label>
+  <label>Fill <input type="color" id="fill" value="#8a93a6"><input type="checkbox" id="hasFill"></label>
+  <label>Size <input type="range" id="size" min="1" max="200" value="8"><span class="num" id="sizeV"></span></label>
+  <label>Opacity <input type="range" id="opacity" min="5" max="100" value="100"><span class="num" id="opacityV"></span></label>
+  <label title="Steadies freehand lines">Smoothing <input type="range" id="smooth" min="0" max="90" value="35"></label>
+  <label title="Pen tablet pressure changes line width"><input type="checkbox" id="pressure" checked>Pressure</label>
+  <label title="Draw both halves at once"><input type="checkbox" id="mirror">Mirror</label>
+  <span style="flex:1"></span>
+  <button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Shift+Z">Redo</button>
+  <select id="file" aria-label="File menu">
+    <option value="">File…</option><option value="new">New drawing</option><option value="open">Open project…</option><option value="save">Save project file</option><option value="image">Add reference image…</option><option value="png">Export PNG</option><option value="pngT">Export PNG (transparent)</option><option value="svg">Export SVG</option>
+  </select>
+  <button id="helpB">Help</button>
+</div>
+<div id="tools"></div>
+<div id="stage"><canvas id="view"></canvas>
+<div id="help">
+<button id="helpX" style="float:right">Close</button>
+<b>Drawing</b><br>
+<kbd>B</kbd> Brush, freehand. A pen tablet's pressure changes the width. <kbd>E</kbd> Eraser. <kbd>[</kbd> <kbd>]</kbd> change size.<br>
+<b>Vector curves</b><br>
+<kbd>P</kbd> Pen: click for a corner point, drag for a curve. <kbd>Alt</kbd> while dragging bends only the outgoing side. Click the first point to close the shape. <kbd>Enter</kbd> finishes an open path. <kbd>Backspace</kbd> removes the last point. Click the end of a selected open path to continue it.<br>
+<kbd>A</kbd> Edit points: drag points and handles. <kbd>Alt</kbd>+drag a handle breaks it into a corner. <kbd>Alt</kbd>+click a point switches corner and smooth. Double-click the line to add a point. <kbd>Delete</kbd> removes the selected point.<br>
+<kbd>M</kbd> Rectangle and <kbd>L</kbd> Ellipse make editable paths. <kbd>Shift</kbd> keeps them square or round.<br>
+<b>Objects</b><br>
+<kbd>V</kbd> Select: drag to move, corners to scale, top circle to rotate. Line, fill, size and opacity apply to the selection. <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate, <kbd>Delete</kbd> remove, <kbd>Ctrl</kbd>+<kbd>[</kbd> <kbd>]</kbd> send back or forward.<br>
+<b>View</b><br>
+Mouse wheel zooms. <kbd>Space</kbd>+drag or middle button pans. <kbd>0</kbd> fits the page. <kbd>I</kbd> picks a color.<br>
+<b>Saving</b><br>
+Your drawing saves itself in this browser only. Use File, Save project file to keep a copy or move it to another computer. <br><b>Tracing</b><br>
+Use <b>Trace a picture</b>, or drag or paste a picture onto the page (on Windows, <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> copies part of the screen). It sits faded under your lines, cannot be drawn on, and is left out of exports. <b>Move picture</b> lets you move, resize and rotate it. To keep a picture as part of the drawing, use File, Add reference image.
+</div></div>
+<div id="side">
+  <h3>Tracing</h3>
+  <button id="trace" title="Put a picture underneath to draw over">Trace a picture…</button>
+  <div id="traceBox" style="display:none;flex-direction:column;gap:6px">
+    <label>Picture strength <input type="range" id="tOp" min="5" max="100" style="width:100%"></label>
+    <div class="row"><button id="tShow"></button><button id="tMove"></button><button id="tDel">Remove</button></div>
+  </div>
+  <h3>Colors</h3><div class="row" id="swatches"></div>
+  <h3>Layers</h3>
+  <div class="row"><button id="lAdd">+ Layer</button><button id="lUp" title="Move layer up">↑</button><button id="lDown" title="Move layer down">↓</button><button id="lDel">Delete</button></div>
+  <label>Layer opacity <input type="range" id="lOp" min="0" max="100" value="100" style="width:100%"></label>
+  <div id="layers" style="display:flex;flex-direction:column;gap:4px"></div>
+  <h3>Selection</h3>
+  <div class="row"><button id="flipH">Flip ↔</button><button id="flipV">Flip ↕</button><button id="dup">Duplicate</button><button id="del">Delete</button></div>
+</div>
+<div id="status"><span id="hint"></span><span id="info"></span></div>
+</div>
+<input type="file" id="openIn" accept=".json" hidden><input type="file" id="imgIn" accept="image/*" hidden><input type="file" id="traceIn" accept="image/*" hidden>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const view=$('view'),vx=view.getContext('2d');
+const TOOLS=[['brush','B','✏️','Brush: draw freehand'],['erase','E','🧽','Eraser'],['pen','P','✒️','Pen: click for corners, drag for curves, Enter to finish'],['direct','A','↗','Edit points and curve handles'],['select','V','✥','Select, move, scale, rotate'],['rect','M','▭','Rectangle'],['ellipse','L','◯','Ellipse'],['pick','I','💧','Pick color'],['hand','H','✋','Pan']];
+const newLayer=n=>({name:n,visible:true,opacity:1,objects:[]});
+const blank=(w=2400,h=1600)=>({w,h,layers:[newLayer('Layer 1')],active:0,n:1});
+let doc=blank(),images={},imgEls={};
+let tool='brush',cam={z:1,x:0,y:0},W=0,H=0,dpr=1;
+let sel=null,selPt=-1,drag=null,live=null,penPath=null,hover=null,space=false;
+let undoStack=[],redoStack=[],last='';
+const caches=new Map(),scratch=document.createElement('canvas');
+
+/* ---------- geometry ---------- */
+const clone=o=>JSON.parse(JSON.stringify(o));
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const toDoc=e=>{const r=view.getBoundingClientRect();return{x:(e.clientX-r.left-cam.x)/cam.z,y:(e.clientY-r.top-cam.y)/cam.z}};
+const toScreen=p=>({x:p.x*cam.z+cam.x,y:p.y*cam.z+cam.y});
+const f=n=>+n.toFixed(2);
+function strokeD(pts,w){ // union of circles and trapezoids, all wound the same way
+  let d='';const rad=p=>Math.max(.35,w*p[2]/2);
+  for(let i=0;i<pts.length;i++){
+    const[x,y]=pts[i],r=rad(pts[i]);
+    d+=`M${f(x+r)} ${f(y)}A${f(r)} ${f(r)} 0 1 1 ${f(x-r)} ${f(y)}A${f(r)} ${f(r)} 0 1 1 ${f(x+r)} ${f(y)}Z`;
+    if(i){const[a,b]=pts[i-1],q=rad(pts[i-1]),l=Math.hypot(x-a,y-b);if(!l)continue;
+      const nx=-(y-b)/l,ny=(x-a)/l;
+      d+=`M${f(a-nx*q)} ${f(b-ny*q)}L${f(x-nx*r)} ${f(y-ny*r)}L${f(x+nx*r)} ${f(y+ny*r)}L${f(a+nx*q)} ${f(b+ny*q)}Z`;}
+  }
+  return d;
+}
+const ctrl=(a,b)=>[{x:a.x,y:a.y},{x:a.x+a.ox,y:a.y+a.oy},{x:b.x+b.ix,y:b.y+b.iy},{x:b.x,y:b.y}];
+function pathD(o){
+  const a=o.anchors;if(!a.length)return'';
+  let d=`M${f(a[0].x)} ${f(a[0].y)}`;
+  const seg=(p,q)=>{const c=ctrl(p,q);d+=`C${f(c[1].x)} ${f(c[1].y)} ${f(c[2].x)} ${f(c[2].y)} ${f(c[3].x)} ${f(c[3].y)}`};
+  for(let i=1;i<a.length;i++)seg(a[i-1],a[i]);
+  if(o.closed&&a.length>1){seg(a[a.length-1],a[0]);d+='Z'}
+  return d;
+}
+const p2d=new WeakMap();
+const outline=o=>{if(!p2d.has(o))p2d.set(o,new Path2D(o.type==='path'?pathD(o):strokeD(o.pts,o.width)));return p2d.get(o)};
+const touch=o=>p2d.delete(o);
+const anchor=(x,y,ix=0,iy=0,ox=0,oy=0)=>({x,y,ix,iy,ox,oy});
+function shapeAnchors(kind,a,b){
+  const x0=Math.min(a.x,b.x),y0=Math.min(a.y,b.y),x1=Math.max(a.x,b.x),y1=Math.max(a.y,b.y);
+  if(kind==='rect')return[anchor(x0,y0),anchor(x1,y0),anchor(x1,y1),anchor(x0,y1)];
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,kx=(x1-x0)/2*.5523,ky=(y1-y0)/2*.5523;
+  return[anchor(cx,y0,-kx,0,kx,0),anchor(x1,cy,0,-ky,0,ky),anchor(cx,y1,kx,0,-kx,0),anchor(x0,cy,0,ky,0,-ky)];
+}
+function bounds(o){
+  let p=[];
+  if(o.type==='path'){for(let i=0;i<o.anchors.length;i++){const a=o.anchors[i],b=o.anchors[(i+1)%o.anchors.length];if(i===o.anchors.length-1&&!o.closed){p.push(a);break}const c=ctrl(a,b);for(let t=0;t<=1;t+=.05)p.push(bez(c,t))}}
+  else if(o.type==='image'){const c=Math.cos(o.rot),s=Math.sin(o.rot);for(const[u,v]of[[-1,-1],[1,-1],[1,1],[-1,1]]){const x=u*o.w/2,y=v*o.h/2;p.push({x:o.cx+x*c-y*s,y:o.cy+x*s+y*c})}}
+  else for(const q of o.pts)p.push({x:q[0],y:q[1]});
+  const xs=p.map(q=>q.x),ys=p.map(q=>q.y);
+  return{x0:Math.min(...xs),y0:Math.min(...ys),x1:Math.max(...xs),y1:Math.max(...ys)};
+}
+const bez=(c,t)=>{const u=1-t,k=[u*u*u,3*u*u*t,3*u*t*t,t*t*t];return{x:c.reduce((s,p,i)=>s+p.x*k[i],0),y:c.reduce((s,p,i)=>s+p.y*k[i],0)}};
+/* fn maps a point; lin maps a vector (handles) */
+function transform(o,fn,lin,scale,rot,flip){
+  if(o.type==='path'){for(const a of o.anchors){const p=fn(a),i=lin({x:a.ix,y:a.iy}),q=lin({x:a.ox,y:a.oy});Object.assign(a,{x:p.x,y:p.y,ix:i.x,iy:i.y,ox:q.x,oy:q.y})}}
+  else if(o.type==='image'){const p=fn({x:o.cx,y:o.cy});o.cx=p.x;o.cy=p.y;o.w*=scale;o.h*=scale;
+    if(flip==='h'){o.flip=!o.flip;o.rot=-o.rot}else if(flip==='v'){o.flip=!o.flip;o.rot=Math.PI-o.rot}else o.rot+=rot}
+  else{o.pts=o.pts.map(q=>{const p=fn({x:q[0],y:q[1]});return[p.x,p.y,q[2]]});o.width*=scale}
+  touch(o);
+}
+const ID=v=>v;
+function flipObj(o,axis,c){transform(o,p=>axis==='h'?{x:2*c-p.x,y:p.y}:{x:p.x,y:2*c-p.y},v=>axis==='h'?{x:-v.x,y:v.y}:{x:v.x,y:-v.y},1,0,axis);return o}
+const mirrored=o=>flipObj(clone(o),'h',doc.w/2);
+
+/* ---------- rendering ---------- */
+function drawObject(c,o){
+  c.save();c.globalAlpha=o.opacity??1;
+  if(o.type==='image'){const im=imgEls[o.img];if(im&&im.complete){c.translate(o.cx,o.cy);c.rotate(o.rot);if(o.flip)c.scale(-1,1);c.drawImage(im,-o.w/2,-o.h/2,o.w,o.h)}}
+  else if(o.type==='path'){const p=outline(o);if(o.fill){c.fillStyle=o.fill;c.fill(p)}if(o.stroke){c.strokeStyle=o.stroke;c.lineWidth=o.width;c.lineCap=c.lineJoin='round';c.stroke(p)}}
+  else{if(o.type==='erase')c.globalCompositeOperation='destination-out';c.fillStyle=o.color||'#000';c.fill(outline(o))}
+  c.restore();
+}
+function sized(cv){if(cv.width!==view.width||cv.height!==view.height){cv.width=view.width;cv.height=view.height}return cv}
+function layerCanvas(l){
+  let e=caches.get(l);if(!e){e={cv:document.createElement('canvas'),dirty:true};caches.set(l,e)}
+  if(e.cv.width!==view.width||e.cv.height!==view.height){sized(e.cv);e.dirty=true}
+  if(e.dirty){const c=e.cv.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,e.cv.width,e.cv.height);camTx(c);for(const o of l.objects)drawObject(c,o);e.dirty=false}
+  return e.cv;
+}
+const camTx=c=>c.setTransform(dpr*cam.z,0,0,dpr*cam.z,dpr*cam.x,dpr*cam.y);
+const dirty=l=>{if(l){const e=caches.get(l);if(e)e.dirty=true}else caches.forEach(e=>e.dirty=true);draw()};
+let queued=false;function draw(){if(!queued){queued=true;requestAnimationFrame(paint)}}
+function paint(){
+  queued=false;
+  vx.setTransform(1,0,0,1,0,0);vx.clearRect(0,0,view.width,view.height);
+  camTx(vx);vx.fillStyle='#fff';vx.shadowColor='#000a';vx.shadowBlur=20;vx.fillRect(0,0,doc.w,doc.h);vx.shadowBlur=0;
+  vx.save();vx.beginPath();vx.rect(0,0,doc.w,doc.h);vx.clip();vx.setTransform(1,0,0,1,0,0);
+  doc.layers.forEach((l,i)=>{
+    if(!l.visible)return;
+    let cv=layerCanvas(l);
+    const extra=i===doc.active?[live,penPath].filter(Boolean):[];
+    if(extra.length){const c=sized(scratch).getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,scratch.width,scratch.height);c.drawImage(cv,0,0);camTx(c);
+      for(const o of extra){touch(o);drawObject(c,o);if($('mirror').checked)drawObject(c,mirrored(o))}cv=scratch}
+    vx.globalAlpha=l.opacity;vx.drawImage(cv,0,0);vx.globalAlpha=1;
+  });
+  vx.restore();
+  overlay();
+  $('info').textContent=`${doc.w}×${doc.h}  ${Math.round(cam.z*100)}%`;
+}
+function line(a,b){vx.beginPath();vx.moveTo(a.x,a.y);vx.lineTo(b.x,b.y);vx.stroke()}
+function dot(p,r,fill,square){vx.beginPath();square?vx.rect(p.x-r,p.y-r,r*2,r*2):vx.arc(p.x,p.y,r,0,7);vx.fillStyle=fill;vx.fill();vx.stroke()}
+function boxHandles(o){const b=bounds(o),a=toScreen({x:b.x0,y:b.y0}),c=toScreen({x:b.x1,y:b.y1});return{b,a,c,corners:[[a.x,a.y,b.x1,b.y1],[c.x,a.y,b.x0,b.y1],[c.x,c.y,b.x0,b.y0],[a.x,c.y,b.x1,b.y0]],rot:{x:(a.x+c.x)/2,y:a.y-24}}}
+function overlay(){
+  vx.setTransform(dpr,0,0,dpr,0,0);vx.strokeStyle='#2f7cf6';vx.lineWidth=1;
+  if($('mirror').checked){vx.setLineDash([6,6]);const x=toScreen({x:doc.w/2,y:0}).x;line({x,y:cam.y},{x,y:cam.y+doc.h*cam.z});vx.setLineDash([])}
+  if(sel&&tool==='select'){const h=boxHandles(sel);vx.strokeRect(h.a.x,h.a.y,h.c.x-h.a.x,h.c.y-h.a.y);line({x:h.rot.x,y:h.a.y},h.rot);dot(h.rot,5,'#fff');for(const[x,y]of h.corners)dot({x,y},4,'#fff',true)}
+  const p=penPath||((tool==='direct'||tool==='pen')&&sel?.type==='path'?sel:null);
+  if(p){
+    vx.save();camTx(vx);vx.lineWidth=1/cam.z;vx.stroke(new Path2D(pathD(p)));vx.restore();vx.setTransform(dpr,0,0,dpr,0,0);
+    p.anchors.forEach((a,i)=>{const s=toScreen(a);
+      if(i===selPt||penPath){for(const k of['i','o'])if(a[k+'x']||a[k+'y']){const h=toScreen({x:a.x+a[k+'x'],y:a.y+a[k+'y']});line(s,h);dot(h,3.5,'#fff')}}
+      dot(s,4,i===selPt?'#2f7cf6':'#fff',true)});
+    if(penPath&&!drag&&hover){const a=p.anchors[p.anchors.length-1];vx.save();camTx(vx);vx.lineWidth=1/cam.z;vx.strokeStyle='#2f7cf6';vx.setLineDash([4/cam.z,4/cam.z]);vx.stroke(new Path2D(pathD({anchors:[a,anchor(hover.x,hover.y)]})));vx.restore()}
+  }
+  if((tool==='brush'||tool==='erase')&&hover&&!space){const s=toScreen(hover);vx.strokeStyle='#888';vx.beginPath();vx.arc(s.x,s.y,Math.max(2,+$('size').value*cam.z/2),0,7);vx.stroke()}
+}
+function resize(){const r=$('stage').getBoundingClientRect();W=r.width;H=r.height;dpr=devicePixelRatio||1;view.width=Math.round(W*dpr);view.height=Math.round(H*dpr);dirty()}
+function fit(){cam.z=Math.max(.02,Math.min((W-50)/doc.w,(H-50)/doc.h));cam.x=(W-doc.w*cam.z)/2;cam.y=(H-doc.h*cam.z)/2;dirty()}
+
+/* ---------- history and saving ---------- */
+const snap=()=>JSON.stringify(doc);
+function commit(){const s=snap();if(s===last)return;undoStack.push(last);if(undoStack.length>80)undoStack.shift();last=s;redoStack=[];changed()}
+function restore(s){const i=sel?doc.layers[doc.active].objects.indexOf(sel):-1;doc=JSON.parse(s);last=s;caches.clear();sel=i>=0?doc.layers[doc.active].objects[i]||null:null;selPt=-1;penPath=live=null;ui();changed()}
+const undo=()=>{if(penPath)return popPen();if(undoStack.length){redoStack.push(last);restore(undoStack.pop())}};
+const redo=()=>{if(redoStack.length){undoStack.push(last);restore(redoStack.pop())}};
+let db=null,saveT=0;
+const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('concept-sketchpad',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const usedImages=()=>{const u={};for(const l of doc.layers)for(const o of l.objects)if(o.type==='image')u[o.img]=images[o.img];return u};
+const project=()=>JSON.stringify({app:'concept-sketchpad',doc,images:usedImages()});
+function changed(){draw();clearTimeout(saveT);saveT=setTimeout(save,600)}
+function save(){const fail=()=>hint('Could not save in this browser. Use File, Save project file.');if(!db)return fail();try{const t=db.transaction('s','readwrite');t.objectStore('s').put(project(),'doc');t.onabort=t.onerror=fail}catch{fail()}}
+function addImage(id,src){images[id]=src;const im=new Image();im.onload=()=>dirty();im.src=src;imgEls[id]=im;return im}
+function load(text){
+  const p=JSON.parse(text);if(p.app!=='concept-sketchpad'||!p.doc?.layers?.length)throw 0;
+  for(const[k,v]of Object.entries(p.images||{}))addImage(k,v);
+  doc=p.doc;caches.clear();sel=penPath=live=null;selPt=-1;last=snap();undoStack=[];redoStack=[];ui();fit();
+}
+let downloads=null;
+(async()=>{try{if(window.claude?.use)downloads=await window.claude.use('downloads')}catch{}})();
+async function give(filename,data){
+  try{
+    if(downloads)await downloads.save({filename,data});
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+    hint('Saved '+filename);
+  }catch(e){hint('The file was not saved ('+(e?.message||e?.code||'cancelled')+').')}
+}
+function render(transparent){
+  const out=document.createElement('canvas');out.width=doc.w;out.height=doc.h;const c=out.getContext('2d');
+  if(!transparent){c.fillStyle='#fff';c.fillRect(0,0,doc.w,doc.h)}
+  const t=document.createElement('canvas');t.width=doc.w;t.height=doc.h;const tc=t.getContext('2d');
+  for(const l of doc.layers)if(l.visible&&!l.trace){tc.clearRect(0,0,doc.w,doc.h);for(const o of l.objects)drawObject(tc,o);c.globalAlpha=l.opacity;c.drawImage(t,0,0)}
+  return out;
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+function svg(){
+  let defs='',body='',m=0;
+  for(const l of doc.layers)if(l.visible&&!l.trace){
+    let g='';
+    for(const o of l.objects){const op=o.opacity??1;
+      if(o.type==='path')g+=`<path d="${pathD(o)}" fill="${o.fill?esc(o.fill):'none'}" stroke="${o.stroke?esc(o.stroke):'none'}" stroke-width="${f(o.width)}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`;
+      else if(o.type==='stroke')g+=`<path d="${strokeD(o.pts,o.width)}" fill="${esc(o.color)}" opacity="${op}"/>`;
+      else if(o.type==='image')g+=`<image href="${esc(images[o.img])}" x="${f(-o.w/2)}" y="${f(-o.h/2)}" width="${f(o.w)}" height="${f(o.h)}" preserveAspectRatio="none" opacity="${op}" transform="translate(${f(o.cx)} ${f(o.cy)}) rotate(${f(o.rot*180/Math.PI)})${o.flip?' scale(-1 1)':''}"/>`;
+      else{const id='e'+ ++m;defs+=`<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${doc.w}" height="${doc.h}"><rect width="${doc.w}" height="${doc.h}" fill="#fff"/><path d="${strokeD(o.pts,o.width)}" fill="#000" opacity="${op}"/></mask>`;g=`<g mask="url(#${id})">${g}</g>`}
+    }
+    body+=`<g opacity="${l.opacity}">${g}</g>`;
+  }
+  return`<svg xmlns="http://www.w3.org/2000/svg" width="${doc.w}" height="${doc.h}" viewBox="0 0 ${doc.w} ${doc.h}"><defs>${defs}</defs>${body}</svg>`;
+}
+
+/* ---------- editing ---------- */
+const layer=()=>doc.layers[doc.active];
+const style=()=>({stroke:$('hasStroke').checked?$('stroke').value:null,fill:$('hasFill').checked?$('fill').value:null,width:+$('size').value,opacity:$('opacity').value/100});
+function add(o){layer().objects.push(o);if($('mirror').checked&&o.type!=='image')layer().objects.push(mirrored(o));dirty(layer())}
+function canDraw(){if(layer().trace){hint('This is the trace picture. Pick a drawing layer, or press Done moving.');return false}if(!layer().visible){hint('This layer is hidden. Show it to draw on it.');return false}return true}
+function finishPen(){if(!penPath)return;const p=penPath;penPath=null;if(p.anchors.length>1){const ex=p.editing;delete p.editing;if(ex){touch(p);layer().objects.splice(ex.at,0,p)}else add(p);sel=p;selPt=-1;dirty(layer());commit()}else draw()}
+function popPen(){penPath.anchors.pop();touch(penPath);if(!penPath.anchors.length)penPath=null;draw()}
+function hit(p){
+  const c=scratch.getContext('2d');c.setTransform(1,0,0,1,0,0);
+  const objs=layer().objects;
+  for(let i=objs.length-1;i>=0;i--){const o=objs[i];
+    if(o.type==='erase')continue;
+    if(o.type==='image'){const dx=p.x-o.cx,dy=p.y-o.cy,cs=Math.cos(-o.rot),sn=Math.sin(-o.rot);if(Math.abs(dx*cs-dy*sn)<=o.w/2&&Math.abs(dx*sn+dy*cs)<=o.h/2)return o}
+    else if(o.type==='path'){c.lineWidth=Math.max(o.width,10/cam.z);if(c.isPointInStroke(outline(o),p.x,p.y)||(o.fill&&c.isPointInPath(outline(o),p.x,p.y)))return o}
+    else if(o.pts.some(q=>Math.hypot(q[0]-p.x,q[1]-p.y)<=o.width*q[2]/2+6/cam.z))return o;
+  }
+  return null;
+}
+const near=(p,q,r=8)=>dist(toScreen(p),toScreen(q))<=r;
+function pickColor(p){const s=toScreen(p),d=vx.getImageData(Math.round(s.x*dpr),Math.round(s.y*dpr),1,1).data;if(d[3])setColor('#'+[d[0],d[1],d[2]].map(v=>v.toString(16).padStart(2,'0')).join(''))}
+function segAt(o,p){let best=null;const a=o.anchors,n=o.closed?a.length:a.length-1;for(let i=0;i<n;i++){const c=ctrl(a[i],a[(i+1)%a.length]);for(let t=.01;t<1;t+=.01){const d=dist(bez(c,t),p);if(!best||d<best.d)best={i,t,d}}}return best}
+function insertAnchor(o,{i,t}){
+  const a=o.anchors[i],b=o.anchors[(i+1)%o.anchors.length],c=ctrl(a,b),m=(p,q)=>({x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t});
+  const p01=m(c[0],c[1]),p12=m(c[1],c[2]),p23=m(c[2],c[3]),l=m(p01,p12),r=m(p12,p23),s=m(l,r);
+  a.ox=p01.x-a.x;a.oy=p01.y-a.y;b.ix=p23.x-b.x;b.iy=p23.y-b.y;
+  o.anchors.splice(i+1,0,anchor(s.x,s.y,l.x-s.x,l.y-s.y,r.x-s.x,r.y-s.y));selPt=i+1;touch(o);
+}
+
+view.addEventListener('pointerdown',e=>{
+  e.preventDefault();if(drag)return;view.setPointerCapture(e.pointerId);$('file').blur();
+  const p=toDoc(e),id=e.pointerId;hover=p;
+  if(e.button===1||space||tool==='hand'){drag={id,mode:'pan',x:e.clientX,y:e.clientY};return}
+  if(e.button!==0)return;
+  if(tool==='pick'){pickColor(p);return}
+  if(tool==='brush'||tool==='erase'){
+    if(!canDraw())return;
+    const pr=e.pointerType==='pen'&&$('pressure').checked?Math.max(.05,e.pressure):1,s=style();
+    live={type:tool==='brush'?'stroke':'erase',pts:[[p.x,p.y,pr]],width:s.width,opacity:s.opacity,color:$('stroke').value};
+    sel=null;drag={id,mode:'free',sp:{x:p.x,y:p.y,pr},last:p};draw();return;
+  }
+  if(tool==='rect'||tool==='ellipse'){if(!canDraw())return;const s=style();if(!s.stroke&&!s.fill)s.stroke=$('stroke').value;live={type:'path',closed:true,anchors:[],...s};drag={id,mode:'shape',start:p};return}
+  if(tool==='pen'){
+    if(!canDraw())return;
+    if(penPath){const a=penPath.anchors;
+      if(a.length>1&&near(p,a[0])){penPath.closed=true;drag={id,mode:'close'};return}
+      a.push(anchor(p.x,p.y));touch(penPath);drag={id,mode:'handle',a:a[a.length-1]};draw();return}
+    if(sel?.type==='path'&&!sel.closed){const a=sel.anchors,first=near(p,a[0]),end=near(p,a[a.length-1]);
+      if(first||end){const at=layer().objects.indexOf(sel);if(at>=0){layer().objects.splice(at,1);
+        if(!end){a.reverse();for(const q of a)[q.ix,q.iy,q.ox,q.oy]=[q.ox,q.oy,q.ix,q.iy]}
+        penPath=sel;penPath.editing={at};sel=null;dirty(layer());return}}}
+    const s=style();if(!s.stroke&&!s.fill)s.stroke=$('stroke').value;
+    sel=null;selPt=-1;penPath={type:'path',closed:false,anchors:[anchor(p.x,p.y)],...s};drag={id,mode:'handle',a:penPath.anchors[0]};draw();return;
+  }
+  if(tool==='direct'){
+    if(sel?.type==='path'){
+      const a=sel.anchors[selPt];
+      if(a)for(const k of['i','o'])if((a[k+'x']||a[k+'y'])&&near(p,{x:a.x+a[k+'x'],y:a.y+a[k+'y']})){drag={id,mode:'editH',a,k,broken:Math.abs(a.ix+a.ox)>.5||Math.abs(a.iy+a.oy)>.5};return}
+      const i=sel.anchors.findIndex(q=>near(p,q));
+      if(i>=0){selPt=i;const q=sel.anchors[i];
+        if(e.altKey){if(q.ix||q.iy||q.ox||q.oy)Object.assign(q,{ix:0,iy:0,ox:0,oy:0});else{const n=sel.anchors.length,b=sel.anchors[(i+n-1)%n],c=sel.anchors[(i+1)%n],dx=(c.x-b.x)/6,dy=(c.y-b.y)/6;Object.assign(q,{ix:-dx,iy:-dy,ox:dx,oy:dy})}touch(sel);dirty(layer());commit();return}
+        drag={id,mode:'editA',a:q,off:{x:q.x-p.x,y:q.y-p.y}};draw();return}
+    }
+    const o=hit(p);sel=o;selPt=-1;syncStyle();draw();return;
+  }
+  if(tool==='select'){
+    if(sel){const h=boxHandles(sel),s=toScreen(p);
+      if(dist(s,h.rot)<9){const c={x:(h.b.x0+h.b.x1)/2,y:(h.b.y0+h.b.y1)/2};drag={id,mode:'rotate',c,a0:Math.atan2(p.y-c.y,p.x-c.x),orig:clone(sel)};return}
+      for(const[x,y,ax,ay]of h.corners)if(Math.hypot(s.x-x,s.y-y)<9){drag={id,mode:'scale',c:{x:ax,y:ay},start:p,orig:clone(sel)};return}}
+    sel=hit(p);syncStyle();if(sel)drag={id,mode:'move',start:p,orig:clone(sel)};draw();
+  }
+});
+view.addEventListener('dblclick',e=>{if(tool==='direct'&&sel?.type==='path'){const s=segAt(sel,toDoc(e));if(s&&s.d*cam.z<8&&!sel.anchors.some(a=>near(toDoc(e),a))){insertAnchor(sel,s);dirty(layer());commit()}}});
+function replaceSel(orig){const o=clone(orig),a=layer().objects,i=a.indexOf(sel);a[i]=o;sel=o}
+view.addEventListener('pointermove',e=>{
+  let p=toDoc(e);hover=p;
+  if(!drag){draw();return}
+  if(e.pointerId!==drag.id)return;
+  const m=drag.mode;
+  if(m==='pan'){cam.x+=e.clientX-drag.x;cam.y+=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;dirty();return}
+  if(m==='free'){
+    const k=1-$('smooth').value/100;
+    const evs=e.getCoalescedEvents?.();
+    for(const ev of evs?.length?evs:[e]){const q=toDoc(ev),pr=ev.pointerType==='pen'&&$('pressure').checked?Math.max(.05,ev.pressure):1,s=drag.sp;
+      s.x+=(q.x-s.x)*k;s.y+=(q.y-s.y)*k;s.pr+=(pr-s.pr)*.5;drag.last=q;
+      const l=live.pts[live.pts.length-1];if(Math.hypot(s.x-l[0],s.y-l[1])*cam.z>=1.2)live.pts.push([f(s.x),f(s.y),f(s.pr)])}
+  }else if(m==='shape'){let b=p;if(e.shiftKey){const s=Math.max(Math.abs(p.x-drag.start.x),Math.abs(p.y-drag.start.y));b={x:drag.start.x+Math.sign(p.x-drag.start.x||1)*s,y:drag.start.y+Math.sign(p.y-drag.start.y||1)*s}}
+    live.anchors=dist(drag.start,b)*cam.z>3?shapeAnchors(tool,drag.start,b):[]}
+  else if(m==='handle'){const a=drag.a;if(dist(a,p)*cam.z>3){a.ox=p.x-a.x;a.oy=p.y-a.y;if(!e.altKey){a.ix=-a.ox;a.iy=-a.oy}touch(penPath)}}
+  else if(m==='close'){const a=penPath.anchors[0];if(dist(a,p)*cam.z>3){a.ix=a.x-p.x;a.iy=a.y-p.y;if(!e.altKey){a.ox=-a.ix;a.oy=-a.iy}touch(penPath)}}
+  else if(m==='editA'){drag.a.x=p.x+drag.off.x;drag.a.y=p.y+drag.off.y;touch(sel);dirty(layer())}
+  else if(m==='editH'){const{a,k}=drag,o=k==='i'?'o':'i';a[k+'x']=p.x-a.x;a[k+'y']=p.y-a.y;
+    if(!e.altKey&&!drag.broken){const len=Math.hypot(a[o+'x'],a[o+'y']),n=Math.hypot(a[k+'x'],a[k+'y'])||1;a[o+'x']=-a[k+'x']/n*len;a[o+'y']=-a[k+'y']/n*len}touch(sel);dirty(layer())}
+  else if(m==='move'){const dx=p.x-drag.start.x,dy=p.y-drag.start.y;replaceSel(drag.orig);transform(sel,q=>({x:q.x+dx,y:q.y+dy}),ID,1,0);dirty(layer())}
+  else if(m==='scale'){const c=drag.c,ratio=(a,b)=>Math.abs(b)<1e-6?1:Math.max(.02,a/b);let sx=ratio(p.x-c.x,drag.start.x-c.x),sy=ratio(p.y-c.y,drag.start.y-c.y);
+    if(!e.shiftKey||drag.orig.type!=='path')sx=sy=Math.max(.02,dist(p,c)/(dist(drag.start,c)||1));
+    replaceSel(drag.orig);transform(sel,q=>({x:c.x+(q.x-c.x)*sx,y:c.y+(q.y-c.y)*sy}),v=>({x:v.x*sx,y:v.y*sy}),Math.sqrt(sx*sy),0);dirty(layer())}
+  else if(m==='rotate'){const c=drag.c;let t=Math.atan2(p.y-c.y,p.x-c.x)-drag.a0;if(e.shiftKey)t=Math.round(t/(Math.PI/12))*Math.PI/12;const cs=Math.cos(t),sn=Math.sin(t),lin=v=>({x:v.x*cs-v.y*sn,y:v.x*sn+v.y*cs});
+    replaceSel(drag.orig);transform(sel,q=>{const r=lin({x:q.x-c.x,y:q.y-c.y});return{x:c.x+r.x,y:c.y+r.y}},lin,1,t);dirty(layer())}
+  draw();
+});
+function up(e){
+  if(!drag||e.pointerId!==drag.id)return;
+  const m=drag.mode;
+  if(m==='free'){const q=drag.last,l=live.pts[live.pts.length-1];if(e.type!=='pointercancel'&&Math.hypot(q.x-l[0],q.y-l[1])*cam.z>1)live.pts.push([f(q.x),f(q.y),l[2]]);const o=live;live=null;add(o);drag=null;commit()}
+  else if(m==='shape'){const o=live;live=null;drag=null;if(o.anchors.length){add(o);sel=o;commit()}}
+  else if(m==='close'){drag=null;finishPen()}
+  else{drag=null;if(['editA','editH','move','scale','rotate'].includes(m))commit()}
+  draw();
+}
+view.addEventListener('pointerup',up);view.addEventListener('pointercancel',up);
+view.addEventListener('pointerleave',()=>{hover=null;draw()});
+view.addEventListener('contextmenu',e=>e.preventDefault());
+view.addEventListener('wheel',e=>{e.preventDefault();if(drag)return;const r=view.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,z=Math.min(40,Math.max(.02,cam.z*Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015))));cam.x=x-(x-cam.x)*z/cam.z;cam.y=y-(y-cam.y)*z/cam.z;cam.z=z;dirty()},{passive:false});
+
+/* ---------- UI ---------- */
+const hint=t=>{$('hint').textContent=t};
+function setTool(t){finishPen();tool=t;if(!['select','direct','pen'].includes(t))sel=null;selPt=-1;for(const b of $('tools').children)b.classList.toggle('on',b.dataset.t===t);view.style.cursor=t==='hand'?'grab':t==='select'||t==='direct'?'default':'crosshair';hint(TOOLS.find(x=>x[0]===t)[3]);draw()}
+for(const[t,k,icon,title]of TOOLS){const b=document.createElement('button');b.dataset.t=t;b.textContent=icon;b.title=`${title} (${k})`;b.setAttribute('aria-label',title);b.onclick=()=>setTool(t);$('tools').append(b)}
+function setColor(c){$('stroke').value=c;$('hasStroke').checked=true;applyStyle('stroke')}
+for(const c of['#1a1a1a','#555a63','#9aa0a8','#ffffff','#b3262d','#e8742c','#f2c230','#5a8f3c','#2f8f8a','#2f6fd0','#6a47b8','#c4587a','#5b3a29','#d9b38c','#7dff9a','#ffb000']){const b=document.createElement('button');b.className='swatch';b.style.background=c;b.title=c+' (Shift+click sets fill)';b.onclick=e=>{if(e.shiftKey){$('fill').value=c;$('hasFill').checked=true;applyStyle('fill')}else setColor(c)};$('swatches').append(b)}
+function labels(){$('sizeV').textContent=$('size').value;$('opacityV').textContent=$('opacity').value}
+function syncStyle(){const o=sel;if(!o)return;if(o.type==='path'){for(const k of['stroke','fill']){$(k==='stroke'?'hasStroke':'hasFill').checked=!!o[k];if(o[k])$(k).value=o[k]}}else if(o.color)$('stroke').value=o.color;if(o.width)$('size').value=Math.round(o.width);$('opacity').value=Math.round((o.opacity??1)*100);labels()}
+function applyStyle(which){
+  labels();const s=style();
+  for(const o of[penPath,sel&&(tool==='select'||tool==='direct'||tool==='pen')?sel:null]){if(!o)continue;
+    if(which==='opacity')o.opacity=s.opacity;
+    else if(which==='size'&&o.width)o.width=s.width;
+    else if(o.type==='path'&&(which==='stroke'||which==='fill'))o[which]=s[which];
+    else if(o.type==='stroke'&&which==='stroke')o.color=$('stroke').value;
+    touch(o)}
+  dirty(layer());
+}
+for(const[id,w]of[['stroke','stroke'],['hasStroke','stroke'],['fill','fill'],['hasFill','fill'],['size','size'],['opacity','opacity']]){$(id).addEventListener('input',()=>{if(w==='stroke'&&id==='stroke')$('hasStroke').checked=true;if(id==='fill')$('hasFill').checked=true;applyStyle(w)});$(id).addEventListener('change',()=>{if(!penPath)commit();$(id).blur()})}
+for(const id of['mirror','pressure','smooth'])$(id).addEventListener('change',()=>{$(id).blur();draw()});
+function ui(){
+  const box=$('layers');box.textContent='';
+  doc.layers.map((l,i)=>[l,i]).reverse().forEach(([l,i])=>{
+    const d=document.createElement('div');d.className='layer'+(i===doc.active?' on':'');
+    const eye=document.createElement('button');eye.textContent=l.visible?'👁':'–';eye.title='Show or hide';
+    eye.onclick=e=>{e.stopPropagation();finishPen();doc.layers[i].visible=!doc.layers[i].visible;sel=null;ui();commit()};
+    const n=document.createElement('span');n.textContent=l.name;n.title='Double-click to rename';
+    n.ondblclick=()=>{const inp=document.createElement('input');inp.value=l.name;inp.style.cssText='width:100%;flex:1;background:#111';n.replaceWith(inp);inp.focus();inp.select();inp.onblur=()=>{l.name=inp.value||l.name;ui();commit()};inp.onkeydown=e=>{if(e.key==='Enter')inp.blur()}};
+    d.onclick=()=>{if(doc.active===i)return;finishPen();doc.active=i;sel=null;last=snap();ui();draw()};
+    d.append(eye,n);box.append(d);
+  });
+  $('lOp').value=layer().opacity*100;
+  const t=doc.layers[traceAt()];$('traceBox').style.display=t?'flex':'none';$('trace').textContent=t?'Change picture…':'Trace a picture…';
+  if(t){$('tOp').value=t.opacity*100;$('tShow').textContent=t.visible?'Hide':'Show';$('tMove').textContent=doc.active===traceAt()?'Done moving':'Move picture'}
+}
+$('lAdd').onclick=()=>{finishPen();doc.layers.splice(doc.active+1,0,newLayer('Layer '+ ++doc.n));doc.active++;sel=null;ui();commit()};
+$('lDel').onclick=()=>{finishPen();if(doc.layers.length<2){layer().objects=[]}else{doc.layers.splice(doc.active,1);doc.active=Math.max(0,doc.active-1)}sel=null;caches.clear();ui();commit();hint('Layer deleted. Undo brings it back.')};
+const moveLayer=d=>{finishPen();const j=doc.active+d,a=doc.layers;if(!a[j])return;[a[j],a[doc.active]]=[a[doc.active],a[j]];doc.active=j;ui();commit()};
+$('lUp').onclick=()=>moveLayer(1);$('lDown').onclick=()=>moveLayer(-1);
+$('lOp').oninput=()=>{layer().opacity=$('lOp').value/100;draw()};$('lOp').onchange=commit;
+function delSel(){if(!sel)return;const a=layer().objects,i=a.indexOf(sel);
+  if(tool==='direct'&&sel.type==='path'&&selPt>=0&&sel.anchors.length>2){sel.anchors.splice(selPt,1);selPt=-1;touch(sel)}else{if(i>=0)a.splice(i,1);sel=null}dirty(layer());commit()}
+function dupSel(){if(!sel)return;const o=clone(sel);transform(o,p=>({x:p.x+20,y:p.y+20}),ID,1,0);layer().objects.push(o);sel=o;dirty(layer());commit()}
+function flipSel(axis){if(!sel)return hint('Pick something with Select (V) first.');const b=bounds(sel);flipObj(sel,axis,axis==='h'?(b.x0+b.x1)/2:(b.y0+b.y1)/2);dirty(layer());commit()}
+function order(d){if(!sel)return;const a=layer().objects,i=a.indexOf(sel),j=i+d;if(i<0||!a[j])return;[a[i],a[j]]=[a[j],a[i]];dirty(layer());commit()}
+$('del').onclick=delSel;$('dup').onclick=dupSel;$('flipH').onclick=()=>flipSel('h');$('flipV').onclick=()=>flipSel('v');
+$('undo').onclick=undo;$('redo').onclick=redo;
+$('helpB').onclick=()=>$('help').classList.toggle('show');$('helpX').onclick=()=>$('help').classList.remove('show');
+
+function importImage(file,asTrace){
+  if(!file||!file.type.startsWith('image/'))return;
+  const r=new FileReader();r.onload=()=>{
+    const im=new Image();im.onload=()=>{
+      // shrink very large pictures so the autosave stays small
+      const k=Math.min(1,2000/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.max(1,im.width*k);cv.height=Math.max(1,im.height*k);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
+      const id='i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);addImage(id,cv.toDataURL(file.type==='image/jpeg'?'image/jpeg':'image/png'));
+      finishPen();const s=asTrace?Math.min(doc.w/cv.width,doc.h/cv.height):Math.min(1,doc.w*.8/cv.width,doc.h*.8/cv.height),o={type:'image',img:id,cx:doc.w/2,cy:doc.h/2,w:cv.width*s,h:cv.height*s,rot:0,opacity:1};
+      if(asTrace)return setTrace(o);
+      layer().objects.push(o);setTool('select');sel=o;dirty(layer());commit();
+    };im.onerror=()=>hint('That image could not be read.');im.src=r.result;
+  };r.readAsDataURL(file);
+}
+const traceAt=()=>doc.layers.findIndex(l=>l.trace);
+function setTrace(o){
+  let i=traceAt();
+  if(i<0){doc.layers.unshift({...newLayer('Trace picture'),trace:true,opacity:.4});doc.active++;i=0}
+  const t=doc.layers[i];t.objects=[o];t.visible=true;
+  if(doc.active===i){const j=doc.layers.findIndex(l=>!l.trace);doc.active=j}
+  sel=null;if(['select','direct','hand','pick','erase'].includes(tool))setTool('brush');
+  dirty(t);ui();commit();hint('Draw over the picture. It is left out of exports. Use Move picture to line it up.');
+}
+function toggleMove(){
+  const i=traceAt();if(i<0)return;finishPen();
+  if(doc.active===i){doc.active=Math.max(0,doc.layers.findIndex(l=>!l.trace));setTool('brush')}
+  else{doc.active=i;doc.layers[i].visible=true;setTool('select');sel=layer().objects[0]||null}
+  last=snap();ui();draw();
+}
+$('trace').onclick=()=>$('traceIn').click();
+$('traceIn').onchange=e=>{importImage(e.target.files[0],true);e.target.value=''};
+$('tMove').onclick=toggleMove;
+$('tOp').oninput=()=>{doc.layers[traceAt()].opacity=$('tOp').value/100;draw()};$('tOp').onchange=()=>{ui();commit()};
+$('tShow').onclick=()=>{finishPen();const t=doc.layers[traceAt()];t.visible=!t.visible;sel=null;ui();commit()};
+$('tDel').onclick=()=>{finishPen();const i=traceAt();doc.layers.splice(i,1);if(!doc.layers.length)doc.layers.push(newLayer('Layer 1'));doc.active=Math.max(0,doc.active-(doc.active>=i?1:0));sel=null;caches.clear();ui();commit()};
+$('imgIn').onchange=e=>{importImage(e.target.files[0]);e.target.value=''};
+$('openIn').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{finishPen();const prev=last;load(await file.text());undoStack=[prev];changed()}catch{hint('That is not a sketchpad project file.')}};
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();importImage(e.dataTransfer.files[0],true)});
+addEventListener('paste',e=>{for(const i of e.clipboardData.items)if(i.type.startsWith('image/'))return importImage(i.getAsFile(),true)});
+$('file').onchange=()=>{
+  const v=$('file').value;$('file').value='';$('file').blur();finishPen();
+  if(v==='new'){ // undoable, so no confirmation is needed
+    const keep=blank(doc.w,doc.h);doc=keep;caches.clear();sel=null;ui();commit();fit();hint('New drawing. Undo brings the old one back.')}
+  else if(v==='open')$('openIn').click();
+  else if(v==='image')$('imgIn').click();
+  else if(v==='save')give('sketch.json',new Blob([project()],{type:'application/json'}));
+  else if(v==='png'||v==='pngT')render(v==='pngT').toBlob(b=>give('sketch.png',b),'image/png');
+  else if(v==='svg')give('sketch.svg',new Blob([svg()],{type:'image/svg+xml'}));
+};
+addEventListener('keydown',e=>{
+  if(e.target.matches('input:not([type=range]):not([type=checkbox]),select'))return;
+  const k=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey;
+  if(drag)return;
+  if(e.code==='Space'){e.preventDefault();space=true;view.style.cursor='grab';return}
+  if(mod){
+    if(k==='z'){e.preventDefault();e.shiftKey?redo():undo()}
+    else if(k==='y'){e.preventDefault();redo()}
+    else if(k==='d'){e.preventDefault();dupSel()}
+    else if(k==='['){e.preventDefault();order(-1)}
+    else if(k===']'){e.preventDefault();order(1)}
+    else if(k==='s'){e.preventDefault();give('sketch.json',new Blob([project()],{type:'application/json'}))}
+    return;
+  }
+  const t=TOOLS.find(x=>x[1].toLowerCase()===k);
+  if(t)setTool(t[0]);
+  else if(k==='enter'){e.preventDefault();finishPen()}
+  else if(k==='escape'){if(penPath)finishPen();else{sel=null;$('help').classList.remove('show');draw()}}
+  else if(k==='backspace'||k==='delete'){e.preventDefault();penPath?popPen():delSel()}
+  else if(k==='0')fit();
+  else if(k==='['||k===']'){const s=+$('size').value;$('size').value=k===']'?Math.ceil(s*1.2+.5):Math.floor(s/1.2);applyStyle('size');if(sel)commit()}
+});
+addEventListener('keyup',e=>{if(e.code==='Space'){space=false;setCursor()}});
+addEventListener('blur',()=>{space=false;setCursor()});
+const setCursor=()=>{view.style.cursor=tool==='hand'?'grab':tool==='select'||tool==='direct'?'default':'crosshair'};
+addEventListener('pagehide',()=>{clearTimeout(saveT);if(db)save()});
+addEventListener('click',e=>e.target.closest?.('button')?.blur()); // so Space and Enter never press a button again
+new ResizeObserver(resize).observe($('stage'));
+(async()=>{
+  resize();labels();ui();last=snap();setTool('brush');fit();
+  try{db=await idb();const text=await new Promise((ok,no)=>{const r=db.transaction('s').objectStore('s').get('doc');r.onsuccess=()=>ok(r.result);r.onerror=no});
+    if(text&&!undoStack.length)load(text)}catch{hint('Autosave is not available here. Use File, Save project file.')}
+})();
+</script>
+</body>
+</html>
