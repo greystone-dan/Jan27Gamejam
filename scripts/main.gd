@@ -59,14 +59,19 @@ func _environment() -> void:
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.008, 0.01, 0.016)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.42, 0.52, 0.72)
-	e.ambient_light_energy = 0.9
+	e.ambient_light_color = Color(0.25, 0.34, 0.5)
+	e.ambient_light_energy = 0.55
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 1.35
+	e.tonemap_exposure = 1.25
 	e.glow_enabled = true
-	e.glow_intensity = 0.7
+	e.glow_intensity = 1.0
 	e.glow_strength = 1.0
-	e.glow_bloom = 0.04
+	e.glow_bloom = 0.08
+	e.fog_enabled = true
+	e.fog_light_color = Color(0.025, 0.045, 0.065)
+	e.fog_mode = Environment.FOG_MODE_DEPTH
+	e.fog_depth_begin = 14.0
+	e.fog_depth_end = 38.0
 	e.glow_hdr_threshold = 0.85
 	var w := WorldEnvironment.new()
 	w.environment = e
@@ -74,7 +79,7 @@ func _environment() -> void:
 	# A dim cold fill from above, so shapes read even in the dark corners.
 	var fill := DirectionalLight3D.new()
 	fill.light_color = Color(0.55, 0.65, 0.9)
-	fill.light_energy = 0.35
+	fill.light_energy = 0.16
 	fill.rotation = Vector3(-1.0, 0.6, 0.0)
 	add_child(fill)
 
@@ -101,6 +106,7 @@ func _start() -> void:
 	fx = Fx.new()
 	fx.sfx = sfx
 	world.add_child(fx)
+	level.fx = fx
 	player = Player.new()
 	player.game = self
 	world.add_child(player)
@@ -212,25 +218,27 @@ func crosshair() -> Vector2:
 # ---------------- shooting ----------------
 
 func bullet(from: Vector2, dir: Vector2, speed: float, dmg: float, force: float, life: float, pellet: bool) -> void:
+	var over: Dictionary = player.cover
 	var n := B.node(world, tracer_mesh, tracer_mat, Vector3(from.x, Player.GUN_Y, from.y))
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.rotation.y = atan2(-dir.x, -dir.y)
 	n.visible = false
-	bullets.append({"n": n, "p": from, "d": dir, "s": speed, "dmg": dmg, "f": force, "life": life, "gone": 0.0, "pellet": pellet})
+	bullets.append({"n": n, "p": from, "d": dir, "s": speed, "dmg": dmg, "f": force, "life": life, "gone": 0.0, "pellet": pellet, "over": over})
 
 func _move_bullets(delta: float) -> void:
 	for i in range(bullets.size() - 1, -1, -1):
 		var b: Dictionary = bullets[i]
 		var from: Vector2 = b.p
 		var to: Vector2 = from + b.d * b.s * delta
-		var wall: float = level.ray(from, to)
-		var best := wall
+		var traced: Dictionary = level.trace(from, to, b.over)
+		var best: float = traced.t
 		var target: Node = null
 		for e in enemies:
 			if e.born > 0.2:
 				continue
 			var close := Geometry2D.get_closest_point_to_segment(e.pos2, from, to)
-			if close.distance_to(e.pos2) < e.radius + 0.12:
+			# A crouched gunner is hidden only if cover is really in the way.
+			if close.distance_to(e.pos2) < e.radius + (0.0 if e.crouched else 0.12):
 				var t := from.distance_to(close) / maxf(from.distance_to(to), 0.001)
 				if t < best:
 					best = t
@@ -251,10 +259,11 @@ func _move_bullets(delta: float) -> void:
 			if target:
 				_hit_enemy(target, b, at)
 			else:
-				fx.spray(at, back, Color(1.0, 0.75, 0.35), 4 if b.pellet else 9, 10.0, 0.8, 0.2)
-				fx.flash(at, Color(1.0, 0.7, 0.35), 0.6, 0.08)
+				if not traced.cover.is_empty():
+					at.y = 0.75
+					level.chip(traced.cover, b.dmg * 0.6)
+				fx.sparks_hit(at, back, 5 if b.pellet else 14)
 				if not b.pellet:
-					fx.light(at + back * 0.3, Color(1.0, 0.65, 0.3), 1.2, 3.5, 0.08)
 					sfx.play("hit", -14.0, 0.6, 0.15, 50)
 		if hit or b.life <= 0.0:
 			n.queue_free()
@@ -295,7 +304,8 @@ func _kill(e: Node, dir: Vector2) -> void:
 	kills += 1
 	hud.kill_mark = 0.16
 	match type:
-		"drone":
+		"drone", "gunner":
+			fx.smoke(at, 1.8, 2.2, Color(0.15, 0.15, 0.17, 0.45))
 			fx.gibs(at, d3, Color(0.35, 0.37, 0.42), 14)
 			fx.spray(at, Vector3.UP, Color(1.0, 0.7, 0.25), 26, 13.0, 1.4, 0.4)
 			fx.flash(at, Color(1.0, 0.6, 0.25), 2.6, 0.18)
@@ -333,13 +343,13 @@ func _blast(at: Vector3, radius: float, dmg: float, player_dmg: float) -> void:
 	if player_dmg > 0.0 and to_p.length() < radius:
 		hurt_player(player_dmg, to_p.normalized())
 
-func enemy_shot(from: Vector2, dir: Vector2) -> void:
+func enemy_shot(from: Vector2, dir: Vector2, speed := 9.5, dmg := 10.0, over := {}) -> void:
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * 0.85
 	var n := B.node(world, quad, bolt_mat, Vector3(from.x, Player.GUN_Y, from.y))
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	B.ball(n, 0.13, B.unshaded(Color(1.0, 0.8, 0.9)))
-	bolts.append({"n": n, "p": from, "v": dir * 9.5, "life": 3.0})
+	bolts.append({"n": n, "p": from, "v": dir * speed, "life": 3.0, "dmg": dmg, "over": over})
 	fx.light(n.position, Color(1.0, 0.2, 0.6), 2.0, 5.0, 0.2)
 	sfx.play("bolt", -8.0)
 
@@ -352,10 +362,22 @@ func _move_bolts(delta: float) -> void:
 		b.p = to
 		b.n.position = Vector3(to.x, Player.GUN_Y, to.y)
 		fx.spray(b.n.position, Vector3(-b.v.x, 0, -b.v.y).normalized(), Color(1.0, 0.2, 0.55), 1, 2.0, 0.3, 0.18)
-		var gone: bool = b.life <= 0.0 or level.ray(from, to) <= 1.0
+		# Leaning out to shoot exposes you over your own cover.
+		var traced: Dictionary = level.trace(from, to, b.over)
+		var blocked: bool = traced.t <= 1.0
+		if blocked and not traced.cover.is_empty() and is_same(traced.cover, player.cover) and player.exposed > 0.0:
+			blocked = level.ray(from, to) <= 1.0
+		var gone: bool = b.life <= 0.0 or blocked
+		if blocked:
+			var at2: Vector2 = from.lerp(to, minf(traced.t, 1.0))
+			var back := Vector3(-b.v.x, 4.0, -b.v.y).normalized()
+			fx.sparks_hit(Vector3(at2.x, 0.8, at2.y), back, 14)
+			sfx.play("clank", -12.0, 0.8, 0.15, 50)
+			if not traced.cover.is_empty():
+				level.chip(traced.cover, b.dmg)
 		var close := Geometry2D.get_closest_point_to_segment(player.pos2, from, to)
-		if close.distance_to(player.pos2) < Player.RADIUS + 0.15 and player.invuln <= 0.0:
-			hurt_player(10.0, b.v.normalized())
+		if close.distance_to(player.pos2) < Player.RADIUS + 0.15 and player.invuln <= 0.0 and not blocked:
+			hurt_player(b.dmg, b.v.normalized())
 			gone = true
 		if gone:
 			fx.flash(b.n.position, Color(1.0, 0.25, 0.6), 1.3, 0.12)
@@ -366,7 +388,7 @@ func hurt_player(amount: float, dir: Vector2) -> void:
 	if player.invuln > 0.0 or mode != "play":
 		return
 	player.hp -= amount
-	player.invuln = 0.6
+	player.invuln = 0.6 if amount > 7.0 else 0.15
 	player.push += dir * 9.0
 	hud.hurt = 1.0
 	camera_kick(dir * 0.5, 0.5)
@@ -424,11 +446,13 @@ func _spawn(type: String, at: Vector2) -> Node:
 func _next_wave() -> void:
 	wave += 1
 	queue.clear()
-	for i in 3 + wave * 2:
+	for i in 2 + wave:
+		queue.append("gunner")
+	for i in 1 + wave:
 		queue.append("crawler")
-	for i in wave:
+	for i in wave / 2:
 		queue.append("drone")
-	for i in (wave - 1) / 2 + (1 if wave == 2 else 0):
+	for i in (wave - 1) / 2:
 		queue.append("brute")
 	queue.shuffle()
 	hud.say("WAVE %d" % wave)

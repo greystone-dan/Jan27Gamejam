@@ -10,4 +10,5 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Added a browser version that rebuilds when `main` changes.
 - Decided: browser is how we test, work goes straight to `main`, and public assets and code are fine as long as we log them.
 - Built a first gun-feel demo: twin-stick robot, carbine and scattergun, three enemy types, explosive barrels, dynamic lights and a live tuning panel (Tab). Art and sound are made in code.
-- Next: play it and tune the shooting.
+- After a first play: went darker with fog, light shafts and more sparks, and made it a cover shooter (duck behind breakable cover, lean over to fire, gun robots that use cover too).
+- Next: play it and tune the shooting and cover.

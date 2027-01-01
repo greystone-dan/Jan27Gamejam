@@ -22,6 +22,9 @@ var reload_time := 0.0
 var fire_wait := 0.0
 var gun_kick := 0.0
 var step := 0.0
+var cover := {}
+var exposed := 0.0
+var crouch := 0.0
 
 var torso: Node3D
 var hips: Node3D
@@ -90,12 +93,12 @@ func _ready() -> void:
 	torch.position = Vector3(0, 0.45, -0.4)
 	torch.rotation.x = -0.16
 	torch.light_color = Color(0.85, 0.92, 1.0)
-	torch.light_energy = 4.0
-	torch.spot_range = 18.0
+	torch.light_energy = 6.0
+	torch.spot_range = 20.0
 	torch.spot_angle = 32.0
 	torch.shadow_enabled = true
 	torso.add_child(torch)
-	B.lamp(self, Color(0.65, 0.8, 0.9), 1.1, 6.0, Vector3(0, 2.6, 0.5))
+	B.lamp(self, Color(0.65, 0.8, 0.9), 0.7, 5.0, Vector3(0, 2.6, 0.5))
 
 func control(delta: float, input: Dictionary) -> void:
 	var move: Vector2 = input.move
@@ -126,6 +129,11 @@ func control(delta: float, input: Dictionary) -> void:
 	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 12.0))
 	pos2 = game.level.resolve(pos2 + (vel + push) * delta, RADIUS)
 
+	# Tuck down beside low cover; firing leans the robot up over it.
+	cover = game.level.cover_near(pos2)
+	exposed = 0.35 if input.fire else exposed - delta
+	var down := 1.0 if not cover.is_empty() and exposed <= 0.0 else 0.0
+	crouch = lerpf(crouch, down, minf(1.0, delta * 16.0))
 	# Torso follows the aim; legs follow the movement.
 	torso.rotation.y = atan2(-aim.x, -aim.y)
 	if vel.length() > 0.5:
@@ -137,7 +145,8 @@ func control(delta: float, input: Dictionary) -> void:
 	var swing := sin(step) * 0.6 * clampf(vel.length() / 5.0, 0.0, 1.0)
 	legs[0].rotation.x = swing
 	legs[1].rotation.x = -swing
-	torso.position.y = GUN_Y + absf(cos(step)) * 0.05
+	torso.position.y = GUN_Y + absf(cos(step)) * 0.05 - crouch * 0.38
+	hips.scale.y = 1.0 - crouch * 0.5
 	gun_nodes[gun].position.z = -0.3 + gun_kick * 0.28
 	gun_nodes[gun].rotation.x = gun_kick * 0.2
 	torso.rotation.x = gun_kick * (0.08 if gun == 1 else 0.025)
@@ -195,7 +204,9 @@ func _fire() -> void:
 	game.fx.flash(m, Color(1.0, 0.78, 0.4), 1.1 * (1.7 if big else 1.0) * randf_range(0.8, 1.2), 0.06, 0.4)
 	game.fx.flash(m + d3 * 0.45, Color(1.0, 0.5, 0.15), 0.6 * power, 0.05, 0.2)
 	game.fx.light(m + Vector3(0, 0.35, 0), Color(1.0, 0.68, 0.32), 5.5 * float(T.v.flash) * (1.6 if big else 1.0), 9.0 if big else 7.0, 0.09)
-	game.fx.spray(m, d3, Color(1.0, 0.7, 0.25), int(5 * power), 14.0, 0.35, 0.14)
+	game.fx.spray(m, d3, Color(1.0, 0.7, 0.25), int(7 * power), 15.0, 0.35, 0.18)
+	if big or ammo[gun] % 4 == 0:
+		game.fx.smoke(m, 1.3 if big else 0.7, 1.2)
 	gun_kick = 1.0
 	push -= aim * (7.0 if big else 0.9) * float(T.v.recoil_push)
 	game.camera_kick(-aim * (0.55 if big else 0.13), 0.34 if big else 0.09)

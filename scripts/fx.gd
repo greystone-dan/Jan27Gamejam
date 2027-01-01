@@ -3,7 +3,7 @@ extends Node3D
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
 
-const MAX_PARTS := 700
+const MAX_PARTS := 1400
 const MAX_MARKS := 140
 const MAX_LIGHTS := 10
 
@@ -16,6 +16,7 @@ var marks: Array[MeshInstance3D] = []
 var mark_next := 0
 var lights: Array = []
 var flashes: Array = []
+var puffs: Array = []
 var blob_tex: Texture2D
 var sfx: Node
 
@@ -115,7 +116,32 @@ func mark(pos: Vector3, color: Color, size: float) -> void:
 	(m.material_override as StandardMaterial3D).albedo_color = color
 	m.visible = true
 
+# Slow grey puffs that hang and drift: gun smoke, dust, burning wreckage.
+func smoke(pos: Vector3, size: float, life: float, color := Color(0.35, 0.38, 0.45, 0.2)) -> void:
+	if puffs.size() > 60:
+		puffs[0].n.queue_free()
+		puffs.remove_at(0)
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * size
+	var m := B.unshaded(color, false, blob_tex)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_keep_scale = true
+	var n := B.node(self, quad, m, pos)
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	puffs.append({"n": n, "m": m, "life": life, "max": life, "a": color.a, "v": Vector3(randf_range(-0.3, 0.3), 0.35, randf_range(-0.3, 0.3))})
+
+# A hit on hard metal: a fan of bouncing sparks, a flicker of light and a wisp of smoke.
+func sparks_hit(pos: Vector3, back: Vector3, count: int) -> void:
+	spray(pos, back, Color(1.0, 0.72, 0.3), count, 12.0, 0.9, 0.35)
+	spray(pos, back + Vector3.UP, Color(1.0, 0.95, 0.8), count / 3, 7.0, 0.6, 0.6)
+	flash(pos, Color(1.0, 0.7, 0.35), 0.7, 0.08)
+	light(pos + back * 0.3, Color(1.0, 0.62, 0.25), 1.6, 4.0, 0.09)
+	if randf() < 0.35:
+		smoke(pos, 0.7, 0.9)
+
 func explosion(pos: Vector3, radius: float) -> void:
+	for i in 7:
+		smoke(pos + Vector3(randf_range(-1, 1), randf_range(0, 1), randf_range(-1, 1)), radius, randf_range(1.6, 3.2), Color(0.12, 0.11, 0.11, 0.55))
 	flash(pos, Color(1.0, 0.75, 0.35), radius * 2.2, 0.22, 0.9)
 	flash(pos, Color(1.0, 0.35, 0.1, 0.8), radius * 3.0, 0.45, 0.7)
 	light(pos + Vector3.UP, Color(1.0, 0.55, 0.2), 7.0, radius * 3.5, 0.5)
@@ -133,6 +159,17 @@ func _process(delta: float) -> void:
 			var l: OmniLight3D = s.node
 			l.light_energy = s.energy * clampf(s.life / s.max, 0.0, 1.0)
 			l.visible = s.life > 0.0
+	for i in range(puffs.size() - 1, -1, -1):
+		var s: Dictionary = puffs[i]
+		s.life -= delta
+		if s.life <= 0.0:
+			s.n.queue_free()
+			puffs.remove_at(i)
+			continue
+		var age: float = 1.0 - s.life / s.max
+		s.n.position += s.v * delta
+		s.n.scale = Vector3.ONE * (0.5 + age * 1.3)
+		s.m.albedo_color.a = s.a * (1.0 - age) * minf(1.0, age * 10.0)
 	for i in range(flashes.size() - 1, -1, -1):
 		var f: Dictionary = flashes[i]
 		f.life -= delta

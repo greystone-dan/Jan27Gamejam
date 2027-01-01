@@ -51,8 +51,8 @@ func _build_title() -> void:
 	box.add_theme_constant_override("separation", 18)
 	title.add_child(box)
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
-	_text(box, "gun feel test  -  concept demo", 30, Color(0.6, 0.7, 0.72))
-	_text(box, "WASD move      Mouse aim      Hold left button to fire\nSpace or right button to dash      Q swap gun      R reload\nTab or T tuning panel      Esc pause\nGamepad: sticks to move and aim, RT fire, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
+	_text(box, "cover shooter test  -  concept demo", 30, Color(0.6, 0.7, 0.72))
+	_text(box, "WASD move      Mouse aim      Hold left button to fire\nSpace or right button to dash      Q swap gun      R reload\nStand by low cover to duck, fire to lean over it\nTab or T tuning panel      Esc pause\nGamepad: sticks to move and aim, RT fire, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
 	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
 
 func _build_panel() -> void:
@@ -143,6 +143,9 @@ func _paint() -> void:
 	draw.draw_string(font, Vector2(size.x - 360, 52), "WAVE %d    KILLS %d" % [game.wave, game.kills], HORIZONTAL_ALIGNMENT_RIGHT, 324, 28, cyan)
 
 	var base := Vector2(36, size.y - 40)
+	if not p.cover.is_empty():
+		var tag := "IN COVER" if p.exposed <= 0.0 else "EXPOSED"
+		draw.draw_string(font, Vector2(36, 118), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, cyan if p.exposed <= 0.0 else amber)
 	var name: String = ["CARBINE", "SCATTERGUN"][p.gun]
 	draw.draw_string(font, base + Vector2(0, -44), name + "   (Q)", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, amber)
 	var width := 10.0 if p.gun == 0 else 34.0

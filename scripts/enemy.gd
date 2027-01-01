@@ -3,6 +3,7 @@ extends Node3D
 #  drone:   a floating robot that keeps its distance and fires slow bolts
 #  crawler: flesh with tentacles that rushes and lunges
 #  brute:   flesh fused into a machine frame; winds up, then charges
+#  gunner:  armed robot that runs to cover, ducks, and pops up to fire bursts
 #  barrel:  does not move; explodes
 const B := preload("res://scripts/build.gd")
 
@@ -10,6 +11,7 @@ const STATS := {
 	"drone": {"hp": 55.0, "r": 0.5, "speed": 4.0, "mass": 1.0, "y": 1.0},
 	"crawler": {"hp": 38.0, "r": 0.48, "speed": 6.0, "mass": 0.8, "y": 0.5},
 	"brute": {"hp": 320.0, "r": 0.95, "speed": 2.6, "mass": 4.5, "y": 1.1},
+	"gunner": {"hp": 70.0, "r": 0.48, "speed": 5.0, "mass": 1.3, "y": 0.95},
 	"barrel": {"hp": 30.0, "r": 0.5, "speed": 0.0, "mass": 100.0, "y": 0.7},
 }
 
@@ -28,6 +30,12 @@ var hit_flash := 0.0
 var stagger := 0.0
 var born := 0.6
 var strafe := 1.0
+var cover := {}
+var spot := Vector2.ZERO
+var crouched := false
+var shots := 0
+var age := 0.0
+var laser: MeshInstance3D
 var time := 0.0
 var dead := false
 
@@ -118,6 +126,53 @@ func _build_brute() -> void:
 		B.box(leg, Vector3(0.36, 0.7, 0.5), steel, Vector3(0, -0.2, 0))
 		legs.append(leg)
 
+func _build_gunner() -> void:
+	var armor := B.mat(Color(0.5, 0.52, 0.56), 0.25, 0.4, Color(0.25, 0.02, 0.02), 0.6)
+	var dark := B.mat(Color(0.07, 0.075, 0.085), 0.6, 0.45)
+	eye_mat = B.mat(Color(0.25, 0.02, 0.01), 0, 1, Color(1.0, 0.12, 0.06), 3.0)
+	B.box(body, Vector3(0.62, 0.6, 0.42), armor, Vector3(0, 0.05, 0))
+	B.box(body, Vector3(0.34, 0.28, 0.34), dark, Vector3(0, 0.5, 0))
+	B.box(body, Vector3(0.26, 0.06, 0.05), eye_mat, Vector3(0, 0.52, -0.18))
+	B.box(body, Vector3(0.14, 0.16, 0.85), dark, Vector3(0.38, 0.05, -0.35))
+	for side in [-1.0, 1.0]:
+		B.box(body, Vector3(0.2, 0.26, 0.3), armor, Vector3(0.42 * side, 0.22, 0))
+		var leg := Node3D.new()
+		leg.position = Vector3(0.18 * side, -0.25, 0)
+		body.add_child(leg)
+		B.box(leg, Vector3(0.18, 0.65, 0.22), dark, Vector3(0, -0.33, 0))
+		legs.append(leg)
+		B.box(body, Vector3(0.05, 0.24, 0.32), eye_mat, Vector3(0.53 * side, 0.22, 0))
+	B.box(body, Vector3(0.3, 0.06, 0.05), eye_mat, Vector3(0, 0.12, -0.23))
+	B.lamp(body, Color(1.0, 0.15, 0.08), 0.9, 2.6, Vector3(0, 1.0, -0.3))
+	# Warning sight shown just before it fires.
+	var beam := B.unshaded(Color(1.0, 0.1, 0.05, 0.55), true)
+	laser = B.box(self, Vector3(0.035, 0.035, 9.0), beam, Vector3(0.38, 0.1, -5.2))
+	laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	laser.visible = false
+
+# Pick a place behind cover on the far side from the player.
+func _find_spot(game: Node) -> void:
+	var target: Vector2 = game.player.pos2
+	var best := INF
+	cover = {}
+	for c in game.level.covers:
+		var r: Rect2 = c.rect
+		var centre := r.get_center()
+		var away := (centre - target).normalized()
+		var reach := absf(away.x) * r.size.x / 2 + absf(away.y) * r.size.y / 2 + radius + 0.15
+		var at: Vector2 = game.level.resolve(centre + away * reach, radius)
+		var range_to := at.distance_to(target)
+		var score := pos2.distance_to(at) + absf(range_to - 9.0) * 1.4
+		if range_to < 4.5:
+			score += 30.0
+		for other in game.enemies:
+			if other != self and other.type == "gunner" and other.spot.distance_to(at) < 1.2:
+				score += 25.0
+		if score < best:
+			best = score
+			cover = c
+			spot = at
+
 func _build_barrel() -> void:
 	var red := B.mat(Color(0.55, 0.09, 0.05), 0.5, 0.45)
 	B.tube(body, 0.45, 0.45, 1.3, red)
@@ -159,6 +214,48 @@ func think(delta: float, game: Node) -> void:
 	timer -= delta
 
 	match type:
+		"gunner":
+			if state == "move":
+				if cover.is_empty() or cover.hp <= 0.0 or (timer <= 0.0 and spot.distance_to(game.player.pos2) < 4.0):
+					_find_spot(game)
+					timer = 1.5
+				var gap := spot - pos2
+				# Steer around whatever is in the way.
+				want = gap.normalized()
+				if gap.length() > 1.0 and game.level.trace(pos2, pos2 + want * 1.3, {}).t <= 1.0:
+					want = want.rotated(1.2 * strafe)
+				if cover.is_empty():
+					want = dir if dist > 9.0 else Vector2.ZERO
+				if (not cover.is_empty() and gap.length() < 0.35) or (cover.is_empty() and sees and dist <= 9.0):
+					state = "duck"
+					timer = randf_range(0.5, 1.4)
+					vel = Vector2.ZERO
+			elif state == "duck":
+				if timer <= 0.0:
+					state = "peek"
+					timer = 0.4
+				var flanked: bool = not cover.is_empty() and (cover.hp <= 0.0 or game.level.trace(game.player.pos2, pos2, {}).t > 1.0)
+				age += delta
+				if flanked or dist < 3.5 or age > 6.0:
+					state = "move"
+					age = 0.0
+					cover = {}
+					strafe = -strafe
+			elif state == "peek":
+				if timer <= 0.0:
+					state = "fire"
+					shots = 3
+					timer = 0.0
+			elif state == "fire" and timer <= 0.0:
+				if shots > 0:
+					shots -= 1
+					timer = 0.13
+					game.enemy_shot(pos2 + dir * 0.7, dir.rotated(randf_range(-0.06, 0.06)), 20.0, 7.0, cover)
+				else:
+					state = "duck"
+					timer = randf_range(0.8, 1.8)
+			crouched = state == "duck"
+			laser.visible = state == "peek"
 		"drone":
 			if state == "move":
 				var side := Vector2(-dir.y, dir.x) * strafe
@@ -216,6 +313,8 @@ func think(delta: float, game: Node) -> void:
 			if dist < radius + 0.65:
 				game.hurt_player(22.0 if state == "charge" else 12.0, dir)
 
+	if state == "duck" or state == "peek" or state == "fire":
+		vel = Vector2.ZERO
 	if state == "move":
 		var target := want * speed * (0.15 if stagger > 0.0 else 1.0)
 		vel = vel.lerp(target, minf(1.0, delta * 8.0))
@@ -229,6 +328,12 @@ func think(delta: float, game: Node) -> void:
 	rotation.y = lerp_angle(rotation.y, atan2(-face.x, -face.y), minf(1.0, delta * 10.0))
 
 	match type:
+		"gunner":
+			var low := 0.42 if crouched else 0.0
+			position.y = lerpf(position.y, height - low, minf(1.0, delta * 14.0))
+			eye_mat.emission_energy_multiplier = 10.0 if state == "peek" else 3.0
+			for i in legs.size():
+				legs[i].rotation.x = sin(time * 11.0 + i * PI) * 0.6 * clampf(vel.length() / 3.0, 0.0, 1.0)
 		"drone":
 			position.y = height + sin(time * 3.0) * 0.12
 			body.rotation.x = -0.18 * clampf(vel.length() / speed, 0.0, 1.0)
