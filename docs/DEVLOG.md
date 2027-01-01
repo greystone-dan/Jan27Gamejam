@@ -53,3 +53,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Next: see how the club, jump, cover and live cable play.
 - Still to do: pick the game idea.
 - Player robot moves with weight now: each foot stays where it lands, and he leans into starts, stops and turns. First plain steel armor panels on chest, gun shoulder, thighs and shins, and better worn metal.
+- Club: quick hits you can mash, about four a second (swat, backswat, gun jab, chop). The uppercut and leaping smash moved to the held heavy blow.
