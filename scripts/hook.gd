@@ -1,6 +1,6 @@
 extends Node3D
 # The working end of your own cable, drawn off the small winch on your back: whatever is out
-# here is not there to walk with. Throw it, fire it, or swing a doubled length of it as a whip.
+# here is not there to walk with. Throw it, fire it, or fold it double as a club (club.gd).
 # The line you throw from the small winch on your back. It is a real rope: points that fall,
 # drag and pull on each other. Hold the throw button and the head hangs from your hand and swings
 # with the mouse; let go and it flies the way you flicked. Once it bites, reeling (X) pulls you to
@@ -10,7 +10,7 @@ const B := preload("res://scripts/build.gd")
 const POINTS := 18
 
 var game: Node
-# off, ready, out, stuck, held (something in your grip), swing
+# off, ready, out, stuck, held (something in your grip)
 var state := "off"
 var pts := PackedVector3Array()
 var old := PackedVector3Array()
@@ -26,14 +26,6 @@ var wait := 0.0
 var grip := 0.0
 # Things you have thrown: {"e", "v", "t"}
 var flung: Array = []
-# The whip: how far through the swing, which way, which blow of the three, and who it has hit.
-var swing := 0.0
-var side := 1.0
-var blow := 0
-var since := 9.0
-var whip_held := 0.0
-var struck_by := {}
-var whirl := false
 const LIGHT := ["scrapper", "gunner", "drone", "dummy", "mover", "barrel"]
 var _line: MultiMesh
 var _head: Node3D
@@ -68,105 +60,9 @@ func _ready() -> void:
 
 # Cable in use here, which the main run cannot use.
 func taken() -> float:
-	if state in ["ready", "swing"]:
+	if state == "ready" or game.club.busy():
 		return 1.2
 	return length if state in ["out", "stuck"] else 0.0
-
-# Tap: a slash, left then right, then a long overhead crack. Hold: whirl it round you.
-func whip(tapped: bool, down: bool, delta: float) -> void:
-	since += delta
-	whip_held = whip_held + delta if down else 0.0
-	if state == "swing":
-		_swing(delta, down)
-		return
-	if not (tapped or (whip_held > 0.35 and since > 0.1)) or not state in ["off", "ready"]:
-		return
-	whirl = not tapped
-	blow = (blow + 1) % 3 if since < 0.6 and not whirl else 0
-	side = -side
-	swing = 0.0
-	struck_by = {}
-	state = "swing"
-	visible = true
-	game.player.fire_wait = maxf(game.player.fire_wait, 0.25)
-	game.sfx.play("dash", -4.0, 1.3 if blow < 2 else 0.9)
-	_swing(0.0, down)
-
-func _reach() -> float:
-	return float(T.v.whip_length) * (1.45 if blow == 2 else 1.0)
-
-# Where the blade points at this moment, as a turn from your aim.
-func _angle() -> float:
-	if whirl:
-		return side * swing * TAU
-	var k := clampf(swing, 0.0, 1.0)
-	k = k * k * (3.0 - 2.0 * k)
-	return side * lerpf(-1.0, 1.0, k) * (0.35 if blow == 2 else 1.35)
-
-func _swing(delta: float, down: bool) -> void:
-	var p: Node3D = game.player
-	swing += delta / (float(T.v.whip_time) * (1.7 if whirl else (1.25 if blow == 2 else 1.0)))
-	p.fire_wait = maxf(p.fire_wait, 0.08)
-	if swing >= 1.0:
-		if whirl and down:
-			swing -= 1.0
-			struck_by = {}
-			game.sfx.play("dash", -8.0, 1.2, 0.1)
-		else:
-			since = 0.0
-			drop()
-			return
-	var at := Vector3(p.position.x, p.position.y + 1.1, p.position.z)
-	var turn := _angle()
-	var far := _reach()
-	# The overhead blow unrolls toward its end.
-	if blow == 2 and not whirl:
-		far *= lerpf(0.35, 1.0, clampf(swing * 1.6, 0.0, 1.0))
-	pts.resize(POINTS)
-	old.resize(POINTS)
-	var half := (POINTS - 1) / 2.0
-	for i in POINTS:
-		# Out along one side and back along the other: a loop.
-		var k := 1.0 - absf(i - half) / half
-		var lag := side * k * k * (0.75 if whirl else 0.9 * sin(clampf(swing, 0.0, 1.0) * PI))
-		var apart := (1.0 if i < half else -1.0) * 0.1 * sin(k * PI * 0.9 + 0.3)
-		var dir: Vector2 = p.aim.rotated(turn - lag)
-		var spot := dir * (0.3 + far * k) + dir.orthogonal() * apart
-		var up := -0.25 * k + (sin(clampf(1.0 - swing, 0.0, 1.0) * PI) * 1.1 * k if blow == 2 else 0.0)
-		pts[i] = at + Vector3(spot.x, up, spot.y)
-		old[i] = pts[i]
-	_strike(p, p.aim.rotated(turn - side * 0.45), p.aim.rotated(turn), far + 0.3)
-
-func _strike(p: Node3D, late: Vector2, early: Vector2, far: float) -> void:
-	var hurt := float(T.v.whip_hurt) * (1.8 if blow == 2 else 1.0) * (0.85 if whirl else 1.0)
-	var mine: Vector2 = p.pos2
-	var heading := early.orthogonal() * -side if blow < 2 else early
-	for e in game.enemies.duplicate():
-		if e.dead or e.grabbed or struck_by.has(e) or e.pos2.distance_to(mine) > far + e.radius:
-			continue
-		var close := INF
-		for d: Vector2 in [late, early]:
-			close = minf(close, e.pos2.distance_to(Geometry2D.get_closest_point_to_segment(e.pos2, mine, mine + d * far)))
-		if close > e.radius + 0.2 or game.level._tall_between(mine, e.pos2, -1):
-			continue
-		struck_by[e] = true
-		var away: Vector2 = ((e.pos2 - mine).normalized() * 0.6 + heading * 0.6).normalized()
-		game._hit_enemy(e, {"d": away, "dmg": hurt, "f": float(T.v.whip_shove)}, -1, Vector3(e.pos2.x, 1.0, e.pos2.y))
-		if not e.dead:
-			e.stagger = maxf(e.stagger, 0.35)
-		game.camera_kick(away * 0.25, 0.22)
-		game.sfx.play("cord", -2.0, 1.4, 0.1)
-	# It breaks glass and knocks shots back where they came from.
-	game.level.smash(mine + early * far * 0.7, 0.5, ["glass"], 1000.0, early)
-	for i in range(game.bolts.size() - 1, -1, -1):
-		var b: Dictionary = game.bolts[i]
-		var near := Geometry2D.get_closest_point_to_segment(b.p, mine, mine + early * far)
-		if b.p.distance_to(near) < 0.7:
-			game.bullet(b.p, -b.d, 60.0, 24.0, 4.0, 0.6, false)
-			game.fx.spray(b.n.position, Vector3(-b.d.x, 0.3, -b.d.y), Color(0.6, 0.85, 1.0), 10, 9.0, 0.8, 0.2)
-			game.sfx.play("clank", -4.0, 1.5)
-			b.n.queue_free()
-			game.bolts.remove_at(i)
 
 func _hand() -> Vector3:
 	var p: Node3D = game.player
@@ -211,7 +107,7 @@ func control(pressed: bool, flick: Vector2, delta: float) -> void:
 	elif not pressed and held and state == "ready":
 		_throw(flick)
 	held = pressed
-	if state in ["off", "swing"]:
+	if state == "off":
 		return
 	if state == "held":
 		_carry(delta)
@@ -630,5 +526,5 @@ func draw() -> void:
 		d /= far
 		var x := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
 		_line.set_instance_transform(i, Transform3D(Basis(x, d * far * 1.1, -d.cross(x)), a + d * far * 0.5))
-	_head.position = pts[POINTS / 2 if state == "swing" else POINTS - 1]
+	_head.position = pts[POINTS - 1]
 	_head.rotation.y = _time * (8.0 if state == "out" else 0.0)

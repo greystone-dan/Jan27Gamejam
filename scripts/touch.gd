@@ -9,12 +9,13 @@ const FIRE_AT := 0.6
 const CYAN := Color(0.4, 1.0, 0.92)
 # Name, label, distance in from the right edge, up from the bottom, radius.
 const BUTTONS := [
-	["cover", "COVER", 130.0, 560.0, 92.0],
+	["low", "COVER", 130.0, 560.0, 92.0],
 	["dash", "DASH", 345.0, 600.0, 80.0],
 	["aim", "AIM", 130.0, 770.0, 80.0],
 	["reload", "RELOAD", 540.0, 600.0, 68.0],
 	["swap", "SWAP", 720.0, 600.0, 68.0],
-	["crouch", "DUCK", 345.0, 790.0, 68.0],
+	["jump", "JUMP", 345.0, 790.0, 80.0],
+	["whip", "CLUB", 720.0, 410.0, 70.0],
 	["throw", "THROW", 540.0, 790.0, 76.0],
 	["reel", "REEL IN", 720.0, 790.0, 76.0],
 	["brace", "LOCK", 890.0, 710.0, 70.0],
@@ -118,6 +119,9 @@ func _down(index: int, at: Vector2) -> void:
 		if _shown(b[0]) and at.distance_to(_centre(b)) < b[4] + 12.0:
 			if b[0] == "aim":
 				aiming = not aiming
+			elif b[0] == "whip":
+				holds[index] = "whip"
+				game.pressed["whip"] = true
 			elif b[0] in ["throw", "reel", "brace"]:
 				holds[index] = b[0]
 			elif b[0] == "plug":

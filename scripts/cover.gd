@@ -14,6 +14,7 @@ const S := preload("res://scripts/surface.gd")
 # thick, high, span: size of a piece placed from the sandbox
 const KINDS := {
 	"concrete": {"name": "Concrete", "hp": 170.0, "length": 0.5, "pass": 0.0, "bounce": 6.0, "blast": 2.6, "low": true, "thick": 0.7, "high": 1.12, "span": 3.0, "debris": Color(0.5, 0.49, 0.46), "sound": "stone", "breaks": "crumble"},
+	"pillar": {"name": "Pillar", "hp": 420.0, "length": 0.9, "pass": 0.0, "bounce": 6.0, "blast": 1.6, "low": false, "thick": 0.9, "high": 2.5, "span": 0.9, "debris": Color(0.5, 0.49, 0.46), "sound": "stone", "breaks": "crumble"},
 	"wood": {"name": "Wood", "hp": 48.0, "length": 0.34, "pass": 0.55, "bounce": 0.0, "blast": 3.0, "low": true, "thick": 0.5, "high": 1.08, "span": 2.72, "debris": Color(0.62, 0.4, 0.2), "sound": "wood", "breaks": "splinter"},
 	"glass": {"name": "Glass", "hp": 15.0, "length": 0.6, "pass": 0.92, "bounce": 0.0, "blast": 6.0, "low": false, "thick": 0.14, "high": 1.9, "span": 3.0, "debris": Color(0.75, 1.0, 1.1), "sound": "glass_tick", "breaks": "glass"},
 	"metal": {"name": "Metal", "hp": 1500.0, "length": 1.0, "pass": 0.0, "bounce": 28.0, "blast": 1.2, "low": true, "thick": 0.7, "high": 1.14, "span": 3.0, "debris": Color(0.4, 0.42, 0.47), "sound": "clank", "breaks": "boom"},
@@ -88,6 +89,17 @@ func _build_concrete(s: Dictionary, w: float) -> void:
 		var nudge := Vector3(0, 0, randf_range(-0.012, 0.012))
 		var b := B.node(s.node, _slab(p[0]), m, p[1] + nudge)
 		s.parts.append(b)
+
+# Tall enough to stand behind: you fight round its corners.
+func _build_pillar(s: Dictionary, w: float) -> void:
+	var m: Material = _shared("pillar", func() -> Material: return S.worn("pillar", Color(0.33, 0.32, 0.3), 0.0, 0.95, {"grime": 0.9, "rust": 0.4, "scuffs": 0.3, "cracks": 0.9, "bumps": 0.9, "scale": 1.3}))
+	var steel: Material = _shared("pillar_steel", func() -> Material: return S.worn("pillar_steel", Color(0.13, 0.13, 0.13), 0.7, 0.45, {"rust": 0.7, "scale": 1.5}))
+	var t := thick()
+	for y in [2.2, 1.55, 0.95]:
+		s.parts.append(B.node(s.node, _slab(Vector3(w * 0.9, 0.64, t * 0.9)), m, Vector3(randf_range(-0.01, 0.01), y, 0)))
+	s.parts.append(B.node(s.node, _slab(Vector3(w, 0.66, t)), m, Vector3(0, 0.33, 0)))
+	for y in [0.7, 1.9]:
+		s.parts.append(B.box(s.node, Vector3(w * 1.02, 0.1, t * 1.02), steel, Vector3(0, y, 0)))
 
 func _build_wood(s: Dictionary, w: float) -> void:
 	var tone := randi() % 3
@@ -205,9 +217,9 @@ func _wear(s: Dictionary, damage: float, dir: Vector2) -> bool:
 		_break(s, where, d3)
 		return true
 	match kind:
-		"concrete":
+		"concrete", "pillar":
 			# Lose blocks from the top as it wears.
-			while s.stage < s.parts.size() - 1 and s.worn > float(s.stage + 1) / s.parts.size():
+			while s.stage < 3 and s.worn > float(s.stage + 1) / 4.0:
 				var part: Node3D = s.parts[s.stage]
 				fx.debris(part.global_position, d3, data.debris, 9, 4.5, 1.5)
 				fx.smoke(part.global_position, 1.0, 1.3, Color(0.4, 0.39, 0.37, 0.35))
@@ -237,7 +249,7 @@ func _break(s: Dictionary, where: Vector3, d3: Vector3) -> void:
 	_drop_marks(s)
 	var mid := where + Vector3.UP * 0.6
 	match kind:
-		"concrete":
+		"concrete", "pillar":
 			fx.debris(mid, d3, data.debris, 26, 6.0, 2.0)
 			for i in 3:
 				fx.smoke(mid + Vector3(randf_range(-0.3, 0.3), randf_range(-0.3, 0.5), randf_range(-0.3, 0.3)), 1.5, randf_range(1.4, 2.4), Color(0.42, 0.41, 0.39, 0.4))
@@ -270,7 +282,7 @@ func _mark(s: Dictionary, p: Vector2, normal: Vector2) -> void:
 		m = _shared("crack", func() -> Material: return B.unshaded(Color(0.85, 1.0, 1.0, 0.85), false, _crack()))
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	else:
-		var tone: Color = {"concrete": Color(0.1, 0.095, 0.09, 0.9), "wood": Color(0.08, 0.035, 0.01, 0.95), "metal": Color(0.9, 0.88, 0.8, 0.55)}[kind]
+		var tone: Color = {"concrete": Color(0.1, 0.095, 0.09, 0.9), "pillar": Color(0.1, 0.095, 0.09, 0.9), "wood": Color(0.08, 0.035, 0.01, 0.95), "metal": Color(0.9, 0.88, 0.8, 0.55)}[kind]
 		m = _shared("hole_" + kind, func() -> Material: return B.unshaded(tone, false, fx.blob_tex))
 	var n := B.node(s.node, quad, m)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

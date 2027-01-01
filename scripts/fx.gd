@@ -8,6 +8,7 @@ const MAX_MARKS := 140
 const MAX_LIGHTS := 16
 
 # Each particle: pos, vel, life, max, size, color, gravity, drag, stretch
+var _arc_mesh: BoxMesh
 var sparks: Array = []
 var chunks: Array = []
 var spark_mm: MultiMesh
@@ -94,7 +95,12 @@ func shell(pos: Vector3, dir: Vector3, big := false) -> void:
 	var vel := dir * randf_range(2.0, 4.0) + Vector3.UP * randf_range(2.5, 4.5)
 	_add(chunks, pos, vel, 3.5, 0.55 if big else 0.34, color * 0.7, 20.0, 0.8, 2.4)
 
+# Phones go without flashes of light.
+var dark := false
+
 func light(pos: Vector3, color: Color, energy: float, reach: float, life: float) -> void:
+	if dark:
+		return
 	var slot: Dictionary = lights[0]
 	for s in lights:
 		if s.life < slot.life:
@@ -116,13 +122,36 @@ func flash(pos: Vector3, color: Color, size: float, life: float, grow := 0.6) ->
 	var m := B.unshaded(color, true, blob_tex)
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.billboard_keep_scale = true
-	if size > 1.2:
+	if size > 1.2 and not dark:
 		# Fades where it meets the floor instead of being cut off in a straight line.
 		m.proximity_fade_enabled = true
 		m.proximity_fade_distance = size * 0.35
 	var n := B.node(self, quad, m, pos)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	flashes.append({"n": n, "m": m, "life": life, "max": life, "grow": grow, "a": color.a})
+
+# A jagged spark between two points that flickers out.
+func arc(a: Vector3, b: Vector3, life := 0.1, wide := 0.03) -> void:
+	if _arc_mesh == null:
+		_arc_mesh = BoxMesh.new()
+		_arc_mesh.size = Vector3(1, 1, 1)
+		_arc_mesh.material = B.unshaded(Color(1.6, 2.6, 4.0), true)
+	var count := clampi(int(a.distance_to(b) / 0.3), 2, 12)
+	var from := a
+	var bolt := Node3D.new()
+	add_child(bolt)
+	for i in count:
+		var to := a.lerp(b, float(i + 1) / count)
+		if i < count - 1:
+			to += Vector3(randf_range(-1, 1), randf_range(-0.6, 1), randf_range(-1, 1)) * 0.16
+		var n := B.node(bolt, _arc_mesh, null, (from + to) / 2.0)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if from.distance_to(to) > 0.01:
+			n.look_at_from_position((from + to) / 2.0, to, Vector3.UP if absf((to - from).normalized().y) < 0.95 else Vector3.RIGHT)
+		n.scale = Vector3(wide, wide, from.distance_to(to))
+		from = to
+	light((a + b) / 2.0, Color(0.5, 0.8, 1.0), 2.5, 4.0, life)
+	get_tree().create_timer(life).timeout.connect(bolt.queue_free)
 
 # A soft puff that swells, lifts and thins out.
 func smoke(pos: Vector3, size: float, life: float, color := Color(0.16, 0.16, 0.18, 0.4)) -> void:
@@ -134,7 +163,7 @@ func smoke(pos: Vector3, size: float, life: float, color := Color(0.16, 0.16, 0.
 	var m := B.unshaded(color, false, blob_tex)
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.billboard_keep_scale = true
-	if size > 1.2:
+	if size > 1.2 and not dark:
 		# Fades where it meets the floor instead of being cut off in a straight line.
 		m.proximity_fade_enabled = true
 		m.proximity_fade_distance = size * 0.35

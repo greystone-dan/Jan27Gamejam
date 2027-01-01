@@ -45,6 +45,12 @@ var pack: Node3D
 var reeling := false
 # Carried over an edge after letting go of the line.
 var hop := 0.0
+# Jumping, or falling off something: height gained a second, and how much of the last fall was from a jump.
+var air := false
+var rise_speed := 0.0
+var fell := 0.0
+var end_time := 0.0
+var club_blend := 0.0
 var reel_spent := false
 var hop_dir := Vector2.ZERO
 var beam: MeshInstance3D
@@ -202,6 +208,8 @@ func _slide_past(dir: Vector2) -> Vector2:
 	return dir
 
 func fall() -> void:
+	air = false
+	game.club.stow()
 	hop = 0.0
 	game.hook.drop()
 	reeling = false
@@ -244,12 +252,26 @@ func control(delta: float, input: Dictionary) -> void:
 		held = Vector2.ZERO
 	aiming = input.peek
 	aim_blend = lerpf(aim_blend, 1.0 if aiming else 0.0, minf(1.0, delta * float(T.v.aim_raise)))
-	offer = _find_offer(move)
+	# Looking for cover takes a while, so only every few frames unless it is wanted now.
+	if input.cover or input.get("low", false) or Engine.get_process_frames() % 4 == 0 or not travel.is_empty() or air:
+		offer = _find_offer(move)
 	if input.cover:
 		if not offer.is_empty():
 			_go_to(offer)
 		elif cover >= 0:
 			_leave_cover()
+	# One button to get low: to the cover shown, out of it, or just down.
+	if input.get("low", false):
+		if crouch_on:
+			crouch_on = false
+		elif not offer.is_empty():
+			_go_to(offer)
+		elif cover >= 0:
+			_leave_cover()
+		else:
+			crouch_on = true
+	if input.get("jump", false):
+		_jump(move)
 	if input.crouch:
 		crouch_on = not crouch_on
 	lean_input = input.lean
@@ -277,12 +299,19 @@ func control(delta: float, input: Dictionary) -> void:
 		reel_spent = false
 	if input.get("launch", false):
 		line.launch()
-	line.whip(input.get("whip", false), input.get("whip_held", false), delta)
+	var club: Node = game.club
+	var swing_now: bool = input.get("whip", false)
+	if swing_now and line.state in ["ready", "out", "stuck"]:
+		line.drop()
+	club.control(swing_now and line.state != "held", input.get("whip_held", false) and line.state == "off", delta)
 	line_used = line.state == "stuck" or line.state == "out"
 	reeling = ((input.get("reel", false) and not reel_spent) or (line.auto and line.state == "stuck")) and (line_used or (game.cord_on and cable.used() > 1.2)) and not travel.has("hauled")
 	cable.brace(game.cord_on and input.get("brace", false) and not reeling)
 	if cable.braced and flick.length() > 1.6:
 		cable.shake(flick)
+	if hop > 0.0 and hop <= delta:
+		# Drop down where the swing ends instead of sailing on.
+		vel = hop_dir * 2.0
 	hop = maxf(0.0, hop - delta)
 	if reeling:
 		_leave_cover()
@@ -290,7 +319,7 @@ func control(delta: float, input: Dictionary) -> void:
 		crouch_on = false
 		dash_time = 0.0
 		game.sfx.play("click", -12.0, 0.45, 0.1, 70)
-	if input.dash and dash_wait <= 0.0 and not reeling:
+	if input.dash and dash_wait <= 0.0 and not reeling and not air:
 		_leave_cover()
 		crouch_on = false
 		travel = {}
@@ -327,8 +356,13 @@ func control(delta: float, input: Dictionary) -> void:
 		_move_in_cover(delta, move)
 	else:
 		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming else 1.0)) * game.cord.pace() * (float(T.v.brace_pace) if cable.braced else 1.0) * (float(T.v.carry_pace) if line.state == "held" else 1.0)
-		vel = vel.move_toward(move.limit_length(1.0) * pace, delta * float(T.v.accel if move.length() > 0.1 else T.v.brake))
-		_auto_cover(delta, move)
+		if air:
+			# You can bend a jump, not stop it.
+			vel = vel.move_toward(move.limit_length(1.0) * pace, delta * float(T.v.jump_steer) * (1.0 if move.length() > 0.1 else 0.2))
+		else:
+			vel = vel.move_toward(move.limit_length(1.0) * pace, delta * float(T.v.accel if move.length() > 0.1 else T.v.brake))
+			if position.y < 0.3:
+				_auto_cover(delta, move)
 	vel = game.cord.soften(vel)
 	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 12.0))
 	if not travel.is_empty():
@@ -346,8 +380,12 @@ func control(delta: float, input: Dictionary) -> void:
 		anchor += slid - pos2
 		pos2 = slid
 	else:
-		var flying: bool = hop > 0.0 or reeling
+		# Winding a pulley or hauling something in does not hold you up.
+		var winched: bool = hop > 0.0 or (reeling and (line.zip or not line.state in ["stuck", "out"]))
+		var flying: bool = winched or air or position.y > 0.9
 		pos2 = game.cord.hold(game.level.resolve(pos2 + (vel + push) * delta, RADIUS, flying), vel)
+		if not winched and (air or position.y > 0.3):
+			_fall(delta)
 		# Winched along, you clear low cover and gaps.
 		var up_high := 0.0
 		if line.zip or hop > 0.0:
@@ -356,8 +394,11 @@ func control(delta: float, input: Dictionary) -> void:
 			for i in game.level.walls.size():
 				if game.level.low[i] and game.level.walls[i].grow(0.3).has_point(pos2):
 					up_high = 1.1
-		position.y = lerpf(position.y, up_high, minf(1.0, delta * 14.0))
-		if game.level.gap_at(pos2) and not flying and dash_time <= 0.0:
+		if winched:
+			air = false
+		if winched or not (air or position.y > 0.3):
+			position.y = lerpf(position.y, up_high, minf(1.0, delta * 14.0))
+		if game.level.gap_at(pos2) and not winched and not air and dash_time <= 0.0:
 			game.fall_in()
 			return
 	crouched = travel.is_empty() and stand_time <= 0.0 and (cover >= 0 or crouch_on)
@@ -370,7 +411,7 @@ func control(delta: float, input: Dictionary) -> void:
 		hp = maxf(minf(hp, 5.0), hp - float(T.v.cord_bite) * delta)
 
 	# Torso follows the aim; legs follow the movement.
-	torso.rotation.y = atan2(-aim.x, -aim.y) - (clampf(line._angle(), -1.4, 1.4) * 0.45 if line.state == "swing" and not line.whirl else 0.0)
+	torso.rotation.y = atan2(-aim.x, -aim.y) - club.twist()
 	if vel.length() > 0.5:
 		hips.rotation.y = lerp_angle(hips.rotation.y, atan2(-vel.x, -vel.y), minf(1.0, delta * 14.0))
 		var before := step
@@ -389,6 +430,11 @@ func control(delta: float, input: Dictionary) -> void:
 	# Blind fire holds the gun up over the cover.
 	arms.position = Vector3(0, blind * 0.78, -blind * 0.18) + gun_shift
 	torso.rotation.x = jump * (0.07 if gun == 1 else 0.018)
+	# The club takes the right hand, so the left tucks the gun in.
+	club_blend = lerpf(club_blend, 1.0 if club.busy() else 0.0, minf(1.0, delta * 20.0))
+	arms.position += Vector3(-0.22, -0.16, 0.16) * club_blend
+	arms.rotation.x = -0.55 * club_blend
+	arms.rotation.y = 0.5 * club_blend
 	# Bend at the hips into a lean.
 	var right := Vector3(cos(torso.rotation.y), 0, -sin(torso.rotation.y))
 	var side := Vector2(-aim.y, aim.x)
@@ -422,6 +468,67 @@ func control(delta: float, input: Dictionary) -> void:
 		else:
 			_fire()
 
+# ---------------- jumping ----------------
+
+# High enough for a lunge or a slamming arm to pass under.
+func above() -> bool:
+	return position.y > 0.55
+
+func _gravity() -> float:
+	return 8.0 * float(T.v.jump_high) / pow(float(T.v.jump_time), 2.0)
+
+# From cover with nothing pressed you go over the top of it.
+func _jump(move: Vector2) -> void:
+	if air or reeling or hop > 0.0 or not travel.is_empty() or game.hook.state == "held":
+		return
+	var top := position.y
+	if cover >= 0:
+		var way := move.normalized() if move.length() > 0.3 else -cover_normal
+		if not game.level.low[cover] and way.dot(-cover_normal) > 0.3:
+			way = cover_normal
+		_leave_cover()
+		vel = way * float(T.v.move_speed) * 0.8
+	position.y = top
+	# The weight of the cable comes up with you.
+	rise_speed = _gravity() * float(T.v.jump_time) / 2.0 * (sqrt(game.cord.pace()) if game.cord_on else 1.0)
+	vel = vel.limit_length(float(T.v.move_speed))
+	# A push from standing still carries you a step.
+	if move.length() > 0.3 and vel.dot(move.normalized()) < float(T.v.move_speed) * 0.55:
+		vel = move.normalized() * float(T.v.move_speed) * 0.55
+	air = true
+	crouch_on = false
+	dash_time = 0.0
+	stand_time = 0.1
+	game.fx.smoke(position + Vector3(0, 0.1, 0), 0.8, 0.45)
+	game.sfx.play("dash", -8.0, 1.25)
+	game.sfx.play("servo", -10.0, 1.7)
+
+func _fall(delta: float) -> void:
+	var top: float = game.level.top_at(pos2) if position.y > 0.5 else 0.0
+	if not air:
+		if position.y <= top + 0.05:
+			position.y = top
+			return
+		# Walked off the edge.
+		air = true
+		rise_speed = 0.0
+	rise_speed -= _gravity() * delta
+	position.y += rise_speed * delta
+	fell = clampf(-rise_speed / 8.0, 0.0, 1.0)
+	if top == 0.0 and position.y < 0.9:
+		# Coming down beside something slides you clear of it.
+		pos2 = game.level.resolve(pos2, RADIUS * clampf(1.0 - position.y / 0.9, 0.05, 1.0))
+	if rise_speed < 0.0 and position.y <= top:
+		position.y = top
+		air = false
+		if top == 0.0 and not game.level.gap_at(pos2):
+			pos2 = game.level.resolve(pos2, RADIUS)
+		if not game.level.gap_at(pos2):
+			game.fx.smoke(position + Vector3(0, 0.1, 0), 1.0, 0.5)
+			game.sfx.play("clank", -12.0, 0.5, 0.1)
+			game.camera_kick(Vector2.ZERO, 0.08)
+			vel *= 0.85
+
 # Guns that could be shooting at you.
 func _threats() -> Array:
 	var found := []
@@ -432,7 +539,7 @@ func _threats() -> Array:
 
 # Where Space would take you right now, or {} if it would do nothing new.
 func _find_offer(move: Vector2) -> Dictionary:
-	if not travel.is_empty():
+	if not travel.is_empty() or air or position.y > 0.3:
 		return {}
 	var level: Node = game.level
 	var pushing := move.length() > 0.3
@@ -491,6 +598,7 @@ func _enter(spot: Dictionary) -> void:
 
 # Hauled off your feet and out of cover.
 func grab(to: Vector2) -> void:
+	air = false
 	_leave_cover()
 	crouch_on = false
 	travel = {}
@@ -499,9 +607,10 @@ func grab(to: Vector2) -> void:
 	travel = {"from": pos2, "spot": {"p": to}, "t": 0.0, "time": 0.28, "hauled": true}
 
 func _leave_cover() -> void:
+	if cover >= 0 or not travel.is_empty():
+		position.y = 0.0
 	cover = -1
 	lean = Vector2.ZERO
-	position.y = 0.0
 
 # Running into a piece of cover puts you into it.
 func _auto_cover(delta: float, move: Vector2) -> void:
@@ -515,6 +624,8 @@ func _auto_cover(delta: float, move: Vector2) -> void:
 		for face in level.faces(i, RADIUS):
 			var near: Vector2 = Geometry2D.get_closest_point_to_segment(pos2, face.a, face.b)
 			if near.distance_to(pos2) < 0.25 and move.normalized().dot(-face.n) > 0.85:
+				if level.gap_at(near):
+					return
 				press_time += delta
 				if press_time > float(T.v.cover_stick):
 					press_time = 0.0
@@ -548,6 +659,9 @@ func _move_in_cover(delta: float, move: Vector2) -> void:
 	var level: Node = game.level
 	if not _keep_cover():
 		return
+	if level.gap_at(pos2):
+		_leave_cover()
+		return
 	if held == Vector2.ZERO and move.dot(cover_normal) > 0.7:
 		away_time += delta
 		if away_time > float(T.v.cover_leave):
@@ -557,7 +671,13 @@ func _move_in_cover(delta: float, move: Vector2) -> void:
 		away_time = 0.0
 	var f := _face_limits()
 	var slide := move.dot(f.t)
-	if absf(slide) > 0.3 and f.offset * signf(slide) >= f.half - 0.05:
+	var at_end: bool = absf(slide) > 0.3 and f.offset * signf(slide) >= f.half - 0.05
+	end_time = end_time + delta if at_end else 0.0
+	if at_end and end_time > float(T.v.cover_leave) and move.dot(-cover_normal) <= 0.3 and not aiming:
+		# Run straight on past the end.
+		_leave_cover()
+		return
+	if at_end:
 		# At the end: push toward the cover as well to swing round the corner.
 		if move.dot(-cover_normal) > 0.3:
 			var side: Vector2 = f.t * signf(slide)
@@ -628,7 +748,8 @@ func _update_beam() -> void:
 	beam.global_transform = Transform3D(Basis.looking_at(d3).scaled_local(Vector3(1, 1, length)), from + d3 * length * 0.5)
 
 func reload_length() -> float:
-	return (0.95 if gun == 0 else 1.15) * float(T.v.reload)
+	# Behind cover you can take your time, which makes you quicker.
+	return (0.95 if gun == 0 else 1.15) * float(T.v.reload) * (float(T.v.cover_reload) if cover >= 0 else 1.0)
 
 func _reload() -> void:
 	reload_time = reload_length()
@@ -649,6 +770,9 @@ func _fire() -> void:
 	var loose := 1.0 + blind * float(T.v.blind_spread)
 	if crouch_on and cover < 0:
 		loose *= 0.7
+	elif cover >= 0 and aiming:
+		# The gun rests on it.
+		loose *= float(T.v.cover_steady)
 	if big:
 		var pellets := int(T.v.scatter_pellets)
 		var width := float(T.v.scatter_width)

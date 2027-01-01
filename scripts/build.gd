@@ -97,6 +97,9 @@ static func tube(parent: Node, top: float, bottom: float, height: float, materia
 	m.rings = 1
 	return node(parent, m, material, pos, rot)
 
+# No small lamps in the barest graphics.
+static var lamps_off := false
+
 static func lamp(parent: Node, color: Color, energy: float, reach: float, pos: Vector3) -> OmniLight3D:
 	var l := OmniLight3D.new()
 	l.light_color = color
@@ -104,6 +107,9 @@ static func lamp(parent: Node, color: Color, energy: float, reach: float, pos: V
 	l.omni_range = reach
 	l.omni_attenuation = 1.2
 	l.position = pos
+	if lamps_off:
+		l.set_meta("lit", true)
+		l.visible = false
 	parent.add_child(l)
 	return l
 

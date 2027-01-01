@@ -29,6 +29,8 @@ var wave_push := 0.0
 var wave_wait := 0.0
 # Reeling in a dead robot
 var pulling := false
+# Carrying a charge: whatever touches it gets it.
+var live := false
 var pull_wait := 0.0
 var pull_speed := 0.0
 var _links: MultiMesh

@@ -15,6 +15,8 @@ const Touch := preload("res://scripts/touch.gd")
 const Cord := preload("res://scripts/cord.gd")
 const Puzzle := preload("res://scripts/puzzle.gd")
 const Machine := preload("res://scripts/machine.gd")
+const Bare := preload("res://scripts/bare.gd")
+const Club := preload("res://scripts/club.gd")
 const Hook := preload("res://scripts/hook.gd")
 const HOME := Vector2(-2, -11.4)
 const Surface := preload("res://scripts/surface.gd")
@@ -77,10 +79,14 @@ var mouse_speed := Vector2.ZERO
 # Flat surfaces, plain lights, no shadows, fog or glow. Remembered between runs.
 # Pieces of robot lying about, for scrappers to use.
 var scraps: Array = []
+# 0 is everything, 1 flat surfaces and plain light, 2 bare shapes for phones and the browser.
+var graphics := 0
 var simple := false
+var bare: Node3D
 var fill_light: DirectionalLight3D
 var stick_was := Vector2.ZERO
 var hook: Node3D
+var club: Node3D
 var slow_time := 0.0
 # A press that began on the panel never fires the gun.
 var held_by_panel := false
@@ -101,9 +107,12 @@ func _ready() -> void:
 	tracer_mat = B.unshaded(Color(4.5, 3.2, 1.7), true)
 	bolt_mat = B.unshaded(Color(5.0, 0.7, 0.35), true)
 	var saved := ConfigFile.new()
+	graphics = 2 if OS.has_feature("web") else 0
 	if saved.load("user://graphics.cfg") == OK:
-		simple = saved.get_value("graphics", "simple", false)
-	Surface.simplify(simple)
+		graphics = saved.get_value("graphics", "level", graphics)
+	simple = graphics > 0
+	Surface.simplify(simple, graphics == 2)
+	B.lamps_off = graphics == 2
 	_environment()
 	touch = Touch.new()
 	touch.game = self
@@ -159,7 +168,25 @@ func _environment() -> void:
 	fill_light = fill
 
 func apply_graphics() -> void:
-	Surface.simplify(simple)
+	if simple != (graphics > 0):
+		graphics = 1 if simple else 0
+	var plain := graphics == 2
+	Surface.simplify(simple, plain)
+	Machine.simplify(plain, world)
+	B.lamps_off = plain
+	if plain and not is_instance_valid(bare):
+		bare = Bare.new()
+		level.add_child(bare)
+		bare.setup(level)
+	if is_instance_valid(bare):
+		bare.visible = plain
+	for n in level.room.get_children() + level.covers:
+		if n is Node3D and n != level.room.drum:
+			n.visible = not plain
+	hud.screen_rect.visible = not plain
+	env.adjustment_enabled = not plain
+	# On a sharp phone screen the 3D picture is drawn smaller and stretched.
+	get_viewport().scaling_3d_scale = clampf(620.0 / maxf(1.0, get_window().size.y), 0.35, 1.0) if plain else 1.0
 	var full := not simple
 	var desktop := RenderingServer.get_current_rendering_method() != "gl_compatibility"
 	env.glow_enabled = full
@@ -175,12 +202,18 @@ func apply_graphics() -> void:
 		if not l.has_meta("shadow"):
 			l.set_meta("shadow", l.shadow_enabled)
 		l.shadow_enabled = full and l.get_meta("shadow")
-	fill_light.light_energy = 0.035 if full else 0.45
+		if l != player.torch and not fx.is_ancestor_of(l):
+			if not l.has_meta("lit"):
+				l.set_meta("lit", l.visible)
+			l.visible = l.get_meta("lit") and not plain
+	fx.dark = plain
+	fill_light.light_energy = 0.035 if full else (1.5 if plain else 0.45)
+	fill_light.light_color = Color(0.9, 0.9, 0.95) if plain else Color(0.55, 0.65, 0.9)
 	apply_look()
 
 # Settings that are not read every frame. Called when a slider moves.
 func apply_look() -> void:
-	env.ambient_light_energy = float(T.v.ambient) + (0.55 if simple else 0.0)
+	env.ambient_light_energy = float(T.v.ambient) + (1.0 if graphics == 2 else (0.55 if simple else 0.0))
 	Surface.detail(float(T.v.detail))
 	env.tonemap_exposure = T.v.exposure
 	env.glow_intensity = T.v.glow
@@ -237,6 +270,9 @@ func _start() -> void:
 	hook = Hook.new()
 	hook.game = self
 	world.add_child(hook)
+	club = Club.new()
+	club.game = self
+	world.add_child(club)
 	cord = Cord.new()
 	cord.game = self
 	cord.socket = level.room.BASE
@@ -322,6 +358,27 @@ func zap(e: Node, at: Vector2) -> void:
 	if e.damage(hit, away, 5.0):
 		_kill(e, away)
 
+# Current jumps from one robot to the next, two or three times.
+func arc_from(from: Node, hurt: float) -> void:
+	var at: Vector2 = from.pos2
+	var hit := [from]
+	for jump in 3:
+		var next: Node = null
+		var near := 4.5
+		for e in enemies:
+			if not e.dead and not e in hit and e.type != "barrel" and e.pos2.distance_to(at) < near:
+				near = e.pos2.distance_to(at)
+				next = e
+		if next == null:
+			return
+		hit.append(next)
+		fx.arc(Vector3(at.x, 0.9, at.y), Vector3(next.pos2.x, 0.9, next.pos2.y), 0.16)
+		var way: Vector2 = (next.pos2 - at).normalized()
+		at = next.pos2
+		next.trip()
+		if next.damage(hurt, way, 3.0):
+			_kill(next, way)
+
 # ---------------- sandbox ----------------
 
 func rebuild() -> void:
@@ -369,11 +426,13 @@ func toggle(what: String) -> void:
 	else:
 		set(what, not get(what))
 	if what == "simple":
+		graphics = (graphics + 1) % 3
+		simple = graphics > 0
 		apply_graphics()
 		var saved := ConfigFile.new()
-		saved.set_value("graphics", "simple", simple)
+		saved.set_value("graphics", "level", graphics)
 		saved.save("user://graphics.cfg")
-		hud.say("SIMPLE GRAPHICS" if simple else "FULL GRAPHICS", 1.2)
+		hud.say(["FULL GRAPHICS", "SIMPLE GRAPHICS", "BARE GRAPHICS"][graphics], 1.2)
 	if what == "cord_on":
 		cord.reset(player.pos2)
 	if what == "robot":
@@ -553,9 +612,9 @@ func _input(event: InputEvent) -> void:
 	if key == KEY_SHIFT or pad == JOY_BUTTON_LEFT_SHOULDER:
 		pressed["dash"] = true
 	if key == KEY_SPACE or pad == JOY_BUTTON_A:
-		pressed["cover"] = true
+		pressed["jump"] = true
 	if key == KEY_C or key == KEY_CTRL or pad == JOY_BUTTON_B:
-		pressed["crouch"] = true
+		pressed["low"] = true
 	_cursor()
 
 func _read_input() -> Dictionary:
@@ -618,7 +677,7 @@ func _read_input() -> Dictionary:
 		flick = touch.flick
 	flick = flick.rotated(-_turn()).limit_length(8.0)
 	var throwing: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) or Input.is_physical_key_pressed(KEY_ALT) or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_STICK) or touch.held("throw")
-	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "whip_held": Input.is_physical_key_pressed(KEY_V) or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER), "reel": Input.is_physical_key_pressed(KEY_X) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or touch.held("brace"), "throw": throwing, "flick": flick}
+	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "jump": pressed.has("jump"), "low": pressed.has("low"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "whip_held": Input.is_physical_key_pressed(KEY_V) or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER) or touch.held("whip"), "reel": Input.is_physical_key_pressed(KEY_X) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or touch.held("brace"), "throw": throwing, "flick": flick}
 
 # A gentle pull toward enemies close to where the right stick points.
 func _assist(dir: Vector2) -> Vector2:
@@ -703,7 +762,7 @@ func _wall_effect(kind: String, at2: Vector2, dir: Vector2, normal: Vector2, pel
 		"metal":
 			fx.impact(at, back, not pellet)
 			fx.spray(at, back, Color(1.0, 0.9, 0.7), int(10 * few), 17.0, 0.8, 0.25)
-		"concrete":
+		"concrete", "pillar":
 			fx.spray(at, back, Color(1.0, 0.65, 0.3), int(7 * few), 10.0, 0.9, 0.2)
 			fx.debris(at, back, k.debris, int(5 * few), 4.5, 0.6)
 			if not pellet or randf() < 0.3:
@@ -1120,6 +1179,7 @@ func _process(delta: float) -> void:
 				return
 		cord.draw(delta, player.plug())
 		hook.draw()
+		club.draw()
 		pressed.clear()
 		for e in enemies.duplicate():
 			if not e.dead:

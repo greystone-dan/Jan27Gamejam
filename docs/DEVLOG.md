@@ -37,6 +37,10 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Cable whip (V), Daniel's idea: a sword-length loop of cable, three-blow combo, or hold to whirl. It knocks shots back. Everything you throw or swing now comes off the same cable, so it uses up your slack.
 - Simple graphics option (L): flat surfaces and plain light, no shadows, fog or glow, for slower computers and the browser.
 - Robots only, at Daniel's request: the flesh enemies are gone. New rogue robots built out of each other: a scrapper that bolts loose limbs back on and adds armour, factory arms that slam over cover, a heavy loader, and a rebuilt gunner and drone. Limbs fly off as scrap, with sparks and oil.
+- Rope club, brought over from the rope sandbox at Daniel's request and dressed up: the cable folded in half, lashed with steel clamps. V for a three-blow combo ending in a slam, hold for a bigger slam, or slam out of a jump.
+- Jump on Space: over low cover, up onto it, and out of cover. The cable's weight and length hold it back.
+- Cover, after a look at The Ascent, Vanquish and others: one button (C) slides you in, no more sticking, you run off the end or round the corner freely, aiming and reloading are better there, and tall pillars give corners to fight round.
+- Bare graphics for phones and the browser: plain boxes and a grid floor, a few dozen draw calls instead of 1,700. L steps through full, simple and bare.
 - Idea for later, from Daniel: cleared sectors become fast travel, riding the cable like a zip line.
-- Next: the folded-cable club, a jump, better cover, cleats and an electric cable.
+- Next: the new player robot, cleats and an electric cable.
 - Still to do: pick the game idea.

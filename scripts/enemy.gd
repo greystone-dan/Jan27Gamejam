@@ -102,7 +102,7 @@ func setup(kind: String, at: Vector2) -> void:
 		born = 0.0
 	body = Node3D.new()
 	add_child(body)
-	flash_mat = B.unshaded(Color(1.3, 1.1, 0.9, 0.22), true)
+	flash_mat = B.unshaded(Color(1.0, 0.75, 0.5, 0.07), true)
 	if kind == "barrel" or practice():
 		call("_build_" + ("dummy" if practice() else kind))
 	else:
@@ -356,7 +356,8 @@ func _land(game: Node, dir: Vector2) -> void:
 		game.level.blast(spot, 0.9, 45.0)
 	var p: Node = game.player
 	var along := Geometry2D.get_closest_point_to_segment(p.pos2, spot - dir * 1.2, spot)
-	if p.pos2.distance_to(along) > 0.75 or p.invuln > 0.0:
+	# Jump and it passes under you.
+	if p.pos2.distance_to(along) > 0.75 or p.invuln > 0.0 or p.above():
 		return
 	if grabbing:
 		game.hurt_player(float(T.v.arm_hit) * 0.5, -dir)
@@ -565,7 +566,7 @@ func think(delta: float, game: Node) -> void:
 				cooldown = 1.3
 				game.fx.spray(position, Vector3.UP, Color(1.0, 0.7, 0.3), 6, 5.0, 1.2, 0.2)
 				game.sfx.play("clank", -10.0, 0.6)
-			if dist < radius + 0.55:
+			if dist < radius + 0.55 and not game.player.above():
 				game.hurt_player(float(T.v.scrapper_hit), dir)
 		"assembler":
 			_assembler(delta, game, dir, dist)
@@ -591,7 +592,7 @@ func think(delta: float, game: Node) -> void:
 				# Nothing but metal stops it.
 				var ahead := vel.normalized()
 				game.level.smash(pos2, radius + 0.35, ["wood", "glass"], 1000.0, ahead)
-				game.level.smash(pos2, radius + 0.35, ["concrete"], 900.0 * delta, ahead)
+				game.level.smash(pos2, radius + 0.35, ["concrete", "pillar"], 900.0 * delta, ahead)
 			if dist < radius + 0.65:
 				game.hurt_player(22.0 if state == "charge" else 12.0, dir)
 

@@ -96,7 +96,10 @@ func follow(delta: float) -> void:
 			want += PI
 	leg_yaw = lerp_angle(leg_yaw, want, minf(1.0, delta * (16.0 if speed > 0.4 else 9.0)))
 	lunge = lerpf(lunge, 1.0 if player.dash_time > 0.0 or not player.travel.is_empty() else 0.0, minf(1.0, delta * 24.0))
-	if speed < 0.4:
+	if player.air:
+		_play("Jump", 1.0, 0.09)
+		drop = lerpf(drop, 0.0, minf(1.0, delta * 14.0))
+	elif speed < 0.4:
 		_play("Crouch_Idle" if low > 0.5 else "Idle", 1.0)
 		drop = lerpf(drop, 0.0, minf(1.0, delta * 14.0))
 	else:
@@ -165,6 +168,9 @@ func _process_modification_with_delta(_delta: float) -> void:
 	for i in 2:
 		var s: String = [".L", ".R"][i]
 		var grip: Array = grips[player.gun][i]
+		if i == 1 and player.club_blend > 0.3 and player.game.club.busy() and player.game.club.p.size():
+			_hold_club(to_skel, aim3, right3)
+			continue
 		var finger: Vector3 = (held.basis * grip[1]).normalized()
 		var palm: Vector3 = (held.basis * grip[2]).normalized()
 		palm = (palm - finger * palm.dot(finger)).normalized()
@@ -179,6 +185,17 @@ func _process_modification_with_delta(_delta: float) -> void:
 		_reach("upper_arm" + s, "forearm" + s, "hand" + s, at, pole, hand)
 	for bone in fingers:
 		skel.set_bone_pose_rotation(bone, fingers[bone])
+
+# The right hand grips the folded cable like a sword.
+func _hold_club(to_skel: Transform3D, aim3: Vector3, right3: Vector3) -> void:
+	var club: Node3D = player.game.club
+	var up: Vector3 = (to_skel.basis.orthonormalized() * club.pointing()).normalized()
+	var finger := aim3 - up * aim3.dot(up)
+	if finger.length() < 0.25:
+		finger = Vector3.DOWN - up * Vector3.DOWN.dot(up)
+	finger = finger.normalized()
+	var palm := up.cross(finger)
+	_reach("upper_arm.R", "forearm.R", "hand.R", to_skel * club.hand - finger * 0.09, Vector3.DOWN + right3 * 0.7, Basis(-palm, finger, (-palm).cross(finger)))
 
 # Which way the chest points, from the line between the shoulders.
 func _facing() -> Vector3:

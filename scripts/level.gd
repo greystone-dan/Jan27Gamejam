@@ -48,6 +48,7 @@ func _ready() -> void:
 		["wood", Vector2(-13, -7), Vector2(2.72, 0.5)], ["concrete", Vector2(13.5, 9), Vector2(2.5, 0.7)],
 		["wood", Vector2(0, 9.5), Vector2(2.72, 0.5)], ["metal", Vector2(-12.5, 8.5), Vector2(0.7, 3.0)],
 		["concrete", Vector2(14, -8), Vector2(0.7, 2.5)],
+		["pillar", Vector2(-2.6, 6.6), Vector2(0.9, 0.9)], ["pillar", Vector2(8.6, -5.2), Vector2(0.9, 0.9)], ["pillar", Vector2(-8.6, -3.6), Vector2(0.9, 0.9)],
 		["glass", Vector2(8.3, 1.2), Vector2(0.14, 3.0)], ["glass", Vector2(-3.2, -9.2), Vector2(3.0, 0.14)],
 		["glass", Vector2(-7.8, 2.2), Vector2(3.0, 0.14)]]:
 		add_cover(c[0], c[1], c[2])
@@ -192,6 +193,13 @@ func smash(at: Vector2, r: float, kinds: Array, amount: float, dir: Vector2) -> 
 			if near.distance_to(at) < r and (near - at).dot(dir) > 0.0:
 				damage(i, near, amount, dir, -dir)
 
+# How high the ground is here: the top of low cover, or the floor.
+func top_at(p: Vector2) -> float:
+	for i in walls.size():
+		if low[i] and walls[i].has_point(p):
+			return 1.15
+	return 0.0
+
 # Is there still cover at i for someone standing at p?
 func shelters(i: int, p: Vector2, reach := 1.0) -> bool:
 	return i >= 0 and p.distance_to(p.clamp(walls[i].position, walls[i].end)) < reach
@@ -317,7 +325,7 @@ func best_spot(from: Vector2, toward: Vector2, strict: bool, threats: Array, r: 
 		for face in faces(i, r):
 			var p: Vector2 = Geometry2D.get_closest_point_to_segment(from + toward * 1.5, face.a, face.b)
 			var d := from.distance_to(p)
-			if d > reach or resolve(p, r).distance_to(p) > 0.08 or _tall_between(from, p, i):
+			if d > reach or resolve(p, r).distance_to(p) > 0.08 or _tall_between(from, p, i) or gap_at(p):
 				continue
 			if allowed.is_valid() and not allowed.call(p):
 				continue

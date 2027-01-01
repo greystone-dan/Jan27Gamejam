@@ -16,6 +16,8 @@ const B := preload("res://scripts/build.gd")
 # The running game, for sounds and for the list of loose scrap.
 static var host: Node
 static var made := {}
+static var plain := false
+const FLAT := {"bone": Color(0.55, 0.55, 0.52), "dark": Color(0.14, 0.145, 0.155), "plate": Color(0.3, 0.33, 0.33), "orange": Color(0.38, 0.19, 0.09), "yellow": Color(0.33, 0.3, 0.2), "hose": Color(0.06, 0.06, 0.065)}
 
 var kind := "scrapper"
 # Each: up, low (nodes), a, b (bone lengths), p (shoulder, joint, end), gone, hurt and how it sits.
@@ -144,13 +146,48 @@ static func join(name: String, list: Callable) -> Array:
 		arrays[Mesh.ARRAY_INDEX] = groups[mat][2]
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, paint(mat))
+	# The same shape as one piece, with the colours in its corners: one draw call.
+	var whole := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedInt32Array()]
+	for mat in groups:
+		var first: int = whole[0].size()
+		whole[0].append_array(groups[mat][0])
+		whole[1].append_array(groups[mat][1])
+		var tones := PackedColorArray()
+		tones.resize(groups[mat][0].size())
+		tones.fill(FLAT[mat])
+		whole[2].append_array(tones)
+		for k: int in groups[mat][2]:
+			whole[3].append(first + k)
+	var flat := ArrayMesh.new()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = whole[0]
+	arrays[Mesh.ARRAY_NORMAL] = whole[1]
+	arrays[Mesh.ARRAY_COLOR] = whole[2]
+	arrays[Mesh.ARRAY_INDEX] = whole[3]
+	flat.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if not made.has("_flat"):
+		made["_flat"] = ShaderMaterial.new()
+		made["_flat"].shader = preload("res://shaders/bare.gdshader")
+	flat.surface_set_material(0, made["_flat"])
+	mesh.set_meta("flat", flat)
+	flat.set_meta("full", mesh)
 	made[name] = [mesh, eyes]
 	return made[name]
+
+# Swap the robots already standing between the two.
+static func simplify(on: bool, world: Node) -> void:
+	if on == plain:
+		return
+	plain = on
+	for n in world.find_children("*", "MeshInstance3D", true, false):
+		if n.mesh and n.mesh.has_meta("flat" if on else "full"):
+			n.mesh = n.mesh.get_meta("flat" if on else "full")
 
 func _part(parent: Node3D, name: String, list: Callable) -> Node3D:
 	var got := join(name, list)
 	var n := MeshInstance3D.new()
-	n.mesh = got[0]
+	n.mesh = got[0].get_meta("flat") if plain else got[0]
 	parent.add_child(n)
 	for e in got[1]:
 		B.ball(n, e[0], eye, e[1], 0.7)

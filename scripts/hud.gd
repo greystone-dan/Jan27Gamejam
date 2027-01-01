@@ -6,11 +6,12 @@ const CYAN := Color(0.4, 1.0, 0.92)
 const AMBER := Color(1.0, 0.72, 0.25)
 const WHITE := Color(0.85, 0.88, 0.88)
 const GREY := Color(0.55, 0.65, 0.66)
-const SWITCHES := [["still", "Freeze enemies  (H)"], ["slow", "Slow motion  (J)"], ["god", "Cannot die  (G)"], ["endless_ammo", "Endless ammo"], ["waves_on", "Enemy waves"], ["cord_on", "Power cable"], ["robot", "Old robot body"], ["simple", "Simple graphics  (L)"]]
+const SWITCHES := [["still", "Freeze enemies  (H)"], ["slow", "Slow motion  (J)"], ["god", "Cannot die  (G)"], ["endless_ammo", "Endless ammo"], ["waves_on", "Enemy waves"], ["cord_on", "Power cable"], ["robot", "Old robot body"], ["simple", "Graphics level  (L)"]]
 
 var game: Node
 var draw: Control
 var screen: ShaderMaterial
+var screen_rect: Control
 var title: Control
 var panel: PanelContainer
 var hurt := 0.0
@@ -25,6 +26,7 @@ var save_wait := 0.0
 
 func _ready() -> void:
 	var rect := ColorRect.new()
+	screen_rect = rect
 	screen = ShaderMaterial.new()
 	screen.shader = preload("res://shaders/screen.gdshader")
 	rect.material = screen
@@ -63,10 +65,10 @@ func _build_title() -> void:
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
 	_text(box, "cover shooter sandbox      you run on a power cable: watch your slack", 30, Color(0.6, 0.7, 0.72))
 	if DisplayServer.is_touchscreen_available():
-		_text(box, "Left thumb moves      Right thumb aims, push past the orange ring to fire\nCOVER, DASH, RELOAD, SWAP and DUCK are buttons      AIM comes up out of cover\nREEL IN and LOCK work the cable      Hold THROW, flick your thumb and let go to throw the line, then hold REEL IN\nGRAB fires the line, and again throws what it caught\nMENU opens the sandbox panel", 34, Color(0.88, 0.9, 0.9))
+		_text(box, "Left thumb moves      Right thumb aims, push past the orange ring to fire\nCOVER, JUMP, CLUB, DASH, RELOAD and SWAP are buttons      AIM comes up out of cover\nREEL IN and LOCK work the cable      Hold THROW, flick your thumb and let go to throw the line, then hold REEL IN\nGRAB fires the line, and again throws what it caught\nMENU opens the sandbox panel", 34, Color(0.88, 0.9, 0.9))
 		_text(box, "Tap to connect", 44, Color(1.0, 0.72, 0.25))
 		return
-	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      C crouch\nIn cover, fire without aiming to shoot blind\nCable: hold X to reel yourself in, hold Z to lock it tight and trip enemies, F to plug into a socket\nWhip: V swings a loop of cable, three blows in a row, and the third reaches further. Hold V to whirl it round you. It knocks shots back\nLauncher: F fires the line where you aim. It grabs enemies and barrels (F again to throw them) and pulls you to hooks\nLine: hold middle mouse or Alt, flick and let go to throw it, then hold X to winch in. Flick while holding Z to shake the cable\nSpace take cover (hold a direction to jump to the next)      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      L simple graphics, if it runs slowly      N next cable room      3 to 0 place an enemy at the crosshair      B place cover      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, B crouch, D-pad lean, LB dash, Y swap, X reload\nGamepad cable: D-pad down to reel in, press left stick to lock, D-pad up to launch, throw or plug in, hold right stick and flick to throw, RB whip", 30, Color(0.88, 0.9, 0.9))
+	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      Space jump, and over cover\nIn cover, fire without aiming to shoot blind\nCable: hold X to reel yourself in, hold Z to lock it tight and trip enemies, F to plug into a socket\nClub: V swings the folded cable, three blows in a row, the third a slam. Hold V to wind up a bigger slam, or slam out of a jump. It bats shots back\nLauncher: F fires the line where you aim. It grabs enemies and barrels (F again to throw them) and pulls you to hooks\nLine: hold middle mouse or Alt, flick and let go to throw it, then hold X to winch in. Flick while holding Z to shake the cable\nC slide into cover, or cover to cover with a direction held; in the open, crouch      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      L simpler graphics, if it runs slowly      N next cable room      3 to 0 place an enemy at the crosshair      B place cover      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A jump, B cover or crouch, D-pad lean, LB dash, Y swap, X reload\nGamepad cable: D-pad down to reel in, press left stick to lock, D-pad up to launch, throw or plug in, hold right stick and flick to throw, RB club", 30, Color(0.88, 0.9, 0.9))
 	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
 
 func _build_panel() -> void:
@@ -307,6 +309,8 @@ func _paint() -> void:
 	var p: Node = game.player
 	var cyan := Color(0.45, 1.0, 0.92)
 	var amber := Color(1.0, 0.72, 0.25)
+	if game.graphics > 0:
+		draw.draw_string(font, Vector2(size.x - 130, size.y - 24), "%d FPS" % Engine.get_frames_per_second(), HORIZONTAL_ALIGNMENT_RIGHT, 110, 20, Color(cyan, 0.5))
 
 	draw.draw_string(font, Vector2(36, 52), "HULL" + ("   CANNOT DIE" if game.god else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, cyan)
 	draw.draw_rect(Rect2(36, 64, 364, 22), Color(0, 0, 0, 0.55))
@@ -417,7 +421,7 @@ func _paint_damage(font: Font) -> void:
 				text += "   (%d a second)" % roundi(e.taken / e.taken_time)
 			draw.draw_string(font, at + Vector2(-150, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 300, 24, AMBER)
 
-# Where Space will take you, who can hit you, and whether the cover is holding.
+# Where C will take you, who can hit you, and whether the cover is holding.
 func _paint_cover(font: Font, p: Node, cyan: Color) -> void:
 	var cam: Camera3D = game.camera
 	var red := Color(1.0, 0.3, 0.22)
@@ -434,7 +438,7 @@ func _paint_cover(font: Font, p: Node, cyan: Color) -> void:
 			var tip: Vector2 = ends[i] + p.offer.n * 0.4
 			draw.draw_line(pts[i], cam.unproject_position(Vector3(tip.x, 0.05, tip.y)), tone, 5.0)
 		var label := cam.unproject_position(Vector3(spot.x, 0.05, spot.y))
-		draw.draw_string(font, label + Vector2(-60, 30), "COVER" if game.touch.active else "SPACE", HORIZONTAL_ALIGNMENT_CENTER, 120, 18, tone)
+		draw.draw_string(font, label + Vector2(-60, 30), "COVER" if game.touch.active else "C", HORIZONTAL_ALIGNMENT_CENTER, 120, 18, tone)
 
 	var level: Node = game.level
 	var mine: Array = [] if p.crouched else level.near_cover(p.pos2)
