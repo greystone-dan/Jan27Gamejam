@@ -22,6 +22,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Drawing program: works on phones now, with pinch zoom, two-finger drag and its own phone layout.
 - Rope sandbox (`sandbox/`, its own Godot project): a plain room for trying the cable, hook, lasso, blade loop, pulley door and drag puzzles. Published at `/sandbox/` beside the web game.
 - Rope sandbox: throws now run on a real point-by-point rope, with six throw styles, a lasso loop, four rope weights, and a folded-cable club.
+- Rope sandbox: slingshot aim to try. Right-drag back and release; a cone and target show where it goes and stop at the slack limit.
 - Next: pick the game idea.
 - Rope lab (`ropelab/`, browser at /ropelab/): Daniel chose to simulate the whole cable physically. One chain from the winch that stretches about 1-3% in tests, catches on posts and walls, shoves barrels, with a weighted end to swing and throw. Plain placeholders and touch controls for phones.
 - Rope lab: the folded-cable baton (F, or FOLD on a phone) comes out of the same cable, at the same thickness. Its attack is an animated three-hit combo; the cable and throw stay physical. Daniel picked a thickness between 3 and 4 (about 9.5 cm).
@@ -30,5 +31,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Basic four-hit chain reworked for flow: one smooth curve through each swing, hips lead and the club trails, speed carries from one hit into the next, and the robot holds its guard after.
 - Rope arm: drew three pulley concepts (slack and pulled tight) and a first test model at the real cable thickness, built by script (`tools/rope_arm/`).
 - Rope arm lab (`armlab/`, browser at /ropearm/): the whole mechanism animated with labels. Daniel's call: the cable ends plugged into his head, so there is no free end and everything he does with it is one loop, larger or smaller. It runs base, two-coil back winch, sprung back pulley, elbow wheel, forearm feed rollers, fist, loop, back through the fist, up the inner arm and into the head. The loop is thrown over posts, pulled tight, hauled, or held stiff as the club, and its length comes off how far he can walk.
+- Rope arm: the two-coil winch could not really share cable, so the back now has one powered drum with three gripping wraps. Turning it takes cable in from the base and gives the same length to the arm, or the reverse; the spare sits on the base reel. Cable is thinner (0.036 m radius) with yellow and black stripes for now.
 - HIT is now a quick mashable four (swat, backswat, gun jab, chop) that loops; the uppercut and leaping smash moved to HEAVY. The gun arm and torso swing much more in every attack. Lab uses the demo's current robot body.
 - HIT reworked to quick sword-style cuts on the 45, back and forth, with a stiffer club and no gun hit.
