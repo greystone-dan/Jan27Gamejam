@@ -53,3 +53,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Next: see how the club, jump, cover and live cable play.
 - Still to do: pick the game idea.
 - Player robot moves with weight now: each foot stays where it lands, and he leans into starts, stops and turns. First plain steel armor panels on chest, gun shoulder, thighs and shins, and better worn metal.
+- Robot body: a spine of five moving vertebrae, and a gun arm that swings, braces, recoils and reloads with real weight. He also fidgets and looks about when left standing.
