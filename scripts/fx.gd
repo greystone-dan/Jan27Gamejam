@@ -21,8 +21,8 @@ var sfx: Node
 
 func _ready() -> void:
 	blob_tex = B.blob(0.35)
-	spark_mm = _pool(Vector3(0.035, 0.035, 0.36), true)
-	chunk_mm = _pool(Vector3(0.14, 0.14, 0.14), false)
+	spark_mm = _pool(Vector3.ONE, true)
+	chunk_mm = _pool(Vector3(0.1, 0.06, 0.08), false)
 	for i in MAX_MARKS:
 		var quad := PlaneMesh.new()
 		quad.size = Vector2.ONE
@@ -66,15 +66,21 @@ func _add(list: Array, pos: Vector3, vel: Vector3, life: float, size: float, col
 	list.append({"p": pos, "v": vel, "life": life, "max": life, "size": size, "c": color, "g": gravity, "d": drag, "s": stretch, "spin": randf() * TAU})
 
 func spray(pos: Vector3, dir: Vector3, color: Color, count: int, speed: float, cone := 0.7, life := 0.25) -> void:
-	life *= float(T.v.spark_life)
-	for i in roundi(count * float(T.v.sparks)):
+	life *= float(T.v.spark_life) * 1.25
+	for i in roundi(count * 1.8 * float(T.v.sparks)):
 		var d := (dir + Vector3(randf_range(-cone, cone), randf_range(-cone * 0.4, cone), randf_range(-cone, cone))).normalized()
-		_add(sparks, pos, d * speed * randf_range(0.35, 1.2), life * randf_range(0.5, 1.4), randf_range(0.6, 1.4), color, 14.0, 3.0, 1.6)
+		_add(sparks, pos, d * speed * randf_range(0.15, 1.3), life * randf_range(0.3, 1.0) * (3.0 if randf() < 0.12 else 1.0), randf_range(0.5, 1.2), color, 15.0, 2.2)
 
 func gibs(pos: Vector3, dir: Vector3, color: Color, count: int, speed := 7.0) -> void:
 	for i in count:
 		var d := Vector3(randf_range(-1, 1), randf_range(0.2, 1.4), randf_range(-1, 1)) + dir * 0.9
-		_add(chunks, pos, d * speed * randf_range(0.3, 1.0), randf_range(1.2, 3.0), randf_range(0.7, 2.0), color * randf_range(0.7, 1.2), 22.0, 0.6)
+		_add(chunks, pos, d * speed * randf_range(0.3, 1.0), randf_range(1.2, 3.0), randf_range(0.4, 1.5), color * randf_range(0.7, 1.2), 22.0, 0.6)
+
+# Dark wet drops. They do not glow: only the light shows them.
+func blood(pos: Vector3, dir: Vector3, count: int, speed: float, cone := 0.8) -> void:
+	for i in count:
+		var d := (dir + Vector3(randf_range(-cone, cone), randf_range(-cone * 0.3, cone), randf_range(-cone, cone))).normalized()
+		_add(chunks, pos, d * speed * randf_range(0.2, 1.1), randf_range(0.3, 0.9), randf_range(0.2, 0.55), Color(0.3, 0.012, 0.018), 18.0, 1.2, 2.5)
 
 # Bits of a broken material. stretch makes splinters and shards.
 func debris(pos: Vector3, dir: Vector3, color: Color, count: int, speed: float, size: float, stretch := 1.0) -> void:
@@ -86,7 +92,7 @@ func debris(pos: Vector3, dir: Vector3, color: Color, count: int, speed: float, 
 func shell(pos: Vector3, dir: Vector3, big := false) -> void:
 	var color := Color(0.8, 0.15, 0.08) if big else Color(0.95, 0.68, 0.22)
 	var vel := dir * randf_range(2.0, 4.0) + Vector3.UP * randf_range(2.5, 4.5)
-	_add(chunks, pos, vel, 3.5, 0.6 if big else 0.4, color, 20.0, 0.8, 2.4)
+	_add(chunks, pos, vel, 3.5, 0.55 if big else 0.34, color * 0.7, 20.0, 0.8, 2.4)
 
 func light(pos: Vector3, color: Color, energy: float, reach: float, life: float) -> void:
 	var slot: Dictionary = lights[0]
@@ -132,10 +138,10 @@ func smoke(pos: Vector3, size: float, life: float, color := Color(0.16, 0.16, 0.
 func impact(at: Vector3, back: Vector3, heavy := true) -> void:
 	spray(at, back, Color(1.0, 0.7, 0.25), 18 if heavy else 7, 13.0, 0.9, 0.3)
 	spray(at, back + Vector3.UP, Color(1.0, 0.5, 0.1), 5 if heavy else 2, 6.0, 0.8, 0.9)
-	flash(at, Color(1.0, 0.7, 0.35), 0.7, 0.07)
+	flash(at, Color(1.0, 0.7, 0.35, 0.8), 0.26, 0.05)
 	if heavy or randf() < 0.4:
 		smoke(at + back * 0.2, 0.5, 0.8)
-		light(at + back * 0.3, Color(1.0, 0.6, 0.25), 2.2, 4.0, 0.09)
+		light(at + back * 0.3, Color(1.0, 0.55, 0.2), 3.2, 4.5, 0.12)
 
 # A ragged star of flame at the barrel, gone in a blink.
 func muzzle(pos: Vector3, dir: Vector3, big: bool, tint := Color(1.0, 0.62, 0.22)) -> void:
@@ -225,9 +231,13 @@ func _step(list: Array, mm: MultiMesh, delta: float, streak: bool) -> void:
 		var k: float = clampf(p.life / p.max, 0.0, 1.0)
 		var basis: Basis
 		var vel: Vector3 = p.v
-		if streak and vel.length() > 0.5:
-			basis = Basis.looking_at(vel.normalized(), Vector3.UP if absf(vel.normalized().y) < 0.98 else Vector3.RIGHT)
-			basis = basis.scaled_local(Vector3(p.size, p.size, p.size * p.s * clampf(vel.length() * 0.08, 0.3, 2.0)))
+		if streak:
+			# A hair-thin line as long as the spark travels in a blink, so slow ones are just dots.
+			var fast := vel.length()
+			var way := vel / fast if fast > 0.05 else Vector3.FORWARD
+			var thin: float = 0.011 * p.size * float(T.v.spark_size)
+			basis = Basis.looking_at(way, Vector3.UP if absf(way.y) < 0.98 else Vector3.RIGHT)
+			basis = basis.scaled_local(Vector3(thin, thin, maxf(thin, fast * 0.022 * p.size * float(T.v.spark_size))))
 		else:
 			var rest: bool = p.p.y <= 0.07 and absf(vel.y) < 0.4
 			var roll: float = 0.0 if rest else float(p.spin) + p.life * 14.0
@@ -237,6 +247,6 @@ func _step(list: Array, mm: MultiMesh, delta: float, streak: bool) -> void:
 		if streak:
 			# Sparks start white-hot and cool to a dull red.
 			var heat := clampf((k - 0.65) / 0.35, 0.0, 1.0)
-			c = c.lerp(Color(1.0, 0.95, 0.85), heat * 0.8).lerp(Color(c.r, c.g * 0.25, c.b * 0.2), clampf(1.0 - k * 2.0, 0.0, 1.0)) * 3.0
+			c = c.lerp(Color(1.0, 0.95, 0.85), heat * 0.8).lerp(Color(c.r, c.g * 0.25, c.b * 0.2), clampf(1.0 - k * 2.0, 0.0, 1.0)) * 6.0
 			c.a = minf(1.0, k * 1.6)
 		mm.set_instance_color(j, c)

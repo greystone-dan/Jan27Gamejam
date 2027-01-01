@@ -22,6 +22,8 @@ uniform float grain_line = 0.0;
 uniform float wet = 0.0;
 uniform float bumps = 0.35;
 uniform float scale = 1.0;
+// 0 is broad, plain shapes; 1 is every scratch and grain.
+uniform float detail = 0.3;
 // Things that move carry their dirt with them.
 uniform bool carried = false;
 varying vec3 spot;
@@ -41,9 +43,11 @@ vec4 around(float s) {
 void fragment() {
 	vec4 big = around(0.071 * scale);
 	vec4 mid = around(0.31 * scale);
-	vec4 fine = around(0.97 * scale);
-	vec3 base = texture(albedo_tex, UV).rgb;
-	vec3 orm = texture(orm_tex, UV).rgb;
+	vec4 fine = mix(vec4(0.5, 0.5, 0.0, 0.0), around(0.97 * scale), detail);
+	mid = mix(vec4(0.5, 0.5, 0.0, 0.0), mid, 0.35 + 0.65 * detail);
+	float soft = (1.0 - detail) * 3.5;
+	vec3 base = texture(albedo_tex, UV, soft).rgb;
+	vec3 orm = texture(orm_tex, UV, soft * 0.6).rgb;
 	vec3 color = base * tint;
 	float shine = orm.b * metal;
 	float r = clamp(orm.g * rough, 0.05, 1.0);
@@ -76,10 +80,10 @@ void fragment() {
 	color *= 1.0 - pool * 0.35;
 	r = mix(r, 0.3, pool);
 
-	NORMAL_MAP = mix(texture(normal_tex, UV).rgb, vec3(0.5, 0.5, 1.0), pool * 0.5);
+	NORMAL_MAP = mix(texture(normal_tex, UV, soft * 0.45).rgb, vec3(0.5, 0.5, 1.0), pool * 0.5);
 	NORMAL_MAP_DEPTH = 1.25;
 	// Dents and grit, pushed straight into the normal.
-	float h = (mid.r * 1.2 + fine.r * 0.35 - crack * 0.5 - fine.b * 0.06) * bumps * (1.0 - pool);
+	float h = (mid.r * 1.2 + fine.r * 0.35 - crack * 0.5 - fine.b * 0.06) * bumps * (1.0 - pool) * (0.25 + 0.75 * detail);
 	vec3 dx = dFdx(VERTEX);
 	vec3 dy = dFdy(VERTEX);
 	vec3 a = cross(dy, NORMAL);

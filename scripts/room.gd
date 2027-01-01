@@ -95,10 +95,10 @@ func _grate(at: Vector2, color: Color) -> void:
 	var pipe := S.worn("pipe", Color(0.3, 0.2, 0.14), 0.7, 0.5, {"rust": 0.9})
 	for i in 3:
 		B.tube(self, 0.16 + i * 0.07, 0.16 + i * 0.07, 4.2, pipe, at3 + Vector3(-1.2 + i * 1.1, -1.1 - i * 0.35, 0), Vector3(PI / 2, 0, 0), 16)
-	var l := B.lamp(self, color, 5.0, 5.5, at3 + Vector3(0.3, -1.3, 0.4))
+	var l := B.lamp(self, color, 3.2, 5.0, at3 + Vector3(0.3, -1.3, 0.4))
 	l.light_volumetric_fog_energy = 3.0
 	l.light_size = 0.2
-	lamps.append({"l": l, "e": 5.0, "seed": -1.0 if color.r > 0.5 else -2.0})
+	lamps.append({"l": l, "e": 3.2, "seed": -1.0 if color.r > 0.5 else -2.0})
 
 func _walls() -> void:
 	# The two far sides stand tall. North, then west.
@@ -205,11 +205,11 @@ func _spot(color: Color, energy: float, from: Vector3, to: Vector3, angle: float
 
 func _light() -> void:
 	# Cold light pours in over the north wall; everything else is a small pool.
-	_spot(Color(0.2, 0.78, 0.82), 18.0, Vector3(-1, 11, -18), Vector3(0, 0, -4), 52.0, 1.5)
-	_spot(Color(0.22, 0.58, 0.8), 23.0, Vector3(21, 11, -15), Vector3(10, 0, -1), 42.0, 1.2)
+	_spot(Color(0.2, 0.78, 0.82), 11.0, Vector3(-1, 11, -18), Vector3(1, 0, -6), 34.0, 2.6)
+	_spot(Color(0.22, 0.58, 0.8), 10.0, Vector3(21, 11, -15), Vector3(11, 0, -2), 27.0, 2.4)
 	# One dying work lamp overhead.
-	_spot(Color(1.0, 0.72, 0.42), 30.0, Vector3(-7, 9.5, 7.5), Vector3(-5, 0, 5), 33.0, 1.0, 3.0)
-	_spot(Color(1.0, 0.16, 0.07), 32.0, Vector3(-20, 7, -9), Vector3(-12, 0, -4), 40.0, 0.8)
+	_spot(Color(1.0, 0.72, 0.42), 14.0, Vector3(-7, 9.5, 7.5), Vector3(-5.5, 0, 5.5), 24.0, 2.0, 3.0)
+	_spot(Color(1.0, 0.16, 0.07), 14.0, Vector3(-20, 7, -9), Vector3(-13, 0, -5), 30.0, 1.6)
 	for c in [Vector3(-8.2, 1.7, -12.2), Vector3(7.5, 1.7, -12.2), Vector3(-17.1, 1.7, 5.5)]:
 		var l := B.lamp(self, Color(1.0, 0.5, 0.13), 1.6, 3.6, c)
 		lamps.append({"l": l, "e": 1.6, "seed": randf() * 9.0})
@@ -295,7 +295,7 @@ func _debris() -> void:
 	rng.seed = 27
 	var steel := S.worn("scrap", Color(0.3, 0.29, 0.27), 0.5, 0.6, {"scale": 3.0})
 	var paper := S.worn("paper", Color(0.42, 0.4, 0.34), 0.0, 0.95, {"rust": 0.15, "grime": 0.9, "scale": 2.0})
-	for kind in [[steel, 420, Vector3(0.11, 0.05, 0.08)], [paper, 46, Vector3(0.3, 0.006, 0.22)]]:
+	for kind in [[steel, 150, Vector3(0.11, 0.05, 0.08)], [paper, 18, Vector3(0.3, 0.006, 0.22)]]:
 		var box := BoxMesh.new()
 		box.size = kind[2]
 		box.material = kind[0]

@@ -127,10 +127,14 @@ func _ready() -> void:
 	torch = SpotLight3D.new()
 	torch.position = Vector3(0, 0.45, -0.4)
 	torch.rotation.x = -0.16
-	torch.light_color = Color(0.85, 0.92, 1.0)
-	torch.light_energy = 7.0
+	torch.light_color = Color(1.0, 0.88, 0.7)
+	torch.light_energy = 16.0
 	torch.light_volumetric_fog_energy = 3.0
-	torch.spot_range = 18.0
+	torch.spot_range = 21.0
+	torch.spot_attenuation = 0.8
+	torch.spot_angle_attenuation = 0.7
+	torch.light_size = 0.04
+	torch.light_specular = 0.5
 	torch.spot_angle = 32.0
 	torch.shadow_enabled = true
 	torso.add_child(torch)
@@ -147,7 +151,7 @@ func _ready() -> void:
 			robot_parts.append(part)
 	body = Body.make(self)
 	use_robot(game.robot)
-	B.lamp(self, Color(0.75, 0.82, 0.9), 2.2, 4.0, Vector3(-0.6, 2.4, 0.4))
+	B.lamp(self, Color(0.75, 0.82, 0.9), 0.9, 4.0, Vector3(-0.6, 2.4, 0.4))
 
 # Swap between the animated body and the old robot. Only looks change.
 func use_robot(on: bool) -> void:

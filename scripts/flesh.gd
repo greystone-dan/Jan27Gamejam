@@ -130,11 +130,11 @@ func build(kind_: String) -> void:
 	_materials()
 	time = randf() * 20.0
 	if kind == "stump":
-		_trunk(_mound("stump", [[0.0, 0.86], [0.04, 0.8], [0.1, 0.69], [0.18, 0.58], [0.28, 0.485], [0.4, 0.42], [0.55, 0.385], [0.72, 0.37], [0.88, 0.365], [0.99, 0.345], [1.06, 0.285], [1.09, 0.16], [1.1, 0.0]], 5, 0.2, Vector3(0.08, 0.3, 0.04)))
+		_trunk(_mound("stump", [[0.0, 0.8], [0.05, 0.76], [0.13, 0.67], [0.24, 0.56], [0.38, 0.465], [0.54, 0.41], [0.74, 0.385], [0.96, 0.385], [1.14, 0.375], [1.26, 0.335], [1.33, 0.24], [1.355, 0.12], [1.36, 0.0]], 5, 0.34, Vector3(0.1, 0.34, 0.05)))
 		for i in 5:
 			var a := TAU * i / 5.0 + -yaw + randf_range(-0.12, 0.12)
 			var fat := randf_range(0.9, 1.15)
-			_limb(Vector4(0.27 * fat, 0.14 * fat, 0.015, 1.1), {"dir": Vector2.from_angle(a), "long": randf_range(1.1, 1.35), "foot": Vector2.INF, "step": 1.0, "from": Vector2.ZERO, "to": Vector2.ZERO})
+			_limb(Vector4(0.3 * fat, 0.125 * fat, 0.045, 1.1), {"dir": Vector2.from_angle(a), "long": randf_range(1.1, 1.35), "foot": Vector2.INF, "step": 1.0, "from": Vector2.ZERO, "to": Vector2.ZERO})
 	elif kind == "clump":
 		_trunk(_mound("clump", [[0.0, 1.05], [0.06, 0.92], [0.15, 0.74], [0.3, 0.58], [0.48, 0.47], [0.62, 0.38], [0.72, 0.24], [0.76, 0.0]], 7, 0.13, Vector3(0.0, 0.05, 0.0)))
 		var spin := randf() * TAU
@@ -232,8 +232,8 @@ func _move_stump(delta: float, here: Vector3, vel: Vector2, state: String) -> vo
 		var curl := Vector2(-dir.y, dir.x) * sin(time * 3.0 + d.seed) * 0.12 * wriggle
 		var high := here.y
 		_put(d, [
-			Vector3(dir.x * 0.22, 0.3, dir.y * 0.22),
-			Vector3(dir.x * 0.58, 0.34 + lift * 0.6, dir.y * 0.58),
+			Vector3(dir.x * 0.1, 0.5, dir.y * 0.1),
+			Vector3(dir.x * 0.55, 0.4 + lift * 0.6, dir.y * 0.55),
 			Vector3(end.x * 0.78 + curl.x, 0.17 + lift, end.y * 0.78 + curl.y),
 			Vector3(end.x, 0.12 + lift * 0.7 - high * 0.4, end.y)])
 

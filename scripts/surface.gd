@@ -8,6 +8,14 @@ const KIT := "res://assets/environment/modular_scifi_megakit/"
 static var _plain := {}
 static var _kit := {}
 static var _scenes := {}
+static var level_of_detail := 0.3
+
+# How much fine detail every surface shows.
+static func detail(amount: float) -> void:
+	level_of_detail = amount
+	for m in _plain.values() + _kit.values():
+		if m is ShaderMaterial:
+			m.set_shader_parameter("detail", amount)
 
 # A plain worn surface. Anything in extra sets a shader value.
 static func worn(name: String, color: Color, metal: float, rough: float, extra := {}) -> ShaderMaterial:
@@ -16,6 +24,7 @@ static func worn(name: String, color: Color, metal: float, rough: float, extra :
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
 	m.set_shader_parameter("wear", WEAR)
+	m.set_shader_parameter("detail", level_of_detail)
 	m.set_shader_parameter("tint", color)
 	m.set_shader_parameter("metal", metal)
 	m.set_shader_parameter("rough", rough)
@@ -50,6 +59,7 @@ static func _aged(from: BaseMaterial3D, wet: float) -> Material:
 		var m := ShaderMaterial.new()
 		m.shader = SHADER
 		m.set_shader_parameter("wear", WEAR)
+		m.set_shader_parameter("detail", level_of_detail)
 		m.set_shader_parameter("albedo_tex", from.albedo_texture)
 		if from.roughness_texture:
 			m.set_shader_parameter("orm_tex", from.roughness_texture)

@@ -11,6 +11,8 @@ const Cover := preload("res://scripts/cover.gd")
 const Hud := preload("res://scripts/hud.gd")
 
 
+const Surface := preload("res://scripts/surface.gd")
+
 var world: Node3D
 var level: Node3D
 var player: Node3D
@@ -69,9 +71,9 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	add_child(sfx)
 	tracer_mesh = BoxMesh.new()
-	tracer_mesh.size = Vector3(0.028, 0.028, 1.0)
-	tracer_mat = B.unshaded(Color(2.6, 2.1, 1.3), true)
-	bolt_mat = B.unshaded(Color(3.0, 0.45, 0.25), true)
+	tracer_mesh.size = Vector3(0.014, 0.014, 1.0)
+	tracer_mat = B.unshaded(Color(4.5, 3.2, 1.7), true)
+	bolt_mat = B.unshaded(Color(5.0, 0.7, 0.35), true)
 	_environment()
 	_start()
 
@@ -125,6 +127,7 @@ func _environment() -> void:
 # Settings that are not read every frame. Called when a slider moves.
 func apply_look() -> void:
 	env.ambient_light_energy = T.v.ambient
+	Surface.detail(float(T.v.detail))
 	env.tonemap_exposure = T.v.exposure
 	env.glow_intensity = T.v.glow
 	if env.volumetric_fog_enabled:
@@ -134,6 +137,8 @@ func apply_look() -> void:
 	for f in level.fogs:
 		f.material.density = T.v.ground_fog
 	player.torch.light_energy = T.v.torch
+	player.torch.spot_angle = T.v.torch_wide
+	player.torch.light_volumetric_fog_energy = T.v.torch_beam
 	hud.screen.set_shader_parameter("edges", T.v.edges)
 
 func _start() -> void:
@@ -573,13 +578,13 @@ func _hit_enemy(e: Node, b: Dictionary, limb: int, at: Vector3) -> void:
 	var fleshy: bool = e.is_flesh() or e.type == "brute"
 	var died: bool = e.damage(b.dmg, dir, b.f * float(T.v.knockback))
 	if fleshy:
-		fx.spray(at, -d3 * 0.4 + d3, Color(0.9, 0.08, 0.1), 5, 9.0, 0.6, 0.25)
+		fx.blood(at, d3, 10, 9.0, 0.6)
 		fx.gibs(at, d3 * 0.6, Color(0.4, 0.03, 0.04), 1, 4.0)
 		sfx.play("squelch", -10.0, 1.5, 0.2, 45)
 	else:
 		fx.spray(at, -d3, Color(1.0, 0.85, 0.5), 7, 13.0, 0.7, 0.2)
 		sfx.play("clank", -11.0, 1.0, 0.15, 45)
-	fx.flash(at - d3 * 0.2, Color(1.0, 0.9, 0.8), 0.8, 0.07)
+	fx.flash(at - d3 * 0.2, Color(1.0, 0.8, 0.6, 0.7), 0.24, 0.05)
 	sfx.play("hit", -7.0, 1.0, 0.12, 30)
 	hud.hit_mark = 0.08
 	if e.flesh and not died:
@@ -588,7 +593,7 @@ func _hit_enemy(e: Node, b: Dictionary, limb: int, at: Vector3) -> void:
 		if limb >= 0 and e.flesh.wound_limb(limb, b.dmg, dir, world):
 			# It comes off.
 			fx.gibs(at, d3, Color(0.3, 0.02, 0.03), 12, 6.0)
-			fx.spray(at, d3, Color(0.8, 0.04, 0.06), 16, 9.0, 1.0, 0.35)
+			fx.blood(at, d3, 32, 9.0, 1.0)
 			fx.mark(at, Color(0.2, 0.0, 0.01, 0.85), 1.6)
 			sfx.play("squelch", 1.0, 0.75, 0.1)
 			_freeze(50)
@@ -627,7 +632,7 @@ func _kill(e: Node, dir: Vector2) -> void:
 		"clump":
 			at.y = 0.6
 			fx.gibs(at, d3, Color(0.3, 0.025, 0.035), 34, 9.0)
-			fx.spray(at, Vector3.UP, Color(0.8, 0.05, 0.07), 34, 12.0, 1.3, 0.4)
+			fx.blood(at, Vector3.UP, 68, 12.0, 1.3)
 			fx.mark(at, Color(0.18, 0.0, 0.01, 0.9), 5.0)
 			sfx.play("squelch", 4.0, 0.45)
 			_freeze(90)
@@ -635,7 +640,7 @@ func _kill(e: Node, dir: Vector2) -> void:
 		"stump":
 			at.y = 0.5
 			fx.gibs(at, d3, Color(0.45, 0.04, 0.05), 16)
-			fx.spray(at, d3, Color(0.85, 0.05, 0.08), 20, 9.0, 1.0, 0.35)
+			fx.blood(at, d3, 40, 9.0, 1.0)
 			for i in 3:
 				fx.mark(at + d3 * i * 0.9, Color(0.22, 0.0, 0.01, 0.85), 1.9 - i * 0.4)
 			sfx.play("squelch", -1.0, 0.9, 0.15, 30)
