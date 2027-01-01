@@ -3,8 +3,8 @@ extends Node3D
 # the demo branch): the far end follows the fist a moment later, so it drags and whips through.
 const N := 33
 const BANDS := [0.14, 0.55]
-const LAG := 0.055
-const BEND := 0.9
+const LAG := 0.035
+const BEND := 0.4
 const THICK := 0.048
 const REACH := 1.8
 

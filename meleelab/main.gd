@@ -8,7 +8,7 @@ const ARENA := 6.5
 const SPOTS := [Vector2(0, 2.4), Vector2(1.7, 1.5), Vector2(-1.7, 1.5), Vector2(0.4, 4.0), Vector2(-2.4, -0.6), Vector2(2.4, -0.8)]
 # What "SHOW ALL" plays: a title starts a fresh group, the rest are presses.
 const SHOW := [
-	["Mash HIT: swat, backswat, gun jab, chop, round again"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"],
+	["Mash HIT: diagonal cuts, one way then the other"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"],
 	["HIT, HIT, HIT, HEAVY: rising uppercut, then the leaping smash"], ["l"], ["l"], ["l"], ["h"], ["h"],
 	["Heavy, held to charge"], ["h", 1.0],
 	["Light, light, HEAVY held: whirlwind"], ["l"], ["l"], ["h", 1.3],
@@ -455,7 +455,8 @@ func _strike(d: Dictionary, ev: Dictionary, way: Vector2, at: Vector3) -> void:
 	elif ev.kind in ["slam", "spin", "ram"]:
 		d.down = 1.5
 		d.vy = maxf(d.vy, 2.5)
-	freeze = maxf(freeze, 0.09 if heavy else 0.055)
+	if heavy or struck.size() == 1:
+		freeze = maxf(freeze, 0.09 if heavy else 0.035)
 	shake = maxf(shake, 0.16 if heavy else 0.08)
 	_burst(at, Vector3(way.x, 0.4, way.y), 14 if heavy else 9)
 	sfx.play("clank", -2.0, 0.55 if heavy else 0.75, 0.1)
@@ -542,7 +543,7 @@ func _camera(real: float) -> void:
 		yaw = _cam_yaw
 		tilt = deg_to_rad(27.0)
 		far = 6.4 + combo.lift() * 1.6
-		_cam_yaw = lerp_angle(_cam_yaw, face - deg_to_rad(62.0), 1.0 - exp(-real * 2.0))
+		_cam_yaw = lerp_angle(_cam_yaw, face - deg_to_rad(28.0 if filming else 62.0), 1.0 - exp(-real * 2.0))
 	# A narrow phone screen needs to stand further back.
 	var size := get_viewport().get_visible_rect().size
 	far *= maxf(1.0, 1.6 / maxf(0.5, size.x / size.y))
