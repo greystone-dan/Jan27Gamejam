@@ -310,7 +310,10 @@ func control(delta: float, input: Dictionary) -> void:
 		game.sfx.play("click", -12.0, 0.45, 0.1, 70)
 	if club.busy():
 		# A blow runs its course. After that, moving, firing or aiming ends it.
-		if club.striking():
+		if input.dash and club.combo.past_blow():
+			# Once the blow has landed you can dash out of the follow-through.
+			club.stow()
+		elif club.striking():
 			fire_wait = maxf(fire_wait, 0.08)
 		elif reeling or input.dash or ((input.fire or aiming) and club.combo.t > float(club.combo.MOVES[club.combo.move].cancel) + 0.15):
 			club.stow()

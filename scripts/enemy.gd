@@ -41,6 +41,8 @@ var timer := 0.0
 var cooldown := 1.5
 var hit_flash := 0.0
 var stagger := 0.0
+# Rocked over by a club blow, the way the blow went.
+var flinch := Vector2.ZERO
 var born := 0.6
 var strafe := 1.0
 var time := 0.0
@@ -489,6 +491,11 @@ func think(delta: float, game: Node) -> void:
 	if practice():
 		_practice(delta, game)
 		return
+	# It snaps over with the blow, then rights itself.
+	flinch = flinch.lerp(Vector2.ZERO, minf(1.0, delta * 6.0))
+	var tip := (-flinch).rotated(rotation.y)
+	rotation.x = -tip.y
+	rotation.z = tip.x
 	if game.still:
 		# Frozen from the sandbox panel: still gets shoved about, does nothing.
 		push = push.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))

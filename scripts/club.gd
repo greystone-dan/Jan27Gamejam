@@ -3,7 +3,7 @@ extends Node3D
 # The blows are whole-body keyframes in combo.gd: no physics. The far end of the club follows the
 # fist's path a moment later, so it drags behind the swing and whips through.
 # The cable itself is drawn by the rope arm (arm.gd), which asks lay() where the club is.
-# One button. Tap for the chain: forehand, backhand, uppercut, leaping smash. Hold instead for the
+# One button. Tap for the chain: forehand, backhand, then a big felling cut. Hold instead for the
 # heavy blow at that point in the chain: a charged wrecking blow, a shoulder ram, a whirlwind that
 # keeps turning while you hold. Tap out of a dash to lunge, and in the air to dive.
 const T := preload("res://scripts/tune.gd")
@@ -157,7 +157,7 @@ func _room_ahead(far: float) -> float:
 	for e in game.enemies:
 		var to: Vector2 = e.pos2 - game.player.pos2
 		if not e.dead and absf(face.angle_to(to)) < 0.7:
-			far = minf(far, maxf(0.0, to.length() - e.radius - 0.6))
+			far = minf(far, maxf(0.0, to.length() - e.radius - 0.85))
 	return far
 
 # The pose for robot_body.gd.
@@ -289,13 +289,14 @@ func _slam(at: Vector2, heading: Vector2) -> void:
 
 func _club(e: Node, way: Vector2, at: Vector3) -> void:
 	struck.append(e)
-	var heavy: bool = ev.kind in ["slam", "launch", "ram", "spin"] or charge > 0.5
+	var heavy: bool = ev.kind in ["slam", "launch", "ram", "spin"] or charge > 0.5 or float(ev.dmg) >= 45.0
 	game._hit_enemy(e, {"d": way, "dmg": _hurt(), "f": float(T.v.whip_shove) * (0.6 + float(ev.shove) / 15.0)}, -1, at)
 	if not e.dead:
 		if heavy:
 			e.trip()
 		else:
-			e.stagger = maxf(e.stagger, 0.5)
+			e.stagger = maxf(e.stagger, 0.7)
+	e.flinch = way * (0.55 if heavy else 0.38)
 	game.fx.spray(at, Vector3(way.x, 0.4, way.y), Color(1.0, 0.8, 0.45), 16, 13.0, 0.6, 0.25)
 	game.fx.light(at, Color(1.0, 0.75, 0.45), 3.5, 5.0, 0.07)
 	game.sfx.play("clank", 0.0, 0.6, 0.1)
@@ -303,7 +304,7 @@ func _club(e: Node, way: Vector2, at: Vector3) -> void:
 	game.camera_kick(way * 0.3, 0.3)
 	# A light cut only catches on the first thing it meets, so mashing stays quick.
 	if heavy or struck.size() == 1:
-		game._freeze(95 if heavy else 40)
+		game._freeze(140 if heavy else 80)
 	if live():
 		game.arc_from(e, _hurt() * 0.5)
 
