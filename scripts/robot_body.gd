@@ -8,6 +8,7 @@ extends Node3D
 #   robot.set_hand("club" / "fist" / "hook")
 #   robot.muzzle()  robot.winch()  robot.hand()  robot.lamp()    global transforms
 #   robot.set_armor(on, which)              panels on or off, all or one from PLATES
+#   robot.show_plug(on)                     the cable socket on his head
 #   robot.wear(node)                        replaces the backpack
 #   robot.fallen = true                     collapses; false gets it back up
 #
@@ -26,7 +27,9 @@ const AHEAD := 0.12
 const TOES := 0.11
 const SIDES := ["R", "L"]
 const PLATES := ["ArmorChest", "ArmorArm", "ArmorThighR", "ArmorThighL", "ArmorShinR", "ArmorShinL"]
-const RAMS := 8
+# The last two run up either side of the spine.
+const RAMS := 10
+const BONES_BACK := 5
 # Colour, metal, roughness. The order is fixed by the model.
 const PALETTE := [
 	["8a857c", 0.82, 0.6], ["3b3936", 0.78, 0.62], ["262524", 0.55, 0.7], ["b9b6ae", 1.0, 0.26],
@@ -74,6 +77,39 @@ var _steady := 0.0
 var _room := 0.8
 var _aloft := 0.0
 var _back := false
+# Gun arm springs: upper arm swing and spread, barrel heading (from the chest), dip, roll, and push back.
+var _g_swing := Vector2.ZERO
+var _g_out := Vector2.ZERO
+var _g_yaw := Vector2.ZERO
+var _g_chest := 0.0
+var _g_dip := Vector2.ZERO
+var _g_roll := Vector2.ZERO
+var _g_back := Vector2.ZERO
+# Chest turn from holding the gun, its roll with the step, and the shift of weight while standing.
+var _blade := Vector2.ZERO
+var _heave := Vector2.ZERO
+var _lean_on := Vector2.ZERO
+var _nod := Vector2.ZERO
+# Spine: how far it is bent over (less than 0 is drawn up tall), bowed out behind, stretched,
+# and bent to the side.
+var _hunch := Vector2.ZERO
+var _bow := Vector2.ZERO
+var _rise := Vector2.ZERO
+var _side := Vector2.ZERO
+var _posture := 0.0
+# What is left to blend after the stride restarts on the other foot.
+var _skip := 0.0
+var _hot := 0.0
+var _kicked := 0.0
+var _stood := 0.0
+# What he does when nothing is happening: where he looks, which leg he rests on, fidgets.
+var _glance := Vector2.ZERO
+var _glance_wait := 1.0
+var _hip_side := 1.0
+var _hip_wait := 2.0
+var _fidget := -1
+var _fidget_t := 0.0
+var _fidget_wait := 3.5
 var _turning := false
 var _was_moving := false
 var _ready_to_go := false
@@ -138,6 +174,7 @@ func _build() -> void:
 	skel.add_child(_rope_node)
 	set_gun(0)
 	set_hand("club")
+	show_plug(false)
 
 static func _wear_map() -> Texture2D:
 	if _wear == null:
@@ -152,6 +189,10 @@ static func _wear_map() -> Texture2D:
 		tex.noise = noise
 		_wear = tex
 	return _wear
+
+# The socket on his head for the far end of the cable. Off until the cable really goes there.
+func show_plug(on: bool) -> void:
+	_show("Plug", on)
 
 func set_gun(i: int) -> void:
 	gun = i
@@ -222,6 +263,7 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 	if not _ready_to_go:
 		_ready_to_go = true
 		yaw = aim_yaw
+		_g_chest = aim_yaw
 
 	# Hips go where it walks, a little toward the aim; it backs up rather than twisting right
 	# round. Standing, they only follow once the chest has turned a good way.
@@ -265,25 +307,37 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 	var run := local / 6.5
 	run = run.limit_length(1.0)
 	_tip = _spring(_tip, run.y * 0.17 + shove.y * 0.03 + _glide * 0.22, 13.0, 0.7, dt)
-	_roll = _spring(_roll, -run.x * 0.08 - shove.x * 0.028, 13.0, 0.7, dt)
+	_roll = _spring(_roll, -run.x * 0.11 - shove.x * 0.028, 13.0, 0.7, dt)
 
 	# Feet: each stays exactly where it lands until it takes its next step.
 	var quick := clampf(speed / 6.5, 0.0, 1.0)
 	var half := lerpf(0.15, 0.45, quick) * (1.0 - duck * 0.25)
 	var duty := lerpf(0.62, 0.36, quick)
+	var setting_off := moving and not _was_moving
+	var old := phase
 	_walk(dt, vel, speed, moving, half, duty, up_there or _glide > 0.5 or fallen)
+	_skip = lerpf(_skip, 0.0, _ease(9.0, dt))
+	if setting_off and _was_moving:
+		_skip = wrapf(_skip + old - phase, -0.5, 0.5)
 
 	# Hips: a spring, so crouching, landing and stopping have weight.
 	if up_there:
 		_aloft += dt
 	elif _aloft > 0.0:
 		_hip.y -= clampf(_aloft * 5.0, 0.4, 2.6)
+		_hunch.y += clampf(_aloft * 6.0, 0.5, 3.2)
+		_rise.y -= clampf(_aloft * 1.2, 0.1, 0.6)
 		_aloft = 0.0
 	var tall := (STAND - duck * 0.27 - _go * (0.015 + 0.05 * fast) - _glide * 0.12) * alive + 0.2 * _down
 	_hip = _spring(_hip, tall, 17.0, 0.72, dt)
-	var beat := phase * TAU
-	var bob := (_go * (0.01 + 0.026 * fast) * cos(beat * 2.0 + 0.5) * (1.0 - _air) * (1.0 - _glide) + sin(time * 1.5) * 0.004 * (1.0 - _go)) * alive
-	var sway := _go * (1.0 - _glide) * 0.024 * sin(beat)
+	var beat := (phase + _skip) * TAU
+	var still := 1.0 - _go
+	_idle(dt, moving or aiming or duck > 0.3 or fallen)
+	_shots(kick, dt)
+	var bob := (_go * (0.016 + 0.034 * fast) * cos(beat * 2.0 + 0.5) * (1.0 - _air) * (1.0 - _glide) + sin(time * 1.7) * 0.006 * still) * alive
+	# Weight rides over whichever foot is down, and standing he rests on one leg, then the other.
+	_lean_on = _spring(_lean_on, _hip_side * (1.0 - _steady * 0.7) * still * alive, 5.5, 0.85, dt)
+	var sway := _go * (1.0 - _glide) * lerpf(0.045, 0.03, fast) * sin(beat) + _lean_on.x * 0.05
 	var place := model.basis.orthonormalized().inverse() * Vector3(shift.x, 0, shift.y) / SIZE * 0.55
 	var inv := skel.global_transform.affine_inverse()
 	var hips := _hip.x + bob
@@ -296,37 +350,36 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 				var away := Vector2(d.x - _rest("UpperLeg" + SIDES[i]).x - place.x, d.z - place.z).length()
 				room = minf(room, sqrt(maxf(0.1, _leg * _leg * 0.985 - away * away)) + _feet[i].heel)
 	_room = lerpf(_room, clampf(room, 0.48, 0.9), _ease(28.0, dt))
-	hips = clampf(minf(hips, _room), 0.16, 0.85)
+	hips = clampf(minf(hips, _room) - absf(_lean_on.x) * 0.012, 0.16, 0.85)
 	_move("Pelvis", Vector3(sway + place.x, hips + _sole, place.z - duck * 0.05 - _tip.x * 0.12))
-	_turn("Pelvis", Basis.from_euler(Vector3(_tip.x * 0.25, _go * 0.09 * cos(beat), -sway * 1.1 + _roll.x * 0.4 + _down * 0.35)))
+	var hip_turn := _go * lerpf(0.1, 0.17, fast) * cos(beat)
+	_turn("Pelvis", Basis.from_euler(Vector3(_tip.x * 0.25, hip_turn, -sway * 1.6 + _roll.x * 0.4 + _down * 0.35)))
 	_legs(inv, duck)
 
 	# Chest: swings round to the aim, leans into the run, rocks with the gun.
 	var off := angle_difference(yaw, aim_yaw)
 	_chest = _spring(_chest, clampf(off, -1.7, 1.7), 24.0, 0.9, dt)
 	var twist := clampf(_chest.x, -1.9, 1.9)
-	var pitch := _tip.x * 0.8 + duck * 0.22 + _down * 0.85 + _air * 0.12 + sin(time * 1.5) * 0.01 * alive + _hip.y * -0.05
-	_rock = _spring(_rock, kick * (0.1 if gun == 1 else 0.03), 34.0, 0.6, dt)
-	_turn("Chest", Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, lean + _roll.x + _down * 0.25) * Basis(Vector3.UP, twist * alive - _go * 0.1 * cos(beat)) * Basis(Vector3.RIGHT, -_rock.x))
-	# Head: gets to the aim first and stays level, glancing about when nothing is happening.
-	_scan = lerpf(_scan, 0.0 if moving or aiming else 1.0, _ease(2.0, dt))
-	_look = _spring(_look, clampf(off - twist, -0.9, 0.9), 34.0, 0.9, dt)
-	var look := _look.x + _scan * 0.28 * sin(time * 0.55) * alive
+	_flex(dt, duck, fast, beat, float(pose.get("reload", 0.0)), up_there, shove)
+	var pitch := _hunch.x + _tip.x * 0.8 + duck * 0.22 + _down * 0.85 + _air * 0.12 + sin(time * 1.5) * 0.01 * alive + _hip.y * -0.05
+	_rock = _spring(_rock, 0.0, 19.0, 0.55, dt)
+	# Gun shoulder forward when he means it; shoulders swing against the hips when he walks.
+	var ready := maxf(_steady, _hot)
+	_blade = _spring(_blade, (-0.3 * ready + _lean_on.x * 0.1 * (1.0 - ready)) * (1.0 - duck * 0.5) * (1.0 - blind) * alive, 15.0, 0.75, dt)
+	_heave = _spring(_heave, (sway * 1.5 + 0.05 * ready) * alive, 14.0, 0.7, dt)
+	var swing := -_go * (1.0 - 0.6 * ready) * lerpf(0.16, 0.3, fast) * cos(beat) - hip_turn
+	var turned := twist * alive + swing * (1.0 - _glide) + _blade.x
+	_bend(Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, lean + _roll.x + _heave.x + _side.x + _down * 0.25) * Basis(Vector3.UP, turned) * Basis(Vector3.RIGHT, -_rock.x))
+	# Head: gets to the aim first and stays level; tucks down to the gun when he aims.
+	_scan = lerpf(_scan, 0.0 if moving or aiming or _hot > 0.1 else 1.0, _ease(4.0, dt))
+	_look = _spring(_look, clampf(off - turned - hip_turn, -1.1, 1.1) * (1.0 - _scan * 0.5) + _glance.x * _scan * alive, 26.0, 0.8, dt)
+	_nod = _spring(_nod, (_glance.y * _scan + 0.1 * ready + _hip.y * 0.05) * alive - _rock.x * 0.7, 24.0, 0.7, dt)
 	_turn("Neck", Basis(Vector3.RIGHT, -pitch * 0.6 * alive + 0.35 * _down))
-	_turn("Head", Basis.from_euler(Vector3((-pitch * 0.3 - bob * 1.2 + sin(time * 0.9) * 0.03) * alive, look, -(lean + _roll.x) * 0.6)))
+	_turn("Head", Basis.from_euler(Vector3(-pitch * 0.3 * alive - bob * 1.6 + _nod.x, _look.x, -(lean + _roll.x + _heave.x + _side.x) * 0.7 + (0.16 * ready - _glance.x * 0.2 * _scan) * alive)))
 	_turn("Core", Basis(Vector3.BACK, time * 0.5))
 
-	# Gun arm: the barrel points down the aim whatever the body is doing.
-	var reload: float = pose.get("reload", 0.0)
-	var dip := sin(clampf(reload, 0.0, 1.0) * PI)
-	dip = dip * dip * (3.0 - 2.0 * dip)
-	_steady = lerpf(_steady, 1.0 if aiming else 0.0, _ease(9.0, dt))
-	_turn("UpperArmL", Basis.from_euler(Vector3(-2.1 * blind - 0.25 * duck * (1.0 - blind) + kick * 0.16 + 0.35 * _down - 0.12 * _steady + shove.y * 0.015 * (1.0 - _steady), 0, 0.25 * blind + 0.05 * _go * sin(beat) * (1.0 - _steady))))
-	var flat := Vector3(sin(off), 0, cos(off))
-	var across := Vector3.UP.cross(flat)
-	var loose := (0.03 * sin(time * 1.2) + 0.05 * _go * sin(beat * 2.0)) * (1.0 - _steady)
-	var level := flat.rotated(across, dip * 0.85 - kick * (0.1 if gun == 1 else 0.045) + 0.75 * _down + loose)
-	_point("ForearmL", _rest("Muzzle0"), level, Vector3.UP.rotated(flat, dip * 0.5))
+	_steady = lerpf(_steady, 1.0 if aiming else 0.0, _ease(13.0, dt))
+	_gun_arm(dt, wrapf(yaw + hip_turn + turned, -PI, PI), aim_yaw, float(pose.get("reload", 0.0)), duck, blind, shove, beat)
 
 	_rope_arm(dt, pose, duck, fast, beat)
 	if rig_w > 0.001:
@@ -337,9 +390,219 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 			s.y = global_position.y
 			_feet[i].at = (_feet[i].at as Vector3).lerp(s, rig_w)
 			_feet[i].q = 1.0
+	_bend(Basis(_quat("Chest")))
 	_pistons()
 	_cable()
 	mat.set_shader_parameter("power", 1.0 - _down * 0.92)
+
+# ---------------- spine ----------------
+
+# What the back is doing. He stoops by habit, but he can draw himself up to look about, drop into
+# a crouch to shoot, work his back with every stride, and whip straight when something hits it.
+func _flex(dt: float, duck: float, fast: float, beat: float, reload: float, up_there: bool, shove: Vector2) -> void:
+	var alive := 1.0 - _down
+	var still := 1.0 - _go
+	var ready := maxf(_steady, _hot)
+	var ground := (1.0 - _air) * (1.0 - _glide)
+	var breath := sin(time * 1.7)
+	var stride := cos(beat * 2.0 + 0.9) * _go * ground
+	var hunch := still * (_posture + 0.045 * breath) * (1.0 - ready) + 0.14 * ready + _go * 0.1 * fast + stride * lerpf(0.045, 0.1, fast)
+	var bow := 0.015 * ready + still * (maxf(_posture, 0.0) * 0.2 + 0.008 * breath) + stride * 0.014 + duck * 0.03
+	var rise := still * (-0.1 * _posture + 0.01 * breath) - 0.012 * ready - duck * 0.025 - stride * 0.014
+	var side := -_lean_on.x * 0.15 - clampf(_yaw_speed, -6.0, 6.0) * 0.022 + _go * ground * lerpf(0.05, 0.075, fast) * sin(beat + 0.4)
+	hunch += shove.y * 0.022
+	if _fidget == 3:
+		# Straightens right up to see over things, then settles back down.
+		var up := _bump(_fidget_t, 0.0, 0.22, 0.72, 1.0)
+		hunch -= 0.42 * up
+		rise += 0.05 * up
+		bow -= 0.02 * up
+	elif _fidget >= 0:
+		hunch += 0.1 * sin(_fidget_t * PI)
+	if reload > 0.0 and reload < 1.0:
+		# Back arched as the gun goes up, then folds down over it to drive the magazine home.
+		hunch += -0.2 * _bump(reload, 0.0, 0.18, 0.42, 0.56) + 0.3 * _bump(reload, 0.48, 0.64, 0.76, 0.94)
+		side += 0.14 * _bump(reload, 0.0, 0.2, 0.4, 0.6) - 0.12 * _bump(reload, 0.48, 0.64, 0.76, 0.94)
+		bow += 0.03 * _bump(reload, 0.48, 0.64, 0.76, 0.94)
+	if up_there:
+		# Long on the way up, gathered on the way down.
+		var k := smoothstep(0.08, 0.42, _aloft)
+		hunch = lerpf(-0.3, 0.24, k)
+		rise = lerpf(0.05, -0.015, k)
+		bow = 0.035 * k
+	hunch = lerpf(hunch, -0.12, _glide)
+	rise = lerpf(rise, 0.035, _glide)
+	_hunch = _spring(_hunch, hunch * alive, 15.0, 0.55, dt)
+	_bow = _spring(_bow, bow * alive, 17.0, 0.55, dt)
+	_rise = _spring(_rise, rise * alive, 18.0, 0.55, dt)
+	_side = _spring(_side, side * alive, 12.0, 0.6, dt)
+
+# Turn the chest on the hips through the whole spine: each vertebra takes its share, and the
+# chest rides on the top one. Measured against the pelvis.
+func _bend(chest: Basis) -> void:
+	var full := chest.get_rotation_quaternion()
+	var bow := clampf(_bow.x, -0.04, 0.08)
+	var long := 1.0 + clampf(_rise.x, -0.06, 0.07) / 0.2
+	var at := Vector3(0, 0.05, -0.008)
+	var from := at
+	for i in BONES_BACK + 1:
+		var top := i == BONES_BACK
+		var u := 1.0 if top else (i + 0.5) / BONES_BACK
+		var name := "SpineCup" if top else "Spine%d" % i
+		var rest := _rest(name)
+		at += Quaternion.IDENTITY.slerp(full, u - 0.5 / BONES_BACK) * (rest - from) * long
+		from = rest
+		var out := Vector3(0, 0, -bow * sin(u * PI))
+		_move(name, at + out)
+		skel.set_bone_pose_rotation(_b[name], Quaternion.IDENTITY.slerp(full, u) * Quaternion(Vector3.RIGHT, -bow * 9.0 * cos(u * PI) * (0.0 if top else 1.0)))
+	_move("Chest", at)
+	skel.set_bone_pose_rotation(_b["Chest"], full)
+
+# ---------------- gun arm ----------------
+
+# Every shot is a shove: into the elbow, through the shoulder, and down to the hips.
+func _shots(kick: float, dt: float) -> void:
+	if kick > _kicked + 0.25 and not fallen:
+		var big := gun == 1
+		var hard := clampf(kick, 0.6, 1.8)
+		var side := randf_range(-1.0, 1.0)
+		_hot = 1.0
+		_stood = 0.9
+		_g_back.y += (2.8 if big else 2.0) * hard
+		_g_dip.y -= (9.0 if big else 2.0) * hard
+		_g_roll.y += (5.0 if big else 1.8) * side * hard
+		_g_swing.y += (5.0 if big else 1.3) * hard
+		_g_yaw.y += (1.6 if big else 0.9) * side
+		_rock.y += (3.0 if big else 1.0) * hard
+		_blade.y += (4.2 if big else 1.4) * hard
+		_hunch.y -= (4.8 if big else 1.3) * hard
+		_bow.y += (0.9 if big else 0.16) * hard
+		_tip.y -= (1.5 if big else 0.12) * hard
+		_hip.y -= (0.5 if big else 0.05) * hard
+	_kicked = kick
+	_stood -= dt
+	if _stood <= 0.0:
+		_hot = lerpf(_hot, 0.0, _ease(3.5, dt))
+
+# Standing about: he looks round in quick stops, changes legs, and fusses with the gun.
+func _idle(dt: float, busy: bool) -> void:
+	_glance_wait -= dt
+	if _glance_wait <= 0.0:
+		_glance_wait = randf_range(0.6, 2.4)
+		_glance = Vector2(randf_range(-0.75, 0.75), randf_range(-0.16, 0.2)) if randf() < 0.75 else Vector2.ZERO
+	_hip_wait -= dt
+	if _hip_wait <= 0.0:
+		_hip_wait = randf_range(2.6, 5.0)
+		_hip_side = -signf(_hip_side) * randf_range(0.7, 1.0)
+		# Each time he settles he sits differently on his spine: drawn up, or slumped.
+		_posture = randf_range(-0.3, -0.12) if _posture > -0.05 else randf_range(0.02, 0.16)
+	if busy or _hot > 0.1:
+		_fidget = -1
+		_fidget_wait = maxf(_fidget_wait, 2.0)
+	elif _fidget >= 0:
+		_fidget_t += dt / 1.9
+		if _fidget_t >= 1.0:
+			_fidget = -1
+			_fidget_wait = randf_range(3.0, 6.0)
+	else:
+		_fidget_wait -= dt
+		if _fidget_wait <= 0.0:
+			_fidget = randi() % 4
+			_fidget_t = 0.0
+
+static func _bump(t: float, a: float, b: float, c: float, d: float) -> float:
+	return smoothstep(a, b, t) * (1.0 - smoothstep(c, d, t))
+
+# Carried low and swinging while he moves, up and braced to shoot. The arm has weight: it is
+# late into every turn and stop, and bounces back from each shot. Once he is shooting the barrel
+# is on the aim, whatever the rest of him is doing.
+func _gun_arm(dt: float, chest_yaw: float, aim_yaw: float, reload: float, duck: float, blind: float, shove: Vector2, beat: float) -> void:
+	var alive := 1.0 - _down
+	var ready := maxf(maxf(_steady, _hot), blind)
+	var loose := 1.0 - ready
+	var fast := _fast
+	# Carry. It swings with the opposite leg, and the barrel drops a little late.
+	var step := cos(beat) * _go * (1.0 - _glide)
+	var late := cos(beat - 0.7) * _go * (1.0 - _glide)
+	var breath := sin(time * 1.7)
+	var swing := loose * (0.1 + lerpf(0.3, 0.62, fast) * step + 0.03 * breath) - ready * 0.5
+	var out := loose * (0.08 + 0.12 * _go + 0.05 * sin(beat)) + ready * 0.04
+	var dip := loose * (0.5 - 0.1 * fast + lerpf(0.16, 0.34, fast) * late + 0.03 * sin(time * 1.7 - 0.8))
+	var across := loose * (-0.22 - 0.2 * fast - 0.1 * late)
+	var roll := loose * (0.15 + 0.15 * late)
+	var back := loose * 0.02 * breath
+	# Thrown forward by a stop, left behind by a start.
+	swing += loose * shove.y * 0.07
+	dip += loose * shove.y * -0.05
+	out += loose * shove.x * 0.05
+	if _fidget >= 0:
+		var t := _fidget_t
+		if _fidget == 0:
+			# Lifts it and turns it over for a look.
+			var up := _bump(t, 0.0, 0.25, 0.75, 1.0)
+			swing -= 0.75 * up
+			dip -= 0.95 * up
+			across -= 0.5 * up
+			roll += up * (0.5 + 0.8 * sin(t * 9.0))
+		elif _fidget == 1:
+			# Shakes something loose.
+			var up := _bump(t, 0.0, 0.2, 0.7, 1.0)
+			swing -= 0.3 * up
+			dip += up * 0.35 * sin(t * 44.0)
+			roll += up * 0.3 * sin(t * 37.0)
+			back += up * 0.02 * sin(t * 44.0)
+		elif _fidget == 2:
+			# Rolls the shoulder.
+			swing += 0.45 * sin(t * TAU) * sin(t * PI)
+			out += 0.35 * sin(t * PI) * sin(t * PI)
+			back += 0.05 * sin(t * TAU + 0.8) * sin(t * PI)
+	# Airborne it goes up and out for balance; in a dash it is pulled in tight.
+	swing = lerpf(swing, -0.35 - 0.3 * ready, _air * 0.9)
+	out = lerpf(out, 0.6, _air * (1.0 - 0.6 * ready))
+	dip = lerpf(dip, -0.15, _air * loose)
+	swing = lerpf(swing, 0.75, _glide * loose)
+	dip = lerpf(dip, 0.3, _glide * loose)
+	swing -= duck * 0.25 * (1.0 - blind) + 1.6 * blind
+	out += 0.25 * blind
+	dip -= loose * duck * 0.25
+	dip += loose * _hip.y * -0.1
+	# Reload: swings the gun up and rolls it over, jolts the empty out, slams the new one home low
+	# down, and throws it back up to the aim.
+	if reload > 0.0 and reload < 1.0:
+		var up := _bump(reload, 0.0, 0.18, 0.42, 0.56)
+		var shake := _bump(reload, 0.2, 0.24, 0.3, 0.38)
+		var down := _bump(reload, 0.48, 0.62, 0.78, 0.94)
+		var slam := _bump(reload, 0.64, 0.68, 0.7, 0.78)
+		swing = lerpf(lerpf(swing, -0.85, up), 0.35, down) + 0.3 * shake + 0.3 * slam
+		dip = lerpf(lerpf(dip, -0.95, up), 0.75, down) + 0.4 * shake + 0.25 * slam
+		across = lerpf(lerpf(across, -0.35, up), -0.6, down)
+		roll = lerpf(lerpf(roll, 1.3, up), -0.5, down)
+		out = lerpf(out, 0.3, up)
+		back += 0.07 * slam - 0.03 * shake
+		_rock.y += (slam * 9.0 - shake * 6.0) * dt
+	swing = lerpf(swing, 0.35, _down)
+	dip = lerpf(dip, 0.85, _down)
+
+	var grip := clampf(ready, 0.0, 1.0)
+	_g_swing = _spring(_g_swing, swing, lerpf(13.0, 24.0, grip), lerpf(0.5, 0.62, grip), dt)
+	_g_out = _spring(_g_out, out, lerpf(11.0, 22.0, grip), 0.55, dt)
+	_g_dip = _spring(_g_dip, dip, lerpf(12.0, 30.0, grip), lerpf(0.5, 0.65, grip), dt)
+	_g_roll = _spring(_g_roll, roll, lerpf(12.0, 24.0, grip), 0.5, dt)
+	_g_back = _spring(_g_back, back, 26.0, 0.5, dt)
+	# The barrel turns on the chest, and a turn of the chest leaves it behind for a moment.
+	_g_yaw.x -= clampf(angle_difference(_g_chest, chest_yaw), -0.3, 0.3)
+	_g_chest = chest_yaw
+	var goal := clampf(angle_difference(chest_yaw, aim_yaw) + across, -1.3, 1.1)
+	_g_yaw = _spring(_g_yaw, goal, lerpf(13.0, 42.0, grip), lerpf(0.55, 0.85, grip), dt)
+	_g_yaw.x = clampf(_g_yaw.x, -1.5, 1.3)
+
+	# The ball joint gives a little: the whole arm is driven back, or shrugs.
+	_move("UpperArmL", _rest("UpperArmL") + Vector3(0, 0.02 * absf(_g_out.x) + 0.012 * breath * loose, -clampf(_g_back.x, -0.05, 0.09)))
+	_turn("UpperArmL", Basis.from_euler(Vector3(clampf(_g_swing.x + _g_back.x * 2.0, -2.6, 1.1), 0, clampf(_g_out.x, -0.1, 0.9))))
+	var flat := Vector3.BACK.rotated(Vector3.UP, angle_difference(model.rotation.y, chest_yaw) + _g_yaw.x)
+	var side := Vector3.UP.cross(flat)
+	var barrel := flat.rotated(side, clampf(_g_dip.x, -1.35, 1.1))
+	_point("ForearmL", _rest("Muzzle0"), barrel, Vector3.UP.rotated(side, clampf(_g_dip.x, -1.35, 1.1)).rotated(barrel, clampf(_g_roll.x, -1.6, 1.6)))
 
 # The rope arm hangs and swings, or reaches for the grip it is given.
 func _rope_arm(dt: float, pose: Dictionary, duck: float, fast: float, beat: float) -> void:
@@ -659,7 +922,7 @@ func _rig(rig: Dictionary, w: float) -> void:
 	# Chest over the hips, and the head holding its eye on the enemy.
 	var lean: float = rig.lean
 	var coil: float = -float(rig.chest_turn)
-	_turn("Chest", Basis(Vector3.RIGHT, lean) * Basis(Vector3.UP, coil) * Basis(Vector3.BACK, float(rig.roll)))
+	_bend(Basis(Vector3.RIGHT, lean) * Basis(Vector3.UP, coil) * Basis(Vector3.BACK, float(rig.roll)))
 	var look := clampf(-(coil + turn) - float(rig.spin) * 0.0, -1.2, 1.2)
 	_turn("Neck", Basis(Vector3.RIGHT, -lean * 0.55))
 	_turn("Head", Basis.from_euler(Vector3(-lean * 0.25 + float(rig.nod), look, 0)))
