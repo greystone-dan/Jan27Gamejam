@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Concept Sketchpad</title>
 <meta name="claude:search" content="A drawing program for concept art with freehand brush and eraser, plus a pen tool for editable Bezier vector curves like Adobe Illustrator. Has layers, reference images, mirror drawing, undo, and PNG and SVG export.">
 <style>
@@ -45,33 +45,67 @@ h3{margin:4px 0 0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;c
 .card.on{border-color:#6d9bf0}.card img{height:120px;object-fit:contain;background:#1d1e22;cursor:pointer}
 .card input{background:#111;border:1px solid #454852;border-radius:4px;padding:2px 5px;min-width:0}.card small{color:#999}
 kbd{background:#3a3c44;border-radius:4px;padding:0 5px;border:1px solid #555}
-@media(max-width:700px){#app{grid-template-columns:48px 1fr 150px}}
+button,select,label,input{touch-action:manipulation}
+#opts,#acts,#more{display:contents}
+#panelB{display:none}
+#zoom{display:flex;gap:2px}#zoomV{min-width:56px}
+#bar{position:absolute;left:0;right:0;bottom:10px;display:none;justify-content:center;gap:6px;flex-wrap:wrap;padding:0 8px;z-index:1;pointer-events:none}
+#bar button{pointer-events:auto;min-height:40px;padding:0 14px;box-shadow:0 2px 8px #0006}
+.touch #bar.show{display:flex}
+/* phone layout: drawing first, tools at the bottom, everything else behind Menu */
+.phone,.phone body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
+.phone #app{grid-template:"top" auto "stage" 1fr "status" auto "opts" auto "tools" auto/100%;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.phone button,.phone select{min-height:40px;font-size:15px}
+.phone #panelB{display:block}.phone #spacer{display:none}
+.phone #top{flex-wrap:nowrap;gap:6px;padding:5px 6px}
+.phone #acts{display:flex;flex:1;gap:6px;justify-content:space-between;min-width:0}.phone #acts button{padding:0 11px}.phone #zoomV{min-width:52px;padding:0 4px!important}
+.phone #opts{grid-area:opts;display:flex;gap:14px;align-items:center;padding:5px 10px;background:#27282d;min-width:0}
+.phone #opts label{display:flex;gap:7px;align-items:center;white-space:nowrap}
+.phone #opts label:last-child{flex:1;min-width:0}.phone #opts input[type=range]{flex:1;min-width:0;width:0}
+.phone input[type=color]{width:38px;height:36px}.phone input[type=checkbox]{width:22px;height:22px;margin:0}.phone input[type=range]{height:36px}
+.phone input:not([type]){font-size:16px!important}
+.phone #tools{flex-direction:row;padding:4px 5px 6px;gap:3px}.phone #tools button{flex:1;width:auto;min-width:36px;height:44px;font-size:20px}
+.phone #side{display:none;grid-area:stage;z-index:1;border:0;padding:12px;gap:12px;overflow:auto;-webkit-overflow-scrolling:touch}.phone #side.show{display:flex}
+.phone #side>*{flex:none}.phone h3{font-size:12px}
+.phone #more,.phone #menuBox{display:flex;flex-wrap:wrap;gap:8px}.phone #menuBox>*{flex:1 1 40%}
+.phone #more label{display:flex;gap:8px;align-items:center;flex:1 1 40%}.phone #more label:has([type=range]){flex-basis:100%}.phone #more input[type=range]{flex:1}
+.phone .swatch{width:36px;height:36px;min-height:0}.phone .row{gap:8px}.phone .row>button:not(.swatch){flex:1}.phone .layer{min-height:46px}.phone .layer button{min-width:42px}
+.phone #status{font-size:11px;padding:2px 10px;white-space:nowrap}.phone #hint{overflow:hidden;text-overflow:ellipsis}.phone #info{display:none}
+.phone #help,.phone #gallery,.phone #shelf{position:fixed;inset:0;z-index:5;border:0;border-radius:0;padding:max(14px,env(safe-area-inset-top)) 14px 20px;font-size:15px}.phone #big{position:fixed;z-index:6}
+.phone #cards,.phone #arts{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.phone #arts .card img{height:150px}
+.phone .keys{display:none}html:not(.phone) .taps{display:none}
+/* phone on its side: tools down the left, colour and size beside the buttons */
+.phone.wide #app{grid-template:"top top opts" auto "tools stage stage" 1fr/50px auto minmax(0,1fr)}
+.phone.wide #status{display:none}.phone.wide #acts button{padding:0 10px}
+.phone.wide #tools{flex-direction:column;gap:2px;padding:3px}.phone.wide #tools button{height:auto;min-height:26px;flex:1;width:44px;font-size:18px}
 </style>
 </head>
 <body>
 <div id="app">
-<div id="top">
-  <label>Line <input type="color" id="stroke" value="#1a1a1a"><input type="checkbox" id="hasStroke" checked></label>
-  <label>Fill <input type="color" id="fill" value="#8a93a6"><input type="checkbox" id="hasFill"></label>
-  <label>Size <input type="range" id="size" min="1" max="200" value="8"><span class="num" id="sizeV"></span></label>
-  <label>Opacity <input type="range" id="opacity" min="5" max="100" value="100"><span class="num" id="opacityV"></span></label>
-  <label title="Steadies freehand lines">Smoothing <input type="range" id="smooth" min="0" max="90" value="35"></label>
-  <label title="Pen tablet pressure changes line width"><input type="checkbox" id="pressure" checked>Pressure</label>
-  <label title="Draw both halves at once"><input type="checkbox" id="mirror">Mirror</label>
-  <span style="flex:1"></span>
+<div id="top"><div id="acts">
   <button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Shift+Z">Redo</button>
-  <select id="file" aria-label="File menu">
-    <option value="">File…</option><option value="new">New drawing</option><option value="open">Open project…</option><option value="save">Save project file</option><option value="image">Add reference image…</option><option value="png">Export PNG</option><option value="pngT">Export PNG (transparent)</option><option value="svg">Export SVG</option>
-  </select>
-  <button id="art">Concept art</button><button id="mine">My sketches</button><button id="helpB">Help</button>
+  <span id="zoom"><button id="zOut" aria-label="Zoom out">−</button><button id="zoomV" title="Fit the page (0)" aria-label="Fit the page"></button><button id="zIn" aria-label="Zoom in">+</button></span>
+  <button id="panelB" aria-expanded="false">Menu</button></div>
+  <span id="optsHome"></span>
+  <span id="spacer" style="flex:1"></span>
+  <span id="menuHome"></span>
+</div>
+<div id="opts">
+  <label>Line <input type="color" id="stroke" value="#1a1a1a"><input type="checkbox" id="hasStroke" aria-label="Draw the line" checked></label>
+  <label>Fill <input type="color" id="fill" value="#8a93a6"><input type="checkbox" id="hasFill" aria-label="Fill shapes"></label>
+  <label>Size <input type="range" id="size" min="1" max="200" value="8"><span class="num" id="sizeV"></span></label>
 </div>
 <div id="tools"></div>
-<div id="stage"><canvas id="view"></canvas>
+<div id="stage"><canvas id="view"></canvas><div id="bar"></div>
 <div id="gallery"><button id="galleryX" style="float:right">Close</button><button id="newS">+ New sketch</button><div id="cards"></div></div>
 <div id="shelf"><button id="shelfX" style="float:right">Close</button><button id="shelfAdd">+ Add pictures</button> <small id="shelfNote"></small><div id="arts"></div></div>
 <div id="big" title="Click to close"><img alt=""></div>
 <div id="help">
 <button id="helpX" style="float:right">Close</button>
+<div class="taps"><b>On a phone</b><br>
+One finger draws. Two fingers drag to move around and pinch to zoom. The percentage at the top fits the whole page again.<br>
+<b>Pen</b> ✒️: tap for corners, drag for curves, then press Finish or Close shape. <b>Edit points</b> ↗: tap a line, then drag its points. Double-tap the line to add a point. <b>Select</b> ✥: drag to move, corners to scale, top circle to rotate.<br>
+<b>Menu</b> holds layers, tracing, colors, saved sketches, concept art and exports.<br><br></div><div class="keys">
 <b>Drawing</b><br>
 <kbd>B</kbd> Brush, freehand. A pen tablet's pressure changes the width. <kbd>E</kbd> Eraser. <kbd>[</kbd> <kbd>]</kbd> change size.<br>
 <b>Vector curves</b><br>
@@ -81,12 +115,22 @@ kbd{background:#3a3c44;border-radius:4px;padding:0 5px;border:1px solid #555}
 <b>Objects</b><br>
 <kbd>V</kbd> Select: drag to move, corners to scale, top circle to rotate. Line, fill, size and opacity apply to the selection. <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate, <kbd>Delete</kbd> remove, <kbd>Ctrl</kbd>+<kbd>[</kbd> <kbd>]</kbd> send back or forward.<br>
 <b>View</b><br>
-Mouse wheel zooms. <kbd>Space</kbd>+drag or middle button pans. <kbd>0</kbd> fits the page. <kbd>I</kbd> picks a color.<br>
-<b>Saving</b><br>
+Mouse wheel zooms. On a touch screen, two fingers drag to pan and pinch to zoom. <kbd>Space</kbd>+drag or middle button pans. <kbd>0</kbd> fits the page. <kbd>I</kbd> picks a color.<br>
+</div><b>Saving</b><br>
 <b>Concept art</b> holds reference pictures, including ones shared with Claude in chat. Keep one beside you, trace it, or add it to a drawing.<br>Sketches save themselves as you draw, and the bottom left corner says where. Opened on claude.ai they go to your account. Opened as a file on your computer they stay in that browser. <b>My sketches</b> lists them all. File, Save project file makes a separate copy. <br><b>Tracing</b><br>
 Use <b>Trace a picture</b>, or drag or paste a picture onto the page (on Windows, <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> copies part of the screen). It sits faded under your lines, cannot be drawn on, and is left out of exports. <b>Move picture</b> lets you move, resize and rotate it. To keep a picture as part of the drawing, use File, Add reference image.
 </div></div>
 <div id="side">
+  <div id="menuBox" style="display:contents">
+  <select id="file" aria-label="File menu">
+    <option value="">File…</option><option value="new">New drawing</option><option value="open">Open project…</option><option value="save">Save project file</option><option value="image">Add reference image…</option><option value="png">Export PNG</option><option value="pngT">Export PNG (transparent)</option><option value="svg">Export SVG</option>
+  </select>
+  <button id="art">Concept art</button><button id="mine">My sketches</button><button id="helpB">Help</button></div>
+  <div id="more">
+  <label>Opacity <input type="range" id="opacity" min="5" max="100" value="100"><span class="num" id="opacityV"></span></label>
+  <label title="Steadies freehand lines">Smoothing <input type="range" id="smooth" min="0" max="90" value="35"></label>
+  <label title="Pen tablet pressure changes line width"><input type="checkbox" id="pressure" checked>Pressure</label>
+  <label title="Draw both halves at once"><input type="checkbox" id="mirror">Mirror</label></div>
   <div id="pinBox" style="display:none;flex-direction:column;gap:4px">
     <h3>Beside you</h3><img id="pinImg" alt="Pinned concept art. Click to enlarge" style="width:100%;max-height:320px;object-fit:contain;cursor:zoom-in;background:#1d1e22">
     <button id="unpin">Put away</button>
@@ -117,6 +161,7 @@ const newLayer=n=>({name:n,visible:true,opacity:1,objects:[]});
 const blank=(w=2400,h=1600)=>({w,h,layers:[newLayer('Layer 1')],active:0,n:1});
 let doc=blank(),images={},imgEls={};
 let tool='brush',cam={z:1,x:0,y:0},W=0,H=0,dpr=1;
+let phone=false,touchy=false; // last contact was a finger, so targets get bigger
 let sel=null,selPt=-1,drag=null,live=null,penPath=null,hover=null,space=false;
 let undoStack=[],redoStack=[],last='';
 const caches=new Map(),scratch=document.createElement('canvas');
@@ -210,28 +255,28 @@ function paint(){
     vx.globalAlpha=l.opacity;vx.drawImage(cv,0,0);vx.globalAlpha=1;
   });
   vx.restore();
-  overlay();
+  overlay();bar();$('zoomV').textContent=Math.round(cam.z*100)+'%';
   $('info').textContent=`${doc.w}×${doc.h}  ${Math.round(cam.z*100)}%`;
 }
 function line(a,b){vx.beginPath();vx.moveTo(a.x,a.y);vx.lineTo(b.x,b.y);vx.stroke()}
 function dot(p,r,fill,square){vx.beginPath();square?vx.rect(p.x-r,p.y-r,r*2,r*2):vx.arc(p.x,p.y,r,0,7);vx.fillStyle=fill;vx.fill();vx.stroke()}
-function boxHandles(o){const b=bounds(o),a=toScreen({x:b.x0,y:b.y0}),c=toScreen({x:b.x1,y:b.y1});return{b,a,c,corners:[[a.x,a.y,b.x1,b.y1],[c.x,a.y,b.x0,b.y1],[c.x,c.y,b.x0,b.y0],[a.x,c.y,b.x1,b.y0]],rot:{x:(a.x+c.x)/2,y:a.y-24}}}
+function boxHandles(o){const b=bounds(o),a=toScreen({x:b.x0,y:b.y0}),c=toScreen({x:b.x1,y:b.y1});return{b,a,c,corners:[[a.x,a.y,b.x1,b.y1],[c.x,a.y,b.x0,b.y1],[c.x,c.y,b.x0,b.y0],[a.x,c.y,b.x1,b.y0]],rot:{x:(a.x+c.x)/2,y:a.y-(touchy?34:24)}}}
 function overlay(){
   vx.setTransform(dpr,0,0,dpr,0,0);vx.strokeStyle='#2f7cf6';vx.lineWidth=1;
   if($('mirror').checked){vx.setLineDash([6,6]);const x=toScreen({x:doc.w/2,y:0}).x;line({x,y:cam.y},{x,y:cam.y+doc.h*cam.z});vx.setLineDash([])}
-  if(sel&&tool==='select'){const h=boxHandles(sel);vx.strokeRect(h.a.x,h.a.y,h.c.x-h.a.x,h.c.y-h.a.y);line({x:h.rot.x,y:h.a.y},h.rot);dot(h.rot,5,'#fff');for(const[x,y]of h.corners)dot({x,y},4,'#fff',true)}
+  if(sel&&tool==='select'){const h=boxHandles(sel);vx.strokeRect(h.a.x,h.a.y,h.c.x-h.a.x,h.c.y-h.a.y);line({x:h.rot.x,y:h.a.y},h.rot);dot(h.rot,touchy?8:5,'#fff');for(const[x,y]of h.corners)dot({x,y},touchy?7:4,'#fff',true)}
   const p=penPath||((tool==='direct'||tool==='pen')&&sel?.type==='path'?sel:null);
   if(p){
     vx.save();camTx(vx);vx.lineWidth=1/cam.z;vx.stroke(new Path2D(pathD(p)));vx.restore();vx.setTransform(dpr,0,0,dpr,0,0);
     p.anchors.forEach((a,i)=>{const s=toScreen(a);
-      if(i===selPt||penPath){for(const k of['i','o'])if(a[k+'x']||a[k+'y']){const h=toScreen({x:a.x+a[k+'x'],y:a.y+a[k+'y']});line(s,h);dot(h,3.5,'#fff')}}
-      dot(s,4,i===selPt?'#2f7cf6':'#fff',true)});
+      if(i===selPt||penPath){for(const k of['i','o'])if(a[k+'x']||a[k+'y']){const h=toScreen({x:a.x+a[k+'x'],y:a.y+a[k+'y']});line(s,h);dot(h,touchy?7:3.5,'#fff')}}
+      dot(s,touchy?6:4,i===selPt?'#2f7cf6':'#fff',true)});
     if(penPath&&!drag&&hover){const a=p.anchors[p.anchors.length-1];vx.save();camTx(vx);vx.lineWidth=1/cam.z;vx.strokeStyle='#2f7cf6';vx.setLineDash([4/cam.z,4/cam.z]);vx.stroke(new Path2D(pathD({anchors:[a,anchor(hover.x,hover.y)]})));vx.restore()}
   }
   if((tool==='brush'||tool==='erase')&&hover&&!space){const s=toScreen(hover);vx.strokeStyle='#888';vx.beginPath();vx.arc(s.x,s.y,Math.max(2,+$('size').value*cam.z/2),0,7);vx.stroke()}
 }
-function resize(){const r=$('stage').getBoundingClientRect();W=r.width;H=r.height;dpr=devicePixelRatio||1;view.width=Math.round(W*dpr);view.height=Math.round(H*dpr);dirty()}
-function fit(){cam.z=Math.max(.02,Math.min((W-50)/doc.w,(H-50)/doc.h));cam.x=(W-doc.w*cam.z)/2;cam.y=(H-doc.h*cam.z)/2;dirty()}
+function resize(){const r=$('stage').getBoundingClientRect(),ow=W,oh=H;W=r.width;H=r.height;if(ow&&oh){cam.x+=(W-ow)/2;cam.y+=(H-oh)/2}dpr=Math.min(devicePixelRatio||1,phone?2:4);view.width=Math.round(W*dpr);view.height=Math.round(H*dpr);dirty()}
+function fit(){cam.z=Math.max(.02,Math.min((W-(phone?16:50))/doc.w,(H-(phone?16:50))/doc.h));cam.x=(W-doc.w*cam.z)/2;cam.y=(H-doc.h*cam.z)/2;dirty()}
 
 /* ---------- history and saving ---------- */
 const snap=()=>JSON.stringify(doc);
@@ -471,12 +516,12 @@ function hit(p){
   for(let i=objs.length-1;i>=0;i--){const o=objs[i];
     if(o.type==='erase')continue;
     if(o.type==='image'){const dx=p.x-o.cx,dy=p.y-o.cy,cs=Math.cos(-o.rot),sn=Math.sin(-o.rot);if(Math.abs(dx*cs-dy*sn)<=o.w/2&&Math.abs(dx*sn+dy*cs)<=o.h/2)return o}
-    else if(o.type==='path'){c.lineWidth=Math.max(o.width,10/cam.z);if(c.isPointInStroke(outline(o),p.x,p.y)||(o.fill&&c.isPointInPath(outline(o),p.x,p.y)))return o}
-    else if(o.pts.some(q=>Math.hypot(q[0]-p.x,q[1]-p.y)<=o.width*q[2]/2+6/cam.z))return o;
+    else if(o.type==='path'){c.lineWidth=Math.max(o.width,(touchy?26:10)/cam.z);if(c.isPointInStroke(outline(o),p.x,p.y)||(o.fill&&c.isPointInPath(outline(o),p.x,p.y)))return o}
+    else if(o.pts.some(q=>Math.hypot(q[0]-p.x,q[1]-p.y)<=o.width*q[2]/2+(touchy?14:6)/cam.z))return o;
   }
   return null;
 }
-const near=(p,q,r=8)=>dist(toScreen(p),toScreen(q))<=r;
+const near=(p,q,r=touchy?20:8)=>dist(toScreen(p),toScreen(q))<=r;
 function pickColor(p){const s=toScreen(p),d=vx.getImageData(Math.round(s.x*dpr),Math.round(s.y*dpr),1,1).data;if(d[3])setColor('#'+[d[0],d[1],d[2]].map(v=>v.toString(16).padStart(2,'0')).join(''))}
 function segAt(o,p){let best=null;const a=o.anchors,n=o.closed?a.length:a.length-1;for(let i=0;i<n;i++){const c=ctrl(a[i],a[(i+1)%a.length]);for(let t=.01;t<1;t+=.01){const d=dist(bez(c,t),p);if(!best||d<best.d)best={i,t,d}}}return best}
 function insertAnchor(o,{i,t}){
@@ -486,8 +531,46 @@ function insertAnchor(o,{i,t}){
   o.anchors.splice(i+1,0,anchor(s.x,s.y,l.x-s.x,l.y-s.y,r.x-s.x,r.y-s.y));selPt=i+1;touch(o);
 }
 
+/* Two fingers move and zoom. The first finger may already have started a line, so that is undone. */
+const fingers=new Map();let pinch=null,lastTap=null;
+function zoomAt(x,y,z){z=Math.min(40,Math.max(.02,z));cam.x=x-(x-cam.x)*z/cam.z;cam.y=y-(y-cam.y)*z/cam.z;cam.z=z;dirty()}
+function span(){const r=view.getBoundingClientRect(),[a,b]=[...fingers.values()];return{x:(a.x+b.x)/2-r.left,y:(a.y+b.y)/2-r.top,d:Math.max(20,Math.hypot(a.x-b.x,a.y-b.y))}}
+function dropDrag(){
+  if(!drag)return;const m=drag.mode;
+  if(m==='free'||m==='shape'){if(m==='free'&&performance.now()-drag.t>600)return up({pointerId:drag.id,type:'pointercancel'});live=null}
+  else if(m==='handle')popPen();
+  else if(m==='close')penPath.closed=false;
+  else if(drag.orig){replaceSel(drag.orig);dirty(layer())}
+  else if(drag.was){Object.assign(drag.a,drag.was);touch(sel);dirty(layer())}
+  drag=null;draw();
+}
+function fingerDown(e){
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(fingers.size<2)return!!pinch;
+  if(fingers.size===2){dropDrag();pinch=span();hover=null}
+  return true;
+}
+function fingerMove(e){
+  const q=fingers.get(e.pointerId);if(!q)return false;q.x=e.clientX;q.y=e.clientY;if(!pinch)return false;
+  if(fingers.size>=2){const n=span();cam.x+=n.x-pinch.x;cam.y+=n.y-pinch.y;zoomAt(n.x,n.y,cam.z*n.d/pinch.d);pinch=n}
+  return true;
+}
+function fingerUp(e){
+  if(!fingers.delete(e.pointerId)||!pinch)return false;
+  if(fingers.size>=2)pinch=span();else if(!fingers.size)pinch=null; // a finger left behind never draws
+  return true;
+}
 view.addEventListener('pointerdown',e=>{
-  e.preventDefault();if(drag)return;view.setPointerCapture(e.pointerId);$('file').blur();
+  e.preventDefault();
+  if(e.pointerType==='touch'){if(drag&&drag.pen)return; // resting hand while a stylus draws
+    touchy=true;document.documentElement.classList.add('touch');closePanel();
+    if(fingerDown(e)){view.setPointerCapture(e.pointerId);return}
+  }else touchy=false;
+  press(e);if(drag&&drag.id===e.pointerId){drag.t=performance.now();drag.pen=e.pointerType==='pen';if(drag.a)drag.was=clone(drag.a)}
+});
+function bendPoint(o,i){const q=o.anchors[i];if(q.ix||q.iy||q.ox||q.oy)Object.assign(q,{ix:0,iy:0,ox:0,oy:0});else{const n=o.anchors.length,b=o.anchors[(i+n-1)%n],c=o.anchors[(i+1)%n],dx=(c.x-b.x)/6,dy=(c.y-b.y)/6;Object.assign(q,{ix:-dx,iy:-dy,ox:dx,oy:dy})}touch(o);dirty(layer())}
+function press(e){
+  if(drag)return;view.setPointerCapture(e.pointerId);$('file').blur();
   const p=toDoc(e),id=e.pointerId;hover=p;
   if(e.button===1||space||tool==='hand'){drag={id,mode:'pan',x:e.clientX,y:e.clientY};return}
   if(e.button!==0)return;
@@ -517,21 +600,23 @@ view.addEventListener('pointerdown',e=>{
       if(a)for(const k of['i','o'])if((a[k+'x']||a[k+'y'])&&near(p,{x:a.x+a[k+'x'],y:a.y+a[k+'y']})){drag={id,mode:'editH',a,k,broken:Math.abs(a.ix+a.ox)>.5||Math.abs(a.iy+a.oy)>.5};return}
       const i=sel.anchors.findIndex(q=>near(p,q));
       if(i>=0){selPt=i;const q=sel.anchors[i];
-        if(e.altKey){if(q.ix||q.iy||q.ox||q.oy)Object.assign(q,{ix:0,iy:0,ox:0,oy:0});else{const n=sel.anchors.length,b=sel.anchors[(i+n-1)%n],c=sel.anchors[(i+1)%n],dx=(c.x-b.x)/6,dy=(c.y-b.y)/6;Object.assign(q,{ix:-dx,iy:-dy,ox:dx,oy:dy})}touch(sel);dirty(layer());commit();return}
+        if(e.altKey){bendPoint(sel,i);commit();return}
         drag={id,mode:'editA',a:q,off:{x:q.x-p.x,y:q.y-p.y}};draw();return}
     }
     const o=hit(p);sel=o;selPt=-1;syncStyle();draw();return;
   }
   if(tool==='select'){
     if(sel){const h=boxHandles(sel),s=toScreen(p);
-      if(dist(s,h.rot)<9){const c={x:(h.b.x0+h.b.x1)/2,y:(h.b.y0+h.b.y1)/2};drag={id,mode:'rotate',c,a0:Math.atan2(p.y-c.y,p.x-c.x),orig:clone(sel)};return}
-      for(const[x,y,ax,ay]of h.corners)if(Math.hypot(s.x-x,s.y-y)<9){drag={id,mode:'scale',c:{x:ax,y:ay},start:p,orig:clone(sel)};return}}
+      if(dist(s,h.rot)<(touchy?22:9)){const c={x:(h.b.x0+h.b.x1)/2,y:(h.b.y0+h.b.y1)/2};drag={id,mode:'rotate',c,a0:Math.atan2(p.y-c.y,p.x-c.x),orig:clone(sel)};return}
+      for(const[x,y,ax,ay]of h.corners)if(Math.hypot(s.x-x,s.y-y)<(touchy?22:9)){drag={id,mode:'scale',c:{x:ax,y:ay},start:p,orig:clone(sel)};return}}
     sel=hit(p);syncStyle();if(sel)drag={id,mode:'move',start:p,orig:clone(sel)};draw();
   }
-});
-view.addEventListener('dblclick',e=>{if(tool==='direct'&&sel?.type==='path'){const s=segAt(sel,toDoc(e));if(s&&s.d*cam.z<8&&!sel.anchors.some(a=>near(toDoc(e),a))){insertAnchor(sel,s);dirty(layer());commit()}}});
+}
+function addPoint(e){if(tool==='direct'&&sel?.type==='path'){const s=segAt(sel,toDoc(e));if(s&&s.d*cam.z<(touchy?20:8)&&!sel.anchors.some(a=>near(toDoc(e),a))){insertAnchor(sel,s);dirty(layer());commit()}}}
+view.addEventListener('dblclick',e=>{if(!touchy)addPoint(e)});
 function replaceSel(orig){const o=clone(orig),a=layer().objects,i=a.indexOf(sel);a[i]=o;sel=o}
 view.addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch'&&fingerMove(e))return;
   let p=toDoc(e);hover=p;
   if(!drag){draw();return}
   if(e.pointerId!==drag.id)return;
@@ -559,6 +644,8 @@ view.addEventListener('pointermove',e=>{
   draw();
 });
 function up(e){
+  if(e.pointerType==='touch'){if(fingerUp(e))return;hover=null;
+    const t={x:e.clientX,y:e.clientY,t:performance.now()},twice=lastTap&&t.t-lastTap.t<350&&dist(t,lastTap)<24;lastTap=twice?null:t;if(twice&&tool==='direct'&&e.type==='pointerup')setTimeout(()=>addPoint(e))}
   if(!drag||e.pointerId!==drag.id)return;
   const m=drag.mode;
   if(m==='free'){const q=drag.last,l=live.pts[live.pts.length-1];if(e.type!=='pointercancel'&&Math.hypot(q.x-l[0],q.y-l[1])*cam.z>1)live.pts.push([f(q.x),f(q.y),l[2]]);const o=live;live=null;add(o);drag=null;commit()}
@@ -570,11 +657,37 @@ function up(e){
 view.addEventListener('pointerup',up);view.addEventListener('pointercancel',up);
 view.addEventListener('pointerleave',()=>{hover=null;draw()});
 view.addEventListener('contextmenu',e=>e.preventDefault());
-view.addEventListener('wheel',e=>{e.preventDefault();if(drag)return;const r=view.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,z=Math.min(40,Math.max(.02,cam.z*Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015))));cam.x=x-(x-cam.x)*z/cam.z;cam.y=y-(y-cam.y)*z/cam.z;cam.z=z;dirty()},{passive:false});
+view.addEventListener('wheel',e=>{e.preventDefault();if(drag)return;const r=view.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,cam.z*Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015)))},{passive:false});
+for(const t of['touchstart','touchmove','touchend'])view.addEventListener(t,e=>e.preventDefault(),{passive:false}); // a stroke is never a scroll, so the next button tap counts
+for(const t of['gesturestart','gesturechange'])document.addEventListener(t,e=>e.preventDefault()); // stops Safari zooming the whole page
+$('zIn').onclick=()=>zoomAt(W/2,H/2,cam.z*1.4);$('zOut').onclick=()=>zoomAt(W/2,H/2,cam.z/1.4);$('zoomV').onclick=fit;
+
+/* ---------- phone layout ---------- */
+function closePanel(){$('side').classList.remove('show');$('panelB').setAttribute('aria-expanded','false');$('panelB').classList.remove('on')}
+$('panelB').onclick=()=>{const on=$('side').classList.toggle('show');$('panelB').setAttribute('aria-expanded',on);$('panelB').classList.toggle('on',on)};
+for(const id of['art','mine','helpB'])$(id).addEventListener('click',closePanel);
+for(const id of['file','traceIn'])$(id).addEventListener('change',closePanel);
+function layout(){
+  const w=innerWidth,h=innerHeight,c=document.documentElement.classList,was=phone;
+  phone=w<700||(h<520&&matchMedia('(pointer:coarse)').matches);c.toggle('phone',phone);c.toggle('wide',phone&&w>h);
+  if(matchMedia('(pointer:coarse)').matches)c.add('touch');
+  if(!phone)closePanel();
+  // desktop keeps every control in the top bar; a phone moves most of them into Menu
+  if(phone){$('app').insertBefore($('opts'),$('tools'));$('side').prepend($('menuBox'),$('more'))}
+  else{$('optsHome').after($('opts'));$('opts').after($('more'));$('menuHome').after($('menuBox'))}
+  $('menuBox').style.display=phone?'':'contents';
+  if(was!==phone&&W)requestAnimationFrame(()=>{resize();fit()});
+}
+// buttons for what the keyboard does elsewhere
+const ACTIONS=[['Close shape',()=>penPath?.anchors.length>2,()=>{penPath.closed=true;finishPen()}],['Finish',()=>penPath,()=>finishPen()],['Remove point',()=>penPath,()=>popPen()],
+  ['Corner or smooth',()=>!penPath&&tool==='direct'&&sel?.type==='path'&&selPt>=0,()=>{bendPoint(sel,selPt);commit()}],['Delete point',()=>!penPath&&tool==='direct'&&sel?.type==='path'&&selPt>=0,()=>delSel()],
+  ['Duplicate',()=>!penPath&&tool==='select'&&sel,()=>dupSel()],['Delete',()=>!penPath&&sel&&tool==='select',()=>delSel()]];
+for(const[n,,go]of ACTIONS){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{go();draw()};$('bar').append(b)}
+function bar(){let n=0;ACTIONS.forEach(([,when],i)=>{const on=!drag&&!!when();$('bar').children[i].hidden=!on;n+=on});$('bar').classList.toggle('show',n>0)}
 
 /* ---------- UI ---------- */
 const hint=t=>{$('hint').textContent=t};
-function setTool(t){finishPen();tool=t;if(!['select','direct','pen'].includes(t))sel=null;selPt=-1;for(const b of $('tools').children)b.classList.toggle('on',b.dataset.t===t);view.style.cursor=t==='hand'?'grab':t==='select'||t==='direct'?'default':'crosshair';hint(TOOLS.find(x=>x[0]===t)[3]);draw()}
+function setTool(t){finishPen();tool=t;if(!['select','direct','pen'].includes(t))sel=null;selPt=-1;for(const b of $('tools').children)b.classList.toggle('on',b.dataset.t===t);view.style.cursor=t==='hand'?'grab':t==='select'||t==='direct'?'default':'crosshair';hint(phone&&t==='pen'?'Tap for corners, drag for curves':phone&&t==='direct'?'Tap a line, then drag its points':TOOLS.find(x=>x[0]===t)[3]);draw()}
 for(const[t,k,icon,title]of TOOLS){const b=document.createElement('button');b.dataset.t=t;b.textContent=icon;b.title=`${title} (${k})`;b.setAttribute('aria-label',title);b.onclick=()=>setTool(t);$('tools').append(b)}
 function setColor(c){$('stroke').value=c;$('hasStroke').checked=true;applyStyle('stroke')}
 for(const c of['#1a1a1a','#555a63','#9aa0a8','#ffffff','#b3262d','#e8742c','#f2c230','#5a8f3c','#2f8f8a','#2f6fd0','#6a47b8','#c4587a','#5b3a29','#d9b38c','#7dff9a','#ffb000']){const b=document.createElement('button');b.className='swatch';b.style.background=c;b.title=c+' (Shift+click sets fill)';b.onclick=e=>{if(e.shiftKey){$('fill').value=c;$('hasFill').checked=true;applyStyle('fill')}else setColor(c)};$('swatches').append(b)}
@@ -700,8 +813,9 @@ $('mine').onclick=gallery;$('galleryX').onclick=()=>$('gallery').classList.remov
 $('newS').onclick=async()=>{await startSketch(blank(doc.w,doc.h));$('gallery').classList.remove('show')};
 addEventListener('click',e=>e.target.closest?.('button')?.blur()); // so Space and Enter never press a button again
 new ResizeObserver(resize).observe($('stage'));
+addEventListener('resize',layout);
 (async()=>{
-  resize();labels();ui();last=snap();setTool('brush');fit();
+  layout();resize();labels();ui();last=snap();setTool('brush');fit();
   try{
     db=await idb();
     const old=await kvGet('doc'); // the single autosave from the first version

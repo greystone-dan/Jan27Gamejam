@@ -18,5 +18,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Drawing program: sketches now save themselves, with a My sketches list.
 - Added menu, upgrade console and decal code candidates to the shortlist.
 - Drawing program: added a Concept art shelf for reference pictures (kept out of the repo).
+- Drawing program: works on phones now, with pinch zoom, two-finger drag and its own phone layout.
 - Rope sandbox (`sandbox/`, its own Godot project): a plain room for trying the cable, hook, lasso, blade loop, pulley door and drag puzzles. Published at `/sandbox/` beside the web game.
 - Next: pick the game idea.
