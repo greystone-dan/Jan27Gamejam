@@ -4,6 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 1, 2027 (day 1 of 28)
 
+- Researched Claude and Godot workflows: work in small playable steps, and check each one by reading the log and a screenshot, because Godot can report success after an error.
 - Set up the Godot 4.8 project, folders and GitHub repository.
 - Broke the jam rules down into a [checklist](JAM_RULES.md).
 - Added a browser version that rebuilds when `main` changes.
