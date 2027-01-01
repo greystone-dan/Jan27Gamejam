@@ -49,9 +49,9 @@ func along() -> Vector3:
 func fist() -> Vector3:
 	return skel.global_transform * _H.origin
 
-# Where point i is when the loop is held out stiff.
+# Where point i is when the loop is held out as a club, sagging under its weight.
 func stiff(i: int) -> Vector3:
-	return skel.global_transform * _H * _shape(_at(i), out)
+	return _hung(skel.global_transform * _H, _shape(_at(i), out))
 
 func far(i: int) -> float:
 	return clampf(1.0 - absf(2.0 * _at(i) / maxf(out, 0.01) - 1.0), 0.0, 1.0)
@@ -139,9 +139,20 @@ func wound() -> bool:
 func heave() -> float:
 	return 0.55 + 0.9 * (0.5 - 0.5 * cos(_clock * 9.0))
 
-const COIL := {"hip": Vector3(0.14, 0.5, -0.3), "hip_turn": 0.95, "chest_turn": 1.3, "lean": 0.02, "roll": 0.12, "nod": -0.05,
-	"footR": Vector3(0.34, 0.0, -0.38), "footL": Vector3(0.16, 0.0, 0.46), "hand": Vector3(0.44, 0.34, -0.46), "elbow": Vector3(1.0, 0.1, -0.8),
-	"club": Vector2(0.0, -0.1), "gunarm": Vector2(-0.8, 0.2), "gun": Vector2(-0.3, 0.1), "spin": 0.0, "adv": 0.0, "lift": 0.0}
+# Overhand: right back with the fist behind his head, over the top at full stretch, then down and out in front.
+const COIL := {"hip": Vector3(0.14, 0.54, -0.3), "hip_turn": 0.6, "chest_turn": 0.8, "lean": -0.28, "roll": 0.14, "nod": -0.1,
+	"footR": Vector3(0.34, 0.0, -0.38), "footL": Vector3(0.16, 0.0, 0.46), "hand": Vector3(0.26, 0.42, -0.34), "elbow": Vector3(1.0, 0.2, 0.3),
+	"club": Vector2(0.0, 2.7), "gunarm": Vector2(-0.2, 0.5), "gun": Vector2(-0.3, 0.1), "spin": 0.0, "adv": 0.0, "lift": 0.0}
+const OVER := {"hip": Vector3(0.06, 0.68, 0.02), "hip_turn": 0.0, "chest_turn": 0.1, "lean": 0.05, "roll": 0.08, "nod": 0.0,
+	"footR": Vector3(0.3, 0.0, -0.34), "footL": Vector3(0.18, 0.0, 0.6), "hand": Vector3(0.14, 0.78, 0.2), "elbow": Vector3(1.0, 0.0, 0.2),
+	"club": Vector2(0.0, 1.5), "gunarm": Vector2(0.2, 0.2), "gun": Vector2(-0.3, 0.0), "spin": 0.0, "adv": 0.0, "lift": 0.0}
+const DOWN := {"hip": Vector3(0.0, 0.56, 0.28), "hip_turn": -0.3, "chest_turn": -0.4, "lean": 0.45, "roll": -0.05, "nod": -0.1,
+	"footR": Vector3(0.28, 0.0, -0.3), "footL": Vector3(0.2, 0.0, 0.64), "hand": Vector3(0.0, 0.2, 0.78), "elbow": Vector3(0.9, 0.1, -0.1),
+	"club": Vector2(0.0, 0.25), "gunarm": Vector2(0.45, 0.4), "gun": Vector2(-0.4, -0.1), "spin": 0.0, "adv": 0.0, "lift": 0.0}
+# The arm carries on down after it has let go.
+const THROUGH := {"hip": Vector3(0.0, 0.5, 0.26), "hip_turn": -0.4, "chest_turn": -0.5, "lean": 0.5, "roll": -0.05, "nod": -0.2,
+	"footR": Vector3(0.28, 0.0, -0.3), "footL": Vector3(0.2, 0.0, 0.64), "hand": Vector3(0.0, -0.28, 0.6), "elbow": Vector3(1.0, -0.1, -0.5),
+	"club": Vector2(0.0, 0.3), "gunarm": Vector2(0.4, 0.3), "gun": Vector2(-0.4, -0.1), "spin": 0.0, "adv": 0.0, "lift": 0.0}
 
 func _act(dt: float) -> void:
 	# Two metres of cable go out for each metre of reach.
@@ -169,10 +180,12 @@ func _act(dt: float) -> void:
 		_rolled = -1.0
 	if action == "whip" and t < wind:
 		# He drops his weight back with it, then swings it through with hips, chest and arm in turn.
-		if t < wind * 0.5:
-			_toward(COIL, 24.0, dt)
+		if t < wind * 0.4:
+			_toward(COIL, minf(9.0 / wind, 90.0), dt)
+		elif t < wind * 0.74:
+			_toward(OVER, minf(14.0 / wind, 90.0), dt)
 		else:
-			_toward(WHIP, 30.0, dt)
+			_toward(DOWN, minf(16.0 / wind, 90.0), dt)
 		grip = "pair"
 		_spear = 1.0
 		_tight = _spring(_tight, 1.1, 22.0, 0.45, dt)
@@ -229,7 +242,7 @@ func _act(dt: float) -> void:
 # In the air. It leaves his fist as a stiff spear, and then the twist is out of it and it is what it is: a
 # heavy loop of cable falling in an arc, dragging the rest of its length off the reel behind it.
 func _sail(dt: float) -> void:
-	_toward(WHIP if t < 0.2 else SHOW, 13.0, dt)
+	_toward(THROUGH if t < 0.3 else SHOW, 15.0 if t < 0.3 else 9.0, dt)
 	grip = "open"
 	clutch = 0.0
 	_spin = move_toward(_spin, 0.0, dt * 200.0)
@@ -279,19 +292,26 @@ const HEAVE := {"hip": Vector3(0.06, 0.5, -0.28), "hip_turn": 0.5, "chest_turn":
 
 func _line(dt: float) -> void:
 	if not swinging:
+		whippy = 0.2
 		if action == "fly" and _spear <= 0.0 and p.size() == N:
 			# The same loose cable as when it lies round something, hung from the loop in the air.
 			var ahead := _head - _hand()
 			ahead.y = 0.0
 			_flip = -1.0 if ahead.cross(Vector3.UP).dot(p[0] - p[N - 1]) > 0.0 else 1.0
+			# The open loop points the way the cable behind it pulls, and lies flat again as it drops over.
+			var pulls := (_head - p[N / 2 - MID - 4]).normalized()
+			pulls = pulls.lerp(ahead.normalized(), maxf(0.25, smoothstep(0.7, 1.0, along_way)))
+			nose = (nose.lerp(pulls, 1.0 - exp(-dt * 16.0)) if nose != Vector3.ZERO else ahead).normalized()
 			action = "bite"
 			hooked = true
 			_wave(dt, along_way)
 			super(dt)
 			action = "fly"
 			hooked = false
+			nose = nose if along_way < 1.0 else Vector3.ZERO
 			_heavy()
 			return
+		nose = Vector3.ZERO
 		if action == "bite" and t < feel.latch * 0.4 and p.size() == N:
 			_wave(dt, 1.0 + 0.5 * t / (feel.latch * 0.4)) # the last of it breaks over the loop
 		if _twang > 0.0 and p.size() == N:
@@ -308,6 +328,8 @@ func _line(dt: float) -> void:
 		for i in N:
 			p[i] = stiff(i)
 	was = p.duplicate()
+	whippy = 0.08 # club.gd already has the far end come along late
+	_hangs(skel.global_transform * _H, dt)
 	p = swinging.lay(self, dt)
 	for i in N:
 		v[i] = (p[i] - was[i]) / maxf(dt, 0.001)
@@ -326,8 +348,8 @@ func _wave(dt: float, at: float) -> void:
 	for i in range(3, N - 3):
 		var u := clampf((p[i] - p[0]).dot(z) / far, 0.0, 1.0)
 		var d := _roll(u, at) - (_roll(u, _rolled) if _rolled >= 0.0 and _rolled <= at else Vector2.ZERO)
-		p[i] += (x * d.x * 0.85 + Vector3.UP * d.y) * big
-		v[i] += (x * d.x * 0.85 + Vector3.UP * d.y) * big / maxf(dt, 0.004) * 0.25
+		p[i] += (x * d.x * 0.3 + Vector3.UP * d.y * 1.15) * big
+		v[i] += (x * d.x * 0.3 + Vector3.UP * d.y * 1.15) * big / maxf(dt, 0.004) * 0.25
 	_rolled = at
 
 # Cable this thick cannot fold into a zigzag: each bit pulls its neighbours smooth.

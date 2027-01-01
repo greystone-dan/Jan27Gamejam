@@ -17,9 +17,9 @@ const SIDE := 20.0 # a pull shorter than this, in pixels, is a tap
 #   surge: how much winding in comes in heaves. ramp: seconds to get going. haul: how fast, against the slider.
 #   go: it winds in by itself.
 const FEELS := [
-	{"name": "HEAVY", "about": "LATCHES, THEN HOLD E TO REEL IN", "time": 1.0, "fall": 24.0, "wind": 0.3, "wave": 0.85, "latch": 0.5, "brace": 0.22, "surge": 1.0, "ramp": 0.6, "haul": 0.85, "go": false},
-	{"name": "SNAP", "about": "FAST   REELS IN BY ITSELF", "time": 0.5, "fall": 16.0, "wind": 0.07, "wave": 0.4, "latch": 0.12, "brace": 0.0, "surge": 0.0, "ramp": 0.12, "haul": 1.0, "go": true},
-	{"name": "HEAVY AUTO", "about": "LATCHES, THEN REELS IN BY ITSELF", "time": 1.0, "fall": 24.0, "wind": 0.3, "wave": 0.85, "latch": 0.5, "brace": 0.22, "surge": 1.0, "ramp": 0.6, "haul": 0.85, "go": true},
+	{"name": "HEAVY", "about": "LATCHES, THEN HOLD E TO REEL IN", "time": 1.0, "fall": 24.0, "wind": 0.45, "wave": 0.85, "latch": 0.5, "brace": 0.22, "surge": 1.0, "ramp": 0.6, "haul": 0.85, "go": false},
+	{"name": "SNAP", "about": "FAST   REELS IN BY ITSELF", "time": 0.5, "fall": 16.0, "wind": 0.14, "wave": 0.4, "latch": 0.12, "brace": 0.0, "surge": 0.0, "ramp": 0.12, "haul": 1.0, "go": true},
+	{"name": "HEAVY AUTO", "about": "LATCHES, THEN REELS IN BY ITSELF", "time": 1.0, "fall": 24.0, "wind": 0.45, "wave": 0.85, "latch": 0.5, "brace": 0.22, "surge": 1.0, "ramp": 0.6, "haul": 0.85, "go": true},
 ]
 const OVER := 0.45               # it comes down from this far above what it is meant for
 var game: Node
