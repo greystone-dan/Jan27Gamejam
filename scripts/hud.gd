@@ -88,7 +88,7 @@ func _build_title() -> void:
 		for i in 2:
 			var l := _text(keys, row[i], 30, AMBER if i == 0 else Color(0.88, 0.9, 0.9))
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if i == 0 else HORIZONTAL_ALIGNMENT_LEFT
-	_text(box, "More: G power down the cable     Z lock it tight     1 2 or roll the wheel to swap gun     Q E lean while shooting     Tab sandbox panel     L graphics\nO camera     N next room     Esc pause     F and E also club and throw\nGamepad: RT shoot, LT aim, RB club, LB cable (right stick sets the throw), A jump, B dash, X reload, Y swap, right stick press cover, D-pad down reel, up power", 22, GREY)
+	_text(box, "More: G power down the cable     Z lock it tight     1 2 or roll the wheel to swap gun     Q E lean while shooting     Tab sandbox panel     L graphics\nO camera     N next room     Esc pause     P video tape look     F and E also club and throw\nGamepad: RT shoot, LT aim, RB club, LB cable (right stick sets the throw), A jump, B dash, X reload, Y swap, right stick press cover, D-pad down reel, up power", 22, GREY)
 
 # Where to begin.
 func _menu(box: Node) -> void:

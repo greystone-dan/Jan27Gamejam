@@ -198,6 +198,7 @@ func apply_graphics() -> void:
 		if n is Node3D and n != level.room.winch:
 			n.visible = not plain
 	level.room.plain = plain
+	vhs.spare(plain)
 	hud.screen_rect.visible = not plain
 	env.adjustment_enabled = not plain
 	# On a sharp phone screen the 3D picture is drawn smaller and stretched.

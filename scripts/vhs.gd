@@ -18,6 +18,8 @@ const BASE := {"soft": 2.2, "bleed": 7.0, "wobble": 1.0, "tracking": 0.45, "grai
 	"lift": 0.055, "lift_tint": Color(0.4, 0.45, 0.6), "tint": Color(1.02, 1.0, 0.96), "saturation": 0.85, "vignette": 0.35}
 
 var look := 1
+# Bare graphics are for phones: no tape there until someone asks for it with P.
+var spared := false
 var _paint := ShaderMaterial.new()
 var _stamp := Label.new()
 var _flash := Label.new()
@@ -42,7 +44,7 @@ func _ready() -> void:
 	_stamp.offset_top = -40.0
 	_stamp.offset_bottom = -40.0
 	_stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_flash.position = Vector2(40, 110)
+	_flash.position = Vector2(40, 160)
 	# A fresh copy of the screen, so the tape goes over the monitor effect under it.
 	var copy := BackBufferCopy.new()
 	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
@@ -58,7 +60,12 @@ func _ready() -> void:
 		look = clampi(saved.get_value("tape", "look", look), 0, LOOKS.size() - 1)
 	_show()
 
+func spare(on: bool) -> void:
+	spared = on
+	_show()
+
 func next() -> void:
+	spared = false
 	look = (look + 1) % LOOKS.size()
 	var saved := ConfigFile.new()
 	saved.set_value("tape", "look", look)
@@ -74,11 +81,12 @@ func repaints_room() -> bool:
 	return LOOKS[look].get("room", false)
 
 func _show() -> void:
-	visible = look > 0
+	var on := look > 0 and not spared
+	visible = on
 	for child in get_children():
 		if child is ColorRect or child is BackBufferCopy:
-			child.visible = look > 0
-	_stamp.visible = look > 0
+			child.visible = on
+	_stamp.visible = on
 	for key: String in BASE:
 		_paint.set_shader_parameter(key, LOOKS[look].get(key, BASE[key]))
 
@@ -86,7 +94,8 @@ func _process(delta: float) -> void:
 	_clock += delta
 	var s := int(_clock) + 7 * 60
 	_stamp.text = "PLAY ▶\nAM 3:%02d:%02d\nJAN. 01 2027" % [s / 60 % 60, s % 60]
+	_stamp.visible = look > 0 and not spared and get_parent().mode != "title"
 	_flash_left -= delta
 	_flash.visible = _flash_left > 0.0
-	if look == 0 and _flash_left <= 0.0:
+	if (look == 0 or spared) and _flash_left <= 0.0:
 		visible = false
