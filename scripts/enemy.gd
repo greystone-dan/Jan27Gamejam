@@ -43,6 +43,9 @@ var spot := Vector2.ZERO
 var burst := 0
 var upper: Node3D
 var flanker := false
+# Damage taken while ducked: bullets are coming through the cover.
+var rattled := 0.0
+var avoid := -1
 # Practice targets: where they stand, how far they have been knocked, and damage taken.
 var home := Vector2.ZERO
 var start := Vector2.ZERO
@@ -132,13 +135,15 @@ func _find_cover(game: Node) -> void:
 	var best_score := INF
 	var threat: Vector2 = game.player.pos2
 	for i in level.walls.size():
-		if not level.low[i] or taken.has(i) or i == cover:
+		if not level.low[i] or taken.has(i) or i == cover or i == avoid:
 			continue
 		var at: Vector2 = level.cover_spot(i, threat, radius)
 		var range_ := at.distance_to(threat)
 		if range_ < 5.5 or range_ > 15.0 or level.resolve(at, radius).distance_to(at) > 0.1:
 			continue
 		var score := pos2.distance_to(at) + absf(range_ - 9.0) * 0.6 + randf() * 3.0
+		# Wood stops less than it seems to.
+		score += {"wood": 2.5, "metal": -1.0}.get(level.kind_of(i), 0.0)
 		# A flanker hunts for an angle your cover does not block.
 		if flanker and level.ray(at, threat, level.near_cover(at)) > 1.0:
 			score -= 6.0
@@ -154,6 +159,17 @@ func _find_cover(game: Node) -> void:
 func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 	var want := Vector2.ZERO
 	crouched = false
+	if cover >= 0:
+		var level: Node = game.level
+		var lost: bool = not level.shelters(cover, spot if state == "move" else pos2, radius + 0.7)
+		if lost or rattled > 14.0:
+			# The cover broke, or bullets come through it: run for another.
+			avoid = cover
+			rattled = 0.0
+			cover = -1
+			eye_mat.emission_energy_multiplier = 3.0
+			state = "move"
+			_find_cover(game)
 	match state:
 		"move":
 			if cover < 0:
@@ -317,6 +333,8 @@ func damage(amount: float, dir: Vector2, force: float) -> bool:
 		hit_flash = 0.07
 		push += dir * force / mass * 1.5
 		return false
+	if crouched:
+		rattled += amount
 	hp -= amount / (1.0 if type == "barrel" else float(T.v.enemy_health))
 	hit_flash = 0.07
 	push += dir * force / mass
@@ -416,6 +434,11 @@ func think(delta: float, game: Node) -> void:
 			elif timer <= 0.0:
 				state = "move"
 				cooldown = 2.4
+			if state == "charge":
+				# Nothing but metal stops it.
+				var ahead := vel.normalized()
+				game.level.smash(pos2, radius + 0.35, ["wood", "glass"], 1000.0, ahead)
+				game.level.smash(pos2, radius + 0.35, ["concrete"], 900.0 * delta, ahead)
 			if dist < radius + 0.65:
 				game.hurt_player(22.0 if state == "charge" else 12.0, dir)
 

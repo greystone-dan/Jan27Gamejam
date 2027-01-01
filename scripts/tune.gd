@@ -70,6 +70,16 @@ const GROUPS := [
 		["pop_hold", 0.14, "Stay up after firing (seconds)", 0.0, 1.0, 0.02],
 		["blind_spread", 3.5, "Blind fire extra spread", 0.0, 10.0, 0.5],
 	]],
+	["Materials", [
+		["pierce", 1.0, "Bullets go through wood and glass", 0.0, 1.8, 0.05],
+		["ricochet", 1.0, "Ricochets off metal", 0.0, 3.0, 0.1],
+		["tough_concrete", 1.0, "Concrete toughness", 0.1, 6.0, 0.1],
+		["tough_wood", 1.0, "Wood toughness", 0.1, 6.0, 0.1],
+		["tough_glass", 1.0, "Glass toughness", 0.1, 10.0, 0.1],
+		["tough_metal", 1.0, "Metal toughness", 0.1, 4.0, 0.1],
+		["blast_cover", 1.0, "Explosions against cover", 0.0, 4.0, 0.1],
+		["debris", 1.0, "Amount of debris", 0.0, 3.0, 0.1],
+	]],
 	["Enemies", [
 		["enemy_health", 1.0, "Health", 0.2, 5.0, 0.1],
 		["enemy_damage", 1.0, "Damage to you", 0.0, 5.0, 0.1],

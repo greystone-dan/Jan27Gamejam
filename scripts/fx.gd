@@ -76,6 +76,13 @@ func gibs(pos: Vector3, dir: Vector3, color: Color, count: int, speed := 7.0) ->
 		var d := Vector3(randf_range(-1, 1), randf_range(0.2, 1.4), randf_range(-1, 1)) + dir * 0.9
 		_add(chunks, pos, d * speed * randf_range(0.3, 1.0), randf_range(1.2, 3.0), randf_range(0.7, 2.0), color * randf_range(0.7, 1.2), 22.0, 0.6)
 
+# Bits of a broken material. stretch makes splinters and shards.
+func debris(pos: Vector3, dir: Vector3, color: Color, count: int, speed: float, size: float, stretch := 1.0) -> void:
+	for i in roundi(count * float(T.v.debris)):
+		var d := Vector3(randf_range(-1, 1), randf_range(0.1, 1.1), randf_range(-1, 1)) + dir * 0.8
+		var from := pos + Vector3(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2), randf_range(-0.2, 0.2))
+		_add(chunks, from, d * speed * randf_range(0.2, 1.0), randf_range(1.5, 4.5), size * randf_range(0.3, 1.0), color * randf_range(0.65, 1.1), 20.0, 0.8, stretch)
+
 func shell(pos: Vector3, dir: Vector3, big := false) -> void:
 	var color := Color(0.8, 0.15, 0.08) if big else Color(0.95, 0.68, 0.22)
 	var vel := dir * randf_range(2.0, 4.0) + Vector3.UP * randf_range(2.5, 4.5)

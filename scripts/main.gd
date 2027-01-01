@@ -7,6 +7,7 @@ const Player := preload("res://scripts/player.gd")
 const Enemy := preload("res://scripts/enemy.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Sfx := preload("res://scripts/sfx.gd")
+const Cover := preload("res://scripts/cover.gd")
 const Hud := preload("res://scripts/hud.gd")
 
 const CAM_OFFSET := Vector3(0, 14.2, 8.8)
@@ -49,6 +50,8 @@ var endless_ammo := false
 var slow := false
 var waves_on := false
 var panel_open := true
+# What B puts down.
+var material := "concrete"
 var panel_tab := 0
 # A press that began on the panel never fires the gun.
 var held_by_panel := false
@@ -141,12 +144,12 @@ func _start() -> void:
 	kick_vel = Vector2.ZERO
 	world = Node3D.new()
 	add_child(world)
-	level = Level.new()
-	world.add_child(level)
 	fx = Fx.new()
 	fx.sfx = sfx
 	world.add_child(fx)
+	level = Level.new()
 	level.fx = fx
+	world.add_child(level)
 	player = Player.new()
 	player.game = self
 	world.add_child(player)
@@ -225,18 +228,49 @@ func toggle(what: String) -> void:
 
 # From the panel: somewhere near that you can see, clear of the panel and of you.
 func spawn_near(type: String) -> void:
+	spawn_at(type, _near_spot(1.0))
+
+func _near_spot(gap: float) -> Vector2:
 	var view := get_viewport().get_visible_rect().grow(-90.0)
 	var at := _spawn_point()
 	for i in 80:
 		var p: Vector2 = player.pos2 + Vector2.from_angle(randf() * TAU) * randf_range(4.0, 11.0)
 		var on_screen := camera.unproject_position(Vector3(p.x, 0.5, p.y))
-		if view.has_point(on_screen) and not (hud.panel.visible and hud.panel.get_global_rect().grow(40.0).has_point(on_screen)) and _clear(p):
+		if view.has_point(on_screen) and not (hud.panel.visible and hud.panel.get_global_rect().grow(40.0).has_point(on_screen)) and _clear(p, gap):
 			at = p
 			break
-	spawn_at(type, at)
+	return at
 
-func _clear(p: Vector2) -> bool:
-	if level.resolve(p, 1.0).distance_to(p) > 0.05:
+# Put down a piece of cover, across the way you are facing.
+func build_at(kind: String, at: Vector2) -> void:
+	material = kind
+	if level.covers.size() >= 50:
+		hud.say("Too much cover. Restart the room first", 1.5)
+		return
+	var size: Vector2 = level.size_for(kind, at - player.pos2)
+	var room := Level.HALF - size / 2 - Vector2(0.2, 0.2)
+	at = at.clamp(-room, room)
+	var area := Rect2(at - size / 2, size)
+	if area.grow(Player.RADIUS).has_point(player.pos2):
+		return
+	for w in level.walls:
+		if w.intersects(area):
+			hud.say("Something is in the way", 0.9)
+			return
+	level.add_cover(kind, at, size)
+	fx.smoke(Vector3(at.x, 0.3, at.y), 2.0, 0.6)
+	sfx.play("clank", -6.0, 0.5)
+
+func build_near(kind: String) -> void:
+	build_at(kind, _near_spot(1.9))
+
+func build_at_cursor() -> void:
+	var at: Variant = _ground_at_cursor()
+	if at != null:
+		build_at(material, at)
+
+func _clear(p: Vector2, gap := 1.0) -> bool:
+	if level.resolve(p, gap).distance_to(p) > 0.05:
 		return false
 	for e in enemies:
 		if e.pos2.distance_to(p) < e.radius + 0.9:
@@ -248,12 +282,18 @@ func spawn_at_cursor(type: String) -> void:
 	if hud.over_panel():
 		spawn_near(type)
 		return
+	var at: Variant = _ground_at_cursor()
+	if at != null:
+		spawn_at(type, level.resolve(at, 1.0))
+
+func _ground_at_cursor() -> Variant:
 	var on := crosshair()
 	var from := camera.project_ray_origin(on)
 	var dir := camera.project_ray_normal(on)
 	if dir.y < -0.01:
 		var hit := from + dir * (-from.y / dir.y)
-		spawn_at(type, level.resolve(Vector2(hit.x, hit.z), 1.0))
+		return Vector2(hit.x, hit.z)
+	return null
 
 func spawn_at(type: String, at: Vector2) -> void:
 	if enemies.size() >= 60:
@@ -300,6 +340,10 @@ func _input(event: InputEvent) -> void:
 	if mode == "play":
 		if key >= KEY_3 and key <= KEY_9:
 			spawn_at_cursor(SPAWNS[key - KEY_3][0])
+		elif key == KEY_B:
+			build_at_cursor()
+		elif key == KEY_M:
+			level.mend()
 		elif key == KEY_BACKSPACE:
 			clear_all()
 		elif key == KEY_F:
@@ -387,7 +431,76 @@ func bullet(from: Vector2, dir: Vector2, speed: float, dmg: float, force: float,
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.rotation.y = atan2(-dir.x, -dir.y)
 	n.visible = false
-	bullets.append({"skip": level.near_cover(player.pos2), "n": n, "p": from, "d": dir, "s": speed, "dmg": dmg, "f": force, "life": life, "gone": 0.0, "pellet": pellet})
+	bullets.append({"skip": level.near_cover(player.pos2), "n": n, "p": from, "d": dir, "s": speed, "dmg": dmg, "f": force, "life": life, "gone": 0.0, "pellet": pellet, "full": dmg})
+
+# Carry a shot forward, through or off whatever it meets.
+# find(from, to) gives {"t", "who"} for the nearest body in the way, or {}.
+# Returns {} while it is still flying, {"who", "at"} on a body, or {"at"} where it stopped.
+func _fly(b: Dictionary, delta: float, skip: Array, find: Callable) -> Dictionary:
+	var left: float = b.s * delta
+	for n in 8:
+		var from: Vector2 = b.p
+		var to: Vector2 = from + b.d * left
+		var wall: Dictionary = level.strike(from, to, skip)
+		var body: Dictionary = find.call(from, to)
+		if not body.is_empty() and (wall.is_empty() or body.t <= wall.t):
+			b.p = from.lerp(to, body.t)
+			b.gone += from.distance_to(b.p)
+			return {"who": body.who, "at": b.p}
+		if wall.is_empty():
+			b.p = to
+			b.gone += left
+			return {}
+		var at: Vector2 = from.lerp(to, wall.t)
+		var gone: float = from.distance_to(at)
+		b.gone += gone
+		b.p = at
+		left = maxf(0.0, left - gone)
+		var kind: String = level.kind_of(wall.i)
+		var k: Dictionary = Cover.KINDS[kind]
+		_wall_effect(kind, at, b.d, wall.n, b.get("pellet", false))
+		level.damage(wall.i, at, b.dmg, b.d, wall.n)
+		var through: float = clampf(k.pass * float(T.v.pierce), 0.0, 1.0)
+		var angle := rad_to_deg(asin(clampf(-b.d.dot(wall.n), 0.0, 1.0)))
+		if wall.i >= 0 and through > 0.0 and b.dmg * through > b.full * 0.15:
+			b.dmg *= through
+			b.p = wall.out + b.d * 0.02
+			left = maxf(0.0, left - at.distance_to(wall.out))
+		elif angle < float(k.bounce) * float(T.v.ricochet):
+			b.d = b.d.bounce(wall.n).rotated(randf_range(-0.07, 0.07))
+			if b.d.dot(wall.n) < 0.05:
+				b.d = (b.d + wall.n * 0.1).normalized()
+			b.dmg *= 0.65
+			b.p = at + wall.n * 0.03
+			b.gone = 0.0
+			b.n.rotation.y = atan2(-b.d.x, -b.d.y)
+			sfx.play("ping", -9.0, 1.0, 0.25, 40)
+			fx.spray(Vector3(at.x, Player.GUN_Y, at.y), Vector3(b.d.x, 0.1, b.d.y), Color(1.0, 0.85, 0.5), 12, 17.0, 0.25, 0.3)
+		else:
+			return {"at": at}
+	return {"at": b.p}
+
+func _wall_effect(kind: String, at2: Vector2, dir: Vector2, normal: Vector2, pellet: bool) -> void:
+	var at := Vector3(at2.x, Player.GUN_Y, at2.y)
+	var back := Vector3(normal.x, 0.25, normal.y)
+	var few := 0.4 if pellet else 1.0
+	var k: Dictionary = Cover.KINDS[kind]
+	match kind:
+		"metal":
+			fx.impact(at, back, not pellet)
+			fx.spray(at, back, Color(1.0, 0.9, 0.7), int(10 * few), 17.0, 0.8, 0.25)
+		"concrete":
+			fx.spray(at, back, Color(1.0, 0.65, 0.3), int(7 * few), 10.0, 0.9, 0.2)
+			fx.debris(at, back, k.debris, int(5 * few), 4.5, 0.6)
+			if not pellet or randf() < 0.3:
+				fx.smoke(at + back * 0.2, 0.7, 1.1, Color(0.42, 0.41, 0.39, 0.4))
+		"wood":
+			fx.debris(at, back, k.debris, int(5 * few), 5.0, 0.55, 5.0)
+			if not pellet or randf() < 0.3:
+				fx.smoke(at + back * 0.2, 0.45, 0.7, Color(0.4, 0.29, 0.18, 0.3))
+		"glass":
+			fx.debris(at, Vector3(dir.x, 0.1, dir.y), k.debris, int(5 * few), 4.0, 0.35, 2.0)
+	sfx.play(k.sound, -9.0, 1.0, 0.15, 40)
 
 func _move_bullets(delta: float) -> void:
 	# Cover beside anything standing tall does not protect it.
@@ -397,43 +510,38 @@ func _move_bullets(delta: float) -> void:
 			open.append_array(level.near_cover(e.pos2))
 	for i in range(bullets.size() - 1, -1, -1):
 		var b: Dictionary = bullets[i]
-		var from: Vector2 = b.p
-		var to: Vector2 = from + b.d * b.s * delta
-		var wall: float = level.ray(from, to, b.skip + open)
-		var best := wall
-		var target: Node = null
-		for e in enemies:
-			if e.born > 0.2:
-				continue
-			var close := Geometry2D.get_closest_point_to_segment(e.pos2, from, to)
-			if close.distance_to(e.pos2) < e.radius + 0.12:
-				var t := from.distance_to(close) / maxf(from.distance_to(to), 0.001)
-				if t < best:
-					best = t
-					target = e
 		b.life -= delta
-		var hit := best <= 1.0
-		var end: Vector2 = from.lerp(to, best) if hit else to
-		b.gone += from.distance_to(end)
-		b.p = end
+		var hit := _fly(b, delta, b.skip + open, _enemy_between)
+		var end: Vector2 = b.p
 		var n: MeshInstance3D = b.n
 		var length := minf(b.gone, 0.5 if b.pellet else float(T.v.tracer_length))
 		n.visible = b.gone > 1.2
 		n.position = Vector3(end.x - b.d.x * length * 0.5, Player.GUN_Y, end.y - b.d.y * length * 0.5)
 		var thick := float(T.v.tracer_width)
 		n.scale = Vector3((0.8 if b.pellet else 1.0) * thick, thick, maxf(length, 0.05))
-		if hit:
-			var at := Vector3(end.x, Player.GUN_Y, end.y)
-			var back := Vector3(-b.d.x, 0.2, -b.d.y)
-			if target:
-				_hit_enemy(target, b, at)
-			else:
-				fx.impact(at, back, not b.pellet)
-				if not b.pellet:
-					sfx.play("hit", -14.0, 0.6, 0.15, 50)
-		if hit or b.life <= 0.0:
+		if hit.has("who"):
+			_hit_enemy(hit.who, b, Vector3(end.x, Player.GUN_Y, end.y))
+		if not hit.is_empty() or b.life <= 0.0:
 			n.queue_free()
 			bullets.remove_at(i)
+
+func _enemy_between(from: Vector2, to: Vector2) -> Dictionary:
+	var best := {}
+	for e in enemies:
+		if e.born > 0.2:
+			continue
+		var close := Geometry2D.get_closest_point_to_segment(e.pos2, from, to)
+		if close.distance_to(e.pos2) < e.radius + 0.12:
+			var t := from.distance_to(close) / maxf(from.distance_to(to), 0.001)
+			if best.is_empty() or t < best.t:
+				best = {"t": t, "who": e}
+	return best
+
+func _player_between(from: Vector2, to: Vector2) -> Dictionary:
+	var close := Geometry2D.get_closest_point_to_segment(player.hit_point(), from, to)
+	if player.invuln <= 0.0 and close.distance_to(player.hit_point()) < player.hit_radius() + 0.1:
+		return {"t": from.distance_to(close) / maxf(from.distance_to(to), 0.001), "who": player}
+	return {}
 
 func _hit_enemy(e: Node, b: Dictionary, at: Vector3) -> void:
 	var dir: Vector2 = b.d
@@ -500,6 +608,7 @@ func _blast(at: Vector3, radius: float, dmg: float, player_dmg: float) -> void:
 	camera_kick(Vector2.ZERO, 0.6)
 	_freeze(70)
 	var centre := Vector2(at.x, at.z)
+	level.blast(centre, radius, dmg)
 	for e in enemies.duplicate():
 		var to: Vector2 = e.pos2 - centre
 		if not e.dead and to.length() < radius + e.radius:
@@ -514,7 +623,7 @@ func enemy_shot(from: Vector2, dir: Vector2, skip: Array = []) -> void:
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.rotation.y = atan2(-dir.x, -dir.y)
 	n.scale = Vector3(1.6, 1.6, 1.3)
-	bolts.append({"skip": skip, "n": n, "p": from, "v": dir * float(T.v.enemy_bullet), "life": 2.0})
+	bolts.append({"skip": skip, "n": n, "p": from, "d": dir, "s": float(T.v.enemy_bullet), "dmg": 8.0, "full": 8.0, "gone": 0.0, "life": 2.0})
 	fx.muzzle(n.position, Vector3(dir.x, 0, dir.y), false, Color(1.0, 0.25, 0.15))
 	fx.light(n.position, Color(1.0, 0.3, 0.2), 2.5, 5.0, 0.08)
 	sfx.play("enemy_shot", -6.0, 1.0, 0.1)
@@ -522,18 +631,14 @@ func enemy_shot(from: Vector2, dir: Vector2, skip: Array = []) -> void:
 func _move_bolts(delta: float) -> void:
 	for i in range(bolts.size() - 1, -1, -1):
 		var b: Dictionary = bolts[i]
-		var from: Vector2 = b.p
-		var to: Vector2 = from + b.v * delta
 		b.life -= delta
-		b.p = to
-		b.n.position = Vector3(to.x, Player.GUN_Y, to.y)
-		var gone: bool = b.life <= 0.0 or level.ray(from, to, b.skip + ([] if player.crouched else level.near_cover(player.pos2))) <= 1.0
-		var close := Geometry2D.get_closest_point_to_segment(player.hit_point(), from, to)
-		if close.distance_to(player.hit_point()) < player.hit_radius() + 0.1 and player.invuln <= 0.0:
-			hurt_player(8.0, b.v.normalized())
-			gone = true
-		if gone:
-			fx.spray(b.n.position, Vector3(-b.v.x, 0, -b.v.y).normalized(), Color(1.0, 0.55, 0.2), 12, 11.0, 1.0, 0.3)
+		var over: Array = [] if player.crouched else level.near_cover(player.pos2)
+		var hit := _fly(b, delta, b.skip + over, _player_between)
+		b.n.position = Vector3(b.p.x, Player.GUN_Y, b.p.y)
+		if hit.has("who"):
+			hurt_player(b.dmg, b.d)
+		if not hit.is_empty() or b.life <= 0.0:
+			fx.spray(b.n.position, Vector3(-b.d.x, 0, -b.d.y), Color(1.0, 0.55, 0.2), 8, 11.0, 1.0, 0.3)
 			fx.flash(b.n.position, Color(1.0, 0.5, 0.25), 0.6, 0.08)
 			b.n.queue_free()
 			bolts.remove_at(i)

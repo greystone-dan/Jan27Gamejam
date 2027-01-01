@@ -17,4 +17,5 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Guns rebuilt with real parts, star muzzle flash, thin tracers, layered gunshot sounds; enemy fire is fast tracer rounds.
 - Turned the demo into a sandbox: spawn any enemy, practice dummies that show damage, freeze, slow motion, cannot die, endless ammo; waves are now a switch.
 - The Tab panel has about 80 sliders in groups (guns, recoil, movement, aim and lean, cover, enemies, look), four feel presets, three save slots and undo. Settings are kept between runs.
-- Next: cover made of glass, wood, concrete and metal that breaks.
+- Cover is now concrete, wood, glass or metal and breaks where it is hit: concrete crumbles, bullets go through wood and glass, metal throws ricochets. Explosions, enemy fire and charging brutes break it too, and gunners run when their cover goes.
+- Next: an animated body for the player, then flesh enemies from Daniel's sketch.

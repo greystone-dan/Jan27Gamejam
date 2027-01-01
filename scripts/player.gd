@@ -196,6 +196,8 @@ func control(delta: float, input: Dictionary) -> void:
 	if dash_time > 0.0:
 		dash_time -= delta
 		vel = dash_dir * float(T.v.dash_speed)
+		# Dash straight through a window.
+		game.level.smash(pos2, RADIUS + 0.45, ["glass"], 1000.0, dash_dir)
 		game.fx.spray(position + Vector3(0, 0.4, 0), Vector3(-dash_dir.x, 0.1, -dash_dir.y), Color(0.3, 0.8, 1.0), 2, 5.0, 0.4, 0.2)
 		if dash_time <= 0.0:
 			vel = dash_dir * float(T.v.move_speed)
@@ -349,6 +351,8 @@ func _auto_cover(delta: float, move: Vector2) -> void:
 		return
 	var level: Node = game.level
 	for i in level.walls.size():
+		if level.is_glass(i):
+			continue
 		for face in level.faces(i, RADIUS):
 			var near: Vector2 = Geometry2D.get_closest_point_to_segment(pos2, face.a, face.b)
 			if near.distance_to(pos2) < 0.25 and move.normalized().dot(-face.n) > 0.85:
@@ -364,9 +368,27 @@ func _face_limits() -> Dictionary:
 	var tangent := Vector2(absf(cover_normal.y), absf(cover_normal.x))
 	return {"t": tangent, "offset": (anchor - w.get_center()).dot(tangent), "half": tangent.dot(w.size) / 2.0}
 
+# Cover can be shot away. Shuffle along to what is left, or lose it.
+func _keep_cover() -> bool:
+	var level: Node = game.level
+	if level.shelters(cover, anchor, RADIUS + 0.3):
+		return true
+	for i in level.walls.size():
+		if level.shelters(i, anchor, RADIUS + 0.9) and not level.is_glass(i):
+			for face in level.faces(i, RADIUS):
+				if face.n == cover_normal:
+					cover = i
+					anchor = Geometry2D.get_closest_point_to_segment(anchor, face.a, face.b)
+					return true
+	_leave_cover()
+	game.hud.say("COVER GONE", 0.9)
+	return false
+
 # Slide along the cover, round its corners, and pull away from it to leave.
 func _move_in_cover(delta: float, move: Vector2) -> void:
 	var level: Node = game.level
+	if not _keep_cover():
+		return
 	if held == Vector2.ZERO and move.dot(cover_normal) > 0.7:
 		away_time += delta
 		if away_time > float(T.v.cover_leave):

@@ -62,12 +62,12 @@ func _build_title() -> void:
 	title.add_child(box)
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
 	_text(box, "cover shooter sandbox", 30, Color(0.6, 0.7, 0.72))
-	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      C crouch\nIn cover, fire without aiming to shoot blind\nSpace take cover (hold a direction to jump to the next)      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      3 to 9 place an enemy at the crosshair      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, B crouch, D-pad lean, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
+	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      C crouch\nIn cover, fire without aiming to shoot blind\nSpace take cover (hold a direction to jump to the next)      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      3 to 9 place an enemy at the crosshair      B place cover      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, B crouch, D-pad lean, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
 	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
 
 func _build_panel() -> void:
 	panel = PanelContainer.new()
-	panel.position = Vector2(24, 104)
+	panel.position = Vector2(24, 92)
 	panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0)
 	panel.visible = false
 	var style := StyleBoxFlat.new()
@@ -82,7 +82,7 @@ func _build_panel() -> void:
 	panel.add_child(box)
 	_text(box, "SANDBOX   (Tab to close)", 24, CYAN)
 
-	var tabs := _grid(box, 4)
+	var tabs := _grid(box, 5)
 	var pages: Array[Control] = []
 	var heads: Array[Button] = []
 	var one_lit := ButtonGroup.new()
@@ -94,7 +94,7 @@ func _build_panel() -> void:
 		heads[i].button_group = one_lit
 	var holder := VBoxContainer.new()
 	# Tall enough for the longest page, so the buttons below stay put.
-	holder.custom_minimum_size.y = 500
+	holder.custom_minimum_size.y = 512
 	box.add_child(holder)
 	pages.append(_sandbox_page(holder))
 	for group in T.GROUPS:
@@ -175,7 +175,7 @@ func _show_tab(at: int, pages: Array[Control], heads: Array[Button]) -> void:
 
 func _sandbox_page(parent: Node) -> Control:
 	var page := VBoxContainer.new()
-	page.add_theme_constant_override("separation", 10)
+	page.add_theme_constant_override("separation", 8)
 	parent.add_child(page)
 	_text(page, "Click to add one nearby, or press the key to place it at the crosshair", 18, GREY)
 	var spawns := _grid(page, 3)
@@ -188,13 +188,18 @@ func _sandbox_page(parent: Node) -> Control:
 	_button(spawns, "10 crawlers", func() -> void:
 		for i in 10:
 			game.spawn_near("crawler"))
+	_text(page, "Cover: click to add, B puts the last one at the crosshair", 18, GREY)
+	var kinds := _grid(page, 4)
+	for kind in game.Cover.KINDS:
+		_button(kinds, game.Cover.KINDS[kind].name, func() -> void: game.build_near(kind))
 	_text(page, "Switches", 18, GREY)
 	var flips := _grid(page, 2)
 	for row in SWITCHES:
 		switches[row[0]] = _button(flips, row[1], func() -> void: game.toggle(row[0]), true)
 	_text(page, "Clean up", 18, GREY)
 	var clean := _grid(page, 2)
-	_button(clean, "Clear everything  (Backspace)", func() -> void: game.clear_all())
+	_button(clean, "Clear enemies  (Backspace)", func() -> void: game.clear_all())
+	_button(clean, "Mend all cover  (M)", func() -> void: game.level.mend())
 	_button(clean, "Restart the room", func() -> void: game.rebuild())
 	return page
 

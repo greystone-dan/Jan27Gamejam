@@ -3,6 +3,7 @@ extends Node3D
 # Collision is flat: walls are rectangles on the ground plane.
 const B := preload("res://scripts/build.gd")
 const T := preload("res://scripts/tune.gd")
+const Cover := preload("res://scripts/cover.gd")
 const HALF := Vector2(19.0, 14.0)
 
 # How close to a low wall you must be to lean over it.
@@ -10,6 +11,11 @@ const REACH := 1.25
 
 var walls: Array[Rect2] = []
 var low: Array[bool] = []
+# The breakable cover each rectangle belongs to, or null for a pillar.
+var owners: Array = []
+var covers: Array = []
+# Where the rectangle of a destroyed piece goes: far enough away to never matter.
+const GONE := Rect2(900, 900, 0.01, 0.01)
 var broken: Array = []
 var fogs: Array = []
 var fx: Node3D
@@ -41,17 +47,19 @@ func _ready() -> void:
 
 	_pillar(Vector2(-9, -5))
 	_pillar(Vector2(9, 5))
-	# Waist-high cover: crouch behind it, shoot over it.
+	# Waist-high cover: crouch behind it, shoot over it. Each kind breaks in its own way.
 	for c in [
-		[Vector2(0, 3.2), Vector2(3.0, 0.7)], [Vector2(-4.5, -1), Vector2(0.7, 2.8)],
-		[Vector2(4.5, -0.5), Vector2(0.7, 2.8)], [Vector2(0, -5), Vector2(3.4, 0.7)],
-		[Vector2(5.5, -7.5), Vector2(2.6, 0.7)], [Vector2(-6, -8), Vector2(2.6, 0.7)],
-		[Vector2(-6, 6), Vector2(2.8, 0.7)], [Vector2(6.5, 7.5), Vector2(2.8, 0.7)],
-		[Vector2(11.5, -3), Vector2(0.7, 3.0)], [Vector2(-11.5, 1), Vector2(0.7, 3.2)],
-		[Vector2(-13, -7), Vector2(2.6, 0.7)], [Vector2(13.5, 9), Vector2(2.6, 0.7)],
-		[Vector2(0, 9.5), Vector2(2.6, 0.7)], [Vector2(-12.5, 8.5), Vector2(0.7, 2.6)],
-		[Vector2(14, -8), Vector2(0.7, 2.6)]]:
-		_cover(c[0], c[1])
+		["concrete", Vector2(0, 3.2), Vector2(3.0, 0.7)], ["wood", Vector2(-4.5, -1), Vector2(0.5, 2.72)],
+		["concrete", Vector2(4.5, -0.5), Vector2(0.7, 3.0)], ["metal", Vector2(0, -5), Vector2(3.0, 0.7)],
+		["wood", Vector2(5.5, -7.5), Vector2(2.72, 0.5)], ["concrete", Vector2(-6, -8), Vector2(2.5, 0.7)],
+		["metal", Vector2(-6, 6), Vector2(3.0, 0.7)], ["wood", Vector2(6.5, 7.5), Vector2(2.72, 0.5)],
+		["metal", Vector2(11.5, -3), Vector2(0.7, 3.0)], ["concrete", Vector2(-11.5, 1), Vector2(0.7, 3.0)],
+		["wood", Vector2(-13, -7), Vector2(2.72, 0.5)], ["concrete", Vector2(13.5, 9), Vector2(2.5, 0.7)],
+		["wood", Vector2(0, 9.5), Vector2(2.72, 0.5)], ["metal", Vector2(-12.5, 8.5), Vector2(0.7, 3.0)],
+		["concrete", Vector2(14, -8), Vector2(0.7, 2.5)],
+		["glass", Vector2(8.3, 1.2), Vector2(0.14, 3.0)], ["glass", Vector2(-3.2, -9.2), Vector2(3.0, 0.14)],
+		["glass", Vector2(-7.8, 2.2), Vector2(3.0, 0.14)]]:
+		add_cover(c[0], c[1], c[2])
 
 	# Pipes along the back wall.
 	var pipe := B.mat(Color(0.28, 0.2, 0.15), 0.7, 0.45)
@@ -113,20 +121,118 @@ func _pillar(at: Vector2) -> void:
 	B.box(self, Vector3(2.15, 0.14, 2.15), B.mat(Color(0.2, 0.12, 0.02), 0, 1, Color(1.0, 0.6, 0.1), 1.4), Vector3(at.x, 2.4, at.y))
 	walls.append(Rect2(at - Vector2(1, 1), Vector2(2, 2)))
 	low.append(false)
+	owners.append(null)
 
-func _cover(at: Vector2, size: Vector2) -> void:
-	var m := B.mat(Color(0.36, 0.35, 0.33), 0.3, 0.5)
-	var dark := B.mat(Color(0.14, 0.14, 0.16), 0.6, 0.35)
-	var mark := B.mat(Color(0.25, 0.14, 0.02), 0.0, 1.0, Color(1.0, 0.5, 0.08), 0.8)
-	B.box(self, Vector3(size.x, 1.05, size.y), m, Vector3(at.x, 0.55, at.y))
-	B.box(self, Vector3(size.x + 0.14, 0.18, size.y + 0.14), dark, Vector3(at.x, 1.08, at.y))
-	B.box(self, Vector3(size.x + 0.1, 0.2, size.y + 0.1), dark, Vector3(at.x, 0.1, at.y))
-	var wide := size.x > size.y
-	for side in [-1.0, 1.0]:
-		var end := Vector3((size.x / 2 - 0.25) * side, 0, 0) if wide else Vector3(0, 0, (size.y / 2 - 0.25) * side)
-		B.box(self, Vector3(0.14, 0.05, size.y + 0.16) if wide else Vector3(size.x + 0.16, 0.05, 0.14), mark, Vector3(at.x, 1.18, at.y) + end)
-	walls.append(Rect2(at - size / 2, size))
-	low.append(true)
+func add_cover(kind: String, at: Vector2, size: Vector2) -> void:
+	var c := Cover.new()
+	add_child(c)
+	c.fx = fx
+	c.setup(kind, at, size)
+	covers.append(c)
+	_match(c)
+
+# A piece of the given kind, standing across the direction you face.
+func size_for(kind: String, facing: Vector2) -> Vector2:
+	var k: Dictionary = Cover.KINDS[kind]
+	return Vector2(k.span, k.thick) if absf(facing.y) >= absf(facing.x) else Vector2(k.thick, k.span)
+
+func mend() -> void:
+	for c in covers:
+		c.build()
+		_match(c)
+
+# Give each unbroken run of a cover its own rectangle. A rectangle keeps its index while any
+# of it stands, because robots remember which one they are behind.
+func _match(c: Node) -> void:
+	var left: Array = c.runs().map(func(r: Array) -> Rect2: return c.rect(r))
+	var idle := []
+	for i in c.pieces:
+		var best := -1
+		var most := 0.0
+		for j in left.size():
+			var shared: float = left[j].intersection(walls[i]).get_area()
+			if shared > most:
+				most = shared
+				best = j
+		walls[i] = left.pop_at(best) if best >= 0 else GONE
+		if best < 0:
+			idle.append(i)
+	for i in idle:
+		if not left.is_empty():
+			walls[i] = left.pop_back()
+	for r in left:
+		c.pieces.append(walls.size())
+		walls.append(r)
+		low.append(c.data.low)
+		owners.append(c)
+
+func kind_of(i: int) -> String:
+	return owners[i].kind if i >= 0 and owners[i] else "concrete"
+
+func is_glass(i: int) -> bool:
+	return owners[i] != null and owners[i].kind == "glass"
+
+# Where a shot from a to b first meets something solid, glass included:
+# how far along, which wall (-1 for the edge of the room), the face, and where it comes out.
+func strike(a: Vector2, b: Vector2, skip: Array) -> Dictionary:
+	var best := {}
+	var d := b - a
+	var t := 2.0
+	for i in walls.size():
+		if skip.has(i):
+			continue
+		var k := _slab(a, d, walls[i])
+		if k <= 1.0 and k < t:
+			t = k
+			best = {"t": k, "i": i}
+	for axis in 2:
+		if absf(b[axis]) > HALF[axis] and absf(d[axis]) > 0.0001:
+			var k: float = (signf(d[axis]) * HALF[axis] - a[axis]) / d[axis]
+			if k < t:
+				t = k
+				best = {"t": maxf(k, 0.0), "i": -1, "n": Vector2(-signf(d.x), 0) if axis == 0 else Vector2(0, -signf(d.y))}
+	if best.is_empty() or best.i < 0:
+		return best
+	var w := walls[best.i]
+	var p := a + d * t
+	# The face is the side it is nearest to, facing the shot.
+	var gaps := [absf(p.x - w.position.x), absf(p.x - w.end.x), absf(p.y - w.position.y), absf(p.y - w.end.y)]
+	var normals := [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]
+	var least := INF
+	for j in 4:
+		if gaps[j] < least and normals[j].dot(d) < 0.0:
+			least = gaps[j]
+			best["n"] = normals[j]
+	if not best.has("n"):
+		best["n"] = -d.normalized()
+	var out := INF
+	for axis in 2:
+		if absf(d[axis]) > 0.00001:
+			out = minf(out, maxf((w.position[axis] - a[axis]) / d[axis], (w.end[axis] - a[axis]) / d[axis]))
+	best["out"] = a + d * out
+	return best
+
+func damage(i: int, at: Vector2, amount: float, dir: Vector2, normal: Vector2) -> void:
+	var c: Node = owners[i] if i >= 0 else null
+	if c and c.strike(at, amount, dir, normal):
+		_match(c)
+
+func blast(centre: Vector2, radius: float, amount: float) -> void:
+	for c in covers:
+		if c.blast(centre, radius, amount):
+			_match(c)
+
+# Something heavy running into cover of the given kinds.
+func smash(at: Vector2, r: float, kinds: Array, amount: float, dir: Vector2) -> void:
+	for i in walls.size():
+		if owners[i] and kinds.has(owners[i].kind):
+			var near := at.clamp(walls[i].position, walls[i].end)
+			if near.distance_to(at) < r and (near - at).dot(dir) > 0.0:
+				damage(i, near, amount, dir, -dir)
+
+# Is there still cover at i for someone standing at p?
+func shelters(i: int, p: Vector2, reach := 1.0) -> bool:
+	return i >= 0 and p.distance_to(p.clamp(walls[i].position, walls[i].end)) < reach
 
 func _growth(at: Vector2, size: float) -> void:
 	var flesh := B.mat(Color(0.4, 0.07, 0.08), 0.0, 0.35, Color(0.5, 0.03, 0.04), 0.5)
@@ -191,7 +297,8 @@ func ray(a: Vector2, b: Vector2, skip: Array = []) -> float:
 	var best := 2.0
 	var d := b - a
 	for i in walls.size():
-		if not skip.has(i):
+		# You can see, and shoot, through glass.
+		if not skip.has(i) and not is_glass(i):
 			best = minf(best, _slab(a, d, walls[i]))
 	if absf(b.x) > HALF.x and absf(d.x) > 0.0001:
 		best = minf(best, (signf(d.x) * HALF.x - a.x) / d.x)
@@ -244,7 +351,7 @@ func best_spot(from: Vector2, toward: Vector2, strict: bool, threats: Array, r: 
 	var best := {}
 	var best_score := INF
 	for i in walls.size():
-		if i == skip:
+		if i == skip or is_glass(i) or walls[i] == GONE:
 			continue
 		for face in faces(i, r):
 			var p: Vector2 = Geometry2D.get_closest_point_to_segment(from + toward * 1.5, face.a, face.b)

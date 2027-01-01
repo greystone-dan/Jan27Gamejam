@@ -23,6 +23,13 @@ func _ready() -> void:
 	sounds["bolt"] = _make(0.22, 0.15, 20.0, 0.6, 620.0, 180.0, 0.6, 13.0, 1.4)
 	sounds["hurt"] = _make(0.35, 0.7, 11.0, 0.35, 240.0, 70.0, 0.9, 8.0, 2.4)
 	sounds["spawn"] = _make(0.6, 0.25, 3.0, 0.1, 60.0, 240.0, 0.45, 2.5, 1.0)
+	sounds["stone"] = _make(0.13, 1.0, 38.0, 0.3, 260.0, 120.0, 0.35, 45.0, 1.8)
+	sounds["crumble"] = _make(0.7, 1.0, 6.5, 0.14, 110.0, 40.0, 0.6, 9.0, 2.6)
+	sounds["wood"] = _make(0.12, 0.6, 50.0, 0.4, 420.0, 210.0, 0.8, 42.0, 1.6)
+	sounds["splinter"] = _make(0.32, 1.0, 15.0, 0.45, 360.0, 110.0, 0.7, 20.0, 2.0)
+	sounds["glass_tick"] = _make(0.12, 0.4, 60.0, 0.95, 3900.0, 3300.0, 0.5, 40.0, 1.0)
+	sounds["glass"] = _shatter()
+	sounds["ping"] = _make(0.4, 0.12, 60.0, 0.9, 2900.0, 1250.0, 0.4, 9.0, 1.0)
 	# Gunshots are layered: a sharp crack, a body, a low thump and a tail off the walls.
 	for i in 3:
 		sounds["shot%d" % i] = _gun(0.5, 1.0, 0.85, 150.0 - i * 9.0, 0.8, 0.3)
@@ -49,6 +56,30 @@ func _make(length: float, noise: float, noise_decay: float, lowpass: float, f0: 
 		s = tanh(s * drive) * 0.7
 		s *= minf(1.0, float(n - i) / 200.0)
 		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.data = data
+	return w
+
+# A burst of bright noise, then many small pieces ringing as they land.
+func _shatter() -> AudioStreamWAV:
+	var n := int(0.8 * RATE)
+	var mix := PackedFloat32Array()
+	mix.resize(n)
+	for i in n:
+		mix[i] = randf_range(-1.0, 1.0) * exp(-float(i) / RATE * 32.0) * 0.7
+	for k in 26:
+		var start := int(pow(randf(), 1.8) * 0.5 * RATE)
+		var hz := randf_range(2200.0, 7000.0)
+		var loud := randf_range(0.08, 0.3)
+		for i in mini(int(0.12 * RATE), n - start):
+			var t := float(i) / RATE
+			mix[start + i] += sin(TAU * hz * t) * loud * exp(-t * 45.0)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		data.encode_s16(i * 2, int(tanh(mix[i] * 1.4) * 0.7 * minf(1.0, float(n - i) / 400.0) * 32000.0))
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = RATE
