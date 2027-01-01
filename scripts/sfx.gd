@@ -1,0 +1,63 @@
+extends Node
+# All sounds are made from noise and sine waves at startup, so there are no audio files.
+const T := preload("res://scripts/tune.gd")
+const RATE := 22050
+
+var sounds := {}
+var players: Array[AudioStreamPlayer] = []
+var next := 0
+var last_played := {}
+
+func _ready() -> void:
+	seed(7)
+	# length, noise, noise decay, low-pass, tone start Hz, tone end Hz, tone level, tone decay
+	sounds["shot"] = _make(0.22, 0.9, 26.0, 0.55, 190.0, 45.0, 0.9, 18.0, 2.2)
+	sounds["scatter"] = _make(0.5, 1.0, 11.0, 0.32, 120.0, 30.0, 1.0, 8.0, 2.8)
+	sounds["hit"] = _make(0.07, 0.6, 70.0, 0.8, 900.0, 300.0, 0.35, 60.0, 1.2)
+	sounds["clank"] = _make(0.16, 0.25, 40.0, 0.9, 1350.0, 1150.0, 0.5, 30.0, 1.0)
+	sounds["squelch"] = _make(0.28, 0.9, 13.0, 0.16, 110.0, 50.0, 0.7, 12.0, 2.0)
+	sounds["boom"] = _make(0.9, 1.0, 5.5, 0.12, 90.0, 24.0, 1.2, 4.5, 2.6)
+	sounds["click"] = _make(0.05, 0.7, 120.0, 0.9, 2200.0, 1800.0, 0.3, 90.0, 1.0)
+	sounds["reload"] = _make(0.14, 0.5, 35.0, 0.5, 420.0, 700.0, 0.4, 25.0, 1.0)
+	sounds["dash"] = _make(0.25, 0.8, 12.0, 0.2, 320.0, 90.0, 0.25, 10.0, 1.0)
+	sounds["bolt"] = _make(0.22, 0.15, 20.0, 0.6, 620.0, 180.0, 0.6, 13.0, 1.4)
+	sounds["hurt"] = _make(0.35, 0.7, 11.0, 0.35, 240.0, 70.0, 0.9, 8.0, 2.4)
+	sounds["spawn"] = _make(0.6, 0.25, 3.0, 0.1, 60.0, 240.0, 0.45, 2.5, 1.0)
+	randomize()
+	for i in 24:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		players.append(p)
+
+func _make(length: float, noise: float, noise_decay: float, lowpass: float, f0: float, f1: float, tone: float, tone_decay: float, drive: float) -> AudioStreamWAV:
+	var n := int(length * RATE)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var low := 0.0
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		low += (randf_range(-1.0, 1.0) - low) * lowpass
+		var f := f1 + (f0 - f1) * exp(-t * 14.0 / maxf(length * 2.0, 0.1))
+		phase += TAU * f / RATE
+		var s := low * noise * exp(-t * noise_decay) + sin(phase) * tone * exp(-t * tone_decay)
+		s = tanh(s * drive) * 0.7
+		s *= minf(1.0, float(n - i) / 200.0)
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.data = data
+	return w
+
+func play(name: String, vol_db := 0.0, pitch := 1.0, vary := 0.08, gap_ms := 0) -> void:
+	var now := Time.get_ticks_msec()
+	if gap_ms > 0 and now - int(last_played.get(name, -10000)) < gap_ms:
+		return
+	last_played[name] = now
+	var p := players[next]
+	next = (next + 1) % players.size()
+	p.stream = sounds[name]
+	p.volume_db = vol_db + linear_to_db(maxf(T.v.volume, 0.001))
+	p.pitch_scale = pitch * randf_range(1.0 - vary, 1.0 + vary)
+	p.play()
