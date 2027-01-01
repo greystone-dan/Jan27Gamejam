@@ -137,6 +137,7 @@ func control(tapped: bool, down: bool, delta: float) -> void:
 	# A dive waits for the floor.
 	if combo.move == "dive" and who.air and combo.t + delta > 0.27:
 		combo.t = 0.27 - delta
+	combo.hold_guard = 0.9 if who.vel.length() < 0.5 and not who.air else 0.0
 	ev = combo.step(delta, tapped, false, down, false, tapped and who.dash_time > 0.0)
 	if ev.started != "":
 		_started(ev.started)
@@ -242,7 +243,12 @@ func follow(delta: float, body: Node3D) -> void:
 	was = p.duplicate()
 	for i in N:
 		var far := _out(i)
-		var at := _place(i, _late(far * far * LAG))
+		var trail := _late(far * far * LAG)
+		# It drags behind, but never so far that it bows into a hoop.
+		var off := trail.angle_to(dir)
+		if off > 0.9 * far and off < 3.1:
+			trail = dir.slerp(trail, 0.9 * far / off)
+		var at := _place(i, trail)
 		# It lies on whatever it comes down on.
 		at.y = maxf(at.y, game.level.top_at(Vector2(at.x, at.z)) + float(T.v.cord_thick))
 		p[i] = at

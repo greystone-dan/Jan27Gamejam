@@ -1085,6 +1085,8 @@ func _camera(delta: float, real: float) -> void:
 		lead = Vector2.ZERO
 	# Aiming looks further down the barrel and closes in a little.
 	lead *= 1.0 + player.aim_blend * float(T.v.aim_look)
+	# However close the camera is, you stay well inside the picture.
+	lead = (lead * float(T.v.cam_zoom)).limit_length(3.4 * float(T.v.cam_zoom))
 	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom)
 	camera.h_offset = lerpf(camera.h_offset, -3.4 * float(T.v.cam_zoom) if hud.panel.visible else 0.0, minf(1.0, real * 8.0))
 	look = look.lerp(player.pos2 + lead, minf(1.0, delta * float(T.v.cam_follow)))
