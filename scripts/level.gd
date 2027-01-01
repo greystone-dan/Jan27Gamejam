@@ -1,5 +1,5 @@
 extends Node3D
-# A small test arena: a dead machine hall that something fleshy is growing into.
+# A small test arena: a dead factory hall.
 # Collision is flat: walls are rectangles on the ground plane.
 const B := preload("res://scripts/build.gd")
 const T := preload("res://scripts/tune.gd")

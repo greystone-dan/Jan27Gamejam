@@ -34,7 +34,7 @@ var since := 9.0
 var whip_held := 0.0
 var struck_by := {}
 var whirl := false
-const LIGHT := ["stump", "gunner", "drone", "dummy", "mover", "barrel"]
+const LIGHT := ["scrapper", "gunner", "drone", "dummy", "mover", "barrel"]
 var _line: MultiMesh
 var _head: Node3D
 var _time := 0.0

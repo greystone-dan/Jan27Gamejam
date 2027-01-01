@@ -25,18 +25,18 @@ const ROOMS := {
 		"name": "1. Posts", "goal": "Bend the cable round every post, then reach the lift", "cable": 57.0,
 		"posts": [Vector2(-10, 3), Vector2(2, 7), Vector2(10, -4)], "pad": Vector2(15.5, 1),
 		"covers": [["concrete", Vector2(-4, -3), Vector2(3.0, 0.7)], ["wood", Vector2(-3.5, 10), Vector2(2.72, 0.5)], ["metal", Vector2(5.5, 0.5), Vector2(0.7, 3.0)], ["concrete", Vector2(-13.5, -2.5), Vector2(2.5, 0.7)]],
-		"foes": [["stump", Vector2(-13, 8)], ["stump", Vector2(8, 10)], ["gunner", Vector2(13, 7)]]},
+		"foes": [["scrapper", Vector2(-13, 8)], ["scrapper", Vector2(8, 10)], ["gunner", Vector2(13, 7)]]},
 	"battery": {
 		"name": "2. Battery", "goal": "Loop the cable round the battery and reel in (X) to drag it onto the plate", "cable": 46.0,
 		"blocks": [Vector2(5, 2)], "plates": [Vector2(5, -6.0)], "pad": Vector2(-13, 8.5),
 		"covers": [["concrete", Vector2(-5, 1), Vector2(0.7, 3.0)], ["metal", Vector2(-3, 8), Vector2(3.0, 0.7)], ["wood", Vector2(14, 0), Vector2(0.5, 2.72)]],
-		"foes": [["stump", Vector2(-12, 6)], ["gunner", Vector2(-9, 11)]]},
+		"foes": [["scrapper", Vector2(-12, 6)], ["gunner", Vector2(-9, 11)]]},
 	"sockets": {
 		"name": "3. Sockets", "goal": "The cable is short here. Plug in (F) along the way to reach the lift", "cable": 19.0,
 		"sockets": [Vector2(4, -5), Vector2(-6, 1.5), Vector2(1.5, 9.5)], "pad": Vector2(15, 10),
 		"bulkheads": [Rect2(-19, -2.3, 25, 0.6), Rect2(-8, 4.7, 27, 0.6)],
 		"covers": [["concrete", Vector2(11.5, 0.5), Vector2(0.7, 3.0)], ["metal", Vector2(0, 2.8), Vector2(3.0, 0.7)], ["wood", Vector2(-12, 8.5), Vector2(0.5, 2.72)], ["concrete", Vector2(7.5, 10), Vector2(0.7, 2.5)]],
-		"foes": [["stump", Vector2(14, 2.5)], ["stump", Vector2(-13, 2)], ["stump", Vector2(-14, 11)], ["gunner", Vector2(10, 11.5)]]},
+		"foes": [["scrapper", Vector2(14, 2.5)], ["scrapper", Vector2(-13, 2)], ["scrapper", Vector2(-14, 11)], ["gunner", Vector2(10, 11.5)]]},
 	"gap": {
 		"name": "4. The gap", "goal": "Hold middle mouse or Alt, flick at a hook ring and let go. Then hold X to winch across", "cable": 50.0,
 		"gaps": [Rect2(-20, -4, 40, 4), Rect2(-20, 4, 40, 4)], "posts": [Vector2(-10, 2)],
@@ -51,7 +51,7 @@ const ROOMS := {
 			{"p": Vector2(-7.5, 1.5), "kind": "gate", "r": Rect2(2, 4, 3, 0.6), "up": 1.5, "down": 2.4}],
 		"pad": Vector2(-12, 10),
 		"covers": [["metal", Vector2(9, 1), Vector2(0.7, 3.0)], ["concrete", Vector2(-3, 8), Vector2(0.7, 2.5)], ["concrete", Vector2(6, 9), Vector2(2.5, 0.7)]],
-		"foes": [["barrel", Vector2(1, -8)], ["barrel", Vector2(7, 2.6)], ["stump", Vector2(12, 1)], ["gunner", Vector2(-9, 11)], ["stump", Vector2(-6, 10)], ["stump", Vector2(0, 11)]]}}
+		"foes": [["barrel", Vector2(1, -8)], ["barrel", Vector2(7, 2.6)], ["scrapper", Vector2(12, 1)], ["gunner", Vector2(-9, 11)], ["scrapper", Vector2(-6, 10)], ["scrapper", Vector2(0, 11)]]}}
 
 var game: Node
 var level: Node3D

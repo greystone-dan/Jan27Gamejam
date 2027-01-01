@@ -76,11 +76,11 @@ func gibs(pos: Vector3, dir: Vector3, color: Color, count: int, speed := 7.0) ->
 		var d := Vector3(randf_range(-1, 1), randf_range(0.2, 1.4), randf_range(-1, 1)) + dir * 0.9
 		_add(chunks, pos, d * speed * randf_range(0.3, 1.0), randf_range(1.2, 3.0), randf_range(0.4, 1.5), color * randf_range(0.7, 1.2), 22.0, 0.6)
 
-# Dark wet drops. They do not glow: only the light shows them.
-func blood(pos: Vector3, dir: Vector3, count: int, speed: float, cone := 0.8) -> void:
+# Black drops of oil. They do not glow: only the light shows them.
+func oil(pos: Vector3, dir: Vector3, count: int, speed: float, cone := 0.8) -> void:
 	for i in count:
 		var d := (dir + Vector3(randf_range(-cone, cone), randf_range(-cone * 0.3, cone), randf_range(-cone, cone))).normalized()
-		_add(chunks, pos, d * speed * randf_range(0.2, 1.1), randf_range(0.3, 0.9), randf_range(0.2, 0.55), Color(0.3, 0.012, 0.018), 18.0, 1.2, 2.5)
+		_add(chunks, pos, d * speed * randf_range(0.2, 1.1), randf_range(0.3, 0.9), randf_range(0.2, 0.55), Color(0.014, 0.012, 0.01), 18.0, 1.2, 2.5)
 
 # Bits of a broken material. stretch makes splinters and shards.
 func debris(pos: Vector3, dir: Vector3, color: Color, count: int, speed: float, size: float, stretch := 1.0) -> void:

@@ -107,7 +107,7 @@ static func lamp(parent: Node, color: Color, energy: float, reach: float, pos: V
 	parent.add_child(l)
 	return l
 
-# Soft round blob used for glows, scorch marks and blood.
+# Soft round blob used for glows, scorch marks and oil.
 static func blob(hardness := 0.0) -> GradientTexture2D:
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, hardness, 1.0])

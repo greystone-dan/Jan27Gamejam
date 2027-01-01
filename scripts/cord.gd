@@ -125,7 +125,7 @@ func nearest(p: Vector2) -> Vector2:
 # A tight cable trips and burns whatever it touches.
 func sweep() -> void:
 	for e in game.enemies.duplicate():
-		if e.dead or e.type in ["barrel", "clump"] or e.shocked > 0.0:
+		if e.dead or e.type in ["barrel", "assembler"] or e.shocked > 0.0:
 			continue
 		for leg in legs():
 			var at := Geometry2D.get_closest_point_to_segment(e.pos2, leg[0], leg[1])
@@ -157,7 +157,7 @@ func _run_wave(delta: float) -> void:
 		return
 	var at := point_back(wave)
 	for e in game.enemies.duplicate():
-		if not e.dead and not e.type in ["barrel", "clump"] and e.shocked <= 0.0 and e.pos2.distance_to(at) < e.radius + 1.0 and wave > 1.0:
+		if not e.dead and not e.type in ["barrel", "assembler"] and e.shocked <= 0.0 and e.pos2.distance_to(at) < e.radius + 1.0 and wave > 1.0:
 			e.shocked = 0.5
 			game.zap(e, at)
 			e.push += (e.pos2 - at).normalized() * 9.0

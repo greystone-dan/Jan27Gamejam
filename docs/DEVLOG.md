@@ -36,6 +36,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - A launcher on the cable: fire the line, grab an enemy or a barrel, hold it as a shield, throw it. Pulleys wind out bridges and lift gates, in a fifth room. A gate can't close on your cable.
 - Cable whip (V), Daniel's idea: a sword-length loop of cable, three-blow combo, or hold to whirl. It knocks shots back. Everything you throw or swing now comes off the same cable, so it uses up your slack.
 - Simple graphics option (L): flat surfaces and plain light, no shadows, fog or glow, for slower computers and the browser.
+- Robots only, at Daniel's request: the flesh enemies are gone. New rogue robots built out of each other: a scrapper that bolts loose limbs back on and adds armour, factory arms that slam over cover, a heavy loader, and a rebuilt gunner and drone. Limbs fly off as scrap, with sparks and oil.
 - Idea for later, from Daniel: cleared sectors become fast travel, riding the cable like a zip line.
-- Next: see how the cord and the flesh enemies play.
+- Next: the folded-cable club, a jump, better cover, cleats and an electric cable.
 - Still to do: pick the game idea.

@@ -189,9 +189,9 @@ func _sandbox_page(parent: Node) -> Control:
 	_button(spawns, "5 gunners", func() -> void:
 		for i in 5:
 			game.spawn_near("gunner"))
-	_button(spawns, "10 stumps", func() -> void:
+	_button(spawns, "10 scrappers", func() -> void:
 		for i in 10:
-			game.spawn_near("stump"))
+			game.spawn_near("scrapper"))
 	_text(page, "Cover: click to add, B puts the last one at the crosshair", 18, GREY)
 	var kinds := _grid(page, 4)
 	for kind in game.Cover.KINDS:
