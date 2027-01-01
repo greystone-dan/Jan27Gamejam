@@ -59,7 +59,6 @@ var god := false
 var endless_ammo := false
 var slow := false
 var waves_on := false
-var robot := false
 var panel_open := true
 # What B puts down.
 var material := "concrete"
@@ -173,6 +172,7 @@ func apply_graphics() -> void:
 	var plain := graphics == 2
 	Surface.simplify(simple, plain)
 	Machine.simplify(plain, world)
+	player.dress(simple)
 	B.lamps_off = plain
 	if plain and not is_instance_valid(bare):
 		bare = Bare.new()
@@ -435,8 +435,6 @@ func toggle(what: String) -> void:
 		hud.say(["FULL GRAPHICS", "SIMPLE GRAPHICS", "BARE GRAPHICS"][graphics], 1.2)
 	if what == "cord_on":
 		cord.reset(player.pos2)
-	if what == "robot":
-		player.use_robot(robot)
 
 # From the panel: somewhere near that you can see, clear of the panel and of you.
 func spawn_near(type: String) -> void:
@@ -597,14 +595,18 @@ func _input(event: InputEvent) -> void:
 			pressed["whip"] = true
 		elif key == KEY_J:
 			toggle("slow")
-		elif key == KEY_G:
+		elif key == KEY_K:
 			toggle("god")
+		elif key == KEY_G:
+			cord.power()
 	if pad == JOY_BUTTON_Y or (click and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]):
 		pressed["swap"] = true
 	if key == KEY_1 and player.gun != 0 or key == KEY_2 and player.gun != 1:
 		pressed["swap"] = true
 	if mode == "play" and click and event.button_index == MOUSE_BUTTON_XBUTTON1:
 		use_line()
+	if mode == "play" and (pad == JOY_BUTTON_LEFT_STICK or pad == JOY_BUTTON_RIGHT_STICK) and Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) and Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_STICK):
+		cord.power()
 	if pad == JOY_BUTTON_RIGHT_SHOULDER:
 		pressed["whip"] = true
 	if key == KEY_R or pad == JOY_BUTTON_X:
@@ -1170,8 +1172,9 @@ func _process(delta: float) -> void:
 			# It hangs in the gap until the winch lifts it out.
 			var deep := -2.6 if level.gap_at(player.pos2) else 0.0
 			player.position.y = lerpf(player.position.y, deep, minf(1.0, delta * 6.0))
+			player.limp(delta)
 		if mode == "play":
-			if cord_on and cord.braced:
+			if cord_on:
 				cord.sweep()
 			var here := world
 			puzzle.step(delta)

@@ -41,7 +41,9 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Jump on Space: over low cover, up onto it, and out of cover. The cable's weight and length hold it back.
 - Cover, after a look at The Ascent, Vanquish and others: one button (C) slides you in, no more sticking, you run off the end or round the corner freely, aiming and reloading are better there, and tall pillars give corners to fight round.
 - Bare graphics for phones and the browser: plain boxes and a grid floor, a few dozen draw calls instead of 1,700. L steps through full, simple and bare.
+- You now play the hunched old robot Daniel picked: gun for a left arm, cable on the right, pack and winch on the back, in a full and a light version.
+- Live cable, Daniel's idea: G sends power down it for a few seconds. It shocks robots that touch it, jumps between them and charges the club. Cleats in the floor hold a cable looped round them, and power circuits. Sixth cable room: Live wire.
+- Camera closer and the cable thinner next to the robot.
 - Idea for later, from Daniel: cleared sectors become fast travel, riding the cable like a zip line.
-- Next: the new player robot, cleats and an electric cable.
+- Next: see how the club, jump, cover and live cable play.
 - Still to do: pick the game idea.
-- Player robot model ready for the demo: the hunched old machine with a gun arm, a rope arm and the field pack, in a full and a light version, with its own walking, aiming, jumping and collapsing.

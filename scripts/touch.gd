@@ -20,6 +20,7 @@ const BUTTONS := [
 	["reel", "REEL IN", 720.0, 790.0, 76.0],
 	["brace", "LOCK", 890.0, 710.0, 70.0],
 	["plug", "GRAB", 890.0, 550.0, 70.0],
+	["power", "POWER", 540.0, 410.0, 70.0],
 ]
 
 var game: Node
@@ -62,7 +63,7 @@ func held(what: String) -> bool:
 	return holds.values().has(what)
 
 func _shown(what: String) -> bool:
-	return game.cord_on or not what in ["reel", "brace"]
+	return game.cord_on or not what in ["reel", "brace", "power"]
 
 func _size() -> Vector2:
 	return draw.get_viewport_rect().size
@@ -124,6 +125,8 @@ func _down(index: int, at: Vector2) -> void:
 				game.pressed["whip"] = true
 			elif b[0] in ["throw", "reel", "brace"]:
 				holds[index] = b[0]
+			elif b[0] == "power":
+				game.cord.power()
 			elif b[0] == "plug":
 				game.use_line()
 			else:

@@ -7,11 +7,15 @@ extends Node3D
 #  ring:   a hook point on a pole; throw the line at it and winch yourself over
 #  pulley: hook its handle and reel in: pulls a bridge across, or lifts a gate that sinks again
 #          when you stop. A gate cannot close on the cable, so once you are through it stays open.
+#  cleat:  a horned hook in the floor, like a boat's. Take the cable round the back of it and it is made
+#          fast: pulled tight from there on, so a cable between two cleats trips whatever crosses it.
+#          Send power down the cable and the circuit behind the cleat comes on.
+#  gate with "by": opens once those cleats have been powered
 #  pad:    takes you to the next room once everything in this one is live
 const B := preload("res://scripts/build.gd")
 const S := preload("res://scripts/surface.gd")
 const T := preload("res://scripts/tune.gd")
-const ORDER := ["arena", "posts", "battery", "sockets", "gap", "pulleys"]
+const ORDER := ["arena", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
 const LIVE := Color(0.25, 1.0, 0.75)
 const DEAD := Color(1.0, 0.16, 0.05)
 const WARM := Color(1.0, 0.6, 0.2)
@@ -19,7 +23,7 @@ const WARM := Color(1.0, 0.6, 0.2)
 const ROOMS := {
 	"arena": {
 		"name": "Sandbox", "goal": "",
-		"sockets": [Vector2(13.5, 2.5), Vector2(-14.5, 5.0)], "blocks": [Vector2(9.0, 10.5)], "light": true, "rings": [Vector2(16.5, -3.0), Vector2(-4.0, 12.0)],
+		"sockets": [Vector2(13.5, 2.5), Vector2(-14.5, 5.0)], "blocks": [Vector2(9.0, 10.5)], "light": true, "rings": [Vector2(16.5, -3.0), Vector2(-4.0, 12.0)], "cleats": [Vector2(-9.0, -11.3), Vector2(-15.2, -2.4), Vector2(3.6, 1.2)],
 		"pad": Vector2(4.6, -11.2)},
 	"posts": {
 		"name": "1. Posts", "goal": "Bend the cable round every post, then reach the lift", "cable": 57.0,
@@ -51,7 +55,16 @@ const ROOMS := {
 			{"p": Vector2(-7.5, 1.5), "kind": "gate", "r": Rect2(2, 4, 3, 0.6), "up": 1.5, "down": 2.4}],
 		"pad": Vector2(-12, 10),
 		"covers": [["metal", Vector2(9, 1), Vector2(0.7, 3.0)], ["concrete", Vector2(-3, 8), Vector2(0.7, 2.5)], ["concrete", Vector2(6, 9), Vector2(2.5, 0.7)]],
-		"foes": [["barrel", Vector2(1, -8)], ["barrel", Vector2(7, 2.6)], ["scrapper", Vector2(12, 1)], ["gunner", Vector2(-9, 11)], ["scrapper", Vector2(-6, 10)], ["scrapper", Vector2(0, 11)]]}}
+		"foes": [["barrel", Vector2(1, -8)], ["barrel", Vector2(7, 2.6)], ["scrapper", Vector2(12, 1)], ["gunner", Vector2(-9, 11)], ["scrapper", Vector2(-6, 10)], ["scrapper", Vector2(0, 11)]]},
+	"wire": {
+		"name": "6. Live wire", "goal": "Loop the cable round the back of a cleat, then power it (G)", "cable": 68.0,
+		"gaps": [Rect2(-20, -7, 40, 2.2)],
+		"bulkheads": [Rect2(-19, 1, 16, 0.6), Rect2(0, 1, 19, 0.6)],
+		"cleats": [Vector2(-9, -2), Vector2(-9, 6.5), Vector2(6, 7.6)], "pairs": [[1, 2]],
+		"gates": [{"r": Rect2(-3, 1, 3, 0.6), "by": [0]}],
+		"pad": Vector2(0.5, 11.5),
+		"covers": [["concrete", Vector2(4, -2), Vector2(3.0, 0.7)], ["pillar", Vector2(-4.5, -3), Vector2(0.9, 0.9)], ["metal", Vector2(-0.5, 5.0), Vector2(3.0, 0.7)], ["concrete", Vector2(-4, 9), Vector2(0.7, 2.5)], ["wood", Vector2(13, 9), Vector2(0.5, 2.72)]],
+		"foes": [["scrapper", Vector2(10, -2)], ["gunner", Vector2(13, 11)], ["scrapper", Vector2(-14, 9)], ["scrapper", Vector2(3, 9)], ["scrapper", Vector2(13, 4)]]}}
 
 var game: Node
 var level: Node3D
@@ -63,6 +76,8 @@ var plates: Array = []
 var sockets: Array = []
 var rings: Array = []
 var pulleys: Array = []
+var cleats: Array = []
+var gates: Array = []
 var pad := {}
 var near_socket := {}
 var towing := 0.0
@@ -128,12 +143,105 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 		rings.append(_lit({"n": n, "p": at}, n, Vector3(0, 1.72, 0), 0.07, Color(0.4, 0.85, 1.0)))
 	for d: Dictionary in info.get("pulleys", []):
 		pulleys.append(_build_pulley(d, steel, black, tape))
+	for at: Vector2 in info.get("cleats", []):
+		cleats.append(_build_cleat(at, steel, black, tape))
+	for d: Dictionary in info.get("gates", []):
+		gates.append(_build_gate(d, black, tape))
 	if info.has("pad"):
 		var n := _spot(info.pad)
 		B.tube(n, 1.25, 1.35, 0.1, black, Vector3(0, 0.05, 0), Vector3.ZERO, 8)
 		B.tube(n, 1.05, 1.05, 0.12, steel, Vector3(0, 0.06, 0), Vector3.ZERO, 8)
 		pad = _lit({"n": n, "p": info.pad, "live": false, "k": 0.0}, n, Vector3(0, 0.1, 0), 0.34)
 	_recolour()
+
+# Two stubs and a bar with horns, bolted to a plate.
+func _build_cleat(at: Vector2, steel: Material, black: Material, tape: Material) -> Dictionary:
+	_solid(Rect2(at - Vector2(0.26, 0.26), Vector2(0.52, 0.52)), true)
+	var n := _spot(at)
+	B.tube(n, 0.72, 0.78, 0.07, black, Vector3(0, 0.035, 0), Vector3.ZERO, 10)
+	B.tube(n, 0.6, 0.6, 0.08, tape, Vector3(0, 0.035, 0), Vector3.ZERO, 10)
+	B.box(n, Vector3(0.62, 0.1, 0.4), steel, Vector3(0, 0.1, 0))
+	for x in [-0.15, 0.15]:
+		B.tube(n, 0.085, 0.12, 0.42, steel, Vector3(x, 0.32, 0), Vector3.ZERO, 10)
+	B.tube(n, 0.1, 0.1, 0.6, steel, Vector3(0, 0.55, 0), Vector3(0, 0, PI / 2), 10)
+	for x in [-1.0, 1.0]:
+		B.tube(n, 0.045, 0.1, 0.34, steel, Vector3(x * 0.44, 0.6, 0), Vector3(0, 0, -x * 1.2), 10)
+	return _lit({"n": n, "p": at, "live": false, "fast": false, "k": 0.0}, n, Vector3(0, 0.68, 0), 0.08, WARM)
+
+# A slab that sinks into the floor when its circuit comes on. A cable along the floor shows which.
+func _build_gate(d: Dictionary, black: Material, tape: Material) -> Dictionary:
+	var g := d.duplicate()
+	var r: Rect2 = d.r
+	var c := r.get_center()
+	g.merge({"i": _solid(r), "k": 0.0, "slab": Node3D.new(), "wire": B.mat(Color(0.02, 0.02, 0.02), 0.0, 0.5, DEAD, 1.2)})
+	g.slab.position = Vector3(c.x, 0, c.y)
+	add_child(g.slab)
+	B.box(g.slab, Vector3(r.size.x, 2.1, r.size.y * 0.6), S.worn("gate", Color(0.3, 0.3, 0.31), 0.7, 0.45, {"rust": 0.7, "scale": 1.4}), Vector3(0, 1.05, 0))
+	for y in [0.3, 1.9]:
+		B.box(g.slab, Vector3(r.size.x, 0.22, r.size.y * 0.7), tape, Vector3(0, y, 0))
+	for x in [-1.0, 1.0]:
+		B.box(self, Vector3(0.35, 2.5, r.size.y * 1.3), black, Vector3(c.x + x * (r.size.x / 2.0 + 0.1), 1.25, c.y))
+	for i: int in d.by:
+		var from: Vector2 = cleats[i].p
+		var bend := Vector2(c.x, from.y)
+		B.box(self, Vector3(absf(bend.x - from.x), 0.03, 0.07), g.wire, Vector3((from.x + bend.x) / 2.0, 0.02, from.y))
+		B.box(self, Vector3(0.07, 0.03, absf(c.y - bend.y)), g.wire, Vector3(c.x, 0.02, (c.y + bend.y) / 2.0))
+	return g
+
+# How far round this cleat the cable goes, in radians.
+func wrapped(d: Dictionary) -> float:
+	var c: Node = game.cord
+	var turn := 0.0
+	for k in c.corners.size():
+		var here: Vector2 = c.corners[k]
+		if here.distance_to(d.p) > 0.62:
+			continue
+		var prev: Vector2 = c.corners[k - 1] if k > 0 else c.socket
+		var next: Vector2 = c.corners[k + 1] if k + 1 < c.corners.size() else c.end
+		turn += (here - prev).angle_to(next - here)
+	return absf(turn)
+
+func _run_cleats(delta: float) -> void:
+	var c: Node = game.cord
+	for d in cleats:
+		var was: bool = d.fast
+		d.turn = wrapped(d) if game.cord_on else 0.0
+		d.fast = d.turn > deg_to_rad(float(T.v.cleat_turn))
+		if d.fast and not was:
+			game.sfx.play("clank", -1.0, 0.7)
+			game.sfx.play("cord", -4.0, 1.2)
+			game.fx.spray(Vector3(d.p.x, 0.4, d.p.y), Vector3.UP, Color(1.0, 0.75, 0.4), 10, 5.0, 1.2, 0.25)
+			game.hud.say("MADE FAST", 1.0)
+			c.strain = 1.0
+	for i in cleats.size():
+		var d: Dictionary = cleats[i]
+		if d.live:
+			continue
+		var ready: bool = d.fast and c.live
+		for pair in info.get("pairs", []):
+			if pair.has(i):
+				ready = ready and pair.all(func(j: int) -> bool: return cleats[j].fast)
+		d.k = clampf(d.k + (delta / float(T.v.circuit_time) if ready else -delta * 0.5), 0.0, 1.0)
+		if ready:
+			if randf() < delta * 16.0:
+				var at := Vector3(d.p.x, 0.6, d.p.y)
+				game.fx.arc(at + Vector3(randf_range(-0.5, 0.5), 0.1, randf_range(-0.5, 0.5)), at + Vector3(randf_range(-0.3, 0.3), randf_range(0.2, 0.9), randf_range(-0.3, 0.3)), 0.06, 0.02)
+			if d.k >= 1.0:
+				d.live = true
+				game.sfx.play("spawn", -2.0, 0.8)
+				game.camera_kick(Vector2.ZERO, 0.2)
+		_colour(d, LIVE if d.live else (Color(0.5, 0.8, 1.0) if c.live and d.fast else (Color(1.0, 0.9, 0.5) if d.fast else DEAD)), 1.0 + d.k * 2.0)
+	for g in gates:
+		var open: bool = g.by.all(func(i: int) -> bool: return cleats[i].live)
+		if open and g.k == 0.0:
+			game.sfx.play("clank", 0.0, 0.4)
+		if open and g.k < 1.0:
+			g.k = minf(1.0, g.k + delta / 1.2)
+			g.slab.position.y = -2.2 * smoothstep(0.0, 1.0, g.k)
+			game.trauma = maxf(game.trauma, 0.12)
+			if g.k > 0.6:
+				level.walls[g.i] = level.GONE
+			g.wire.emission = LIVE
 
 # A gantry with a wheel: the handle hangs on one side, a weight on the other.
 func _build_pulley(d: Dictionary, steel: Material, black: Material, tape: Material) -> Dictionary:
@@ -291,10 +399,14 @@ func cable() -> float:
 	return float(info.get("cable", 0.0))
 
 func live() -> int:
-	return (posts + plates + pulleys).filter(func(d: Dictionary) -> bool: return d.live).size()
+	return (posts + plates + pulleys + _counted()).filter(func(d: Dictionary) -> bool: return d.live).size()
 
 func total() -> int:
-	return posts.size() + plates.size() + pulleys.size()
+	return posts.size() + plates.size() + pulleys.size() + _counted().size()
+
+# In the sandbox the cleats are only there to play with.
+func _counted() -> Array:
+	return [] if info.get("light", false) else cleats
 
 func step(delta: float) -> void:
 	var p: Vector2 = game.player.pos2
@@ -313,6 +425,7 @@ func step(delta: float) -> void:
 				game.camera_kick(Vector2.ZERO, 0.3)
 	for q in pulleys:
 		_run_pulley(q, delta)
+	_run_cleats(delta)
 	var now := live()
 	if now > before:
 		game.sfx.play("spawn", -5.0, 1.5)

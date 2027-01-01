@@ -34,8 +34,8 @@ var _hit_wait := 0.0
 
 func _ready() -> void:
 	var hose := CylinderMesh.new()
-	hose.top_radius = 0.045
-	hose.bottom_radius = 0.045
+	hose.top_radius = 0.03
+	hose.bottom_radius = 0.03
 	hose.height = 1.0
 	hose.radial_segments = 8
 	hose.rings = 1
@@ -67,7 +67,7 @@ func taken() -> float:
 func _hand() -> Vector3:
 	var p: Node3D = game.player
 	var side := Vector2(-p.aim.y, p.aim.x) * 0.45
-	return Vector3(p.position.x + side.x, p.position.y + (1.95 if state == "ready" else 1.1), p.position.z + side.y)
+	return Vector3(p.position.x + side.x + p.aim.x * 0.3, p.position.y + (1.75 if state == "ready" else 1.15), p.position.z + side.y + p.aim.y * 0.3)
 
 func _lay(at: Vector3) -> void:
 	pts.resize(POINTS)

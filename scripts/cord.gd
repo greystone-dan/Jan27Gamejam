@@ -31,6 +31,8 @@ var wave_wait := 0.0
 var pulling := false
 # Carrying a charge: whatever touches it gets it.
 var live := false
+var charge := 1.0
+var _hum := 0.0
 var pull_wait := 0.0
 var pull_speed := 0.0
 var _links: MultiMesh
@@ -47,8 +49,8 @@ func _ready() -> void:
 	# The only light left on a dead robot.
 	beacon = preload("res://scripts/build.gd").lamp(self, Color(1.0, 0.08, 0.03), 0.0, 5.0, Vector3.ZERO)
 	var hose := CylinderMesh.new()
-	hose.top_radius = 0.062
-	hose.bottom_radius = 0.062
+	hose.top_radius = 1.0
+	hose.bottom_radius = 1.0
 	hose.height = 1.0
 	hose.radial_segments = 10
 	hose.rings = 1
@@ -61,9 +63,9 @@ func _ready() -> void:
 	_links = _many(hose, rubber, MOST)
 	# Collars with a strip of light, where sections of cable join.
 	var bead := CylinderMesh.new()
-	bead.top_radius = 0.078
-	bead.bottom_radius = 0.078
-	bead.height = 0.07
+	bead.top_radius = 1.3
+	bead.bottom_radius = 1.3
+	bead.height = 0.055
 	bead.radial_segments = 10
 	bead.rings = 1
 	var lit := StandardMaterial3D.new()
@@ -124,16 +126,78 @@ func nearest(p: Vector2) -> Vector2:
 			best = at
 	return best
 
-# A tight cable trips and burns whatever it touches.
+# Send power down it, or cut it off. It lasts a few seconds and then has to build up again.
+func power() -> void:
+	if not on():
+		return
+	if live:
+		live = false
+		game.sfx.play("click", -2.0, 0.6)
+	elif charge > 0.15:
+		live = true
+		strain = 1.0
+		game.sfx.play("spawn", -3.0, 1.9)
+		game.sfx.play("glass_tick", 0.0, 0.4)
+		game.camera_kick(Vector2.ZERO, 0.12)
+		for i in 5:
+			_crackle()
+	else:
+		game.hud.say("CHARGING", 0.6)
+		game.sfx.play("click", -4.0, 0.4)
+
+func _run_power(delta: float) -> void:
+	if not live:
+		charge = minf(1.0, charge + delta / float(T.v.live_rest))
+		return
+	charge -= delta / float(T.v.live_time)
+	_hum -= delta
+	if _hum <= 0.0:
+		_hum = 0.11
+		game.sfx.play("glass_tick", -17.0, 0.35, 0.2)
+	if randf() < delta * (8.0 + used()):
+		_crackle()
+	if charge <= 0.0:
+		charge = 0.0
+		live = false
+		game.sfx.play("click", 0.0, 0.4)
+		game.fx.smoke(game.player.plug(), 0.6, 0.8)
+
+# A spark jumping along the surface.
+func _crackle() -> void:
+	if _spots.size() < 8:
+		return
+	var i := randi() % (_spots.size() - 5)
+	var up := Vector3(randf_range(-0.15, 0.15), randf_range(0.1, 0.45), randf_range(-0.15, 0.15))
+	game.fx.arc(_spots[i], _spots[i + 2] + up, 0.05, 0.018)
+	game.fx.arc(_spots[i + 2] + up, _spots[i + 4], 0.05, 0.018)
+
+# Is this stretch tied off at both ends?
+func _tied(leg: Array) -> bool:
+	var ends := 0
+	for p: Vector2 in leg:
+		for d in game.puzzle.cleats:
+			if d.fast and p.distance_to(d.p) < 0.62:
+				ends += 1
+				break
+	return ends == 2 and leg[0].distance_to(leg[1]) > 1.2
+
+# A tight cable trips and burns whatever it touches, and a live one shocks it, tight or not.
 func sweep() -> void:
+	var near := 0.3 if live else 0.12
+	var found := legs() if braced or live else legs().filter(_tied)
+	if found.is_empty():
+		return
 	for e in game.enemies.duplicate():
 		if e.dead or e.type in ["barrel", "assembler"] or e.shocked > 0.0:
 			continue
-		for leg in legs():
+		for leg in found:
 			var at := Geometry2D.get_closest_point_to_segment(e.pos2, leg[0], leg[1])
-			if at.distance_to(e.pos2) < e.radius + 0.12 and at.distance_to(end) > 0.6:
-				e.shocked = 0.45
+			if at.distance_to(e.pos2) < e.radius + near and (live or at.distance_to(end) > 0.6):
+				e.shocked = 0.45 if braced or live else 0.9
 				game.zap(e, at)
+				if live:
+					game.fx.arc(Vector3(at.x, 0.15, at.y), Vector3(e.pos2.x, 1.0, e.pos2.y), 0.1, 0.03)
+					game.arc_from(e, float(T.v.cord_shock) * 0.5)
 				strain = 1.0
 				break
 
@@ -369,6 +433,7 @@ func hold(p: Vector2, vel: Vector2) -> Vector2:
 # ---------------- reeling in ----------------
 
 func pull_in() -> void:
+	live = false
 	braced = false
 	pulling = true
 	pull_wait = float(T.v.reel_wait)
@@ -418,6 +483,7 @@ func draw(delta: float, back: Vector3) -> void:
 	_frame += 1
 	_time += delta
 	_run_wave(delta)
+	_run_power(delta)
 	strain = maxf(0.0, strain - delta * 1.8)
 	sick = maxf(0.0, sick - delta)
 	var long := used()
@@ -491,11 +557,14 @@ func draw(delta: float, back: Vector3) -> void:
 	beacon.light_energy = 3.0 + 2.0 * sin(_time * 14.0)
 	_links.visible_instance_count = maxi(0, count - 1)
 	var beads := 0
+	var r := float(T.v.cord_thick)
 	var danger := clampf(1.0 - slack / 4.0, 0.0, 1.0)
 	if pulling:
 		danger = 1.0
 	var lock_glow := 1.0 if braced else 0.0
 	var calm := Color(0.9, 0.5, 0.12).lerp(Color(0.45, 0.8, 1.0), lock_glow).lerp(Color(1.0, 0.07, 0.03), danger)
+	if live:
+		calm = Color(0.45, 0.85, 1.6) * (2.0 + 2.0 * randf())
 	for k in count - 1:
 		var a := _spots[k]
 		var d := _spots[k + 1] - a
@@ -504,11 +573,11 @@ func draw(delta: float, back: Vector3) -> void:
 		var x := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
 		var y := d.cross(x)
 		# Pieces overlap a little, so bends stay closed.
-		_links.set_instance_transform(k, Transform3D(Basis(x, d * far * 1.12, -y), a + d * far * 0.5))
+		_links.set_instance_transform(k, Transform3D(Basis(x * r, d * far * 1.12, -y * r), a + d * far * 0.5))
 		if k % 6 == 3 and beads < MOST / 4:
 			# Pulses of power run out from the base.
 			var pulse := pow(maxf(0.0, sin(k * 0.22 - _time * (5.0 + danger * 7.0))), 6.0)
-			_beads.set_instance_transform(beads, Transform3D(Basis(x, d, -y), a + d * far * 0.5))
+			_beads.set_instance_transform(beads, Transform3D(Basis(x * r, d, -y * r), a + d * far * 0.5))
 			_beads.set_instance_color(beads, (Color(1.0, 0.05, 0.02) if sick > 0.0 and fmod(_time * 9.0 + k, 2.0) > 1.0 else calm) * (1.1 + 6.0 * pulse + danger * 1.5 + lock_glow * 3.0))
 			beads += 1
 	_beads.visible_instance_count = beads

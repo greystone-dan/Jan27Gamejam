@@ -43,8 +43,8 @@ func _ready() -> void:
 	rubber.rim_enabled = true
 	rubber.rim = 0.6
 	var hose := CylinderMesh.new()
-	hose.top_radius = 0.06
-	hose.bottom_radius = 0.06
+	hose.top_radius = 0.042
+	hose.bottom_radius = 0.042
 	hose.height = 1.0
 	hose.radial_segments = 10
 	hose.rings = 1
@@ -63,19 +63,19 @@ func _ready() -> void:
 	for i in BANDS.size():
 		var band := Node3D.new()
 		add_child(band)
-		B.box(band, Vector3(0.3, 0.08, 0.17), iron)
-		for x in [-0.12, 0.12]:
-			B.tube(band, 0.022, 0.022, 0.2, iron, Vector3(x, 0, 0), Vector3(PI / 2, 0, 0), 6)
-		B.box(band, Vector3(0.1, 0.03, 0.18), _glow)
+		B.box(band, Vector3(0.24, 0.07, 0.13), iron)
+		for x in [-0.095, 0.095]:
+			B.tube(band, 0.018, 0.018, 0.155, iron, Vector3(x, 0, 0), Vector3(PI / 2, 0, 0), 6)
+		B.box(band, Vector3(0.08, 0.025, 0.14), _glow)
 		_bands.append(band)
 	# The plug at the fold is the weight.
 	_head = Node3D.new()
 	add_child(_head)
-	B.box(_head, Vector3(0.36, 0.2, 0.2), iron)
-	B.box(_head, Vector3(0.26, 0.1, 0.26), iron, Vector3(0, 0.05, 0))
+	B.box(_head, Vector3(0.28, 0.17, 0.17), iron)
+	B.box(_head, Vector3(0.2, 0.09, 0.22), iron, Vector3(0, 0.05, 0))
 	for x in [-0.09, 0.0, 0.09]:
 		B.tube(_head, 0.024, 0.024, 0.14, iron, Vector3(x, 0.15, 0), Vector3.ZERO, 6)
-	B.box(_head, Vector3(0.28, 0.025, 0.21), _glow, Vector3(0, -0.06, 0))
+	B.box(_head, Vector3(0.22, 0.022, 0.18), _glow, Vector3(0, -0.06, 0))
 	_lamp = B.lamp(self, Color(1.0, 0.5, 0.2), 0.0, 2.6, Vector3.ZERO)
 	_trail = ImmediateMesh.new()
 	var m := B.unshaded(Color(1, 1, 1, 0.99), true)
@@ -210,7 +210,7 @@ func _place(i: int, dir: Vector3) -> Vector3:
 	var a := _out(i)
 	var across := dir.cross(Vector3.UP)
 	across = across.normalized() if across.length() > 0.05 else Vector3(-game.player.aim.y, 0, game.player.aim.x)
-	var wide := 0.11 * sqrt(maxf(0.0, 1.0 - pow(a, 8.0))) * (0.6 + 0.5 * a)
+	var wide := 0.085 * sqrt(maxf(0.0, 1.0 - pow(a, 8.0))) * (0.6 + 0.5 * a)
 	return hand + dir * (a * reach() - 0.12) + across * wide * (-1.0 if i < N / 2 else 1.0)
 
 func _move(delta: float) -> void:

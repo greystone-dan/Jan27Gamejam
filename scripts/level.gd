@@ -60,6 +60,8 @@ func _ready() -> void:
 
 # Patches of thicker fog drifting low over the floor.
 func _fog() -> void:
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		return # the browser renderer has no fog volumes
 	var noise := FastNoiseLite.new()
 	noise.frequency = 0.05
 	var tex := NoiseTexture3D.new()

@@ -6,7 +6,7 @@ const CYAN := Color(0.4, 1.0, 0.92)
 const AMBER := Color(1.0, 0.72, 0.25)
 const WHITE := Color(0.85, 0.88, 0.88)
 const GREY := Color(0.55, 0.65, 0.66)
-const SWITCHES := [["still", "Freeze enemies  (H)"], ["slow", "Slow motion  (J)"], ["god", "Cannot die  (G)"], ["endless_ammo", "Endless ammo"], ["waves_on", "Enemy waves"], ["cord_on", "Power cable"], ["robot", "Old robot body"], ["simple", "Graphics level  (L)"]]
+const SWITCHES := [["still", "Freeze enemies  (H)"], ["slow", "Slow motion  (J)"], ["god", "Cannot die  (K)"], ["endless_ammo", "Endless ammo"], ["waves_on", "Enemy waves"], ["cord_on", "Power cable"], ["simple", "Graphics level  (L)"]]
 
 var game: Node
 var draw: Control
@@ -68,7 +68,7 @@ func _build_title() -> void:
 		_text(box, "Left thumb moves      Right thumb aims, push past the orange ring to fire\nCOVER, JUMP, CLUB, DASH, RELOAD and SWAP are buttons      AIM comes up out of cover\nREEL IN and LOCK work the cable      Hold THROW, flick your thumb and let go to throw the line, then hold REEL IN\nGRAB fires the line, and again throws what it caught\nMENU opens the sandbox panel", 34, Color(0.88, 0.9, 0.9))
 		_text(box, "Tap to connect", 44, Color(1.0, 0.72, 0.25))
 		return
-	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      Space jump, and over cover\nIn cover, fire without aiming to shoot blind\nCable: hold X to reel yourself in, hold Z to lock it tight and trip enemies, F to plug into a socket\nClub: V swings the folded cable, three blows in a row, the third a slam. Hold V to wind up a bigger slam, or slam out of a jump. It bats shots back\nLauncher: F fires the line where you aim. It grabs enemies and barrels (F again to throw them) and pulls you to hooks\nLine: hold middle mouse or Alt, flick and let go to throw it, then hold X to winch in. Flick while holding Z to shake the cable\nC slide into cover, or cover to cover with a direction held; in the open, crouch      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      L simpler graphics, if it runs slowly      N next cable room      3 to 0 place an enemy at the crosshair      B place cover      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A jump, B cover or crouch, D-pad lean, LB dash, Y swap, X reload\nGamepad cable: D-pad down to reel in, press left stick to lock, D-pad up to launch, throw or plug in, hold right stick and flick to throw, RB club", 30, Color(0.88, 0.9, 0.9))
+	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      Space jump, and over cover\nIn cover, fire without aiming to shoot blind\nCable: hold X to reel yourself in, hold Z to lock it tight and trip enemies, F to plug into a socket\nLive cable: G sends power down it for a few seconds. It shocks robots touching it, charges your club, and runs circuits through cleats it is wrapped round\nClub: V swings the folded cable, three blows in a row, the third a slam. Hold V to wind up a bigger slam, or slam out of a jump. It bats shots back\nLauncher: F fires the line where you aim. It grabs enemies and barrels (F again to throw them) and pulls you to hooks\nLine: hold middle mouse or Alt, flick and let go to throw it, then hold X to winch in. Flick while holding Z to shake the cable\nC slide into cover, or cover to cover with a direction held; in the open, crouch      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      L simpler graphics, if it runs slowly      N next cable room      3 to 0 place an enemy at the crosshair      B place cover      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A jump, B cover or crouch, D-pad lean, LB dash, Y swap, X reload\nGamepad cable: D-pad down to reel in, press left stick to lock, D-pad up to launch, throw or plug in, hold right stick and flick to throw, RB club, both sticks pressed for power", 30, Color(0.88, 0.9, 0.9))
 	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
 
 func _build_panel() -> void:
@@ -386,7 +386,7 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 	var z: Node = game.puzzle
 	var goal: String = z.info.goal
 	if game.touch.active:
-		goal = goal.replace("middle mouse or Alt", "THROW").replace("hold X", "hold REEL IN").replace("Hold X", "Hold REEL IN").replace("(X)", "(REEL IN)").replace("(F)", "(PLUG IN)")
+		goal = goal.replace("middle mouse or Alt", "THROW").replace("hold X", "hold REEL IN").replace("Hold X", "Hold REEL IN").replace("(X)", "(REEL IN)").replace("(F)", "(PLUG IN)").replace("(G)", "(POWER)")
 	if goal != "":
 		if z.total() > 0:
 			goal += "     %d / %d" % [z.live(), z.total()]
@@ -454,9 +454,9 @@ func _paint_cover(font: Font, p: Node, cyan: Color) -> void:
 		var to: Vector2 = cam.unproject_position(e.position) - centre
 		var dir := to.normalized()
 		var side := Vector2(-dir.y, dir.x)
-		var tip := centre + dir * 100.0
+		var tip := centre + dir * 170.0
 		var hot: float = 1.0 if e.state == "peek" or e.state == "fire" or e.state == "aim" else 0.7
-		draw.draw_colored_polygon(PackedVector2Array([tip, tip - dir * 28.0 + side * 17.0, tip - dir * 28.0 - side * 17.0]), Color(red, hot))
+		draw.draw_colored_polygon(PackedVector2Array([tip, tip - dir * 20.0 + side * 12.0, tip - dir * 20.0 - side * 12.0]), Color(red, hot))
 	if p.cover >= 0:
 		var text := "EXPOSED"
 		if p.crouched:
