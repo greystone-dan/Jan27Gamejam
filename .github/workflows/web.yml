@@ -97,6 +97,16 @@ jobs:
           ~/godot/godot --headless --path ropelab --export-release Web "$PWD/builds/web/ropelab/index.html"
           test -s builds/web/ropelab/index.pck
 
+      # The melee lab (club combos in their own room), from main, at /melee/.
+      - name: Export the melee lab
+        continue-on-error: true
+        run: |
+          git checkout "$GITHUB_SHA" -- meleelab
+          mkdir -p builds/web/melee
+          ~/godot/godot --headless --path meleelab --import
+          ~/godot/godot --headless --path meleelab --export-release Web "$PWD/builds/web/melee/index.html"
+          test -s builds/web/melee/index.pck
+
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

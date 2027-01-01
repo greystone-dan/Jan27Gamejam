@@ -26,3 +26,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Rope lab (`ropelab/`, browser at /ropelab/): Daniel chose to simulate the whole cable physically. One chain from the winch that stretches about 1-3% in tests, catches on posts and walls, shoves barrels, with a weighted end to swing and throw. Plain placeholders and touch controls for phones.
 - Rope lab: the folded-cable baton (F, or FOLD on a phone) comes out of the same cable, at the same thickness. Its attack is an animated three-hit combo; the cable and throw stay physical. Daniel picked a thickness between 3 and 4 (about 9.5 cm).
 - Size check: the browser demo is about 55 MB, far under the jam limit.
+- Melee lab (`meleelab/`, browser at /melee/): animated club combos that use the whole body (stance, hips, steps, leaps, spins). Four-hit light chain, charged heavy, ram, whirlwind, lunge and dive slam. To be moved into the demo.
