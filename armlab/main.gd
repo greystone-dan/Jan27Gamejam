@@ -5,7 +5,7 @@ const RopeArm := preload("res://rope_arm.gd")
 const Combo := preload("res://combo.gd")
 const Sfx := preload("res://sfx.gd")
 const BASE := Vector3(0.9, 0.42, -5.2)
-const CRATE := Vector3(0.25, 0.0, 3.7)
+const CRATE := Vector3(0.6, 0.0, 3.2)
 const VIEWS := ["arm", "winch", "all", "game"]
 # part: label, and what it says while it is working
 const PARTS := ["base_coil", "arm_coil", "ratchet", "spring", "elbow", "rollers", "hand", "plug"]
@@ -63,6 +63,8 @@ func _ready() -> void:
 	add_child(camera)
 	camera.current = true
 	_ui()
+	get_window().size_changed.connect(_fit_screen)
+	_fit_screen()
 	filming = "film" in args
 	for a in args:
 		if a.begins_with("view="):
@@ -107,7 +109,7 @@ func _wheel(parent: Node, r: float, wide: float, mat: Material, at := Vector3.ZE
 func _room(cheap: bool) -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.055, 0.062, 0.072)
+	env.background_color = Color(0.17, 0.19, 0.215)
 	# Soft boxes overhead, seen only as reflections in the metal.
 	var sky := Sky.new()
 	var sm := ShaderMaterial.new()
@@ -120,11 +122,11 @@ func _room(cheap: bool) -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.52, 0.58, 0.66)
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = 1.0
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.25
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.055, 0.062, 0.072)
+	env.fog_light_color = Color(0.17, 0.19, 0.215)
 	env.fog_density = 0.02
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -132,13 +134,19 @@ func _room(cheap: bool) -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(-0.95, -0.75, 0)
 	sun.light_color = Color(1.0, 0.95, 0.88)
-	sun.light_energy = 2.1
+	sun.light_energy = 2.5
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 16.0
 	add_child(sun)
-	var floor_ := _paint(Color(0.15, 0.155, 0.16), 0.0, 0.9)
-	var lines := _paint(Color(0.085, 0.09, 0.095), 0.0, 0.95)
+	# A cool light from behind picks the black cable out of the dark.
+	var rim := DirectionalLight3D.new()
+	rim.rotation = Vector3(-0.5, 2.3, 0)
+	rim.light_color = Color(0.72, 0.85, 1.0)
+	rim.light_energy = 1.5
+	add_child(rim)
+	var floor_ := _paint(Color(0.085, 0.092, 0.10), 0.0, 0.9)
+	var lines := _paint(Color(0.045, 0.049, 0.054), 0.0, 0.95)
 	_block(self, Vector3(40, 0.2, 40), floor_, Vector3(0, -0.1, 0))
 	for i in range(-8, 9):
 		_block(self, Vector3(0.025, 0.004, 24), lines, Vector3(i, 0.002, 0))
@@ -207,7 +215,7 @@ func _ui() -> void:
 	layer.add_child(_over)
 	_title = Label.new()
 	_title.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_title.offset_top = 96
+	_title.offset_top = 88
 	_title.offset_left = 24
 	_title.offset_right = -24
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -247,9 +255,16 @@ func _button(layer: Node, id: String, text: String, at: Vector2, size: Vector2, 
 	layer.add_child(b)
 	_buttons[id] = b
 
+func _fit_screen() -> void:
+	var s := Vector2(get_window().size)
+	get_window().content_scale_size = Vector2i(720, 1280) if s.y > s.x else Vector2i(1280, 720)
+
 # What each part is doing right now. An empty answer means it is idle.
 func _doing(part: String) -> String:
 	var f: float = arm.flow
+	if show_at >= 0 and SCRIPT[show_at][2] == "parts":
+		return {"base_coil": "1  Base coil: slack for walking", "arm_coil": "2  Arm coil: slack for the hand", "ratchet": "3  Ratchet: stops it slipping", "spring": "4  Back pulley on a spring",
+			"elbow": "5  Elbow wheel", "rollers": "6  Feed rollers: push and pull", "hand": "7  Hand: clamps the cable", "plug": "8  Plug with folding claws"}[part]
 	match part:
 		"base_coil":
 			if arm.base_tension > 0.6: return "Base coil: all out, this is the limit"
@@ -281,6 +296,8 @@ func _doing(part: String) -> String:
 
 func _paint_over() -> void:
 	var size := _over.size
+	if _title.text != "":
+		_over.draw_rect(Rect2(_title.position - Vector2(8, 6), _title.size + Vector2(16, 12)), Color(0.03, 0.035, 0.04, 0.6))
 	# The length bar: one cable, shared three ways.
 	var wide := minf(size.x - 48.0, 760.0)
 	var x := (size.x - wide) * 0.5
@@ -314,18 +331,23 @@ func _paint_over() -> void:
 		if s.x < -40 or s.y < -40 or s.x > size.x + 40 or s.y > size.y - 60:
 			continue
 		sides[0 if s.x < size.x * 0.5 else 1].append([s, text])
+	var tall := size.y > size.x
 	for side in 2:
 		sides[side].sort_custom(func(a, b): return a[0].y < b[0].y)
-		var last := 150.0
+		var last := 215.0 if tall else 170.0
 		for e in sides[side]:
 			var big := 22
-			var room := size.x * 0.33
+			var room := size.x * (0.42 if tall else 0.33)
 			var box := _font.get_multiline_string_size(e[1], HORIZONTAL_ALIGNMENT_LEFT, room, big)
-			var ty := clampf(e[0].y - box.y * 0.5, last, size.y - 190.0)
-			last = ty + box.y + 20.0
+			var ty := clampf(e[0].y - box.y * 0.5, last, size.y - (440.0 if side == 1 and show_at < 0 else 190.0))
+			if tall:
+				ty = last   # the empty sky above him is the place for names on a phone
 			var tx := 22.0 if side == 0 else size.x - box.x - 22.0
-			if side == 1 and not filming and ty + box.y > size.y - 420.0:
-				tx -= 350.0
+			if e[0].x > tx - 14 and e[0].x < tx + box.x + 14 and absf(e[0].y - ty - box.y * 0.5) < box.y * 0.5 + 16.0:
+				ty = maxf(last, e[0].y - box.y - 30.0)
+				if ty + box.y + 14.0 > e[0].y:
+					ty = e[0].y + 24.0
+			last = ty + box.y + 20.0
 			_over.draw_rect(Rect2(tx - 10, ty - 6, box.x + 20, box.y + 12), Color(0.03, 0.035, 0.04, 0.78))
 			var edge := Vector2(tx + box.x + 10 if side == 0 else tx - 10, ty + box.y * 0.5)
 			_over.draw_line(edge, e[0], Color(1.0, 0.66, 0.3, 0.9), 2.5, true)
@@ -348,6 +370,7 @@ func _tap(id: String) -> void:
 			slow = not slow
 		"names":
 			labels = not labels
+
 		_:
 			_end_show()
 			_press[id] = true
@@ -406,10 +429,11 @@ func _steer() -> Vector2:
 # ---------------- the show: every state, one after another ----------------
 
 const SCRIPT := [
+	["One cable, from the base to his hand. These are the parts that move it.", "side", "parts", 1.0],
 	# caption, view, what to do, slow
 	["Slack goes out behind him as he walks. The base coil turns.", "winch", "walk", 1.0],
 	["THROW: rollers open, both the winch and the cable run free.", "throw", "throw", 0.45],
-	["RETRACT: the hand clamps, the winch winds in, the ratchet holds.", "arm", "haul", 0.8],
+	["RETRACT: the hand clamps, the winch winds in, the ratchet holds.", "arm", "haul", 0.55],
 	["CLUB: the end folds into the fist, then the rollers push a loop out.", "arm", "club", 0.7],
 	["The loop is now a club.", "all", "hits", 1.0],
 	["THE LIMIT: with the club out, there is less cable left for walking.", "all", "limit", 1.0],
@@ -420,7 +444,7 @@ func _start_show() -> void:
 	show_at = 0
 	show_t = 0.0
 	orbit = Vector2.ZERO
-	pos = Vector2(0, -2.4)
+	pos = Vector2(0, -3.0)
 	vel = Vector2.ZERO
 	face = 0.0
 	crate.position = CRATE
@@ -430,7 +454,7 @@ func _end_show() -> void:
 	if show_at >= 0:
 		show_at = -1
 		wish = Vector2.ZERO
-		if view == "throw":
+		if view in ["throw", "side"]:
 			view = "arm"
 
 func _enter() -> void:
@@ -449,9 +473,11 @@ func _run_show(real: float) -> void:
 	show_t += real
 	var done := false
 	match SCRIPT[show_at][2]:
+		"parts":
+			done = show_t > 6.0
 		"walk":
-			wish = Vector2(0, 0.42) if pos.y < 0.0 else Vector2.ZERO
-			done = pos.y >= 0.0 and vel.length() < 0.1 and show_t > 3.0
+			wish = Vector2(0, 0.42) if pos.y < -1.0 else Vector2.ZERO
+			done = pos.y >= -1.0 and vel.length() < 0.1 and show_t > 3.0
 		"throw":
 			done = arm.action in ["bite", "haul"]
 		"haul":
@@ -464,10 +490,10 @@ func _run_show(real: float) -> void:
 				_press["hit"] = true
 			done = show_t > 3.0 and not combo.busy()
 		"limit":
-			wish = Vector2(0.06, 0.6)
+			wish = Vector2(-0.3, 0.55)
 			done = at_limit and show_t > 4.2
 		"unclub":
-			wish = Vector2(0.06, 0.6) if not arm.busy() else Vector2.ZERO
+			wish = Vector2(-0.12, 0.6) if not arm.busy() else Vector2.ZERO
 			done = at_limit and not arm.busy() and show_t > 3.5
 	if done and show_t > 1.2:
 		show_at += 1
@@ -491,6 +517,9 @@ func _process(real: float) -> void:
 	_step(real * rate)
 	_camera(real)
 	_title.text = SCRIPT[show_at][0] if show_at >= 0 else ("" if filming else "Drag left to walk, drag right to look round" if not arm.busy() and not arm.is_club else "")
+	for id in ["hit", "club", "throw"]:
+		_buttons[id].visible = show_at < 0 and not filming
+	_buttons["show"].get_child(0).text = "TRY IT" if show_at >= 0 else "SHOW ME"
 	_over.queue_redraw()
 
 func _step(delta: float) -> void:
@@ -520,7 +549,9 @@ func _step(delta: float) -> void:
 	var next := pos + vel * delta + Vector2(sin(face), cos(face)) * float(ev.travel)
 	# The limit: what is out of the hand comes off how far he can go.
 	var root := Vector2(BASE.x, BASE.z)
-	var far := sqrt(maxf(0.5, pow(arm.reach(), 2.0) - 0.3)) - 0.28
+	# Measured at the winch, where the cable really leaves him.
+	var winch: Vector3 = arm.spots.get("base_coil", Vector3(pos.x, 1, pos.y))
+	var far: float = pos.distance_to(root) + arm.reach() * 0.995 - winch.distance_to(BASE)
 	at_limit = false
 	if next.distance_to(root) > far:
 		at_limit = true
@@ -530,6 +561,10 @@ func _step(delta: float) -> void:
 	if at_limit and not _was_limit:
 		sfx.play("cord", -6.0, 0.9)
 	_was_limit = at_limit
+	# He can't walk through the crate.
+	var box := Vector2(crate.position.x, crate.position.z)
+	if next.distance_to(box) < 0.8 and next != box:
+		next = box + (next - box).normalized() * 0.8
 	pos = next
 	robot.position = Vector3(pos.x, combo.lift(), pos.y)
 	var pose := {"rig": combo.rig(), "rig_w": combo.weight, "face": face}
@@ -565,13 +600,16 @@ func _camera(real: float) -> void:
 	var off := Vector3(-3.0, 1.0, -0.6)
 	match view:
 		"arm":
-			look = at + turn * Vector3(-0.35, 1.05, 0.35)
-			off = turn * Vector3(-3.3, 0.75, -1.15)
+			look = at + turn * Vector3(-0.3, 1.16, 0.3)
+			off = turn * Vector3(-3.2, 0.75, -1.15)
+		"side":
+			look = at + turn * Vector3(-0.2, 1.08, 0.1)
+			off = turn * Vector3(-2.9, 0.85, -1.9)
 		"throw":
-			look = at + turn * Vector3(-0.2, 1.0, 1.35)
-			off = turn * Vector3(-5.2, 1.5, -2.0)
+			look = at + turn * Vector3(-0.2, 1.1, 1.0)
+			off = turn * Vector3(-5.4, 1.4, -1.9)
 		"winch":
-			look = at + turn * Vector3(-0.1, 1.05, -0.3)
+			look = at + turn * Vector3(-0.1, 1.15, -0.3)
 			off = turn * Vector3(-1.5, 0.7, -2.7)
 		"all":
 			look = at + turn * Vector3(-0.1, 0.95, 0.0)
@@ -580,7 +618,7 @@ func _camera(real: float) -> void:
 			off = Vector3(5.6, 8.4, 7.2)
 	var size := get_viewport().get_visible_rect().size
 	var tall := size.x / size.y
-	off *= maxf(1.0, 1.25 / maxf(0.45, tall))
+	off *= maxf(1.0, 1.15 / maxf(0.46, tall))
 	off = Basis(Vector3.UP, orbit.x) * off
 	var side := off.cross(Vector3.UP).normalized()
 	off = off.rotated(side, clampf(orbit.y, -0.5, 1.1))

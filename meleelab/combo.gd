@@ -14,6 +14,14 @@ extends RefCounted
 #   hand (grip, measured from the right shoulder)   elbow (which way it bends)
 #   club (Vector2: turn, height angle)   gun (Vector2: same)   gunarm (Vector2: swing, out)
 #   spin (whole body)   adv (ground covered)   lift (height off the floor)
+#
+# The keys are joined by one smooth curve per value, so the body only stops where it changes
+# direction. The hips and feet run a little ahead and the club a little behind, so each blow
+# travels up from the floor. Set hold_guard to keep the fighting stance for a while afterwards
+# (only while standing still, or the legs will slide).
+# How far ahead (+) or behind (-) each value is read, in seconds.
+const LEAD := {"hip": 0.032, "hip_turn": 0.04, "footR": 0.028, "footL": 0.028, "adv": 0.028,
+	"chest_turn": 0.014, "lean": 0.01, "roll": 0.01, "club": -0.022, "gunarm": -0.03, "gun": -0.03, "nod": -0.04}
 const GUARD := {
 	"hip": Vector3(0.0, 0.69, 0.0), "hip_turn": 0.15, "chest_turn": 0.2, "lean": 0.08, "roll": 0.0, "nod": 0.0,
 	"footR": Vector3(0.23, 0.0, -0.02), "footL": Vector3(0.22, 0.0, 0.24),
@@ -23,45 +31,55 @@ const GUARD := {
 # key: [seconds, easing into it, what changes]. "in" speeds up (blows), "out" settles, "io" both.
 # next: what a light or heavy press leads to once past `cancel`.
 static var MOVES := {
-	"l1": {"name": "Forehand", "kind": "cut", "dmg": 22.0, "shove": 6.0, "hit": [0.15, 0.31], "cancel": 0.34, "end": 0.66,
+	"l1": {"name": "Forehand", "kind": "cut", "dmg": 22.0, "shove": 6.0, "hit": [0.16, 0.34], "cancel": 0.36, "end": 0.74,
 		"next": {"l": "l2", "h": "ram"}, "keys": [
-		[0.13, "out", {"hip": Vector3(0.08, 0.64, -0.08), "hip_turn": 0.55, "chest_turn": 0.9, "lean": 0.02, "footR": Vector3(0.3, 0.0, -0.18), "footL": Vector3(0.2, 0.08, 0.34),
-			"hand": Vector3(0.38, -0.12, -0.32), "elbow": Vector3(1.0, -0.2, -0.4), "club": Vector2(2.35, 0.25), "gunarm": Vector2(-1.15, 0.15), "gun": Vector2(-0.35, 0.1)}],
-		[0.21, "in", {"hip": Vector3(0.0, 0.6, 0.26), "hip_turn": -0.1, "chest_turn": 0.0, "lean": 0.24, "footL": Vector3(0.24, 0.0, 0.62), "adv": 0.28,
-			"hand": Vector3(0.1, -0.24, 0.66), "club": Vector2(0.15, -0.06), "gunarm": Vector2(-0.3, 0.3)}],
-		[0.31, "out", {"hip": Vector3(-0.06, 0.6, 0.38), "hip_turn": -0.55, "chest_turn": -0.85, "roll": -0.08, "footR": Vector3(0.28, 0.0, 0.02), "adv": 0.36,
-			"hand": Vector3(-0.44, -0.3, 0.3), "elbow": Vector3(0.4, -0.8, 0.3), "club": Vector2(-2.1, -0.08), "gunarm": Vector2(0.75, 0.55), "gun": Vector2(-0.9, -0.2)}],
-		[0.46, "out", {"chest_turn": -0.95, "club": Vector2(-2.45, -0.15)}]]},
+		[0.12, "out", {"hip": Vector3(0.09, 0.63, -0.1), "hip_turn": 0.55, "chest_turn": 0.88, "lean": 0.0, "roll": 0.06, "footR": Vector3(0.3, 0.0, -0.18), "footL": Vector3(0.2, 0.09, 0.32),
+			"hand": Vector3(0.4, -0.12, -0.28), "elbow": Vector3(1.0, -0.2, -0.4), "club": Vector2(2.25, 0.28), "gunarm": Vector2(-1.1, 0.15), "gun": Vector2(-0.35, 0.1)}],
+		[0.15, "io", {"hip_turn": 0.6, "chest_turn": 1.0, "hand": Vector3(0.42, -0.1, -0.33), "club": Vector2(2.45, 0.3)}],
+		[0.23, "lin", {"hip": Vector3(0.01, 0.59, 0.24), "hip_turn": -0.05, "chest_turn": 0.05, "lean": 0.22, "roll": 0.0, "footL": Vector3(0.24, 0.0, 0.62), "adv": 0.27,
+			"hand": Vector3(0.2, -0.24, 0.66), "elbow": Vector3(0.8, -0.6, -0.4), "club": Vector2(0.2, -0.08), "gunarm": Vector2(-0.25, 0.32)}],
+		[0.33, "lin", {"hip": Vector3(-0.07, 0.59, 0.38), "hip_turn": -0.55, "chest_turn": -0.82, "lean": 0.26, "roll": -0.09, "footR": Vector3(0.28, 0.03, -0.02), "adv": 0.36,
+			"hand": Vector3(-0.38, -0.3, 0.4), "elbow": Vector3(0.4, -0.8, 0.3), "club": Vector2(-1.75, -0.1), "gunarm": Vector2(0.7, 0.55), "gun": Vector2(-0.85, -0.2)}],
+		[0.48, "out", {"hip": Vector3(-0.08, 0.62, 0.39), "hip_turn": -0.6, "chest_turn": -1.0, "lean": 0.18, "footR": Vector3(0.28, 0.0, 0.02),
+			"hand": Vector3(-0.48, -0.22, 0.14), "club": Vector2(-2.5, 0.05), "gunarm": Vector2(0.6, 0.5)}]]},
 
-	"l2": {"name": "Backhand", "kind": "cut", "dmg": 24.0, "shove": 7.0, "hit": [0.14, 0.31], "cancel": 0.34, "end": 0.68,
+	"l2": {"name": "Backhand", "kind": "cut", "dmg": 24.0, "shove": 7.0, "hit": [0.15, 0.34], "cancel": 0.36, "end": 0.76,
 		"next": {"l": "l3", "h": "whirl"}, "keys": [
-		[0.12, "out", {"hip": Vector3(-0.08, 0.62, 0.02), "hip_turn": -0.65, "chest_turn": -0.95, "lean": 0.12, "roll": 0.0, "footR": Vector3(0.22, 0.1, 0.3),
-			"hand": Vector3(-0.48, -0.12, 0.12), "elbow": Vector3(0.2, -1.0, 0.4), "club": Vector2(-2.5, 0.22), "gunarm": Vector2(0.4, 0.5), "gun": Vector2(-0.6, 0.0)}],
-		[0.21, "in", {"hip": Vector3(0.0, 0.59, 0.32), "hip_turn": 0.0, "chest_turn": -0.05, "lean": 0.26, "footR": Vector3(0.28, 0.0, 0.72), "adv": 0.34,
-			"hand": Vector3(0.14, -0.2, 0.68), "elbow": Vector3(0.6, -0.8, -0.3), "club": Vector2(-0.1, 0.0), "gunarm": Vector2(-0.4, 0.4)}],
-		[0.32, "out", {"hip": Vector3(0.08, 0.61, 0.46), "hip_turn": 0.55, "chest_turn": 0.9, "roll": 0.08, "footL": Vector3(0.26, 0.0, 0.16), "adv": 0.44,
-			"hand": Vector3(0.6, -0.16, 0.06), "elbow": Vector3(0.9, -0.5, -0.7), "club": Vector2(2.15, 0.12), "gunarm": Vector2(-1.2, 0.35), "gun": Vector2(-0.15, 0.25)}],
-		[0.48, "out", {"chest_turn": 1.0, "club": Vector2(2.5, 0.2)}]]},
+		[0.1, "out", {"hip": Vector3(-0.09, 0.6, 0.04), "hip_turn": -0.66, "chest_turn": -1.02, "lean": 0.12, "roll": -0.04, "footR": Vector3(0.22, 0.11, 0.32),
+			"hand": Vector3(-0.5, -0.12, 0.1), "elbow": Vector3(0.2, -1.0, 0.4), "club": Vector2(-2.65, 0.24), "gunarm": Vector2(0.45, 0.5), "gun": Vector2(-0.6, 0.0)}],
+		[0.14, "io", {"chest_turn": -1.1, "hand": Vector3(-0.52, -0.09, 0.06), "club": Vector2(-2.8, 0.28)}],
+		[0.22, "lin", {"hip": Vector3(-0.01, 0.58, 0.32), "hip_turn": -0.05, "chest_turn": -0.1, "lean": 0.24, "roll": 0.0, "footR": Vector3(0.28, 0.0, 0.72), "adv": 0.33,
+			"hand": Vector3(0.04, -0.2, 0.68), "elbow": Vector3(0.6, -0.8, -0.3), "club": Vector2(-0.25, 0.0), "gunarm": Vector2(-0.4, 0.4)}],
+		[0.33, "lin", {"hip": Vector3(0.08, 0.6, 0.46), "hip_turn": 0.55, "chest_turn": 0.85, "lean": 0.18, "roll": 0.09, "footL": Vector3(0.26, 0.03, 0.14), "adv": 0.44,
+			"hand": Vector3(0.58, -0.16, 0.2), "elbow": Vector3(0.9, -0.5, -0.7), "club": Vector2(1.8, 0.1), "gunarm": Vector2(-1.15, 0.35), "gun": Vector2(-0.15, 0.25)}],
+		[0.5, "out", {"hip": Vector3(0.09, 0.63, 0.47), "hip_turn": 0.6, "chest_turn": 1.05, "lean": 0.1, "footL": Vector3(0.26, 0.0, 0.16),
+			"hand": Vector3(0.6, -0.08, -0.04), "club": Vector2(2.6, 0.24), "gunarm": Vector2(-1.0, 0.3)}]]},
 
-	"l3": {"name": "Rising uppercut", "kind": "launch", "dmg": 30.0, "shove": 4.0, "hit": [0.2, 0.36], "cancel": 0.44, "end": 0.92,
+	"l3": {"name": "Rising uppercut", "kind": "launch", "dmg": 30.0, "shove": 4.0, "hit": [0.22, 0.4], "cancel": 0.46, "end": 0.98,
 		"next": {"l": "l4", "h": "l4"}, "keys": [
-		[0.18, "io", {"hip": Vector3(0.04, 0.4, 0.04), "hip_turn": 0.5, "chest_turn": 0.8, "lean": 0.5, "roll": 0.18, "footR": Vector3(0.32, 0.0, -0.18), "footL": Vector3(0.28, 0.0, 0.5),
-			"hand": Vector3(0.34, -0.62, -0.22), "elbow": Vector3(1.0, 0.0, -0.5), "club": Vector2(2.55, -0.55), "gunarm": Vector2(-1.3, 0.2), "gun": Vector2(-0.2, -0.2)}],
-		[0.27, "in", {"hip": Vector3(0.0, 0.66, 0.28), "hip_turn": 0.0, "chest_turn": 0.1, "lean": 0.16, "roll": 0.0, "adv": 0.24,
-			"hand": Vector3(0.16, -0.22, 0.62), "elbow": Vector3(0.8, -0.6, -0.4), "club": Vector2(0.45, -0.05), "gunarm": Vector2(0.1, 0.4)}],
-		[0.38, "out", {"hip": Vector3(0.0, 0.8, 0.4), "hip_turn": -0.35, "chest_turn": -0.45, "lean": -0.32, "footR": Vector3(0.24, 0.16, 0.28), "footL": Vector3(0.22, 0.06, 0.56), "adv": 0.38, "lift": 0.34, "nod": -0.35,
-			"hand": Vector3(0.02, 0.5, 0.3), "elbow": Vector3(1.0, 0.0, 0.2), "club": Vector2(-0.15, 1.85), "gunarm": Vector2(0.9, 0.5), "gun": Vector2(-0.7, -0.5)}],
-		[0.62, "io", {"hip": Vector3(0.0, 0.56, 0.44), "lean": 0.05, "footR": Vector3(0.3, 0.0, 0.18), "footL": Vector3(0.26, 0.0, 0.62), "lift": 0.0, "nod": 0.0, "club": Vector2(-0.3, 2.1)}]]},
+		[0.16, "out", {"hip": Vector3(0.05, 0.42, 0.02), "hip_turn": 0.5, "chest_turn": 0.8, "lean": 0.48, "roll": 0.18, "footR": Vector3(0.32, 0.0, -0.18), "footL": Vector3(0.28, 0.03, 0.48),
+			"hand": Vector3(0.36, -0.6, -0.2), "elbow": Vector3(1.0, 0.0, -0.5), "club": Vector2(2.5, -0.5), "gunarm": Vector2(-1.25, 0.2), "gun": Vector2(-0.2, -0.2)}],
+		[0.2, "io", {"hip": Vector3(0.06, 0.39, 0.02), "lean": 0.53, "chest_turn": 0.9, "hand": Vector3(0.38, -0.62, -0.26), "club": Vector2(2.65, -0.55), "footL": Vector3(0.28, 0.0, 0.5)}],
+		[0.28, "lin", {"hip": Vector3(0.0, 0.64, 0.28), "hip_turn": 0.0, "chest_turn": 0.12, "lean": 0.16, "roll": 0.0, "adv": 0.24,
+			"hand": Vector3(0.18, -0.26, 0.64), "elbow": Vector3(0.8, -0.6, -0.4), "club": Vector2(0.6, -0.05), "gunarm": Vector2(0.1, 0.4)}],
+		[0.39, "lin", {"hip": Vector3(0.0, 0.8, 0.4), "hip_turn": -0.35, "chest_turn": -0.42, "lean": -0.3, "footR": Vector3(0.24, 0.16, 0.28), "footL": Vector3(0.22, 0.07, 0.56), "adv": 0.38, "lift": 0.34, "nod": -0.35,
+			"hand": Vector3(0.04, 0.46, 0.34), "elbow": Vector3(1.0, 0.0, 0.2), "club": Vector2(-0.1, 1.6), "gunarm": Vector2(0.9, 0.5), "gun": Vector2(-0.7, -0.5)}],
+		[0.52, "out", {"hip": Vector3(0.0, 0.74, 0.43), "chest_turn": -0.5, "lean": -0.36, "lift": 0.4,
+			"hand": Vector3(0.02, 0.54, 0.16), "club": Vector2(-0.3, 2.15), "gunarm": Vector2(0.7, 0.55)}],
+		[0.68, "io", {"hip": Vector3(0.0, 0.55, 0.44), "lean": 0.08, "footR": Vector3(0.3, 0.0, 0.18), "footL": Vector3(0.26, 0.0, 0.62), "lift": 0.0, "nod": 0.0,
+			"hand": Vector3(0.1, 0.4, 0.2), "club": Vector2(-0.15, 1.9)}]]},
 
-	"l4": {"name": "Leaping smash", "kind": "slam", "dmg": 55.0, "shove": 9.0, "hit": [0.4, 0.52], "slam": 0.48, "cancel": 0.72, "end": 1.15,
+	"l4": {"name": "Leaping smash", "kind": "slam", "dmg": 55.0, "shove": 9.0, "hit": [0.41, 0.53], "slam": 0.5, "cancel": 0.76, "end": 1.22,
 		"next": {"l": "l1", "h": "heavy"}, "keys": [
-		[0.16, "io", {"hip": Vector3(0.0, 0.46, -0.04), "hip_turn": 0.1, "chest_turn": 0.25, "lean": 0.45, "footR": Vector3(0.3, 0.0, -0.1), "footL": Vector3(0.28, 0.0, 0.3),
-			"hand": Vector3(0.2, -0.3, -0.2), "elbow": Vector3(1.0, 0.0, -0.3), "club": Vector2(0.4, 2.6), "gunarm": Vector2(0.4, 0.3)}],
-		[0.34, "out", {"hip": Vector3(0.0, 0.76, 0.46), "hip_turn": 0.0, "chest_turn": 0.1, "lean": -0.42, "footR": Vector3(0.26, 0.34, 0.16), "footL": Vector3(0.24, 0.22, 0.7), "adv": 0.5, "lift": 0.8, "nod": 0.25,
-			"hand": Vector3(-0.04, 0.5, -0.12), "elbow": Vector3(1.0, 0.2, 0.2), "club": Vector2(0.0, 2.75), "gunarm": Vector2(-2.5, 0.35), "gun": Vector2(-0.3, 0.8)}],
-		[0.47, "in", {"hip": Vector3(0.0, 0.4, 1.0), "lean": 0.68, "footR": Vector3(0.36, 0.0, 0.6), "footL": Vector3(0.3, 0.0, 1.38), "adv": 0.98, "lift": 0.0, "nod": -0.3,
+		[0.16, "io", {"hip": Vector3(0.0, 0.46, -0.04), "hip_turn": 0.1, "chest_turn": 0.25, "lean": 0.42, "footR": Vector3(0.3, 0.0, -0.1), "footL": Vector3(0.28, 0.0, 0.3),
+			"hand": Vector3(0.24, -0.16, -0.2), "elbow": Vector3(1.0, 0.0, -0.3), "club": Vector2(0.4, 2.35), "gunarm": Vector2(0.4, 0.3)}],
+		[0.33, "lin", {"hip": Vector3(0.0, 0.76, 0.44), "hip_turn": 0.0, "chest_turn": 0.1, "lean": -0.36, "footR": Vector3(0.26, 0.34, 0.16), "footL": Vector3(0.24, 0.22, 0.68), "adv": 0.5, "lift": 0.76, "nod": 0.25,
+			"hand": Vector3(-0.02, 0.5, -0.08), "elbow": Vector3(1.0, 0.2, 0.2), "club": Vector2(0.05, 2.65), "gunarm": Vector2(-2.4, 0.35), "gun": Vector2(-0.3, 0.8)}],
+		[0.39, "io", {"hip": Vector3(0.0, 0.77, 0.56), "lean": -0.44, "lift": 0.84, "adv": 0.62, "hand": Vector3(-0.04, 0.5, -0.16), "club": Vector2(0.0, 2.85)}],
+		[0.49, "in", {"hip": Vector3(0.0, 0.4, 1.0), "lean": 0.66, "footR": Vector3(0.36, 0.0, 0.6), "footL": Vector3(0.3, 0.0, 1.38), "adv": 0.98, "lift": 0.0, "nod": -0.3,
 			"hand": Vector3(0.06, -0.44, 0.58), "elbow": Vector3(0.8, -0.4, -0.5), "club": Vector2(0.0, -0.52), "gunarm": Vector2(0.9, 0.7), "gun": Vector2(-0.8, -0.5)}],
-		[0.72, "out", {"hip": Vector3(0.0, 0.43, 1.02), "lean": 0.62}]]},
+		[0.57, "out", {"hip": Vector3(0.0, 0.36, 1.03), "lean": 0.74, "nod": -0.4, "hand": Vector3(0.04, -0.5, 0.52), "gunarm": Vector2(1.1, 0.8)}],
+		[0.78, "io", {"hip": Vector3(0.0, 0.43, 1.02), "lean": 0.6, "nod": -0.2, "hand": Vector3(0.08, -0.46, 0.54), "gunarm": Vector2(0.8, 0.6)}]]},
 
 	"heavy": {"name": "Wrecking blow (hold)", "kind": "slam", "dmg": 60.0, "shove": 13.0, "hit": [0.4, 0.56], "slam": 0.53, "hold": 0.34, "cancel": 0.78, "end": 1.2,
 		"next": {"l": "l1", "h": "heavy"}, "keys": [
@@ -119,6 +137,9 @@ var t := 0.0
 var weight := 0.0
 var charge := 0.0
 var loops := 0
+# Keep the stance this long after a move ends, before standing easy.
+var hold_guard := 0.0
+var _speed := {}
 var _keys := []
 var _now: Dictionary = GUARD.duplicate()
 var _queued := ""
@@ -152,6 +173,7 @@ func stop() -> void:
 	weight = 0.0
 	_now = GUARD.duplicate()
 	_queued = ""
+	_speed = {}
 
 func step(delta: float, light: bool, heavy: bool, heavy_down: bool, jump := false, dash := false) -> Dictionary:
 	var ev := {"travel": 0.0, "hit": false, "kind": "", "slam": false, "again": false, "started": "", "dmg": 0.0, "shove": 0.0}
@@ -188,23 +210,30 @@ func step(delta: float, light: bool, heavy: bool, heavy_down: bool, jump := fals
 	if m.has("hold") and heavy_down and was <= float(m.hold) and t > float(m.hold) and charge < 1.0:
 		t = m.hold
 		charge = minf(1.0, charge + delta / 0.8)
-	var spun := 0.0
 	if m.has("loop") and heavy_down and was < float(m.loop[1]) and t >= float(m.loop[1]) and loops < 2:
 		loops += 1
 		t = float(m.loop[0]) + (t - float(m.loop[1]))
 		ev.again = true
-		before = _at(m.loop[0]).adv
+		before = _sample(m.loop[0]).adv
 		# The ground already covered stays covered.
-		var gain: float = _at(m.loop[1]).adv - before
+		var gain: float = _at(m.loop[1]).adv - _at(m.loop[0]).adv
 		for k in _keys:
 			k[2].adv += gain
 			k[2].hip.z += gain
 			k[2].footR.z += gain
 			k[2].footL.z += gain
 		before += gain
-	_now = _at(t)
+	var old := _now
+	_now = _sample(t)
+	if delta > 0.0:
+		for name in _now:
+			var d = _now[name] - old[name]
+			if name == "spin":
+				d = wrapf(d, -PI, PI)
+			_speed[name] = d / delta
 	ev.travel = maxf(0.0, float(_now.adv) - before) * 1.08
-	weight = move_toward(weight, 1.0 if t < float(m.end) else 0.0, delta * (14.0 if t < float(m.end) else 4.0))
+	var up := t < float(m.end) + hold_guard
+	weight = move_toward(weight, 1.0 if up else 0.0, delta * (12.0 if up else 3.5))
 	if m.kind != "":
 		ev.kind = m.kind
 		ev.dmg = float(m.dmg) * (1.0 + 0.8 * charge)
@@ -213,6 +242,11 @@ func step(delta: float, light: bool, heavy: bool, heavy_down: bool, jump := fals
 	if m.has("slam") and not _slammed and t >= float(m.slam):
 		_slammed = true
 		ev.slam = true
+	# Breathing on guard.
+	if t > float(m.end):
+		var breath := sin((t - float(m.end)) * 5.0)
+		_now.hip += Vector3(0, breath * 0.012, 0)
+		_now.lean += breath * 0.015
 	if t >= float(m.end) and weight <= 0.0:
 		stop()
 	return ev
@@ -221,6 +255,7 @@ func _start(to: String, ev: Dictionary) -> void:
 	# Carry on from wherever the body is now.
 	var from: Dictionary = rig() if weight > 0.3 else GUARD.duplicate()
 	var lifted: float = from.lift
+	var speed: Dictionary = _speed.duplicate() if weight > 0.3 else {}
 	from.adv = 0.0
 	from.spin = wrapf(from.spin, -PI, PI)
 	move = to
@@ -246,8 +281,75 @@ func _start(to: String, ev: Dictionary) -> void:
 	home.footL += far
 	home.spin = roundf(float(last.spin) / TAU) * TAU
 	_keys.append([float(MOVES[to].end), "io", home])
+	_curve(MOVES[to], speed)
 	_now = from.duplicate()
 	ev.started = to
+
+# The pose at a moment, with the hips ahead and the club behind.
+func _sample(when: float) -> Dictionary:
+	var out := _at(when)
+	var end: float = _keys[-1][0]
+	var ramp := minf(1.0, when / 0.1)
+	var read := {}
+	for name in LEAD:
+		var off: float = LEAD[name]
+		if not read.has(off):
+			read[off] = _at(clampf(when + off * ramp, 0.0, end))
+		out[name] = read[off][name]
+	return out
+
+# One smooth curve through the keys. A value stops only where it turns back, or where a key
+# says so; an "in" key on the floor arrives at full speed and stops dead.
+func _curve(m: Dictionary, speed: Dictionary) -> void:
+	var n := _keys.size()
+	for i in n:
+		_keys[i].resize(3)
+		_keys[i].append({})
+		_keys[i].append({})
+	for name in _keys[0][2]:
+		var zero = _keys[0][2][name] * 0.0
+		for i in n:
+			var into = zero
+			var out = zero
+			var lands: bool = m.has("slam") and _keys[i][1] == "in" and absf(_keys[i][0] - float(m.slam)) < 0.04
+			for c in (1 if zero is float else (2 if zero is Vector2 else 3)):
+				var before := 0.0
+				var after := 0.0
+				var h0 := 0.0
+				var h1 := 0.0
+				if i > 0:
+					h0 = _keys[i][0] - _keys[i - 1][0]
+					before = (_part(_keys[i][2][name], c) - _part(_keys[i - 1][2][name], c)) / h0
+				if i < n - 1:
+					h1 = _keys[i + 1][0] - _keys[i][0]
+					after = (_part(_keys[i + 1][2][name], c) - _part(_keys[i][2][name], c)) / h1
+				var a := 0.0
+				var b := 0.0
+				if i == 0:
+					# Carry on the way the body was already going, without flying off.
+					if speed.has(name):
+						var reach := maxf(absf(after) * 2.5, 0.6)
+						b = clampf(_part(speed[name], c), -reach, reach)
+						if after != 0.0 and b * after > 0.0:
+							b = signf(after) * minf(absf(b), absf(after) * 3.0)
+				elif lands:
+					a = before * 2.2
+				elif i < n - 1 and before * after > 0.0:
+					var w0 := 2.0 * h1 + h0
+					var w1 := h1 + 2.0 * h0
+					a = (w0 + w1) / (w0 / before + w1 / after)
+					b = a
+				if zero is float:
+					into = a
+					out = b
+				else:
+					into[c] = a
+					out[c] = b
+			_keys[i][3][name] = into
+			_keys[i][4][name] = out
+
+static func _part(v, c: int) -> float:
+	return v if v is float else v[c]
 
 func _at(when: float) -> Dictionary:
 	var i := 1
@@ -255,15 +357,16 @@ func _at(when: float) -> Dictionary:
 		i += 1
 	var a: Array = _keys[i - 1]
 	var b: Array = _keys[i]
-	var k := clampf((when - a[0]) / maxf(0.001, b[0] - a[0]), 0.0, 1.0)
-	match b[1]:
-		"in":
-			k = k * k
-		"out":
-			k = 1.0 - pow(1.0 - k, 3.0)
-		"io":
-			k = k * k * (3.0 - 2.0 * k)
+	var h: float = maxf(0.001, b[0] - a[0])
+	var k := clampf((when - a[0]) / h, 0.0, 1.0)
+	var k2 := k * k
+	var k3 := k2 * k
 	var out := {}
 	for name in b[2]:
-		out[name] = lerp(a[2][name], b[2][name], k)
+		out[name] = a[2][name] * (2.0 * k3 - 3.0 * k2 + 1.0) + a[4][name] * (h * (k3 - 2.0 * k2 + k)) \
+			+ b[2][name] * (-2.0 * k3 + 3.0 * k2) + b[3][name] * (h * (k3 - k2))
+	# Feet and body never sink through the floor.
+	out.footR.y = maxf(0.0, out.footR.y)
+	out.footL.y = maxf(0.0, out.footL.y)
+	out.lift = maxf(0.0, out.lift)
 	return out

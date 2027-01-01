@@ -38,9 +38,9 @@ void fragment() {
 	float ring = fract(along * 2.0);
 	float print = step(ring, 0.045) + step(0.075, ring) * step(ring, 0.095);
 	float dash = step(0.3, ring) * step(ring, 0.8) * step(0.45, fract(along * 24.0)) * step(abs(abs(turn - 0.5) - 0.25), 0.035);
-	float scuff = fract(sin(dot(floor(vec2(along * 90.0, turn * 26.0)), vec2(12.99, 78.23))) * 43758.5);
+	float scuff = fract(sin(dot(floor(vec2(along * 260.0, turn * 70.0)), vec2(12.99, 78.23))) * 43758.5);
 	float ink = clamp(print + dash, 0.0, 1.0) * step(0.28, scuff);
-	ALBEDO = mix(vec3(0.016, 0.016, 0.018) * (0.75 + 0.5 * groove), vec3(0.36, 0.34, 0.30), ink * 0.75);
+	ALBEDO = mix(vec3(0.016, 0.016, 0.018) * (0.75 + 0.5 * groove), vec3(0.50, 0.48, 0.43), ink * 0.8);
 	ROUGHNESS = mix(0.46, 0.34, groove) + ink * 0.25;
 	SPECULAR = 0.55;
 }

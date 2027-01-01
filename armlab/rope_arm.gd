@@ -368,7 +368,7 @@ func _act(dt: float) -> void:
 			pull = smoothstep(0.15, 0.5, t)
 			_head = _target.global_position if _target else _goal
 			if t > 0.2:
-				out = move_toward(out, _hand().distance_to(_head) * 1.004, dt * 3.0)
+				out = minf(out, maxf(_hand().distance_to(_head) * 1.004, out - dt * 3.0))
 			if t > 0.7:
 				_start("haul")
 		"haul":
@@ -622,7 +622,7 @@ func _to_base(dt: float) -> void:
 	elif base_out > far * 1.04 + 0.8:
 		base_out = move_toward(base_out, far * 1.04 + 0.7, dt * 3.0)
 	base_out = minf(base_out, maxf(most, far))
-	base_tension = lerpf(base_tension, smoothstep(0.12, 0.0, base_out - far), 1.0 - exp(-dt * 10.0))
+	base_tension = lerpf(base_tension, smoothstep(0.22, 0.05, base_out - far), 1.0 - exp(-dt * 10.0))
 	if dt <= 0.0:
 		return
 	var h := dt / 2.0
@@ -650,6 +650,11 @@ func _to_base(dt: float) -> void:
 		_bp[0] = base
 		_bp[NB - 1] = from
 		for i in range(1, NB - 1):
+			if base_tension > 0.02:
+				# Pulled tight it lifts off the floor into a near straight line.
+				var u := float(i) / (NB - 1)
+				var tight := base.lerp(from, u) + Vector3.DOWN * 0.16 * sin(PI * u)
+				_bp[i] = _bp[i].lerp(tight, base_tension * 0.12)
 			_bv[i] = (_bp[i] - old[i]) / h
 			if _bp[i].y < RC * K + 0.004:
 				_bv[i].x *= 0.7

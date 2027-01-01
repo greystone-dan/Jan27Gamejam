@@ -107,6 +107,16 @@ jobs:
           ~/godot/godot --headless --path meleelab --export-release Web "$PWD/builds/web/melee/index.html"
           test -s builds/web/melee/index.pck
 
+      # The rope arm lab (how the cable machinery works), from main, at /ropearm/.
+      - name: Export the rope arm lab
+        continue-on-error: true
+        run: |
+          git checkout "$GITHUB_SHA" -- armlab
+          mkdir -p builds/web/ropearm
+          ~/godot/godot --headless --path armlab --import
+          ~/godot/godot --headless --path armlab --export-release Web "$PWD/builds/web/ropearm/index.html"
+          test -s builds/web/ropearm/index.pck
+
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

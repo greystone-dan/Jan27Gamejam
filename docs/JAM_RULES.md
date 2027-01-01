@@ -31,10 +31,10 @@ Tick a box only when it has been checked, not when it is planned.
 
 ## 1. Eligibility (Daniel, do first)
 
-- [ ] Discord account created before Dec 1, 2026, 12:00 AM Central (`/verify` in the jam server checks it)
+- [x] Discord account created before Dec 1, 2026, 12:00 AM Central (`/verify` passed, Jan 1, 2027)
 - [ ] 18 or older, and of legal age where you live
 - [ ] Local law allows entering and receiving prizes
-- [ ] Joined the jam Discord through the official site
+- [x] Joined the jam Discord through the official site
 - [ ] Twitch linked
 - [ ] itch.io account ready to link (not needed for Spawn)
 - [ ] Any teammates meet the same rules, with the prize split agreed in writing

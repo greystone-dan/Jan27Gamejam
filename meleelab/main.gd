@@ -14,6 +14,11 @@ const SHOW := [
 	["Light, HEAVY: ram, then light"], ["l"], ["h"], ["l"],
 	["Dash, then light: lunge"], ["dash"],
 	["Jump, then light: dive slam"], ["jump"], ["l"]]
+# The video of the basic hits: real speed, half speed, then the game's camera.
+const FILM := [
+	["The four basic hits"], ["l"], ["l"], ["l"], ["l"],
+	["Half speed"], ["l"], ["l"], ["l"], ["l"],
+	["Game camera"], ["l"], ["l"], ["l"], ["l"]]
 
 var robot: Node3D
 var club: Node3D
@@ -31,9 +36,8 @@ var struck := []
 var show_at := -1
 var show_wait := 0.0
 var show_hold := 0.0
-# Set from the command line to record a video: play the show, then quit.
+# Set from the command line to record a video: play FILM, then quit.
 var filming := false
-var film_pass := 0
 var _look := Vector3.ZERO
 var _cam_yaw := 0.6
 var _move_label: Label
@@ -280,30 +284,25 @@ func _run_show(delta: float) -> void:
 	if show_wait > 0.0:
 		show_wait -= delta
 		return
-	if show_at >= SHOW.size():
+	var list: Array = FILM if filming else SHOW
+	if show_at >= list.size():
 		if combo.busy():
 			return
 		show_at = -1
 		_hint.text = ""
 		if filming:
-			film_pass += 1
-			if film_pass == 1:
-				# Once more, the way the game's camera would see the main chain.
-				close_view = false
-				_start_show()
-			else:
-				get_tree().quit()
+			get_tree().quit()
 		return
-	var step: Array = SHOW[show_at]
-	if filming and film_pass == 1 and show_at >= 11:
-		show_at = SHOW.size()
-		return
+	var step: Array = list[show_at]
 	if String(step[0]).length() > 4:
 		if combo.busy():
 			return
 		_fresh()
-		_hint.text = String(step[0]) + ("   (game camera)" if filming and film_pass == 1 else "")
-		show_wait = 0.5
+		_hint.text = String(step[0])
+		if filming:
+			slow = step[0] == "Half speed"
+			close_view = step[0] != "Game camera"
+		show_wait = 0.6
 		show_at += 1
 		return
 	# Press just before the last move can be cancelled, as a player would.
@@ -335,6 +334,8 @@ func _process(real: float) -> void:
 func _play(delta: float) -> void:
 	var wish := _wish() if show_at < 0 else Vector2.ZERO
 	var held: bool = "heavy" in _down.values()
+	# Stay on guard for a moment after a blow, unless walking off.
+	combo.hold_guard = 0.0 if wish.length() > 0.2 else 0.9
 	var ev := combo.step(delta, _press.has("hit"), _press.has("heavy"), held, _press.has("jump"), _press.has("dash"))
 	_press.clear()
 	if ev.started != "":

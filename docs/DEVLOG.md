@@ -27,4 +27,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Rope lab: the folded-cable baton (F, or FOLD on a phone) comes out of the same cable, at the same thickness. Its attack is an animated three-hit combo; the cable and throw stay physical. Daniel picked a thickness between 3 and 4 (about 9.5 cm).
 - Size check: the browser demo is about 55 MB, far under the jam limit.
 - Melee lab (`meleelab/`, browser at /melee/): animated club combos that use the whole body (stance, hips, steps, leaps, spins). Four-hit light chain, charged heavy, ram, whirlwind, lunge and dive slam. To be moved into the demo.
-- Rope arm: drew three pulley concepts (slack and pulled tight) and a first test model at the real cable thickness, built by script (`tools/rope_arm/`). Design not picked yet.
+- Basic four-hit chain reworked for flow: one smooth curve through each swing, hips lead and the club trails, speed carries from one hit into the next, and the robot holds its guard after.
+- Rope arm: drew three pulley concepts (slack and pulled tight) and a first test model at the real cable thickness, built by script (`tools/rope_arm/`).
+- Rope arm lab (`armlab/`, browser at /ropearm/): the whole mechanism animated with labels. One 10 m cable is shared between a base coil and an arm coil on the back winch, a sprung back pulley, an elbow wheel, forearm feed rollers and the hand. It throws, hooks, hauls and folds into the club, and what is out of the hand comes off how far he can walk.
