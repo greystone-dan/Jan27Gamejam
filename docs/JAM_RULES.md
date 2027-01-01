@@ -112,7 +112,7 @@ Any edit or new build needs another scan and review, so submit early. Leave the 
 
 | Tool | Used for | First used |
 |---|---|---|
-| Claude | Rules research, planning, project setup, code and code-made sound effects | Jan 1, 2027 |
+| Claude | Rules research, planning, project setup, code, code-made sound effects and code-made 3D models | Jan 1, 2027 |
 
 ## Asset and code log
 

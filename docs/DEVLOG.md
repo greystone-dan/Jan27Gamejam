@@ -44,3 +44,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Idea for later, from Daniel: cleared sectors become fast travel, riding the cable like a zip line.
 - Next: the new player robot, cleats and an electric cable.
 - Still to do: pick the game idea.
+- Player robot model ready for the demo: the hunched old machine with a gun arm, a rope arm and the field pack, in a full and a light version, with its own walking, aiming, jumping and collapsing.
