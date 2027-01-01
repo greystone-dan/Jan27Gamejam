@@ -32,7 +32,13 @@ h3{margin:4px 0 0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;c
 .swatch{width:22px;height:22px;border-radius:4px;border:1px solid #0008;padding:0}
 #status{grid-area:status;padding:3px 10px;font-size:12px;color:#aaa;background:#222327;display:flex;justify-content:space-between;gap:10px}
 #help{position:absolute;inset:20px;background:#27282d;border:1px solid #555;border-radius:10px;padding:18px 22px;overflow:auto;display:none;line-height:1.6;user-select:text}
-#help.show,#gallery.show{display:block}
+#help.show,#gallery.show,#shelf.show{display:block}
+#shelf{position:absolute;inset:20px;background:#27282d;border:1px solid #555;border-radius:10px;padding:16px;overflow:auto;display:none;z-index:3}
+#arts{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:14px}
+#arts .card img{height:240px}
+#big{position:absolute;inset:0;background:#000d;display:none;z-index:4;cursor:zoom-out}
+#big.show{display:flex;align-items:center;justify-content:center}
+#big img{max-width:96%;max-height:96%;width:auto;height:96%;object-fit:contain}
 #gallery{position:absolute;inset:20px;background:#27282d;border:1px solid #555;border-radius:10px;padding:16px;overflow:auto;display:none;z-index:2}
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:14px}
 .card{border:1px solid #454852;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:5px}
@@ -57,11 +63,13 @@ kbd{background:#3a3c44;border-radius:4px;padding:0 5px;border:1px solid #555}
   <select id="file" aria-label="File menu">
     <option value="">File…</option><option value="new">New drawing</option><option value="open">Open project…</option><option value="save">Save project file</option><option value="image">Add reference image…</option><option value="png">Export PNG</option><option value="pngT">Export PNG (transparent)</option><option value="svg">Export SVG</option>
   </select>
-  <button id="mine">My sketches</button><button id="helpB">Help</button>
+  <button id="art">Concept art</button><button id="mine">My sketches</button><button id="helpB">Help</button>
 </div>
 <div id="tools"></div>
 <div id="stage"><canvas id="view"></canvas>
 <div id="gallery"><button id="galleryX" style="float:right">Close</button><button id="newS">+ New sketch</button><div id="cards"></div></div>
+<div id="shelf"><button id="shelfX" style="float:right">Close</button><button id="shelfAdd">+ Add pictures</button> <small id="shelfNote"></small><div id="arts"></div></div>
+<div id="big" title="Click to close"><img alt=""></div>
 <div id="help">
 <button id="helpX" style="float:right">Close</button>
 <b>Drawing</b><br>
@@ -75,10 +83,14 @@ kbd{background:#3a3c44;border-radius:4px;padding:0 5px;border:1px solid #555}
 <b>View</b><br>
 Mouse wheel zooms. <kbd>Space</kbd>+drag or middle button pans. <kbd>0</kbd> fits the page. <kbd>I</kbd> picks a color.<br>
 <b>Saving</b><br>
-Sketches save themselves as you draw, and the bottom left corner says where. Opened on claude.ai they go to your account. Opened as a file on your computer they stay in that browser. <b>My sketches</b> lists them all. File, Save project file makes a separate copy. <br><b>Tracing</b><br>
+<b>Concept art</b> holds reference pictures, including ones shared with Claude in chat. Keep one beside you, trace it, or add it to a drawing.<br>Sketches save themselves as you draw, and the bottom left corner says where. Opened on claude.ai they go to your account. Opened as a file on your computer they stay in that browser. <b>My sketches</b> lists them all. File, Save project file makes a separate copy. <br><b>Tracing</b><br>
 Use <b>Trace a picture</b>, or drag or paste a picture onto the page (on Windows, <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> copies part of the screen). It sits faded under your lines, cannot be drawn on, and is left out of exports. <b>Move picture</b> lets you move, resize and rotate it. To keep a picture as part of the drawing, use File, Add reference image.
 </div></div>
 <div id="side">
+  <div id="pinBox" style="display:none;flex-direction:column;gap:4px">
+    <h3>Beside you</h3><img id="pinImg" alt="Pinned concept art. Click to enlarge" style="width:100%;max-height:320px;object-fit:contain;cursor:zoom-in;background:#1d1e22">
+    <button id="unpin">Put away</button>
+  </div>
   <h3>Tracing</h3>
   <button id="trace" title="Put a picture underneath to draw over">Trace a picture…</button>
   <div id="traceBox" style="display:none;flex-direction:column;gap:6px">
@@ -95,7 +107,7 @@ Use <b>Trace a picture</b>, or drag or paste a picture onto the page (on Windows
 </div>
 <div id="status"><span id="saved"></span><span id="hint" style="flex:1"></span><span id="info"></span></div>
 </div>
-<input type="file" id="openIn" accept=".json" hidden><input type="file" id="imgIn" accept="image/*" hidden><input type="file" id="traceIn" accept="image/*" hidden>
+<input type="file" id="openIn" accept=".json" hidden><input type="file" id="imgIn" accept="image/*" hidden><input type="file" id="traceIn" accept="image/*" hidden><input type="file" id="artIn" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -333,8 +345,57 @@ async function connect(){
   }catch(e){cloudErr=e?.code||'could not connect';cloudT=0}
   finally{connecting=false;status()}
 }
+/* concept art: pictures kept in account storage; Claude adds the ones shared in chat */
+const artUrl=a=>'/_blob/'+a;
+const look=src=>{$('big').firstElementChild.src=src;$('big').classList.add('show')};
+$('big').onclick=()=>$('big').classList.remove('show');
+function pin(id){
+  $('pinBox').style.display=id?'flex':'none';if(id)$('pinImg').src=artUrl(id);
+  try{id?localStorage.setItem('pin',id):localStorage.removeItem('pin')}catch{}
+}
+$('pinImg').onclick=()=>look($('pinImg').src);$('unpin').onclick=()=>pin(null);
+try{const id=localStorage.getItem('pin');if(id&&window.claude?.use)pin(id)}catch{}
+async function useArt(a,asTrace){
+  try{const res=await fetch(artUrl(a.asset));if(!res.ok)throw 0;const blob=await res.blob();$('shelf').classList.remove('show');importImage(blob,asTrace)}
+  catch{hint('That picture could not be loaded.')}
+}
+async function shelf(){
+  finishPen();$('gallery').classList.remove('show');$('help').classList.remove('show');$('shelf').classList.add('show');
+  const box=$('arts'),note=$('shelfNote');
+  if(!cloud){box.textContent='';note.textContent=connecting?'Connecting…':'Concept art is only available when the tool is opened on claude.ai.';if(connecting)setTimeout(()=>$('shelf').classList.contains('show')&&shelf(),1000);return}
+  let list;try{list=(await cloud.db.collection('concept').get()).docs.map(d=>({id:d.id,...d.data()}))}catch(e){note.textContent='Could not load the concept art ('+(e?.code||'error')+').';return}
+  box.textContent='';note.textContent=list.length?'':'Nothing here yet.';
+  list.sort((a,b)=>(b.added||0)-(a.added||0)||a.id.localeCompare(b.id));
+  for(const a of list){
+    if(!/^[\w-]+$/.test(a.asset))continue;
+    const card=document.createElement('div');card.className='card';
+    const img=document.createElement('img');img.src=artUrl(a.asset);img.alt=a.title||'Concept art';img.onclick=()=>look(img.src);
+    const title=document.createElement('b');title.textContent=a.title||'Untitled';
+    const sub=document.createElement('small');sub.textContent=a.note||'';
+    const row=document.createElement('div');row.className='row';
+    const button=(text,fn)=>{const b=document.createElement('button');b.textContent=text;b.onclick=fn;row.append(b);return b};
+    button('Keep beside',()=>{pin(a.asset);$('shelf').classList.remove('show')});
+    button('Trace',()=>useArt(a,true));button('Add to drawing',()=>useArt(a,false));
+    const del=button('Remove',async()=>{
+      if(del.textContent==='Remove'){del.textContent='Really remove?';return}
+      try{await cloud.db.doc('concept/'+a.id).delete();if($('pinImg').getAttribute('src')===artUrl(a.asset))pin(null);shelf()}catch{note.textContent='Could not remove it.'}
+    });
+    card.append(img,title,sub,row);box.append(card);
+  }
+}
+$('art').onclick=shelf;$('shelfX').onclick=()=>$('shelf').classList.remove('show');
+$('shelfAdd').onclick=()=>cloud?.assets?$('artIn').click():($('shelfNote').textContent='Adding pictures works when the tool is opened on claude.ai.');
+$('artIn').onchange=async e=>{
+  const files=[...e.target.files];e.target.value='';
+  for(const file of files){
+    $('shelfNote').textContent='Adding '+file.name+'…';
+    try{const{id}=await cloud.assets.upload(file);await cloud.db.doc('concept/'+newId()).set({title:file.name.replace(/\.\w+$/,''),note:'',asset:id,added:Date.now()})}
+    catch(err){$('shelfNote').textContent='Could not add '+file.name+' ('+(err?.code||'error')+').';return}
+  }
+  shelf();
+};
 async function gallery(){
-  finishPen();if(cur.stored)await saveLocal();
+  finishPen();$('shelf').classList.remove('show');if(cur.stored)await saveLocal();
   const all={};for(const[id,m]of Object.entries(metas))all[id]={id,...m};
   for(const r of await localAll())if(!all[r.id]||r.updated>all[r.id].updated)all[r.id]=r;
   const box=$('cards');box.textContent='';
@@ -625,7 +686,7 @@ addEventListener('keydown',e=>{
   const t=TOOLS.find(x=>x[1].toLowerCase()===k);
   if(t)setTool(t[0]);
   else if(k==='enter'){e.preventDefault();finishPen()}
-  else if(k==='escape'){if(penPath)finishPen();else{sel=null;$('help').classList.remove('show');draw()}}
+  else if(k==='escape'){if(penPath)finishPen();else{sel=null;for(const id of['help','gallery','shelf','big'])$(id).classList.remove('show');draw()}}
   else if(k==='backspace'||k==='delete'){e.preventDefault();penPath?popPen():delSel()}
   else if(k==='0')fit();
   else if(k==='['||k===']'){const s=+$('size').value;$('size').value=k===']'?Math.ceil(s*1.2+.5):Math.floor(s/1.2);applyStyle('size');if(sel)commit()}

@@ -17,4 +17,5 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Added Quaternius's free Universal Animation Library (46 animations, CC0). Not used in the game yet.
 - Drawing program: sketches now save themselves, with a My sketches list.
 - Added menu, upgrade console and decal code candidates to the shortlist.
+- Drawing program: added a Concept art shelf for reference pictures (kept out of the repo).
 - Next: pick the game idea.
