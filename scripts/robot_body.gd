@@ -390,6 +390,8 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 			s.y = global_position.y
 			_feet[i].at = (_feet[i].at as Vector3).lerp(s, rig_w)
 			_feet[i].q = 1.0
+	else:
+		_move("UpperArmR", _rest("UpperArmR"))
 	_bend(Basis(_quat("Chest")))
 	_pistons()
 	_cable()
@@ -922,7 +924,13 @@ func _rig(rig: Dictionary, w: float) -> void:
 	# Chest over the hips, and the head holding its eye on the enemy.
 	var lean: float = rig.lean
 	var coil: float = -float(rig.chest_turn)
+	# The back stretches and arches to wind up, then squashes and bows into the blow.
+	_bow.x = lerpf(_bow.x, float(rig.get("bow", 0.0)), w)
+	_rise.x = lerpf(_rise.x, float(rig.get("rise", 0.0)), w)
 	_bend(Basis(Vector3.RIGHT, lean) * Basis(Vector3.UP, coil) * Basis(Vector3.BACK, float(rig.roll)))
+	# The shoulders are thrown back and driven through.
+	_move("UpperArmR", _rest("UpperArmR") + _ruf(rig.get("shoulder_r", Vector3.ZERO)) * w)
+	_move("UpperArmL", skel.get_bone_pose_position(_b["UpperArmL"]) + _ruf(rig.get("shoulder_l", Vector3.ZERO)) * w)
 	var look := clampf(-(coil + turn) - float(rig.spin) * 0.0, -1.2, 1.2)
 	_turn("Neck", Basis(Vector3.RIGHT, -lean * 0.55))
 	_turn("Head", Basis.from_euler(Vector3(-lean * 0.25 + float(rig.nod), look, 0)))
