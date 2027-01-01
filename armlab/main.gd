@@ -75,7 +75,7 @@ func _ready() -> void:
 	_room(cheap)
 	robot = Robot.make(cheap and not "small" in args, "small" in args)
 	add_child(robot)
-	arm = RopeArm.fit(robot, cheap, "small" in args)
+	arm = _fit(cheap, "small" in args)
 	arm.base = BASE
 	arm.event.connect(_heard)
 	winch = BaseWinch.fit(arm, cheap, "small" in args)
@@ -105,6 +105,9 @@ func _ready() -> void:
 		if a.begins_with("skip="):
 			for i in int(a.substr(5)):
 				_process(1.0 / 30)
+
+func _fit(cheap: bool, little: bool) -> Node3D:
+	return RopeArm.fit(robot, cheap, little)
 
 func _paint(color: Color, metal := 0.0, rough := 0.8) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

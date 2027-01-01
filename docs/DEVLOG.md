@@ -49,3 +49,5 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Club hits use the new five-piece spine and push the body further: arch and stretch to wind up, a deeper, rounded drop on the hit, shoulders thrown back and driven through.
 - Basic cuts slowed by about a quarter and the club shortened by a fifth (1.8 to 1.44 m), from Daniel's notes.
 - YouTube publishing: `tools/youtube/` previews and uploads a video from a small post file, only after Daniel's yes. Tested against a stand-in for Google; the channel is not connected yet.
+- Filmed the rope arm on its own in the lab (`armlab/reel.gd`): the cord's route, gears, rollers, base winch, the loop folding into the melee weapon, the three swings and the new throw. Every clip sits still for a second before and after its move.
+- The lab now has the latest swings (`combo.gd`) and, for filming, the demo's weightier throw (`throw_arm.gd`).
