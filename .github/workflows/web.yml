@@ -1,0 +1,72 @@
+# Builds the browser version and publishes it to GitHub Pages on every push to main.
+name: Web build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "README.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Only the newest push matters.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT: 4.8-stable
+  TEMPLATES: 4.8.stable
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore Godot
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-web-${{ env.GODOT }}
+
+      - name: Download Godot
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/dl ~/godot ~/.local/share/godot/export_templates/$TEMPLATES
+          cd /tmp/dl
+          base=https://github.com/godotengine/godot-builds/releases/download/$GODOT
+          curl -fsSL --retry 3 --remote-name-all \
+            $base/Godot_v${GODOT}_linux.x86_64.zip \
+            $base/Godot_v${GODOT}_export_templates.tpz \
+            $base/SHA512-SUMS.txt
+          sha512sum --ignore-missing -c SHA512-SUMS.txt
+          unzip -q Godot_v${GODOT}_linux.x86_64.zip
+          mv Godot_v${GODOT}_linux.x86_64 ~/godot/godot
+          unzip -jq Godot_v${GODOT}_export_templates.tpz \
+            templates/web_nothreads_release.zip templates/web_nothreads_debug.zip templates/version.txt \
+            -d ~/.local/share/godot/export_templates/$TEMPLATES
+
+      - name: Export
+        run: |
+          mkdir -p builds/web
+          ~/godot/godot --headless --path . --import
+          ~/godot/godot --headless --path . --export-release Web builds/web/index.html
+          test -s builds/web/index.html && test -s builds/web/index.pck
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: builds/web
+      - id: deploy
+        uses: actions/deploy-pages@v5
