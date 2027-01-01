@@ -117,6 +117,14 @@ jobs:
           ~/godot/godot --headless --path armlab --export-release Web "$PWD/builds/web/ropearm/index.html"
           test -s builds/web/ropearm/index.pck
 
+      # The music tool, from main, at /composer/ (plain files, nothing to build).
+      - name: Copy the music tool
+        continue-on-error: true
+        run: |
+          git checkout "$GITHUB_SHA" -- tools/composer
+          mkdir -p builds/web/composer
+          cp -r tools/composer/{index.html,css,js,samples,vendor} builds/web/composer/
+
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
