@@ -685,7 +685,7 @@ func _input(event: InputEvent) -> void:
 			toggle("slow")
 		elif key == KEY_K:
 			toggle("god")
-		elif key == KEY_F or key == KEY_G:
+		elif key == KEY_G:
 			cord.power()
 	if pad == JOY_BUTTON_Y or (click and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]):
 		pressed["swap"] = true
@@ -708,6 +708,18 @@ func _input(event: InputEvent) -> void:
 	if key == KEY_C or key == KEY_CTRL or pad == JOY_BUTTON_RIGHT_STICK:
 		pressed["low"] = true
 	_cursor()
+
+# How far the mouse has been pulled since the melee button went down.
+var _melee_from := Vector2.ZERO
+func _melee_drag() -> Vector2:
+	var size := get_viewport().get_visible_rect().size
+	if Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER):
+		var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+		return stick * size.y * 0.2 if stick.length() > 0.6 else Vector2.ZERO
+	var at := get_viewport().get_mouse_position()
+	if pressed.has("whip"):
+		_melee_from = at
+	return at - _melee_from if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else Vector2.ZERO
 
 func _read_input() -> Dictionary:
 	var move := Vector2.ZERO
@@ -832,7 +844,7 @@ func _read_input() -> Dictionary:
 			if aim_moved > 20.0:
 				aim_kept = Vector2.ZERO
 	pulling_back = throwing
-	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "jump": pressed.has("jump"), "low": pressed.has("low"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "whip_held": Input.is_physical_key_pressed(KEY_V) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not held_by_panel and not touch.active or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER) or touch.held("whip"), "reel": Input.is_physical_key_pressed(KEY_Q) or Input.is_physical_key_pressed(KEY_X) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or touch.held("brace"), "throw": throwing, "pull": pull, "far": far, "drop": pressed.has("drop"), "flick": flick}
+	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "jump": pressed.has("jump"), "low": pressed.has("low"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "drag": _melee_drag(), "block": Input.is_physical_key_pressed(KEY_F) or touch.held("block"), "whip_held": Input.is_physical_key_pressed(KEY_V) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not held_by_panel and not touch.active or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER) or touch.held("whip"), "reel": Input.is_physical_key_pressed(KEY_Q) or Input.is_physical_key_pressed(KEY_X) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or touch.held("brace"), "throw": throwing, "pull": pull, "far": far, "drop": pressed.has("drop"), "flick": flick}
 
 # A gentle pull toward enemies close to where the right stick points.
 func _assist(dir: Vector2) -> Vector2:
@@ -1146,6 +1158,10 @@ func _move_grenades(delta: float) -> void:
 
 func hurt_player(amount: float, dir: Vector2) -> void:
 	if player.invuln > 0.0 or mode != "play":
+		if mode == "play" and player.dash_time > 0.0:
+			club.dodged()
+		return
+	if club.guard(amount, dir):
 		return
 	if hook.shields(dir):
 		var held: Node = hook.what.e

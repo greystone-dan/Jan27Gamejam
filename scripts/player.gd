@@ -155,7 +155,8 @@ func _pose_body(delta: float) -> void:
 		arm.still = true # he plants his feet to let it go
 	if game.club.busy():
 		pose.merge(game.club.pose(), true)
-		arm.swinging = game.club
+		if not game.club.combo.move.begins_with("dodge"):
+			arm.swinging = game.club
 	else:
 		if arm.busy() and arm.calm < 0.99:
 			_fist = _fist.lerp(_fist_for(), 1.0 - exp(-delta * 16.0))
@@ -290,7 +291,10 @@ func control(delta: float, input: Dictionary) -> void:
 	if swing_now and line.state != "held":
 		_leave_cover()
 		travel = {}
-	club.control(swing_now and line.state != "held", input.get("whip_held", false) and line.state == "off", delta)
+	var guard: bool = input.get("block", false) and line.state != "held" and not reeling
+	if guard and line.state in ["ready", "out", "stuck"]:
+		line.drop()
+	club.control(swing_now and line.state != "held", input.get("whip_held", false) and line.state == "off", delta, input.get("drag", Vector2.ZERO), guard)
 	line_used = line.state == "stuck" or line.state == "out"
 	reeling = ((reel_now and not reel_spent) or (line.auto and line.state == "stuck")) and (line_used or (game.cord_on and cable.used() > 1.2)) and not travel.has("hauled")
 	cable.brace(game.cord_on and input.get("brace", false) and not reeling)
@@ -310,14 +314,14 @@ func control(delta: float, input: Dictionary) -> void:
 		game.sfx.play("click", -12.0, 0.45, 0.1, 70)
 	if club.busy():
 		# A blow runs its course. After that, moving, firing or aiming ends it.
-		if input.dash and club.combo.past_blow():
-			# Once the blow has landed you can dash out of the follow-through.
+		if input.dash and not club.combo.swinging():
+			# A dodge breaks off anything but the blow itself.
 			club.stow()
 		elif club.striking():
 			fire_wait = maxf(fire_wait, 0.08)
 		elif reeling or input.dash or ((input.fire or aiming) and club.combo.t > float(club.combo.MOVES[club.combo.move].cancel) + 0.15):
 			club.stow()
-	if input.dash and dash_wait <= 0.0 and not reeling and not air and not club.striking():
+	if input.dash and dash_wait <= 0.0 and not reeling and not air and not club.combo.swinging():
 		_leave_cover()
 		crouch_on = false
 		travel = {}
@@ -326,6 +330,7 @@ func control(delta: float, input: Dictionary) -> void:
 		dash_wait = float(T.v.dash_wait)
 		invuln = maxf(invuln, dash_time + 0.06)
 		game.sfx.play("dash", -6.0)
+		club.dodge(dash_dir)
 
 	if dash_time > 0.0:
 		dash_time -= delta
@@ -354,7 +359,9 @@ func control(delta: float, input: Dictionary) -> void:
 		_move_in_cover(delta, move)
 	else:
 		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming and not air else 1.0)) * game.cord.pace() * (float(T.v.brace_pace) if cable.braced else 1.0) * (float(T.v.carry_pace) if line.state == "held" else (0.55 if line.state == "ready" and line.power > 0.06 else (0.12 if arm.action == "whip" else (0.3 if arm.action == "fly" else 1.0))))
-		if club.striking() and not air:
+		if club.combo.move == "block":
+			pace *= 0.35
+		elif club.striking() and not air and not club.combo.move.begins_with("dodge"):
 			pace *= 0.15
 		if air:
 			# You can bend a jump, not stop it.

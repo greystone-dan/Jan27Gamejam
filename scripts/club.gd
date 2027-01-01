@@ -3,15 +3,19 @@ extends Node3D
 # The blows are whole-body keyframes in combo.gd: no physics. The far end of the club follows the
 # fist's path a moment later, so it drags behind the swing and whips through.
 # The cable itself is drawn by the rope arm (arm.gd), which asks lay() where the club is.
-# One button. Tap for the chain: forehand, backhand, then a big felling cut. Hold instead for the
-# heavy blow at that point in the chain: a charged wrecking blow, a shoulder ram, a whirlwind that
-# keeps turning while you hold. Tap out of a dash to lunge, and in the air to dive.
+# Click for the light string. Hold and drag, then let go, for a heavy blow that goes the way you
+# dragged: up lifts, down smashes, sideways sweeps. Hold still to charge a thrust. Block is its own
+# button; a dodge is the dash. Waiting a beat between clicks branches the string.
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
 const S := preload("res://scripts/surface.gd")
 const Combo := preload("res://scripts/combo.gd")
-# Held this long, a press becomes the heavy blow.
-const HOLD := 0.17
+# Held still this long, a press becomes a charged thrust.
+const HOLD := 0.28
+# A drag this far, as a share of the screen's height, picks a heavy blow.
+const DRAG := 0.07
+# A block raised this recently turns a hit into a parry.
+const PARRY := 0.22
 const N := 48 # as many points as the arm's loop has
 
 var game: Node
@@ -23,11 +27,14 @@ var travel := 0.0
 # This frame's blow, from combo.step().
 var ev := {}
 var held := 0.0
+# Seconds left in which a click answers a parry or a late dodge.
+var counter := 0.0
+var blocked_for := 0.0
+var _aim_at_press := Vector2(0, -1)
 var charge := 0.0
 # This blow began in the air.
 var falling := false
 var landed := false
-var _before := ""
 var _pressed := false
 var _swung := false
 var struck := []
@@ -71,38 +78,66 @@ func stow() -> void:
 	travel = 0.0
 	ev = {}
 	_pressed = false
+	counter = 0.0
 	p.resize(0)
 	_past.clear()
 	_trail.clear_surfaces()
 
-func control(tapped: bool, down: bool, delta: float) -> void:
+func control(tapped: bool, down: bool, delta: float, drag := Vector2.ZERO, block := false) -> void:
 	travel = 0.0
 	held = held + delta if down else 0.0
+	counter = maxf(0.0, counter - delta)
 	var who: Node3D = game.player
-	if not busy() and not tapped:
+	block = block and not who.air
+	blocked_for = blocked_for + delta if block else 0.0
+	if not busy() and not tapped and not block:
 		return
 	delta *= 0.2 / maxf(0.05, float(T.v.whip_time))
+	var queue := tapped
 	if tapped:
-		_before = combo.move if combo.busy() else ""
 		_pressed = true
+		_aim_at_press = _toward()
+		var now: String = combo.move
 		if who.air:
 			_begin("dive")
-			tapped = false
-	# A press that is still down was meant as the heavy blow.
-	if _pressed and held > HOLD and not who.air:
+			_pressed = false
+			queue = false
+		elif now == "block" or now == "parry":
+			_begin("ram")
+			queue = false
+		elif counter > 0.0:
+			counter = 0.0
+			_begin("lunge")
+			queue = false
+		elif now in ["l1", "l2"] and combo.t > float(combo.MOVES[now].cancel) + 0.2:
+			# A beat late: the string branches.
+			_begin("whirl" if now == "l1" else "upper")
+			queue = false
+	# Still held: a drag, or holding still, turns the press into a heavy blow.
+	if _pressed and down and not who.air:
+		var far: float = game.get_viewport().get_visible_rect().size.y * DRAG
+		if drag.length() > far:
+			_pressed = false
+			_wind_up(_heavy_for(drag))
+			queue = false
+		elif held > HOLD and combo.move != "lunge":
+			_wind_up("lunge")
+			queue = false
+	elif not down:
 		_pressed = false
-		var heavy: String = combo.MOVES[_before].next.get("h", "heavy") if _before != "" else "heavy"
-		if combo.move == _before and _before != "":
-			combo.step(0.0, false, true, true)
-		elif combo.move != heavy:
-			_begin(heavy)
-	if not down:
-		_pressed = false
+	# Up goes the guard, unless a blow is already on its way.
+	if block and not combo.swinging() and not combo.move in ["block", "parry", "ram"] and not combo.move.begins_with("dodge"):
+		_begin("block")
+		combo.waiting = true
+		queue = false
+	if combo.move == "block":
+		face = who.aim.normalized()
 	# A dive waits for the floor.
 	if combo.move == "dive" and who.air and combo.t + delta > 0.27:
 		combo.t = 0.27 - delta
-	combo.hold_guard = 0.9 if who.vel.length() < 0.5 and not who.air else 0.0
-	ev = combo.step(delta, tapped, false, down, false, tapped and who.dash_time > 0.0)
+	combo.hold_guard = 0.9 if who.vel.length() < 0.5 and not who.air and not combo.move.begins_with("dodge") and combo.move != "block" else 0.0
+	var keep: bool = block if combo.move == "block" else down
+	ev = combo.step(delta, queue, false, keep, false, queue and who.dash_time > 0.0)
 	if ev.started != "":
 		_started(ev.started)
 	if ev.again:
@@ -112,13 +147,81 @@ func control(tapped: bool, down: bool, delta: float) -> void:
 	if combo.move == "":
 		stow()
 		return
-	visible = true
+	visible = not combo.move.begins_with("dodge")
 	if ev.hit and not _swung:
 		_swung = true
 		game.sfx.play("dash", -3.0, 0.55 if ev.kind in ["slam", "spin"] else 0.85, 0.08)
 		game.sfx.play("cord", -9.0, 0.8, 0.1)
 	if not who.air:
 		travel = _room_ahead(float(ev.travel) * float(T.v.club_step))
+
+# Which heavy blow a drag asks for. Sideways goes the way it looks on screen.
+func _heavy_for(drag: Vector2) -> String:
+	if absf(drag.y) >= absf(drag.x):
+		return "upper" if drag.y < 0.0 else "heavy"
+	var screen_right := Vector2.RIGHT.rotated(game._turn())
+	var his_right := Vector2(-_aim_at_press.y, _aim_at_press.x)
+	var right := drag.x > 0.0
+	if his_right.dot(screen_right) < -0.3:
+		right = not right
+	return "sweep_r" if right else "sweep_l"
+
+# Start a blow that stays cocked until the button comes up.
+func _wind_up(to: String) -> void:
+	_begin(to)
+	combo.waiting = true
+	face = _aim_at_press
+
+# The dash: lean into it, whichever way it goes.
+func dodge(way: Vector2) -> void:
+	var ahead: Vector2 = game.player.aim.normalized()
+	var turn := ahead.angle_to(way)
+	var to := "dodge_f"
+	if absf(turn) > PI * 0.75:
+		to = "dodge_b"
+	elif absf(turn) > PI * 0.25:
+		to = "dodge_r" if turn > 0.0 else "dodge_l"
+	_pressed = false
+	_begin(to)
+	face = ahead
+	visible = false
+
+# Something swung at him mid-dash. The next click answers it.
+func dodged() -> void:
+	if counter <= 0.0:
+		counter = 1.0
+		game.hud.say("DODGED", 0.7)
+		game._freeze(110)
+
+# A hit coming in from `dir`. True if the guard dealt with it.
+func guard(amount: float, dir: Vector2) -> bool:
+	if not combo.move in ["block", "parry"] or face.dot(-dir) < 0.2:
+		return false
+	var who: Node3D = game.player
+	var at: Vector3 = who.position + Vector3(face.x * 0.7, 1.0, face.y * 0.7)
+	var parry := blocked_for <= PARRY or combo.move == "parry"
+	game.fx.spray(at, Vector3(face.x, 0.4, face.y), Color(1.0, 0.85, 0.5), 22 if parry else 10, 11.0, 0.7, 0.25)
+	game.fx.light(at, Color(1.0, 0.8, 0.55), 4.0 if parry else 2.0, 4.0, 0.09)
+	game.sfx.play("clank", 0.0, 1.3 if parry else 0.8)
+	if parry:
+		who.invuln = 0.5
+		counter = 1.2
+		game.hud.say("PARRY", 0.7)
+		game._freeze(130)
+		_begin("parry")
+		for e in game.enemies:
+			var to: Vector2 = e.pos2 - who.pos2
+			if not e.dead and to.length() < 2.6 + e.radius and face.dot(to.normalized()) > 0.2:
+				e.trip()
+				e.flinch = to.normalized() * 0.55
+				e.push += to.normalized() * 7.0 / e.mass
+	else:
+		who.invuln = 0.35
+		who.push += dir * 3.5
+		if not game.god:
+			who.hp = maxf(1.0, who.hp - amount * 0.15 * float(T.v.enemy_damage))
+		game.camera_kick(dir * 0.25, 0.25)
+	return true
 
 func _begin(to: String) -> void:
 	var fresh := {"started": ""}
@@ -131,7 +234,7 @@ func _started(to: String) -> void:
 	landed = false
 	falling = game.player.air
 	face = _toward()
-	if to in ["heavy", "whirl"]:
+	if to in ["heavy", "whirl", "sweep_r", "sweep_l"]:
 		game.sfx.play("servo", -8.0, 0.7)
 		game.sfx.play("cord", -6.0, 0.6)
 

@@ -70,3 +70,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Melee, from Daniel's "super rushed" note: mashing is now three readable cuts (wind up, snap, follow through) at about half the speed, ending in a bigger felling cut. Hits stop longer and rock the enemy over.
 - A club swing no longer carries him off the edge of a drop.
 - The throw is overhand now, and the club sags like the heavy cable it is, straightening only in a fast swing.
+- Melee system, at Daniel's ask: hold and drag for four directional heavies, hold still for a thrust, F to block and parry, dodge animations on Shift with a counter, and a pause branches the click string.
