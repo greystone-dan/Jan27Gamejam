@@ -34,3 +34,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Rope arm: the two-coil winch could not really share cable, so the back now has one powered drum with three gripping wraps. Turning it takes cable in from the base and gives the same length to the arm, or the reverse; the spare sits on the base reel. Cable is thinner (0.036 m radius) with yellow and black stripes for now.
 - HIT is now a quick mashable four (swat, backswat, gun jab, chop) that loops; the uppercut and leaping smash moved to HEAVY. The gun arm and torso swing much more in every attack. Lab uses the demo's current robot body.
 - HIT reworked to quick sword-style cuts on the 45, back and forth, with a stiffer club and no gun hit.
+- Club hits use the new five-piece spine and push the body further: arch and stretch to wind up, a deeper, rounded drop on the hit, shoulders thrown back and driven through.
