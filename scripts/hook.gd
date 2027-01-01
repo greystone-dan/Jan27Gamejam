@@ -35,6 +35,8 @@ var _head := Vector3.ZERO
 var _speed := 0.0
 var _rise := 0.0
 var _last := false
+var _path := Vector2.ZERO
+var _aside := Vector2.ZERO
 # Winding in. rest: how much cable there is between you now. turns: how fast the winch takes it in.
 var rest := 0.0
 var turns := 0.0
@@ -113,7 +115,7 @@ func control(pressed: bool, want: Vector2, delta: float) -> void:
 	elif not pressed and held and _asked and state == "off" and _was_down < 0.3:
 		# A tap that came while the last throw was still being put away.
 		launch(maxf(wait, 0.0))
-	if not pressed:
+	if not pressed or state in ["stuck", "held"]:
 		_asked = false
 	elif _asked and state == "off" and wait <= 0.0:
 		# Pressed too soon still counts: it starts as soon as the arm is free.
@@ -426,23 +428,24 @@ func _fly(delta: float) -> void:
 		_last = true
 		_head = a._head
 		_speed = lerpf(20.0, 34.0, power)
-		var far := Vector2(goal.x - _head.x, goal.z - _head.z).length()
-		# The loop he holds out may reach past something close.
+		# It leaves from his right hand but flies the line he aimed along, so a corner beside him
+		# never catches what he could see past.
 		var from: Vector2 = game.player.pos2
-		if Vector2(_head.x, _head.z).distance_to(from) > Vector2(goal.x, goal.z).distance_to(from):
-			_head = Vector3(from.x, 1.15, from.y).lerp(goal, 0.6)
-			far = Vector2(goal.x - _head.x, goal.z - _head.z).length()
-		else:
-			# So may a wall he stands against.
-			var clear := _tall_ray(from, Vector2(_head.x, _head.z), _skip(Vector2(goal.x, goal.z)))
-			if clear < 1.0:
-				_stop(_head.lerp(Vector3(from.x, _head.y, from.y), 1.0 - clear * 0.9), (goal - _head).normalized())
-				return
+		var to := Vector2(goal.x, goal.z) - from
+		var ahead := clampf((Vector2(_head.x, _head.z) - from).dot(to.normalized()), 0.0, to.length() * 0.6)
+		var clear := _tall_ray(from, from + to.normalized() * ahead, _skip(Vector2(goal.x, goal.z)))
+		_path = from + to.normalized() * ahead * minf(clear, 1.0) * (1.0 if clear >= 1.0 else 0.9)
+		_aside = (Vector2(_head.x, _head.z) - _path).limit_length(0.8)
+		_head.y = lerpf(_head.y, goal.y, 0.0 if ahead < to.length() * 0.6 else 0.6)
+		if clear < 1.0:
+			_stop(Vector3(_path.x, _head.y, _path.y), Vector3(to.x, 0, to.y).normalized())
+			return
+		var far := to.length() - ahead
 		var time := maxf(far / _speed, 0.02)
 		_rise = (goal.y - _head.y) / time + 0.5 * GRAVITY * time
-	var flat := Vector2(goal.x - _head.x, goal.z - _head.z)
+	var flat := Vector2(goal.x, goal.z) - _path
 	var step := minf(_speed * delta, flat.length())
-	var here := Vector2(_head.x, _head.z)
+	var here := _path
 	var next := here + flat.normalized() * step
 	var wall := _tall_ray(here, next, _skip(Vector2(goal.x, goal.z)))
 	var struck := _foe_on(here, here + (next - here) * minf(wall, 1.0), what.get("e"))
@@ -461,7 +464,11 @@ func _fly(delta: float) -> void:
 			_stop(Vector3(at.x, _head.y, at.y), Vector3(flat.x, 0, flat.y).normalized())
 			return
 	_rise -= GRAVITY * delta
-	_head = Vector3(next.x, maxf(_head.y + _rise * delta, game.level.top_at(next) + 0.06), next.y)
+	_path = next
+	_aside = _aside.move_toward(Vector2.ZERO, step * 0.5)
+	if _aside != Vector2.ZERO and _tall_ray(here, next + _aside * 1.2) < 1.0:
+		_aside = Vector2.ZERO
+	_head = Vector3(next.x + _aside.x, maxf(_head.y + _rise * delta, game.level.top_at(next) + 0.06), next.y + _aside.y)
 	var left := flat.length() - step
 	if left < 0.02 or _flying > 0.8:
 		_head = Vector3(goal.x, goal.y, goal.z) if left < 0.02 else _head
