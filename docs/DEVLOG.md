@@ -74,3 +74,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Robots that cross the cable trip over it: they pitch onto their faces, lie there a second or so, then get up. A loose cable works too; a tight or live one also hurts them.
 - The cable sits properly on the map: it drapes over cover he jumps, bends round poles and pulley stands, lies on plates and sockets, and no longer cuts through crates.
 - New walk, at Daniel's ask: he strides from the hips on near-straight legs instead of shuffling in a crouch. Longer, fewer steps, heel to toe, arms swinging against the legs. His model has a new working joint above each ankle (`HockR`, `HockL`).
+- The club is electrified: current runs round the loop with neon glow, sparks, arcs and motion blur. Four Tab panel pages of sliders and six ready-made looks to play with. Looks only, no extra damage.

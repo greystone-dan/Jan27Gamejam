@@ -50,6 +50,7 @@ var _hand_was := Vector3.ZERO
 var _lamp: OmniLight3D
 var _trail: ImmediateMesh
 var _past: Array = []
+var volt: Node3D                 # the electricity in it
 
 func _ready() -> void:
 	_lamp = B.lamp(self, Color(1.0, 0.5, 0.2), 0.0, 2.6, Vector3.ZERO)
@@ -60,6 +61,8 @@ func _ready() -> void:
 	var t := B.node(self, _trail, m)
 	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	visible = false
+	volt = preload("res://scripts/volt.gd").new()
+	get_parent().add_child.call_deferred(volt)
 
 func busy() -> bool:
 	return combo.move != ""
@@ -400,6 +403,12 @@ func _slam(at: Vector2, heading: Vector2) -> void:
 func _club(e: Node, way: Vector2, at: Vector3) -> void:
 	struck.append(e)
 	var heavy: bool = ev.kind in ["slam", "launch", "ram", "spin"] or charge > 0.5 or float(ev.dmg) >= 45.0
+	if T.v.volt_power > 0.0:
+		volt.burst(at, Vector3(way.x, 0.2, way.y), 1.5 if heavy else 1.0)
+		var skin: Array = []
+		for i in 12:
+			skin.append(Vector3(e.pos2.x, randf_range(0.2, e.height), e.pos2.y) + Vector3(randf() - 0.5, 0, randf() - 0.5) * e.radius * 1.6)
+		volt.cling(skin)
 	game._hit_enemy(e, {"d": way, "dmg": _hurt(), "f": float(T.v.whip_shove) * (0.6 + float(ev.shove) / 15.0)}, -1, at)
 	if not e.dead:
 		if heavy:
@@ -433,16 +442,40 @@ func _remember(_delta: float) -> void:
 		_past.resize(maxi(0, _past.size() - 6))
 	_hand_was = hand
 
+# The current runs for as long as the club is out, harder while he swings it.
+func _electric() -> void:
+	if not volt.is_inside_tree():
+		return
+	for key in volt.v:
+		if key != "bloom":
+			volt.v[key] = T.v["volt_" + key]
+	if game.simple:
+		volt.v.blur = 0.0
+	if game.graphics == 2:
+		volt.v.light = 0.0
+		volt.v.hit_flash = 0.0
+	var arm: Node3D = game.player.arm
+	volt.cable = arm.cable_mat
+	volt.out = arm.out / arm.K
+	volt.metal = []
+	var out := busy() and visible and p.size() > 0
+	if out:
+		for e in game.enemies:
+			if not e.dead and e.pos2.distance_to(game.player.pos2) < reach() + 1.5:
+				volt.metal.append(Vector3(e.pos2.x, minf(0.9, e.height * 0.6), e.pos2.y))
+	volt.drive(get_process_delta_time(), p if out else PackedVector3Array(), out and not combo.move in ["block", "parry"] and not combo.past_blow(), game.get_viewport().get_camera_3d())
+
 func draw() -> void:
+	_electric()
 	if not busy() or p.size() == 0:
 		return
-	var hot := live()
+	var hot: bool = live() or T.v.volt_power > 0.0
 	var tone := Color(0.5, 0.8, 1.0) if hot else Color(1.0, 0.45, 0.1)
 	_lamp.position = tip() + Vector3.UP * 0.15
 	_lamp.light_color = tone
 	_lamp.light_energy = 0.5 + charge * 1.6 + (2.0 * randf() if hot else 0.0)
 	_trail.clear_surfaces()
-	if _past.size() > 2:
+	if _past.size() > 2 and T.v.volt_power <= 0.0:
 		_trail.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for i in _past.size():
 			var fade := pow(1.0 - float(i) / _past.size(), 2.0) * float(T.v.club_trail)
