@@ -4,7 +4,14 @@ extends Node3D
 const B := preload("res://scripts/build.gd")
 const HALF := Vector2(19.0, 14.0)
 
+# How close to a low wall you must be to lean over it.
+const REACH := 1.25
+
 var walls: Array[Rect2] = []
+var low: Array[bool] = []
+var broken: Array = []
+var fogs: Array = []
+var fx: Node3D
 var pulsers: Array = []
 var flickers: Array = []
 var time := 0.0
@@ -19,8 +26,8 @@ func _ready() -> void:
 		for z in range(-3, 3):
 			B.node(self, tile, floor_mat, Vector3(x * 6 + 3, 0, z * 6 + 3))
 
-	var wall_mat := B.mat(Color(0.34, 0.38, 0.44), 0.15, 0.7)
-	var trim := B.mat(Color(0.05, 0.2, 0.2), 0.0, 1.0, Color(0.1, 0.9, 0.85), 1.6)
+	var wall_mat := B.mat(Color(0.2, 0.22, 0.26), 0.35, 0.55)
+	var trim := B.mat(Color(0.03, 0.1, 0.1), 0.0, 1.0, Color(0.1, 0.6, 0.65), 1.2)
 	for i in range(-18, 19, 4):
 		for z in [-HALF.y - 0.5, HALF.y + 0.5]:
 			var h := 2.4 if z < 0 else 0.7
@@ -33,10 +40,17 @@ func _ready() -> void:
 
 	_pillar(Vector2(-9, -5))
 	_pillar(Vector2(9, 5))
-	_crate(Vector2(5, -6), Vector2(3.0, 1.6))
-	_crate(Vector2(-6, 6), Vector2(1.8, 2.8))
-	_crate(Vector2(13, -2), Vector2(1.6, 1.6))
-	_crate(Vector2(-13.5, 1), Vector2(1.6, 3.2))
+	# Waist-high cover: crouch behind it, shoot over it.
+	for c in [
+		[Vector2(0, 3.2), Vector2(3.0, 0.7)], [Vector2(-4.5, -1), Vector2(0.7, 2.8)],
+		[Vector2(4.5, -0.5), Vector2(0.7, 2.8)], [Vector2(0, -5), Vector2(3.4, 0.7)],
+		[Vector2(5.5, -7.5), Vector2(2.6, 0.7)], [Vector2(-6, -8), Vector2(2.6, 0.7)],
+		[Vector2(-6, 6), Vector2(2.8, 0.7)], [Vector2(6.5, 7.5), Vector2(2.8, 0.7)],
+		[Vector2(11.5, -3), Vector2(0.7, 3.0)], [Vector2(-11.5, 1), Vector2(0.7, 3.2)],
+		[Vector2(-13, -7), Vector2(2.6, 0.7)], [Vector2(13.5, 9), Vector2(2.6, 0.7)],
+		[Vector2(0, 9.5), Vector2(2.6, 0.7)], [Vector2(-12.5, 8.5), Vector2(0.7, 2.6)],
+		[Vector2(14, -8), Vector2(0.7, 2.6)]]:
+		_cover(c[0], c[1])
 
 	# Pipes along the back wall.
 	var pipe := B.mat(Color(0.28, 0.2, 0.15), 0.7, 0.45)
@@ -48,26 +62,70 @@ func _ready() -> void:
 	_growth(Vector2(17.5, -13), 1.5)
 	_growth(Vector2(-17.5, 12.5), 1.2)
 
-	# Cool work lamps against the warm flesh glow.
-	for spot in [Vector3(-9, 3.2, 4), Vector3(8, 3.2, -6), Vector3(0, 3.4, 0)]:
-		var l := B.lamp(self, Color(0.25, 0.75, 1.0), 2.4, 13.0, spot)
-		flickers.append({"l": l, "e": 2.4, "seed": randf() * 10.0})
-	B.lamp(self, Color(1.0, 0.6, 0.25), 1.2, 8.0, Vector3(13, 2.2, -2))
-	B.lamp(self, Color(1.0, 0.6, 0.25), 1.2, 8.0, Vector3(-13.5, 2.2, 1))
+	# A few hard pools of light with darkness between them.
+	for spot in [Vector3(-9, 3.6, 4), Vector3(8, 3.6, -6), Vector3(1, 4.0, 0.5)]:
+		var l := B.lamp(self, Color(0.35, 0.65, 1.0), 3.0, 10.0, spot)
+		l.shadow_enabled = true
+		l.light_volumetric_fog_energy = 2.5
+		flickers.append({"l": l, "e": 3.0, "seed": randf() * 10.0})
+	for spot in [Vector3(14, 2.4, 3), Vector3(-14, 2.4, -3), Vector3(-2, 2.6, -12)]:
+		var l := B.lamp(self, Color(1.0, 0.5, 0.18), 2.0, 8.0, spot)
+		l.light_volumetric_fog_energy = 2.0
+		flickers.append({"l": l, "e": 2.0, "seed": randf() * 10.0})
+
+	# Torn cables that spit sparks.
+	for at in [Vector3(-9, 2.9, -4), Vector3(9, 2.9, 4), Vector3(-3, 2.2, -13.3), Vector3(12, 2.0, -13.3), Vector3(-18.4, 1.8, 6)]:
+		broken.append({"p": at, "t": randf_range(0.5, 4.0)})
+	_fog()
+
+# Patches of thicker fog drifting low over the floor.
+func _fog() -> void:
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.05
+	var tex := NoiseTexture3D.new()
+	tex.width = 64
+	tex.height = 16
+	tex.depth = 64
+	tex.seamless = true
+	tex.noise = noise
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.45, 0.8])
+	ramp.colors = PackedColorArray([Color.BLACK, Color.WHITE])
+	tex.color_ramp = ramp
+	for i in 2:
+		var m := FogMaterial.new()
+		m.density = 0.22
+		m.albedo = Color(0.55, 0.65, 0.75)
+		m.density_texture = tex
+		m.edge_fade = 0.4
+		var v := FogVolume.new()
+		v.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
+		v.size = Vector3(46, 1.6 + i, 36)
+		v.position = Vector3(i * 5.0, 0.5 + i * 0.2, i * -4.0)
+		v.material = m
+		add_child(v)
+		fogs.append(v)
 
 func _pillar(at: Vector2) -> void:
 	var m := B.mat(Color(0.4, 0.42, 0.48), 0.15, 0.6)
 	B.box(self, Vector3(2.0, 3.0, 2.0), m, Vector3(at.x, 1.5, at.y))
 	B.box(self, Vector3(2.15, 0.14, 2.15), B.mat(Color(0.2, 0.12, 0.02), 0, 1, Color(1.0, 0.6, 0.1), 1.4), Vector3(at.x, 2.4, at.y))
 	walls.append(Rect2(at - Vector2(1, 1), Vector2(2, 2)))
+	low.append(false)
 
-func _crate(at: Vector2, size: Vector2) -> void:
-	var m := B.mat(Color(0.48, 0.4, 0.24), 0.1, 0.7)
-	B.box(self, Vector3(size.x, 1.2, size.y), m, Vector3(at.x, 0.6, at.y))
-	var band := B.mat(Color(0.1, 0.1, 0.11), 0.6, 0.4)
-	B.box(self, Vector3(size.x + 0.08, 0.14, size.y + 0.08), band, Vector3(at.x, 0.95, at.y))
-	B.box(self, Vector3(size.x + 0.08, 0.14, size.y + 0.08), band, Vector3(at.x, 0.25, at.y))
+func _cover(at: Vector2, size: Vector2) -> void:
+	var m := B.mat(Color(0.36, 0.35, 0.33), 0.3, 0.5)
+	var dark := B.mat(Color(0.14, 0.14, 0.16), 0.6, 0.35)
+	var mark := B.mat(Color(0.25, 0.14, 0.02), 0.0, 1.0, Color(1.0, 0.5, 0.08), 0.8)
+	B.box(self, Vector3(size.x, 1.05, size.y), m, Vector3(at.x, 0.55, at.y))
+	B.box(self, Vector3(size.x + 0.14, 0.18, size.y + 0.14), dark, Vector3(at.x, 1.08, at.y))
+	B.box(self, Vector3(size.x + 0.1, 0.2, size.y + 0.1), dark, Vector3(at.x, 0.1, at.y))
+	var wide := size.x > size.y
+	for side in [-1.0, 1.0]:
+		var end := Vector3((size.x / 2 - 0.25) * side, 0, 0) if wide else Vector3(0, 0, (size.y / 2 - 0.25) * side)
+		B.box(self, Vector3(0.14, 0.05, size.y + 0.16) if wide else Vector3(size.x + 0.16, 0.05, 0.14), mark, Vector3(at.x, 1.18, at.y) + end)
 	walls.append(Rect2(at - size / 2, size))
+	low.append(true)
 
 func _growth(at: Vector2, size: float) -> void:
 	var flesh := B.mat(Color(0.4, 0.07, 0.08), 0.0, 0.35, Color(0.5, 0.03, 0.04), 0.5)
@@ -88,6 +146,15 @@ func _growth(at: Vector2, size: float) -> void:
 
 func _process(delta: float) -> void:
 	time += delta
+	for i in fogs.size():
+		fogs[i].position.x = i * 5.0 + sin(time * 0.07 + i * 2.0) * 5.0
+		fogs[i].position.z = i * -4.0 + cos(time * 0.05 + i) * 4.0
+	for c in broken:
+		c.t -= delta
+		if c.t <= 0.0 and fx:
+			c.t = randf_range(0.08, 0.2) if randf() < 0.55 else randf_range(1.5, 4.5)
+			fx.spray(c.p, Vector3(randf_range(-0.4, 0.4), -0.2, randf_range(-0.4, 0.4)), Color(0.75, 0.85, 1.0), randi_range(8, 18), 6.0, 1.2, 0.6)
+			fx.light(c.p, Color(0.6, 0.75, 1.0), 2.5, 5.0, 0.09)
 	for p in pulsers:
 		p.n.scale = Vector3.ONE * (1.0 + 0.07 * sin(time * 2.2 + p.seed))
 	for f in flickers:
@@ -118,16 +185,72 @@ func resolve(p: Vector2, r: float) -> Vector2:
 	return p
 
 # How far along a->b (0..1) the segment first touches a wall, or 2.0 if it does not.
-func ray(a: Vector2, b: Vector2) -> float:
+# skip lists low walls that are being fired over.
+func ray(a: Vector2, b: Vector2, skip: Array = []) -> float:
 	var best := 2.0
 	var d := b - a
-	var bounds: Array[Rect2] = walls.duplicate()
-	for w in bounds:
-		best = minf(best, _slab(a, d, w))
+	for i in walls.size():
+		if not skip.has(i):
+			best = minf(best, _slab(a, d, walls[i]))
 	if absf(b.x) > HALF.x and absf(d.x) > 0.0001:
 		best = minf(best, (signf(d.x) * HALF.x - a.x) / d.x)
 	if absf(b.y) > HALF.y and absf(d.y) > 0.0001:
 		best = minf(best, (signf(d.y) * HALF.y - a.y) / d.y)
+	return best
+
+func near_cover(p: Vector2, reach := REACH) -> Array:
+	var found := []
+	for i in walls.size():
+		if low[i] and p.distance_to(p.clamp(walls[i].position, walls[i].end)) < reach:
+			found.append(i)
+	return found
+
+# The nearest piece of cover within reach, or -1.
+func nearest_cover(p: Vector2, reach: float) -> int:
+	var best := -1
+	for i in walls.size():
+		if low[i]:
+			var d := p.distance_to(p.clamp(walls[i].position, walls[i].end))
+			if d < reach:
+				reach = d
+				best = i
+	return best
+
+# Where to stand so that cover i sits between you and the threat.
+func cover_spot(i: int, threat: Vector2, r: float, along := 0.0) -> Vector2:
+	var w := walls[i]
+	var c := w.get_center()
+	var away := c - threat
+	# Use a long face.
+	var normal := Vector2(0, signf(away.y)) if w.size.x >= w.size.y else Vector2(signf(away.x), 0)
+	var tangent := Vector2(absf(normal.y), absf(normal.x))
+	var half := w.size / 2
+	return c + normal * (absf(normal.dot(half)) + r + 0.05) + tangent * clampf(along, -tangent.dot(half), tangent.dot(half))
+
+# A direction toward goal that goes round whatever is in the way.
+func steer(from: Vector2, goal: Vector2, r: float) -> Vector2:
+	var d := goal - from
+	var first := 2.0
+	var block := -1
+	for i in walls.size():
+		var t := _slab(from, d, walls[i].grow(r * 0.9))
+		if t < first:
+			first = t
+			block = i
+	if block < 0:
+		return d.normalized()
+	var g := walls[block].grow(r + 0.2)
+	var best := d.normalized()
+	var best_len := INF
+	for corner in [g.position, g.end, Vector2(g.position.x, g.end.y), Vector2(g.end.x, g.position.y)]:
+		if from.distance_to(corner) < 0.3 or _slab(from, corner - from, walls[block].grow(r * 0.85)) <= 1.0:
+			continue
+		if absf(corner.x) > HALF.x - r or absf(corner.y) > HALF.y - r:
+			continue
+		var length: float = from.distance_to(corner) + corner.distance_to(goal)
+		if length < best_len:
+			best_len = length
+			best = (corner - from).normalized()
 	return best
 
 func _slab(a: Vector2, d: Vector2, w: Rect2) -> float:

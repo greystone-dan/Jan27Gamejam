@@ -51,8 +51,8 @@ func _build_title() -> void:
 	box.add_theme_constant_override("separation", 18)
 	title.add_child(box)
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
-	_text(box, "gun feel test  -  concept demo", 30, Color(0.6, 0.7, 0.72))
-	_text(box, "WASD move      Mouse aim      Hold left button to fire\nSpace or right button to dash      Q swap gun      R reload\nTab or T tuning panel      Esc pause\nGamepad: sticks to move and aim, RT fire, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
+	_text(box, "cover shooter test  -  concept demo", 30, Color(0.6, 0.7, 0.72))
+	_text(box, "WASD move      Mouse aim      Hold left button to fire\nSpace take or leave cover      Right button pop up and aim      Shift dash      Q swap gun      R reload\nTab or T tuning panel      Esc pause\nGamepad: sticks to move and aim, RT fire, LT pop up, A cover, LB dash, Y swap, X reload", 30, Color(0.88, 0.9, 0.9))
 	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
 
 func _build_panel() -> void:
@@ -161,6 +161,16 @@ func _paint() -> void:
 		draw.draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0, 0, 0.6))
 		draw.draw_string(font, Vector2(0, size.y * 0.42), "SIGNAL LOST", HORIZONTAL_ALIGNMENT_CENTER, size.x, 84, Color(1.0, 0.3, 0.25))
 		draw.draw_string(font, Vector2(0, size.y * 0.52), "Wave %d, %d kills.  Press R, A or click to send another robot." % [game.wave, game.kills], HORIZONTAL_ALIGNMENT_CENTER, size.x, 32, Color.WHITE)
+
+	if game.mode == "play":
+		var hint := ""
+		if p.cover >= 0:
+			hint = "IN COVER" if p.crouched else "EXPOSED"
+		elif game.level.nearest_cover(p.pos2, 3.5) >= 0:
+			hint = "SPACE  take cover"
+		if hint != "":
+			var where: Vector2 = game.camera.unproject_position(p.position + Vector3(0, 0, 1.1))
+			draw.draw_string(font, where + Vector2(-150, 20), hint, HORIZONTAL_ALIGNMENT_CENTER, 300, 22, Color(1.0, 0.4, 0.3) if hint == "EXPOSED" else cyan)
 
 	# Crosshair: opens up as the gun blooms and kicks on each shot.
 	var at: Vector2 = game.crosshair()

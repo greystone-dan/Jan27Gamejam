@@ -24,6 +24,9 @@ void fragment() {
 	vec2 rivet = abs(cell - 0.5) - 0.4;
 	float dot_ = 1.0 - smoothstep(0.018, 0.03, length(rivet));
 	ALBEDO = base * mix(0.35, 1.0, seam) + dot_ * 0.12;
-	ROUGHNESS = 0.45 + grime * 0.35;
-	METALLIC = 0.1;
+	// Wet patches that catch the lamps.
+	float wet = smoothstep(0.52, 0.68, noise(world.xz * 0.28 + 7.0));
+	ALBEDO *= mix(0.85, 0.35, wet);
+	ROUGHNESS = mix(0.4 + grime * 0.35, 0.08, wet);
+	METALLIC = mix(0.15, 0.5, wet);
 }

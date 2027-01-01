@@ -3,9 +3,9 @@ extends Node3D
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
 
-const MAX_PARTS := 700
+const MAX_PARTS := 1400
 const MAX_MARKS := 140
-const MAX_LIGHTS := 10
+const MAX_LIGHTS := 16
 
 # Each particle: pos, vel, life, max, size, color, gravity, drag, stretch
 var sparks: Array = []
@@ -21,7 +21,7 @@ var sfx: Node
 
 func _ready() -> void:
 	blob_tex = B.blob(0.35)
-	spark_mm = _pool(Vector3(0.06, 0.06, 0.3), true)
+	spark_mm = _pool(Vector3(0.035, 0.035, 0.36), true)
 	chunk_mm = _pool(Vector3(0.14, 0.14, 0.14), false)
 	for i in MAX_MARKS:
 		var quad := PlaneMesh.new()
@@ -106,6 +106,26 @@ func flash(pos: Vector3, color: Color, size: float, life: float, grow := 0.6) ->
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	flashes.append({"n": n, "m": m, "life": life, "max": life, "grow": grow, "a": color.a})
 
+# A soft puff that swells, lifts and thins out.
+func smoke(pos: Vector3, size: float, life: float, color := Color(0.16, 0.16, 0.18, 0.4)) -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * size
+	var m := B.unshaded(color, false, blob_tex)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_keep_scale = true
+	var n := B.node(self, quad, m, pos)
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flashes.append({"n": n, "m": m, "life": life, "max": life, "grow": 1.8, "a": color.a, "rise": 0.6})
+
+# A bullet striking metal: a shower of sparks, a few that linger, smoke and a blink of light.
+func impact(at: Vector3, back: Vector3, heavy := true) -> void:
+	spray(at, back, Color(1.0, 0.7, 0.25), 18 if heavy else 7, 13.0, 0.9, 0.3)
+	spray(at, back + Vector3.UP, Color(1.0, 0.5, 0.1), 5 if heavy else 2, 6.0, 0.8, 0.9)
+	flash(at, Color(1.0, 0.7, 0.35), 0.7, 0.07)
+	if heavy or randf() < 0.4:
+		smoke(at + back * 0.2, 0.5, 0.8)
+		light(at + back * 0.3, Color(1.0, 0.6, 0.25), 2.2, 4.0, 0.09)
+
 func mark(pos: Vector3, color: Color, size: float) -> void:
 	var m := marks[mark_next]
 	mark_next = (mark_next + 1) % marks.size()
@@ -121,6 +141,8 @@ func explosion(pos: Vector3, radius: float) -> void:
 	light(pos + Vector3.UP, Color(1.0, 0.55, 0.2), 7.0, radius * 3.5, 0.5)
 	spray(pos, Vector3.UP, Color(1.0, 0.65, 0.2), 60, 18.0, 1.6, 0.45)
 	gibs(pos, Vector3.ZERO, Color(0.18, 0.16, 0.15), 18, 9.0)
+	for i in 6:
+		smoke(pos + Vector3(randf_range(-1, 1), randf_range(0.0, 0.8), randf_range(-1, 1)) * radius * 0.4, radius * 0.7, randf_range(1.0, 2.2))
 	mark(pos, Color(0.02, 0.015, 0.01, 0.85), radius * 1.6)
 	sfx.play("boom", 2.0, 1.0, 0.1, 40)
 
@@ -143,6 +165,7 @@ func _process(delta: float) -> void:
 		var k: float = f.life / f.max
 		f.n.scale = Vector3.ONE * (1.0 + (1.0 - k) * f.grow)
 		f.m.albedo_color.a = f.a * k
+		f.n.position.y += f.get("rise", 0.0) * delta
 
 func _step(list: Array, mm: MultiMesh, delta: float, streak: bool) -> void:
 	var i := list.size() - 1
@@ -178,5 +201,8 @@ func _step(list: Array, mm: MultiMesh, delta: float, streak: bool) -> void:
 		mm.set_instance_transform(j, Transform3D(basis, p.p))
 		var c: Color = p.c
 		if streak:
-			c.a = k
+			# Sparks start white-hot and cool to a dull red.
+			var heat := clampf((k - 0.65) / 0.35, 0.0, 1.0)
+			c = c.lerp(Color(1.0, 0.95, 0.85), heat * 0.8).lerp(Color(c.r, c.g * 0.25, c.b * 0.2), clampf(1.0 - k * 2.0, 0.0, 1.0)) * 3.0
+			c.a = minf(1.0, k * 1.6)
 		mm.set_instance_color(j, c)

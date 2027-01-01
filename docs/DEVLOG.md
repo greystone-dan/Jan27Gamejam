@@ -10,4 +10,5 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Added a browser version that rebuilds when `main` changes.
 - Decided: browser is how we test, work goes straight to `main`, and public assets and code are fine as long as we log them.
 - Built a first gun-feel demo: twin-stick robot, carbine and scattergun, three enemy types, explosive barrels, dynamic lights and a live tuning panel (Tab). Art and sound are made in code.
+- PC pass: darker mood, volumetric fog, waist-high cover for both sides, a gunner enemy that fights from cover, hotter sparks, rounded edges (Forward+ on PC).
 - Next: play it and tune the shooting.

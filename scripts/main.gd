@@ -57,24 +57,39 @@ func _ready() -> void:
 func _environment() -> void:
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.008, 0.01, 0.016)
+	e.background_color = Color(0.002, 0.003, 0.006)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.42, 0.52, 0.72)
-	e.ambient_light_energy = 0.9
+	e.ambient_light_color = Color(0.3, 0.4, 0.62)
+	e.ambient_light_energy = 0.4
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 1.35
+	e.tonemap_exposure = 1.15
 	e.glow_enabled = true
-	e.glow_intensity = 0.7
+	e.glow_intensity = 0.9
 	e.glow_strength = 1.0
 	e.glow_bloom = 0.04
 	e.glow_hdr_threshold = 0.85
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		# The browser cannot do volumetric fog, so it gets plain haze.
+		e.fog_enabled = true
+		e.fog_light_color = Color(0.05, 0.07, 0.1)
+		e.fog_density = 0.025
+	else:
+		e.ssao_enabled = true
+		e.ssao_intensity = 2.5
+		e.ssr_enabled = true
+		e.volumetric_fog_enabled = true
+		e.volumetric_fog_density = 0.022
+		e.volumetric_fog_albedo = Color(0.6, 0.68, 0.8)
+		e.volumetric_fog_length = 48.0
+		e.volumetric_fog_anisotropy = 0.35
+		e.volumetric_fog_ambient_inject = 0.1
 	var w := WorldEnvironment.new()
 	w.environment = e
 	add_child(w)
 	# A dim cold fill from above, so shapes read even in the dark corners.
 	var fill := DirectionalLight3D.new()
 	fill.light_color = Color(0.55, 0.65, 0.9)
-	fill.light_energy = 0.35
+	fill.light_energy = 0.22
 	fill.rotation = Vector3(-1.0, 0.6, 0.0)
 	add_child(fill)
 
@@ -101,6 +116,7 @@ func _start() -> void:
 	fx = Fx.new()
 	fx.sfx = sfx
 	world.add_child(fx)
+	level.fx = fx
 	player = Player.new()
 	player.game = self
 	world.add_child(player)
@@ -155,8 +171,10 @@ func _input(event: InputEvent) -> void:
 		pressed["swap"] = true
 	if key == KEY_R or pad == JOY_BUTTON_X:
 		pressed["reload"] = true
-	if key == KEY_SPACE or key == KEY_SHIFT or pad == JOY_BUTTON_LEFT_SHOULDER or (click and event.button_index == MOUSE_BUTTON_RIGHT):
+	if key == KEY_SHIFT or pad == JOY_BUTTON_LEFT_SHOULDER:
 		pressed["dash"] = true
+	if key == KEY_SPACE or key == KEY_C or key == KEY_CTRL or pad == JOY_BUTTON_A:
+		pressed["cover"] = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if hud.panel.visible or mode == "paused" else Input.MOUSE_MODE_HIDDEN
 
 func _read_input() -> Dictionary:
@@ -172,6 +190,7 @@ func _read_input() -> Dictionary:
 	move = move.normalized()
 	var aim := Vector2.ZERO
 	var fire := false
+	var peek := false
 	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
 	if stick.length() > 0.2:
 		move = stick.limit_length(1.0)
@@ -180,6 +199,7 @@ func _read_input() -> Dictionary:
 		if right.length() > 0.3:
 			pad_aim = _assist(right.normalized())
 		aim = pad_aim
+		peek = Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.35
 		fire = Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.35 or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER)
 	else:
 		var mouse := get_viewport().get_mouse_position()
@@ -188,8 +208,9 @@ func _read_input() -> Dictionary:
 		if dir.y < -0.01:
 			var hit := from + dir * ((Player.GUN_Y - from.y) / dir.y)
 			aim = Vector2(hit.x, hit.z) - player.pos2
+		peek = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 		fire = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not hud.over_panel()
-	return {"move": move, "aim": aim, "fire": fire, "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap")}
+	return {"move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap")}
 
 # A gentle pull toward enemies close to where the right stick points.
 func _assist(dir: Vector2) -> Vector2:
@@ -216,14 +237,19 @@ func bullet(from: Vector2, dir: Vector2, speed: float, dmg: float, force: float,
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.rotation.y = atan2(-dir.x, -dir.y)
 	n.visible = false
-	bullets.append({"n": n, "p": from, "d": dir, "s": speed, "dmg": dmg, "f": force, "life": life, "gone": 0.0, "pellet": pellet})
+	bullets.append({"skip": level.near_cover(player.pos2), "n": n, "p": from, "d": dir, "s": speed, "dmg": dmg, "f": force, "life": life, "gone": 0.0, "pellet": pellet})
 
 func _move_bullets(delta: float) -> void:
+	# Cover beside anything standing tall does not protect it.
+	var open := []
+	for e in enemies:
+		if e.type == "drone" or e.type == "brute" or (e.type == "gunner" and not e.crouched):
+			open.append_array(level.near_cover(e.pos2))
 	for i in range(bullets.size() - 1, -1, -1):
 		var b: Dictionary = bullets[i]
 		var from: Vector2 = b.p
 		var to: Vector2 = from + b.d * b.s * delta
-		var wall: float = level.ray(from, to)
+		var wall: float = level.ray(from, to, b.skip + open)
 		var best := wall
 		var target: Node = null
 		for e in enemies:
@@ -251,10 +277,8 @@ func _move_bullets(delta: float) -> void:
 			if target:
 				_hit_enemy(target, b, at)
 			else:
-				fx.spray(at, back, Color(1.0, 0.75, 0.35), 4 if b.pellet else 9, 10.0, 0.8, 0.2)
-				fx.flash(at, Color(1.0, 0.7, 0.35), 0.6, 0.08)
+				fx.impact(at, back, not b.pellet)
 				if not b.pellet:
-					fx.light(at + back * 0.3, Color(1.0, 0.65, 0.3), 1.2, 3.5, 0.08)
 					sfx.play("hit", -14.0, 0.6, 0.15, 50)
 		if hit or b.life <= 0.0:
 			n.queue_free()
@@ -295,7 +319,8 @@ func _kill(e: Node, dir: Vector2) -> void:
 	kills += 1
 	hud.kill_mark = 0.16
 	match type:
-		"drone":
+		"drone", "gunner":
+			fx.smoke(at, 1.4, 1.6)
 			fx.gibs(at, d3, Color(0.35, 0.37, 0.42), 14)
 			fx.spray(at, Vector3.UP, Color(1.0, 0.7, 0.25), 26, 13.0, 1.4, 0.4)
 			fx.flash(at, Color(1.0, 0.6, 0.25), 2.6, 0.18)
@@ -333,13 +358,13 @@ func _blast(at: Vector3, radius: float, dmg: float, player_dmg: float) -> void:
 	if player_dmg > 0.0 and to_p.length() < radius:
 		hurt_player(player_dmg, to_p.normalized())
 
-func enemy_shot(from: Vector2, dir: Vector2) -> void:
+func enemy_shot(from: Vector2, dir: Vector2, skip: Array = []) -> void:
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * 0.85
 	var n := B.node(world, quad, bolt_mat, Vector3(from.x, Player.GUN_Y, from.y))
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	B.ball(n, 0.13, B.unshaded(Color(1.0, 0.8, 0.9)))
-	bolts.append({"n": n, "p": from, "v": dir * 9.5, "life": 3.0})
+	bolts.append({"skip": skip, "n": n, "p": from, "v": dir * 9.5, "life": 3.0})
 	fx.light(n.position, Color(1.0, 0.2, 0.6), 2.0, 5.0, 0.2)
 	sfx.play("bolt", -8.0)
 
@@ -352,12 +377,13 @@ func _move_bolts(delta: float) -> void:
 		b.p = to
 		b.n.position = Vector3(to.x, Player.GUN_Y, to.y)
 		fx.spray(b.n.position, Vector3(-b.v.x, 0, -b.v.y).normalized(), Color(1.0, 0.2, 0.55), 1, 2.0, 0.3, 0.18)
-		var gone: bool = b.life <= 0.0 or level.ray(from, to) <= 1.0
+		var gone: bool = b.life <= 0.0 or level.ray(from, to, b.skip + ([] if player.crouched else level.near_cover(player.pos2))) <= 1.0
 		var close := Geometry2D.get_closest_point_to_segment(player.pos2, from, to)
 		if close.distance_to(player.pos2) < Player.RADIUS + 0.15 and player.invuln <= 0.0:
 			hurt_player(10.0, b.v.normalized())
 			gone = true
 		if gone:
+			fx.spray(b.n.position, Vector3(-b.v.x, 0, -b.v.y).normalized(), Color(1.0, 0.35, 0.5), 10, 9.0, 1.0, 0.3)
 			fx.flash(b.n.position, Color(1.0, 0.25, 0.6), 1.3, 0.12)
 			b.n.queue_free()
 			bolts.remove_at(i)
@@ -424,9 +450,11 @@ func _spawn(type: String, at: Vector2) -> Node:
 func _next_wave() -> void:
 	wave += 1
 	queue.clear()
-	for i in 3 + wave * 2:
-		queue.append("crawler")
+	for i in 2 + wave:
+		queue.append("gunner")
 	for i in wave:
+		queue.append("crawler")
+	for i in wave - 1:
 		queue.append("drone")
 	for i in (wave - 1) / 2 + (1 if wave == 2 else 0):
 		queue.append("brute")
@@ -436,7 +464,7 @@ func _next_wave() -> void:
 func _spawn_point() -> Vector2:
 	var at := Vector2.ZERO
 	for i in 30:
-		at = player.pos2 + Vector2.from_angle(randf() * TAU) * randf_range(8.0, 13.0)
+		at = player.pos2 + Vector2.from_angle(randf() * TAU) * randf_range(9.0, 15.0)
 		at.x = clampf(at.x, -17.0, 17.0)
 		at.y = clampf(at.y, -12.0, 12.0)
 		if at.distance_to(player.pos2) > 7.0 and level.resolve(at, 1.0).distance_to(at) < 0.1:
