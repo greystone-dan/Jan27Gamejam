@@ -63,7 +63,6 @@ var _leg := 0.0
 var _tip := Vector2.ZERO
 var _roll := Vector2.ZERO
 var _rock := Vector2.ZERO
-var _load := Vector2.ZERO
 var _hip := Vector2(STAND, 0)
 var _chest := Vector2.ZERO
 var _look := Vector2.ZERO
@@ -308,10 +307,6 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 	var pitch := _tip.x * 0.8 + duck * 0.22 + _down * 0.85 + _air * 0.12 + sin(time * 1.5) * 0.01 * alive + _hip.y * -0.05
 	_rock = _spring(_rock, kick * (0.1 if gun == 1 else 0.03), 34.0, 0.6, dt)
 	_turn("Chest", Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, lean + _roll.x + _down * 0.25) * Basis(Vector3.UP, twist * alive - _go * 0.1 * cos(beat)) * Basis(Vector3.RIGHT, -_rock.x))
-	# The pack has its own weight on its mounts.
-	_load = _spring(_load, -shove.y * 0.012 - _hip.y * 0.03, 15.0, 0.35, dt)
-	skel.set_bone_pose_rotation(_b["Pack"], skel.get_bone_rest(_b["Pack"]).basis.get_rotation_quaternion() * Quaternion(Vector3.RIGHT, clampf(_load.x, -0.09, 0.09)))
-
 	# Head: gets to the aim first and stays level, glancing about when nothing is happening.
 	_scan = lerpf(_scan, 0.0 if moving or aiming else 1.0, _ease(2.0, dt))
 	_look = _spring(_look, clampf(off - twist, -0.9, 0.9), 34.0, 0.9, dt)
