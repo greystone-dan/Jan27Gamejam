@@ -14,6 +14,114 @@ var _message := ""
 var _message_left := 0.0
 var _press_mouse := Vector2.ZERO
 
+# Slingshot aim: hold the right button, pull back, let go.
+const FULL_PULL := 240.0 # screen pixels for the longest throw
+var slinging := false
+var _sling_from := Vector2.ZERO
+var _sling_to := Vector2.ZERO
+var _sling_style := 0
+
+func pull() -> Vector2:
+	return _sling_to - _sling_from
+
+# The distance the pull asks for, before the cable has its say.
+func sling_wants() -> float:
+	return clampf(pull().length() / FULL_PULL, 0.0, 1.0) * float(game.tune.reach[1])
+
+func sling_spot() -> Vector2:
+	var back := pull()
+	if back.length() < 1.0:
+		return game.pos + game.face
+	return game.pos - back.normalized() * clampf(sling_wants(), 0.0, game.throw_reach())
+
+func _sling_start(at: Vector2) -> void:
+	if game.tool == 2 or slinging:
+		return
+	if game.hands.state != "stowed":
+		game.hands.stow()
+	slinging = true
+	_sling_from = at
+	_sling_to = at
+	# Swing and flick have their own controls, so a pull casts instead.
+	_sling_style = game.hands.style
+	if _sling_style in [game.hands.SWING, game.hands.FLICK]:
+		game.hands.style = game.hands.CAST
+	game.hands.sling = true
+	helping = false
+	game.press()
+
+func _sling_end(at: Vector2) -> void:
+	if not slinging:
+		return
+	_sling_to = at
+	var spot := sling_spot()
+	# Barely pulled, or no cable to spare: call it off.
+	if pull().length() < 20.0 or game.throw_reach() < 1.0 or game.hands.state != "held":
+		game.hands.stow()
+	else:
+		game.aim_point = spot
+		game.release()
+	slinging = false
+	game.hands.style = _sling_style
+
+# The cone and target on the floor, and the band you are pulling.
+func _draw_sling(font: Font) -> void:
+	var reach: float = game.throw_reach()
+	var spot := sling_spot()
+	var to: Vector2 = spot - game.pos
+	var far := to.length()
+	var short_of_cable: bool = sling_wants() > reach + 0.05
+	var help: float = game.tune.assist[1]
+	var snapped_to := Vector2.INF
+	var best := help
+	for c in game.targets():
+		var off: float = c.p.distance_to(spot)
+		if off < best and c.p.distance_to(game.pos) <= reach + 0.5:
+			best = off
+			snapped_to = c.p
+	var colour := Color(1.0, 0.25, 0.15) if short_of_cable else Color(1.0, 0.75, 0.2)
+	if snapped_to != Vector2.INF:
+		colour = Color(0.3, 1.0, 0.55)
+	# How far you could throw at all.
+	_floor_ring(game.pos, reach, Color(1, 1, 1, 0.18), 2.0)
+	if pull().length() >= 20.0 and far > 0.2:
+		var half := atan2(maxf(0.35, help * 0.6), far)
+		var cone := PackedVector2Array([_screen(game.pos)])
+		for i in 9:
+			cone.append(_screen(game.pos + to.rotated(lerpf(-half, half, i / 8.0))))
+		draw_colored_polygon(cone, Color(colour, 0.18))
+		cone.append(cone[0])
+		draw_polyline(cone, Color(colour, 0.7), 2.0, true)
+		# The arc it will fly.
+		for i in range(1, 14):
+			var k := i / 14.0
+			draw_circle(_screen(game.pos + to * k, 1.0 + sin(k * PI) * far * 0.18), 4.0, colour)
+		var mark := snapped_to if snapped_to != Vector2.INF else spot
+		_floor_ring(mark, 0.6, colour, 4.0)
+		_floor_ring(mark, 0.15, colour, 4.0)
+		var text := "%.1f m  (%.1f m of cable)" % [far, far * 2.0]
+		if short_of_cable:
+			text += "  NO MORE SLACK"
+		# Beside the target, and below the buttons at the top.
+		var at := _screen(mark) + Vector2(-250, -30)
+		at.y = maxf(at.y, 130.0)
+		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, 500, 20, 6, Color.BLACK)
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, 500, 20, colour)
+	draw_line(_sling_from, _sling_to, Color(1, 1, 1, 0.6), 3.0, true)
+	draw_circle(_sling_from, 7.0, Color(1, 1, 1, 0.6))
+	draw_circle(_sling_to, 14.0, colour)
+
+func _screen(p: Vector2, y := 0.08) -> Vector2:
+	return game.camera.unproject_position(Vector3(p.x, y, p.y))
+
+func _floor_ring(centre: Vector2, radius: float, colour: Color, width: float) -> void:
+	if radius < 0.05:
+		return
+	var line := PackedVector2Array()
+	for i in 49:
+		line.append(_screen(centre + Vector2.from_angle(i * TAU / 48.0) * radius))
+	draw_polyline(line, colour, width, true)
+
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -59,6 +167,8 @@ func reeling() -> bool:
 
 # Where on the floor you are aiming.
 func aim_at(pos: Vector2, face: Vector2) -> Vector2:
+	if slinging:
+		return sling_spot()
 	if not touch:
 		var m := get_viewport().get_mouse_position()
 		var from: Vector3 = game.camera.project_ray_origin(m)
@@ -101,6 +211,8 @@ func _add(r: Rect2, text: String, id: String, lit: bool) -> void:
 
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
+	if slinging:
+		_draw_sling(font)
 	for b in _buttons:
 		draw_rect(b.r, Color(1.0, 0.65, 0.1, 0.85) if b.lit else Color(0.0, 0.0, 0.0, 0.55))
 		draw_rect(b.r, Color(1, 1, 1, 0.5), false, 2.0)
@@ -124,7 +236,7 @@ func _draw() -> void:
 	elif helping:
 		var lines := (["Left side: drag to walk", "Right side: drag to aim, let go to throw",
 			"Tap again: let go of what you hold"] if touch else
-			["WASD: walk. 1 2 3: pick tool", "Hold left mouse, let go to throw", "Click again: let go. R: reset", "Q: throw style. E: rope feel"])
+			["WASD: walk. 1 2 3: pick tool", "RIGHT mouse: pull back like a slingshot, let go", "Hold left mouse, let go to throw", "Click again: let go. R: reset", "Q: throw style. E: rope feel"])
 		lines += ["Holding a dummy: drag to swing it, let go to fling", "CLUB: tap = heavy swing, hold = overhead slam", "CLUB + REEL: a hit snares", "Circle a dummy to tie it",
 			"REEL with cable round the battery drags it"]
 		draw_rect(Rect2(12, 196, 420, 14 + lines.size() * 26), Color(0, 0, 0, 0.6))
@@ -146,9 +258,17 @@ func _input(e: InputEvent) -> void:
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			touch = false
 			_pointer(-1, e.position, e.pressed)
+		elif e.button_index == MOUSE_BUTTON_RIGHT:
+			touch = false
+			if e.pressed:
+				_sling_start(e.position)
+			else:
+				_sling_end(e.position)
 	elif e is InputEventMouseMotion and e.device != InputEvent.DEVICE_ID_EMULATION:
 		if _down.has(-1):
 			_down[-1].at = e.position
+		if slinging:
+			_sling_to = e.position
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_1: game.pick(0)

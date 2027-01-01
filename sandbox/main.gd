@@ -317,6 +317,11 @@ func jolt() -> void:
 	elif cable.used() > 1.0:
 		wave = 0.0
 
+# How far a throw can go. The line is a loop, out and back, so each metre takes two of cable.
+func throw_reach() -> float:
+	var slack := maxf(0.0, float(tune.cable[1]) - cable.used())
+	return minf(tune.reach[1], slack / 2.0)
+
 func press() -> void:
 	hands.press()
 
