@@ -44,6 +44,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - You now play the hunched old robot Daniel picked: gun for a left arm, cable on the right, pack and winch on the back, in a full and a light version.
 - Live cable, Daniel's idea: G sends power down it for a few seconds. It shocks robots that touch it, jumps between them and charges the club. Cleats in the floor hold a cable looped round them, and power circuits. Sixth cable room: Live wire.
 - Camera closer and the cable thinner next to the robot.
+- Cable thickness picked by Daniel (between 3 and 4 of 5 in the Rope Lab). The main cable, the length down the arm, the throw and the club are now all one thickness.
 - Idea for later, from Daniel: cleared sectors become fast travel, riding the cable like a zip line.
 - Next: see how the club, jump, cover and live cable play.
 - Still to do: pick the game idea.

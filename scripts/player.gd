@@ -129,6 +129,7 @@ func limp(delta: float) -> void:
 	body.drive(delta, Vector2.ZERO, aim)
 
 func _pose_body(delta: float) -> void:
+	body.rope_radius = float(T.v.cord_thick) / Robot.SIZE # one cable, one thickness, from the winch to the club
 	var pose := {"duck": duck, "blind": blind, "kick": gun_kick * minf(1.5, float(T.v.gun_kick)), "aiming": aiming, "air": air or position.y > 0.3 and hop > 0.0, "lean": tilt * float(T.v.lean_tilt), "shift": reach}
 	if reload_time > 0.0:
 		pose["reload"] = 1.0 - reload_time / reload_length()

@@ -34,8 +34,8 @@ var _hit_wait := 0.0
 
 func _ready() -> void:
 	var hose := CylinderMesh.new()
-	hose.top_radius = 0.03
-	hose.bottom_radius = 0.03
+	hose.top_radius = 1.0
+	hose.bottom_radius = 1.0
 	hose.height = 1.0
 	hose.radial_segments = 8
 	hose.rings = 1
@@ -519,12 +519,13 @@ func winch(delta: float) -> Vector2:
 func draw() -> void:
 	if state == "off" or state == "held":
 		return
+	var r := float(T.v.cord_thick)
 	for i in POINTS - 1:
 		var a := pts[i]
 		var d := pts[i + 1] - a
 		var far := maxf(d.length(), 0.01)
 		d /= far
 		var x := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
-		_line.set_instance_transform(i, Transform3D(Basis(x, d * far * 1.1, -d.cross(x)), a + d * far * 0.5))
+		_line.set_instance_transform(i, Transform3D(Basis(x * r, d * far * 1.1, -d.cross(x) * r), a + d * far * 0.5))
 	_head.position = pts[POINTS - 1]
 	_head.rotation.y = _time * (8.0 if state == "out" else 0.0)

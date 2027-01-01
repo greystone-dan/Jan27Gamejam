@@ -43,8 +43,8 @@ func _ready() -> void:
 	rubber.rim_enabled = true
 	rubber.rim = 0.6
 	var hose := CylinderMesh.new()
-	hose.top_radius = 0.042
-	hose.bottom_radius = 0.042
+	hose.top_radius = 1.0
+	hose.bottom_radius = 1.0
 	hose.height = 1.0
 	hose.radial_segments = 10
 	hose.rings = 1
@@ -199,6 +199,10 @@ func pointing() -> Vector3:
 func twist() -> float:
 	return clampf(_pose()[0], -1.4, 1.4) * 0.45 if phase in ["strike", "wind"] else 0.0
 
+# The club is the cable folded in half, so it is exactly as thick as the cable. The clamps and plug grow to fit.
+func _fat() -> float:
+	return float(T.v.cord_thick) / 0.042
+
 func reach() -> float:
 	return float(T.v.whip_length)
 
@@ -210,7 +214,7 @@ func _place(i: int, dir: Vector3) -> Vector3:
 	var a := _out(i)
 	var across := dir.cross(Vector3.UP)
 	across = across.normalized() if across.length() > 0.05 else Vector3(-game.player.aim.y, 0, game.player.aim.x)
-	var wide := 0.085 * sqrt(maxf(0.0, 1.0 - pow(a, 8.0))) * (0.6 + 0.5 * a)
+	var wide := 0.085 * _fat() * sqrt(maxf(0.0, 1.0 - pow(a, 8.0))) * (0.6 + 0.5 * a)
 	return hand + dir * (a * reach() - 0.12) + across * wide * (-1.0 if i < N / 2 else 1.0)
 
 func _move(delta: float) -> void:
@@ -346,20 +350,22 @@ func _remember(_delta: float) -> void:
 func draw() -> void:
 	if phase == "off" or p.size() == 0:
 		return
+	var r := float(T.v.cord_thick)
+	var fat := Vector3(_fat(), 1.0, _fat())
 	for i in N - 1:
 		var d := p[i + 1] - p[i]
 		var far := maxf(d.length(), 0.01)
 		d /= far
 		var x := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
-		_strands.set_instance_transform(i, Transform3D(Basis(x, d * far * 1.15, -d.cross(x)), p[i] + d * far * 0.5))
+		_strands.set_instance_transform(i, Transform3D(Basis(x * r, d * far * 1.15, -d.cross(x) * r), p[i] + d * far * 0.5))
 	for k in BANDS.size():
 		var at: float = BANDS[k] * (N / 2)
 		var i := int(at)
 		var a := p[i].lerp(p[i + 1], at - i)
 		var b := p[N - 1 - i].lerp(p[N - 2 - i], at - i)
-		_bands[k].transform = _frame((a + b) / 2.0, b - a, p[i + 1] - p[i])
+		_bands[k].transform = _frame((a + b) / 2.0, b - a, p[i + 1] - p[i]).scaled_local(fat)
 	var end := N / 2
-	_head.transform = _frame(tip(), p[end + 2] - p[end - 2], tip() - (p[end - 2] + p[end + 2]) / 2.0)
+	_head.transform = _frame(tip(), p[end + 2] - p[end - 2], tip() - (p[end - 2] + p[end + 2]) / 2.0).scaled_local(fat)
 	var hot := live()
 	var tone := Color(0.5, 0.8, 1.0) if hot else Color(1.0, 0.45, 0.1)
 	_glow.emission = tone

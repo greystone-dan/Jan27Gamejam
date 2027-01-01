@@ -52,7 +52,7 @@ const GROUPS := [
 	]],
 	["Cable", [
 		["cord_length", 27.0, "Cable length (metres)", 8.0, 80.0, 1.0],
-		["cord_thick", 0.038, "Cable thickness", 0.015, 0.1, 0.002],
+		["cord_thick", 0.048, "Cable thickness (the club too)", 0.015, 0.1, 0.002],
 		["cord_drag", 0.5, "How much the cable slows you", 0.0, 1.5, 0.05],
 		["cord_give", 2.5, "Slowing before it pulls tight", 0.0, 8.0, 0.25],
 		["cord_dash", 0.6, "Dash strength while plugged in", 0.2, 1.0, 0.05],
