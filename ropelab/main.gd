@@ -1,7 +1,7 @@
 extends Node3D
 # Rope lab: a robot on one physical cable, with a weighted end to swing and throw.
 const Rope := preload("res://rope.gd")
-const Club := preload("res://club.gd")
+const Baton := preload("res://baton.gd")
 
 const HALF := Vector2(18, 13)
 const BASE := Vector3(0, 0.6, 11.0)
@@ -46,10 +46,8 @@ var lock := false
 var reel_line := false
 
 # The end of the same cable folded double and gripped, as a baton.
-var club := Club.new()
+var baton := Baton.new()
 var folded := false
-var swing := 1.0 # 0 to 1 through a swing; 1 is at rest
-var swing_side := 1.0
 
 var solve_ms := 0.0
 var stretch := 0.0
@@ -104,7 +102,7 @@ func reset() -> void:
 	cable.pin_end = true
 	line.lay(_hand(), _hand() + Vector3(0, -0.9, -0.9), line_len)
 	folded = false
-	swing = 1.0
+	baton.reset()
 	var spots := [Vector2(5, 3), Vector2(6.2, 3.4), Vector2(-9, -6), Vector2(2, -8)]
 	for i in barrels.size():
 		barrels[i].p = spots[i]
@@ -114,7 +112,8 @@ func _back() -> Vector3:
 	return Vector3(pos.x - face.x * 0.4, 1.05, pos.y - face.y * 0.4)
 
 func _hand() -> Vector3:
-	return Vector3(pos.x + face.x * 0.65, 1.15, pos.y + face.y * 0.65)
+	var out := 0.65 + (baton.lunge if folded else 0.0)
+	return Vector3(pos.x + face.x * out, 1.15, pos.y + face.y * out)
 
 # ---------------- simulation ----------------
 
@@ -156,7 +155,7 @@ func sim(delta: float) -> void:
 			solids.append([Rect2(b.p - Vector2(0.42, 0.42), Vector2(0.84, 0.84)), 1.1])
 	cable.step(delta, solids)
 	if folded:
-		_swing_club(delta)
+		_swing_baton(delta)
 	else:
 		line.step(delta, solids)
 	solve_ms = lerpf(solve_ms, (Time.get_ticks_usec() - t) / 1000.0, 0.05)
@@ -229,26 +228,21 @@ func _barrels(delta: float) -> void:
 func fold() -> void:
 	held = {}
 	folded = not folded
-	swing = 1.0
-	if folded:
-		club.lay(_hand(), Vector3(face.x, 0, face.y))
-	else:
+	baton.reset()
+	if not folded:
 		line_len = HAND_MIN
 		line_want = HAND_MIN
 		line.lay(_hand(), _hand() + Vector3(face.x, -0.8, face.y), line_len)
 
-func _swing_club(delta: float) -> void:
-	swing = minf(1.0, swing + delta / 0.28)
-	# At rest it points ahead; a swing sweeps it across, one way then the other.
-	var turn := 0.0 if swing >= 1.0 else lerpf(-2.0, 2.0, smoothstep(0.0, 1.0, swing)) * swing_side
-	var dir := face.rotated(turn)
-	club.step(delta, _hand(), Vector3(dir.x, 0.05, dir.y).normalized())
-	if swing >= 1.0:
+func _swing_baton(delta: float) -> void:
+	baton.step(delta)
+	if not baton.landed:
 		return
-	var tip := club.tip()
 	for b in barrels:
-		if b.p.distance_to(Vector2(tip.x, tip.z)) < 0.7:
-			b.v = (b.p - pos).normalized() * 9.0
+		var to: Vector2 = b.p - pos
+		# Anything in front, as far as the baton reaches.
+		if to.length() < 2.7 and absf(face.angle_to(to)) < 1.2:
+			b.v = to.normalized() * Baton.HITS[baton.hit].push
 
 func set_thick(i: int) -> void:
 	thick = i
@@ -258,9 +252,7 @@ func set_thick(i: int) -> void:
 
 func throw_end() -> void:
 	if folded:
-		if swing >= 1.0:
-			swing = 0.0
-			swing_side = -swing_side
+		baton.attack()
 		return
 	var to := aim - pos
 	var reach := clampf(to.length(), 2.5, HAND_MAX)
@@ -359,7 +351,7 @@ func _draw_pad() -> void:
 	var font := ThemeDB.fallback_font
 	for i in BUTTONS.size():
 		var r := _button_rect(i)
-		var text: String = "SWING" if BUTTONS[i] == "THROW" and folded else BUTTONS[i]
+		var text: String = "ATTACK" if BUTTONS[i] == "THROW" and folded else BUTTONS[i]
 		var on: bool = BUTTONS[i] in _held_keys.values() or (BUTTONS[i] == "LOCK" and _locked)
 		_pad.draw_rect(r, Color(1, 0.75, 0.2, 0.55) if on else Color(0, 0, 0, 0.45))
 		_pad.draw_string(font, r.position + Vector2(0, 50), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 22)
@@ -412,7 +404,7 @@ func _draw_all(delta: float) -> void:
 		_info.text += "Left thumb walks, right thumb aims and swings. Turn the phone sideways."
 	else:
 		_info.text += "Cable thickness %d of 5 (keys 1 to 5)\n" % (thick + 1)
-		_info.text += "WASD move   mouse aim and swing   left click throw   right hold pull back   wheel line length\nF fold into baton (click swings)   E hook/drop a barrel   Q hold winch lock   R hold winch home   Tab tuning   Backspace reset"
+		_info.text += "WASD move   mouse aim and swing   left click throw   right hold pull back   wheel line length\nF fold into baton (click for combos)   E hook/drop a barrel   Q hold winch lock   R hold winch home   Tab tuning   Backspace reset"
 
 # Everything from the backpack round to the hand, then what comes out of the hand: all one
 # mesh at one thickness, so it reads as the same cable.
@@ -428,7 +420,7 @@ func _draw_end() -> void:
 	_cylinders(_line_mm, spots, 0)
 	var k := spots.size() - 1
 	if folded:
-		var c := club.p
+		var c := baton.points(hand, face)
 		var half := c.size() / 2
 		k = _cylinders(_line_mm, c.slice(0, half), k)
 		k = _cylinders(_line_mm, PackedVector3Array([c[half - 1], c[half]]), k)
