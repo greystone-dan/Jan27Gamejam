@@ -14,6 +14,7 @@ extends Node3D
 #   duck 0-1, blind 0-1 (gun held up over cover), kick 0-1 (recoil), reload 0-1 (how far through)
 #   aiming (bool), air (bool), lean (radians, + is its right), shift (Vector2, upper body, metres)
 #   hand (global Transform3D: where the fist grips, Y along the club)
+#   rig, rig_w (a whole-body attack pose from combo.gd, and how much of it to use 0-1)
 const FULL := "res://assets/robot/operator.glb"
 const LIGHT := "res://assets/robot/operator_lite.glb"
 const SIZE := 1.08
@@ -191,7 +192,13 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 			way = -1.0
 	if not fallen:
 		yaw = lerp_angle(yaw, want, ease_.call(14.0 if speed > 0.4 else 8.0))
+	var rig: Dictionary = pose.get("rig", {})
+	var rig_w: float = 0.0 if fallen or rig.is_empty() else float(pose.get("rig_w", 0.0))
 	model.rotation.y = yaw
+	if rig_w > 0.001:
+		# The attack decides which way the whole body faces, spins included.
+		model.rotation.y = lerp_angle(yaw, float(pose.face) - float(rig.spin), rig_w)
+		yaw = lerp_angle(yaw, float(pose.face), rig_w)
 	_go = lerpf(_go, clampf(speed / 1.5, 0.0, 1.0), ease_.call(12.0))
 	var fast := clampf(speed / 6.5, 0.0, 1.0)
 
@@ -260,6 +267,8 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 	if _reach > 0.01:
 		_grab(skel.global_transform.affine_inverse() * _hand_goal, _reach)
 
+	if rig_w > 0.001:
+		_rig(rig, rig_w)
 	_pistons()
 	_cable()
 	mat.set_shader_parameter("power", 1.0 - _down * 0.92)
@@ -320,7 +329,7 @@ func _step(s: String, h: float, ahead: float, toe: float) -> void:
 	_turn("Foot" + s, Basis(Vector3.RIGHT, -b + toe))
 
 # Bend the rope arm so the fist closes on a grip, then turn the wrist to line up with it.
-func _grab(goal: Transform3D, amount: float) -> void:
+func _grab(goal: Transform3D, amount: float, elbow_to := Vector3(-0.9, -0.5, -0.7)) -> void:
 	var was := [_quat("UpperArmR"), _quat("ForearmR"), _quat("Hand")]
 	var line := goal.basis.y.normalized()
 	# The palm sits behind the grip, on the side facing the elbow.
@@ -337,7 +346,7 @@ func _grab(goal: Transform3D, amount: float) -> void:
 	var d := clampf(to.length(), absf(l1 - l2) + 0.02, (l1 + l2) * 0.995)
 	to = to.normalized()
 	var chest := skel.get_bone_global_pose(_b["Chest"]).basis.orthonormalized()
-	var pole := chest * Vector3(-0.9, -0.5, -0.7)
+	var pole := chest * elbow_to
 	var bend := (pole - to * pole.dot(to)).normalized()
 	var along := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
 	var elbow := shoulder + to * along + bend * sqrt(maxf(0.0, l1 * l1 - along * along))
@@ -392,3 +401,75 @@ func _cable() -> void:
 		var turn := Basis(Quaternion(Vector3.UP, dir)) if dir.y > -0.999 else Basis(Vector3.RIGHT, PI)
 		_rope.set_instance_transform(i, Transform3D(turn.scaled_local(Vector3(rope_radius, l * 1.12, rope_radius)), (before + p) * 0.5))
 		before = p
+
+# ---------------- whole-body attacks ----------------
+# The rig (see combo.gd) is written as right, up and forward from the robot's own facing.
+
+const RIGGED := ["Pelvis", "Chest", "Neck", "Head", "UpperArmL", "ForearmL", "UpperArmR", "ForearmR", "Hand",
+	"UpperLegR", "LowerLegR", "FootR", "UpperLegL", "LowerLegL", "FootL"]
+
+# Right, up, forward as a direction in the model's space (+Z forward, -X its right).
+static func _ruf(v: Vector3) -> Vector3:
+	return Vector3(-v.x, v.y, v.z)
+
+func _rig(rig: Dictionary, w: float) -> void:
+	var was := {}
+	for n in RIGGED:
+		was[n] = skel.get_bone_pose_rotation(_b[n])
+	var hip_was := skel.get_bone_pose_position(_b["Pelvis"])
+
+	# Hips: height above the ankles, shifted and turned. Positive turns are to its right.
+	var hip: Vector3 = rig.hip
+	var turn: float = -float(rig.hip_turn)
+	_move("Pelvis", _ruf(Vector3(hip.x, hip.y + _sole, hip.z)))
+	_turn("Pelvis", Basis(Vector3.UP, turn))
+	var back := Basis(Vector3.UP, -turn)
+	for i in 2:
+		var s: String = ["R", "L"][i]
+		var foot: Vector3 = rig["foot" + s]
+		var out := 1.0 if s == "R" else -1.0
+		# The feet stay where they are put while the hips turn over them.
+		var socket := Vector3(-0.145 * out, 0, 0)
+		var at: Vector3 = back * (_ruf(Vector3(out * foot.x, 0, foot.z)) - _ruf(Vector3(hip.x, 0, hip.z))) - socket
+		var h := maxf(0.2, hip.y - foot.y)
+		var side := at.x + 0.05 * out
+		_step(s, Vector2(h, side).length(), at.z, 0.0)
+		_turn("UpperLeg" + s, Basis(Vector3.BACK, atan2(side, h)) * Basis(_quat("UpperLeg" + s)))
+		_turn("Foot" + s, Basis(_quat("Foot" + s)) * Basis(Vector3.BACK, -atan2(side, h)))
+
+	# Chest over the hips, and the head holding its eye on the enemy.
+	var lean: float = rig.lean
+	var coil: float = -float(rig.chest_turn)
+	_turn("Chest", Basis(Vector3.RIGHT, lean) * Basis(Vector3.UP, coil) * Basis(Vector3.BACK, float(rig.roll)))
+	var look := clampf(-(coil + turn) - float(rig.spin) * 0.0, -1.2, 1.2)
+	_turn("Neck", Basis(Vector3.RIGHT, -lean * 0.55))
+	_turn("Head", Basis.from_euler(Vector3(-lean * 0.25 + float(rig.nod), look, 0)))
+
+	# Gun arm swings for balance, and the barrel goes with it.
+	var arm: Vector2 = rig.gunarm
+	_turn("UpperArmL", Basis.from_euler(Vector3(arm.x, 0, arm.y)))
+	var aim_: Vector2 = rig.gun
+	var body := model.global_transform.basis.orthonormalized()
+	var flat := Vector3(-sin(aim_.x) * cos(aim_.y), sin(aim_.y), cos(aim_.x) * cos(aim_.y))
+	var into := (skel.global_transform.basis.orthonormalized().inverse() * body * flat).normalized()
+	_point("ForearmL", _rest("Muzzle0"), into, Vector3.UP if absf(into.y) < 0.95 else Vector3.BACK)
+
+	# Club arm: the grip is placed from the shoulder, so it is always within reach.
+	var dir := club_dir(rig, model.global_rotation.y)
+	var shoulder := skel.global_transform * _in("UpperArmR")
+	var at_ := shoulder + body * _ruf(rig.hand) * SIZE
+	at_.y = maxf(at_.y, global_position.y + 0.2)
+	var x := dir.cross(body * Vector3.BACK)
+	x = x.normalized() if x.length() > 0.1 else body * Vector3.LEFT
+	var goal := skel.global_transform.affine_inverse() * Transform3D(Basis(x, dir, x.cross(dir)), at_)
+	_grab(goal, 1.0, _ruf(rig.elbow))
+
+	if w < 0.999:
+		for n in RIGGED:
+			skel.set_bone_pose_rotation(_b[n], was[n].slerp(skel.get_bone_pose_rotation(_b[n]), w))
+		skel.set_bone_pose_position(_b["Pelvis"], hip_was.lerp(skel.get_bone_pose_position(_b["Pelvis"]), w))
+
+# Which way the club points, in the world, for a body facing `face_yaw`.
+static func club_dir(rig: Dictionary, face_yaw: float) -> Vector3:
+	var c: Vector2 = rig.club
+	return Basis(Vector3.UP, face_yaw) * Vector3(-sin(c.x) * cos(c.y), sin(c.y), cos(c.x) * cos(c.y))
