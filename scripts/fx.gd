@@ -116,6 +116,10 @@ func flash(pos: Vector3, color: Color, size: float, life: float, grow := 0.6) ->
 	var m := B.unshaded(color, true, blob_tex)
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.billboard_keep_scale = true
+	if size > 1.2:
+		# Fades where it meets the floor instead of being cut off in a straight line.
+		m.proximity_fade_enabled = true
+		m.proximity_fade_distance = size * 0.35
 	var n := B.node(self, quad, m, pos)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	flashes.append({"n": n, "m": m, "life": life, "max": life, "grow": grow, "a": color.a})
@@ -130,6 +134,10 @@ func smoke(pos: Vector3, size: float, life: float, color := Color(0.16, 0.16, 0.
 	var m := B.unshaded(color, false, blob_tex)
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.billboard_keep_scale = true
+	if size > 1.2:
+		# Fades where it meets the floor instead of being cut off in a straight line.
+		m.proximity_fade_enabled = true
+		m.proximity_fade_distance = size * 0.35
 	var n := B.node(self, quad, m, pos)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	flashes.append({"n": n, "m": m, "life": life, "max": life, "grow": 1.8, "a": color.a, "rise": 0.6})

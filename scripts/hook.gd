@@ -138,7 +138,7 @@ func _swing(delta: float, down: bool) -> void:
 	_strike(p, p.aim.rotated(turn - side * 0.45), p.aim.rotated(turn), far + 0.3)
 
 func _strike(p: Node3D, late: Vector2, early: Vector2, far: float) -> void:
-	var hurt := float(T.v.whip_hurt) * (1.8 if blow == 2 else 1.0) * (0.6 if whirl else 1.0)
+	var hurt := float(T.v.whip_hurt) * (1.8 if blow == 2 else 1.0) * (0.85 if whirl else 1.0)
 	var mine: Vector2 = p.pos2
 	var heading := early.orthogonal() * -side if blow < 2 else early
 	for e in game.enemies.duplicate():
