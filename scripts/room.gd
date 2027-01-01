@@ -137,27 +137,37 @@ func _grate(at: Vector2, color: Color) -> void:
 	l.light_size = 0.2
 	lamps.append({"l": l, "e": 3.2, "seed": -1.0 if color.r > 0.5 else -2.0})
 
+var north := Node3D.new()
+var west := Node3D.new()
+
+# A wall drops out of sight when the camera is turned round behind it.
+func seen_from(eye: Vector3) -> void:
+	north.visible = eye.z > -11.5
+	west.visible = eye.x > -16.5
+
 func _walls() -> void:
+	add_child(north)
+	add_child(west)
 	# The two far sides stand tall. North, then west.
 	var faces := ["WallAstra_Straight", "WallBand_Straight", "WallAstra_Straight_Divided", "WallWindow_Straight", "WallBand_Straight", "WallAstra_Straight_Broken", "WallBand_Straight", "WallAstra_Straight", "WallBand_Straight_Broken", "WallAstra_Straight_Divided"]
 	var tops := ["TopCables_Straight", "TopSimple_Straight", "TopCables_Straight_Hanging", "TopAstra_Straight"]
 	for i in 10:
 		var x := -18.0 + i * 4.0
 		if i == 4:
-			S.piece(self, "Door_Frame_A", Vector3(x, 0, -14.1))
-			S.piece(self, "Door_DarkMetal", Vector3(x + 0.35, 0, -14.3))
-			S.piece(self, "Door_DarkMetal", Vector3(x - 0.35, 0, -14.3), 180.0)
+			S.piece(north, "Door_Frame_A", Vector3(x, 0, -14.1))
+			S.piece(north, "Door_DarkMetal", Vector3(x + 0.35, 0, -14.3))
+			S.piece(north, "Door_DarkMetal", Vector3(x - 0.35, 0, -14.3), 180.0)
 			continue
-		S.piece(self, faces[i], Vector3(x, 0, -12.0), -90.0)
-		S.piece(self, tops[i % 4], Vector3(x, 0, -12.0), -90.0)
+		S.piece(north, faces[i], Vector3(x, 0, -12.0), -90.0)
+		S.piece(north, tops[i % 4], Vector3(x, 0, -12.0), -90.0)
 	for i in 7:
 		var z := -12.0 + i * 4.0
-		S.piece(self, faces[(i * 3 + 1) % 10], Vector3(-17.0, 0, z), 0.0)
-		S.piece(self, tops[(i + 1) % 4], Vector3(-17.0, 0, z), 0.0)
+		S.piece(west, faces[(i * 3 + 1) % 10], Vector3(-17.0, 0, z), 0.0)
+		S.piece(west, tops[(i + 1) % 4], Vector3(-17.0, 0, z), 0.0)
 	for i in 5:
-		S.piece(self, "Column_Large_Straight", Vector3(-20 + i * 8.0, -2.0, -14.7), 90.0, Vector3(1, 0.85, 1))
+		S.piece(north, "Column_Large_Straight", Vector3(-20 + i * 8.0, -2.0, -14.7), 90.0, Vector3(1, 0.85, 1))
 	for i in 3:
-		S.piece(self, "Column_Large_Straight", Vector3(-19.6, -2.0, -10 + i * 8.0), 180.0, Vector3(1, 0.85, 1))
+		S.piece(west, "Column_Large_Straight", Vector3(-19.6, -2.0, -10 + i * 8.0), 180.0, Vector3(1, 0.85, 1))
 
 # The two near sides are open: a railing, then a drop into the machinery.
 func _edges() -> void:

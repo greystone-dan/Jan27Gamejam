@@ -44,8 +44,8 @@ const GROUPS := [
 		["jump_high", 1.35, "Jump height", 0.5, 4.0, 0.05],
 		["jump_time", 0.52, "Time in the air (seconds)", 0.3, 1.2, 0.02],
 		["jump_steer", 18.0, "Steering in the air", 0.0, 80.0, 2.0],
-		["cam_zoom", 0.78, "Camera distance", 0.6, 1.8, 0.05],
-		["cam_turn", 35.0, "Camera turn (degrees)", -60.0, 60.0, 5.0],
+		["cam_zoom", 0.78, "Camera distance", 0.4, 1.8, 0.01],
+		["cam_turn", 35.0, "Camera turn (degrees)", -180.0, 180.0, 1.0],
 		["cam_tilt", 54.0, "Camera height (90 looks straight down)", 35.0, 80.0, 1.0],
 		["cam_follow", 7.0, "Camera follow (higher is tighter)", 1.0, 25.0, 0.5],
 		["cam_lead", 3.2, "Camera looks toward cursor", 0.0, 8.0, 0.2],
@@ -248,10 +248,28 @@ static func use_preset(name: String) -> void:
 		d[row[0]] = v[row[0]]
 	use(d)
 
+# The camera you chose as your own. Reset and presets come back to this one.
+const VIEW := ["cam_zoom", "cam_turn", "cam_tilt"]
+static var original := _starting()
+static var own_view := {}
+
+static func keep_view() -> void:
+	for key in VIEW:
+		own_view[key] = v[key]
+		defaults[key] = v[key]
+	save()
+
+static func first_view() -> void:
+	own_view.clear()
+	for key in VIEW:
+		defaults[key] = original[key]
+		v[key] = original[key]
+	save()
+
 static func save() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"now": altered(), "slots": slots}, "  "))
+		f.store_string(JSON.stringify({"now": altered(), "slots": slots, "view": own_view}, "  "))
 
 static func restore() -> void:
 	if not FileAccess.file_exists(path):
@@ -259,6 +277,12 @@ static func restore() -> void:
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not data is Dictionary:
 		return
+	var mine := clean(data.get("view"))
+	for key in VIEW:
+		if mine.has(key):
+			own_view[key] = mine[key]
+			defaults[key] = mine[key]
+			v[key] = mine[key]
 	v.merge(clean(data.get("now")), true)
 	var kept: Variant = data.get("slots")
 	if kept is Dictionary:

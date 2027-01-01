@@ -73,7 +73,7 @@ func _centre(b: Array) -> Vector2:
 
 func _top_buttons() -> Array:
 	var x := _size().x / 2.0
-	return [["pause", "PAUSE", Vector2(x + 260.0, 64.0), 52.0], ["menu", "MENU", Vector2(x + 400.0, 64.0), 52.0]]
+	return [["pause", "PAUSE", Vector2(x + 260.0, 64.0), 52.0], ["menu", "MENU", Vector2(x + 400.0, 64.0), 52.0], ["camera", "CAMERA", Vector2(x + 540.0, 64.0), 52.0]]
 
 func _input(event: InputEvent) -> void:
 	# A real click or key puts the ordinary controls back. Mouse movement alone
@@ -179,4 +179,4 @@ func _paint() -> void:
 func _ring(font: Font, at: Vector2, radius: float, text: String, lit: bool) -> void:
 	draw.draw_circle(at, radius, Color(CYAN, 0.45) if lit else Color(0.02, 0.06, 0.07, 0.45))
 	draw.draw_arc(at, radius, 0.0, TAU, 40, Color(CYAN, 0.6), 3.0)
-	draw.draw_string(font, at + Vector2(-radius, 9.0), text, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 26, Color(0.9, 0.95, 0.95, 0.85))
+	draw.draw_string(font, at + Vector2(-radius, 9.0), text, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 24 if text.length() > 5 and radius < 60.0 else 26, Color(0.9, 0.95, 0.95, 0.85))

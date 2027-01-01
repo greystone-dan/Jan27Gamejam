@@ -528,9 +528,23 @@ func touch_button(what: String) -> void:
 		if mode == "paused":
 			mode = "play"
 		touch.release()
+	elif what == "camera":
+		set_view()
 	elif what == "pause" and mode != "dead":
 		mode = "paused" if mode == "play" else "play"
 		touch.release()
+
+# The game holds still while you set the camera with its sliders.
+func set_view() -> void:
+	if mode == "view":
+		mode = "play"
+	elif mode == "play" or mode == "paused":
+		mode = "view"
+		panel_open = false
+		hud.panel.visible = false
+	hud.view_panel.visible = mode == "view"
+	touch.release()
+	_cursor()
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
@@ -551,6 +565,11 @@ func _input(event: InputEvent) -> void:
 			touch.active = true
 		if (click and event.button_index == MOUSE_BUTTON_LEFT) or pad == JOY_BUTTON_A or key == KEY_ENTER:
 			connect_link()
+		return
+	if key == KEY_O or mode == "view" and (key in [KEY_ESCAPE, KEY_TAB, KEY_T] or pad in [JOY_BUTTON_B, JOY_BUTTON_START, JOY_BUTTON_BACK]):
+		set_view()
+		return
+	if mode == "view":
 		return
 	if key == KEY_TAB or key == KEY_T or pad == JOY_BUTTON_BACK:
 		panel_open = not panel_open
@@ -1062,6 +1081,8 @@ func _camera(delta: float, real: float) -> void:
 			lead = ((get_viewport().get_mouse_position() - size / 2 - Vector2(hud.PANEL_WIDTH / 2, 0)) / (size.y / 2)).limit_length(1.0) * float(T.v.cam_lead)
 	if not (using_pad or touch.active or bot.is_valid()):
 		lead = lead.rotated(-_turn())
+	if mode == "view":
+		lead = Vector2.ZERO
 	# Aiming looks further down the barrel and closes in a little.
 	lead *= 1.0 + player.aim_blend * float(T.v.aim_look)
 	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom)
@@ -1069,7 +1090,10 @@ func _camera(delta: float, real: float) -> void:
 	look = look.lerp(player.pos2 + lead, minf(1.0, delta * float(T.v.cam_follow)))
 	var amount := trauma * trauma * float(T.v.shake)
 	var jitter := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * amount * 0.55
-	camera.position = Vector3(look.x, 0, look.y) + _cam_offset() + Vector3(kick.x, 0, kick.y) + jitter
+	var eye := Vector3(look.x, 0, look.y) + _cam_offset()
+	if level:
+		level.room.seen_from(eye)
+	camera.position = eye + Vector3(kick.x, 0, kick.y) + jitter
 	camera.rotation = Vector3(-deg_to_rad(float(T.v.cam_tilt)), _turn(), randf_range(-1, 1) * amount * 0.02)
 
 # ---------------- waves ----------------
@@ -1158,7 +1182,7 @@ func _process(delta: float) -> void:
 	var frozen := Time.get_ticks_msec() < freeze_until
 	Engine.time_scale = 0.05 if frozen and mode == "play" else (SLOW_SPEED if slow else 1.0)
 	var running := mode == "play" or mode == "dead"
-	world.process_mode = Node.PROCESS_MODE_INHERIT if mode != "paused" else Node.PROCESS_MODE_DISABLED
+	world.process_mode = Node.PROCESS_MODE_INHERIT if not mode in ["paused", "view"] else Node.PROCESS_MODE_DISABLED
 	if running:
 		if mode == "play":
 			var input: Dictionary = bot.call() if bot.is_valid() else _read_input()

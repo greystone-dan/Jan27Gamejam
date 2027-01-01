@@ -41,6 +41,7 @@ func _ready() -> void:
 	add_child(draw)
 	_build_title()
 	_build_panel()
+	_build_view()
 
 func _text(parent: Node, text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
@@ -65,10 +66,10 @@ func _build_title() -> void:
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
 	_text(box, "cover shooter sandbox      you run on a power cable: watch your slack", 30, Color(0.6, 0.7, 0.72))
 	if DisplayServer.is_touchscreen_available():
-		_text(box, "Left thumb moves      Right thumb aims, push past the orange ring to fire\nCOVER, JUMP, CLUB, DASH, RELOAD and SWAP are buttons      AIM comes up out of cover\nREEL IN and LOCK work the cable      Hold THROW, flick your thumb and let go to throw the line, then hold REEL IN\nGRAB fires the line, and again throws what it caught\nMENU opens the sandbox panel", 34, Color(0.88, 0.9, 0.9))
+		_text(box, "Left thumb moves      Right thumb aims, push past the orange ring to fire\nCOVER, JUMP, CLUB, DASH, RELOAD and SWAP are buttons      AIM comes up out of cover\nREEL IN and LOCK work the cable      Hold THROW, flick your thumb and let go to throw the line, then hold REEL IN\nGRAB fires the line, and again throws what it caught\nCAMERA opens sliders for zoom, turn and height      MENU opens the sandbox panel", 34, Color(0.88, 0.9, 0.9))
 		_text(box, "Tap to connect", 44, Color(1.0, 0.72, 0.25))
 		return
-	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      Space jump, and over cover\nIn cover, fire without aiming to shoot blind\nCable: hold X to reel yourself in, hold Z to lock it tight and trip enemies, F to plug into a socket\nLive cable: G sends power down it for a few seconds. It shocks robots touching it, charges your club, and runs circuits through cleats it is wrapped round\nClub: V swings the folded cable, three blows in a row, the third a slam. Hold V to wind up a bigger slam, or slam out of a jump. It bats shots back\nLauncher: F fires the line where you aim. It grabs enemies and barrels (F again to throw them) and pulls you to hooks\nLine: hold middle mouse or Alt, flick and let go to throw it, then hold X to winch in. Flick while holding Z to shake the cable\nC slide into cover, or cover to cover with a direction held; in the open, crouch      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      L simpler graphics, if it runs slowly      N next cable room      3 to 0 place an enemy at the crosshair      B place cover      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A jump, B cover or crouch, D-pad lean, LB dash, Y swap, X reload\nGamepad cable: D-pad down to reel in, press left stick to lock, D-pad up to launch, throw or plug in, hold right stick and flick to throw, RB club, both sticks pressed for power", 30, Color(0.88, 0.9, 0.9))
+	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      Space jump, and over cover\nIn cover, fire without aiming to shoot blind\nCable: hold X to reel yourself in, hold Z to lock it tight and trip enemies, F to plug into a socket\nLive cable: G sends power down it for a few seconds. It shocks robots touching it, charges your club, and runs circuits through cleats it is wrapped round\nClub: V swings the folded cable, three blows in a row, the third a slam. Hold V to wind up a bigger slam, or slam out of a jump. It bats shots back\nLauncher: F fires the line where you aim. It grabs enemies and barrels (F again to throw them) and pulls you to hooks\nLine: hold middle mouse or Alt, flick and let go to throw it, then hold X to winch in. Flick while holding Z to shake the cable\nC slide into cover, or cover to cover with a direction held; in the open, crouch      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      L simpler graphics, if it runs slowly      N next cable room      3 to 0 place an enemy at the crosshair      B place cover      O camera sliders      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A jump, B cover or crouch, D-pad lean, LB dash, Y swap, X reload\nGamepad cable: D-pad down to reel in, press left stick to lock, D-pad up to launch, throw or plug in, hold right stick and flick to throw, RB club, both sticks pressed for power", 30, Color(0.88, 0.9, 0.9))
 	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
 
 func _build_panel() -> void:
@@ -145,6 +146,84 @@ func _build_panel() -> void:
 		else:
 			say("No settings on the clipboard", 1.5))
 
+# Big sliders for the camera, made for a thumb. The robot stays in sight above them.
+var view_panel: PanelContainer
+func _build_view() -> void:
+	view_panel = PanelContainer.new()
+	view_panel.visible = false
+	view_panel.add_theme_stylebox_override("panel", panel.get_theme_stylebox("panel"))
+	add_child(view_panel)
+	view_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	view_panel.offset_left = -620.0
+	view_panel.offset_right = 620.0
+	view_panel.offset_bottom = -24.0
+	view_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	view_panel.add_child(box)
+	var shows := []
+	# Zoom counts up as you come closer, so it is the distance turned over.
+	for s in [["cam_zoom", "Zoom", 56.0, 250.0], ["cam_turn", "Turn", -180.0, 180.0], ["cam_tilt", "Height", 35.0, 80.0]]:
+		var key: String = s[0]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 20)
+		box.add_child(row)
+		var name := _text(row, s[1], 32, WHITE)
+		name.custom_minimum_size.x = 130
+		var slider := HSlider.new()
+		slider.min_value = s[2]
+		slider.max_value = s[3]
+		slider.step = 1.0
+		slider.custom_minimum_size.y = 76
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.focus_mode = Control.FOCUS_NONE
+		slider.scrollable = false
+		slider.add_theme_icon_override("grabber", _knob(CYAN))
+		slider.add_theme_icon_override("grabber_highlight", _knob(Color.WHITE))
+		row.add_child(slider)
+		var value := _text(row, "", 32, CYAN)
+		value.custom_minimum_size.x = 120
+		var show := func() -> void:
+			var now: float = 100.0 / float(T.v[key]) if key == "cam_zoom" else float(T.v[key])
+			slider.set_value_no_signal(now)
+			value.text = "%d" % roundi(now)
+		slider.value_changed.connect(func(x: float) -> void:
+			T.v[key] = 100.0 / x if key == "cam_zoom" else x
+			value.text = "%d" % roundi(x)
+			save_wait = 0.5)
+		shows.append(show)
+	view_panel.visibility_changed.connect(func() -> void:
+		for show in shows:
+			show.call()
+		for s in sliders:
+			s[0].set_value_no_signal(T.v[s[1]])
+			s[2].call())
+	var row := _grid(box, 3)
+	for b in [
+		_button(row, "ORIGINAL VIEW", func() -> void:
+			T.first_view()
+			for show in shows:
+				show.call()),
+		_button(row, "SAVE AS MY DEFAULT", func() -> void:
+			T.keep_view()
+			game.set_view()
+			say("YOUR DEFAULT VIEW", 1.5)),
+		_button(row, "DONE", func() -> void: game.set_view())]:
+		b.custom_minimum_size.y = 76
+		b.add_theme_font_size_override("font_size", 28)
+
+func _knob(color: Color) -> Texture2D:
+	var g := GradientTexture2D.new()
+	g.width = 64
+	g.height = 64
+	g.fill = GradientTexture2D.FILL_RADIAL
+	g.fill_from = Vector2(0.5, 0.5)
+	g.fill_to = Vector2(1.0, 0.5)
+	g.gradient = Gradient.new()
+	g.gradient.offsets = PackedFloat32Array([0.88, 0.98])
+	g.gradient.colors = PackedColorArray([color, Color(color, 0.0)])
+	return g
+
 func _grid(parent: Node, columns: int) -> GridContainer:
 	var g := GridContainer.new()
 	g.columns = columns
@@ -206,6 +285,7 @@ func _sandbox_page(parent: Node) -> Control:
 	var rooms := _grid(page, 6)
 	for name in game.Puzzle.ORDER:
 		_button(rooms, game.Puzzle.ROOMS[name].name, func() -> void: game.go_to_room(name))
+	_button(page, "Set the camera view  (O)", func() -> void: game.set_view())
 	_text(page, "Clean up", 18, GREY)
 	var clean := _grid(page, 2)
 	_button(clean, "Clear enemies  (Backspace)", func() -> void: game.clear_all())
@@ -277,7 +357,7 @@ func over_panel() -> bool:
 	return panel_has(draw.get_global_mouse_position())
 
 func panel_has(at: Vector2) -> bool:
-	return panel.visible and panel.get_global_rect().has_point(at)
+	return panel.visible and panel.get_global_rect().has_point(at) or view_panel.visible and view_panel.get_global_rect().has_point(at)
 
 func say(text: String, seconds := 2.0) -> void:
 	banner = text
