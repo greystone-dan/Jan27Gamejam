@@ -81,6 +81,7 @@ func _ready() -> void:
 func _use_touch() -> void:
 	touch = true
 	_pad.visible = true
+	_info.add_theme_font_size_override("font_size", 24)
 
 func reset() -> void:
 	pos = Vector2(0, 8.0)
@@ -342,7 +343,7 @@ func _draw_all(delta: float) -> void:
 	_tip.scale = Vector3.ONE * (0.7 + sqrt(tune.weight[1]) * 0.16)
 	for b in barrels:
 		b.node.position = Vector3(b.p.x, 0.55, b.p.y)
-	var target := Vector3(pos.x * 0.85, 0, pos.y * 0.75 - 0.5)
+	var target := Vector3(pos.x, 0, pos.y - 0.5)
 	camera.position = camera.position.lerp(target + Vector3(0, 15.5, 9.5), minf(1.0, delta * 6.0))
 	camera.look_at(camera.position - Vector3(0, 15.5, 9.5))
 	_info.text = "Cable out %.1f of %.0f m   stretch %.1f%%   rope physics %.1f ms a frame   %d fps\n" % [
