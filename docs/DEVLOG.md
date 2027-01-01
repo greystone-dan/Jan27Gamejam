@@ -15,4 +15,5 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Built a small drawing program for concept art, with freehand, vector curves and tracing (`tools/sketchpad/`).
 - Shortlisted free packs and code for environments, effects and destruction. Nothing added to the game yet.
 - Added Quaternius's free Universal Animation Library (46 animations, CC0). Not used in the game yet.
+- Drawing program: sketches now save themselves, with a My sketches list.
 - Next: pick the game idea.

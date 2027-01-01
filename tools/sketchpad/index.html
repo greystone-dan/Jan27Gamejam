@@ -31,8 +31,13 @@ h3{margin:4px 0 0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;c
 .layer button{padding:0 5px}
 .swatch{width:22px;height:22px;border-radius:4px;border:1px solid #0008;padding:0}
 #status{grid-area:status;padding:3px 10px;font-size:12px;color:#aaa;background:#222327;display:flex;justify-content:space-between;gap:10px}
-#help{position:absolute;inset:20px;background:#27282df5;border:1px solid #555;border-radius:10px;padding:18px 22px;overflow:auto;display:none;line-height:1.6;user-select:text}
-#help.show{display:block}
+#help{position:absolute;inset:20px;background:#27282d;border:1px solid #555;border-radius:10px;padding:18px 22px;overflow:auto;display:none;line-height:1.6;user-select:text}
+#help.show,#gallery.show{display:block}
+#gallery{position:absolute;inset:20px;background:#27282d;border:1px solid #555;border-radius:10px;padding:16px;overflow:auto;display:none;z-index:2}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:14px}
+.card{border:1px solid #454852;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:5px}
+.card.on{border-color:#6d9bf0}.card img{height:120px;object-fit:contain;background:#1d1e22;cursor:pointer}
+.card input{background:#111;border:1px solid #454852;border-radius:4px;padding:2px 5px;min-width:0}.card small{color:#999}
 kbd{background:#3a3c44;border-radius:4px;padding:0 5px;border:1px solid #555}
 @media(max-width:700px){#app{grid-template-columns:48px 1fr 150px}}
 </style>
@@ -52,10 +57,11 @@ kbd{background:#3a3c44;border-radius:4px;padding:0 5px;border:1px solid #555}
   <select id="file" aria-label="File menu">
     <option value="">File…</option><option value="new">New drawing</option><option value="open">Open project…</option><option value="save">Save project file</option><option value="image">Add reference image…</option><option value="png">Export PNG</option><option value="pngT">Export PNG (transparent)</option><option value="svg">Export SVG</option>
   </select>
-  <button id="helpB">Help</button>
+  <button id="mine">My sketches</button><button id="helpB">Help</button>
 </div>
 <div id="tools"></div>
 <div id="stage"><canvas id="view"></canvas>
+<div id="gallery"><button id="galleryX" style="float:right">Close</button><button id="newS">+ New sketch</button><div id="cards"></div></div>
 <div id="help">
 <button id="helpX" style="float:right">Close</button>
 <b>Drawing</b><br>
@@ -69,7 +75,7 @@ kbd{background:#3a3c44;border-radius:4px;padding:0 5px;border:1px solid #555}
 <b>View</b><br>
 Mouse wheel zooms. <kbd>Space</kbd>+drag or middle button pans. <kbd>0</kbd> fits the page. <kbd>I</kbd> picks a color.<br>
 <b>Saving</b><br>
-Your drawing saves itself in this browser only. Use File, Save project file to keep a copy or move it to another computer. <br><b>Tracing</b><br>
+Sketches save themselves as you draw, and the bottom left corner says where. Opened on claude.ai they go to your account. Opened as a file on your computer they stay in that browser. <b>My sketches</b> lists them all. File, Save project file makes a separate copy. <br><b>Tracing</b><br>
 Use <b>Trace a picture</b>, or drag or paste a picture onto the page (on Windows, <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> copies part of the screen). It sits faded under your lines, cannot be drawn on, and is left out of exports. <b>Move picture</b> lets you move, resize and rotate it. To keep a picture as part of the drawing, use File, Add reference image.
 </div></div>
 <div id="side">
@@ -87,7 +93,7 @@ Use <b>Trace a picture</b>, or drag or paste a picture onto the page (on Windows
   <h3>Selection</h3>
   <div class="row"><button id="flipH">Flip ↔</button><button id="flipV">Flip ↕</button><button id="dup">Duplicate</button><button id="del">Delete</button></div>
 </div>
-<div id="status"><span id="hint"></span><span id="info"></span></div>
+<div id="status"><span id="saved"></span><span id="hint" style="flex:1"></span><span id="info"></span></div>
 </div>
 <input type="file" id="openIn" accept=".json" hidden><input type="file" id="imgIn" accept="image/*" hidden><input type="file" id="traceIn" accept="image/*" hidden>
 <script>
@@ -221,12 +227,138 @@ function commit(){const s=snap();if(s===last)return;undoStack.push(last);if(undo
 function restore(s){const i=sel?doc.layers[doc.active].objects.indexOf(sel):-1;doc=JSON.parse(s);last=s;caches.clear();sel=i>=0?doc.layers[doc.active].objects[i]||null:null;selPt=-1;penPath=live=null;ui();changed()}
 const undo=()=>{if(penPath)return popPen();if(undoStack.length){redoStack.push(last);restore(undoStack.pop())}};
 const redo=()=>{if(redoStack.length){undoStack.push(last);restore(redoStack.pop())}};
-let db=null,saveT=0;
-const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('concept-sketchpad',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const usedImages=()=>{const u={};for(const l of doc.layers)for(const o of l.objects)if(o.type==='image')u[o.img]=images[o.img];return u};
 const project=()=>JSON.stringify({app:'concept-sketchpad',doc,images:usedImages()});
-function changed(){draw();clearTimeout(saveT);saveT=setTimeout(save,600)}
-function save(){const fail=()=>hint('Could not save in this browser. Use File, Save project file.');if(!db)return fail();try{const t=db.transaction('s','readwrite');t.objectStore('s').put(project(),'doc');t.onabort=t.onerror=fail}catch{fail()}}
+
+/* Every sketch is kept in this browser (IndexedDB) and, on claude.ai, also in your private account storage. */
+const newId=()=>'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+let db=null,cur={id:newId(),name:'',updated:0,stored:false},edits=0;
+let cloud=null,metas={},localT=0,cloudT=0,cloudQueue=Promise.resolve(),connecting=!!window.claude?.use,localBad=false,cloudErr='';
+const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const idb=()=>{const r=indexedDB.open('concept-sketchpad',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');return req(r)};
+const store=mode=>db.transaction('s',mode).objectStore('s');
+const kvGet=k=>req(store('readonly').get(k)),kvDel=k=>req(store('readwrite').delete(k));
+const kvPut=(k,v)=>new Promise((ok,no)=>{const t=db.transaction('s','readwrite');t.objectStore('s').put(v,k);t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error)});
+const localAll=async()=>db?(await req(store('readonly').getAll())).filter(r=>r&&r.id):[];
+const hasContent=()=>doc.layers.some(l=>l.objects.length);
+const dayName=()=>'Sketch '+new Date().toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+function status(){
+  const t=!cur.stored&&!hasContent()?'':cloudErr?'⚠ Not saved to your account yet ('+cloudErr+')'+(localBad?'':', kept in this browser')
+    :localT||cloudT?'Saving…':cloud?(metas[cur.id]?.updated>=cur.updated?'✓ Saved to your account':'Saving…')
+    :localBad?'⚠ NOT SAVED. Use File, Save project file.':connecting?'Saved in this browser, connecting…':'✓ Saved in this browser';
+  $('saved').textContent=t;
+}
+function changed(){
+  draw();edits++;
+  if(!cur.stored&&!hasContent())return;
+  cur.updated=Date.now();cur.stored=true;cur.name||=dayName();
+  clearTimeout(localT);localT=setTimeout(saveLocal,500);
+  clearTimeout(cloudT);if(cloud)cloudT=setTimeout(saveCloud,2000);
+  status();
+}
+function thumb(){
+  const k=Math.min(160/doc.w,120/doc.h),out=document.createElement('canvas');out.width=Math.max(1,doc.w*k);out.height=Math.max(1,doc.h*k);
+  const c=out.getContext('2d'),t=document.createElement('canvas');t.width=out.width;t.height=out.height;const tc=t.getContext('2d');
+  c.fillStyle='#fff';c.fillRect(0,0,out.width,out.height);
+  for(const l of doc.layers)if(l.visible&&!l.trace){tc.setTransform(1,0,0,1,0,0);tc.clearRect(0,0,t.width,t.height);tc.scale(k,k);for(const o of l.objects)drawObject(tc,o);c.globalAlpha=l.opacity;c.drawImage(t,0,0)}
+  return out.toDataURL('image/jpeg',.7);
+}
+const record=()=>({id:cur.id,name:cur.name,updated:cur.updated,thumb:thumb(),text:project(),synced:!!metas[cur.id]});
+async function saveLocal(){
+  clearTimeout(localT);localT=0;if(!cur.stored)return;
+  try{if(!db)throw 0;const r=record();await kvPut('sk:'+r.id,r);await kvPut('current',r.id);localBad=false}catch{localBad=true}
+  status();
+}
+/* account storage: gzipped drawing split across documents, pictures as uploaded files */
+const mine=id=>cloud.db.doc('data/users/'+cloud.uid+'/'+id);
+async function pack(text){const b=new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());let t='';for(let i=0;i<b.length;i+=32768)t+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(t)}
+const bytes=b64=>Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+const unpack=b64=>new Response(new Blob([bytes(b64)]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+const assetIds={};
+async function upload(r){
+  const p=JSON.parse(r.text),pics={};
+  for(const[id,url]of Object.entries(p.images)){
+    if(!assetIds[id]){if(!cloud.assets)throw{code:'pictures cannot be uploaded'};const[head,data]=url.split(',');assetIds[id]=(await cloud.assets.upload(new Blob([bytes(data)],{type:head.slice(5).split(';')[0]}))).id}
+    pics[id]=assetIds[id];
+  }
+  const packed=await pack(JSON.stringify(p.doc)),slot=metas[r.id]?.slot==='a'?'b':'a',n=Math.ceil(packed.length/180000);
+  for(let i=0;i<n;i++)await mine(r.id).collection('chunks').doc(slot+i).set({d:packed.slice(i*180000,(i+1)*180000)});
+  // written last, so a half-finished save never replaces the previous good one
+  const m={name:r.name,updated:r.updated,thumb:r.thumb,slot,n,images:pics};
+  await mine(r.id).set(m);metas[r.id]=m;
+}
+const queue=job=>(cloudQueue=cloudQueue.then(job).then(()=>{cloudErr=''},e=>{cloudErr=e?.code||e?.message||'error';clearTimeout(cloudT);cloudT=setTimeout(saveCloud,15000)}).then(status));
+function saveCloud(){
+  clearTimeout(cloudT);cloudT=0;if(!cloud||!cur.stored||metas[cur.id]?.updated>=cur.updated)return cloudQueue;
+  const r=record();
+  return queue(async()=>{if(metas[r.id]?.updated>=r.updated)return;await upload(r);if(db){const l=await kvGet('sk:'+r.id);if(l){l.synced=true;await kvPut('sk:'+r.id,l)}}});
+}
+const flush=()=>Promise.all([saveLocal(),saveCloud()]);
+async function download(id){
+  const m=metas[id];let packed='';
+  for(let i=0;i<m.n;i++){const c=await mine(id).collection('chunks').doc(m.slot+i).get();if(!c.exists)throw{code:'part of it is missing'};packed+=c.data().d}
+  const pics={};
+  for(const[k,a]of Object.entries(m.images||{})){const res=await fetch('/_blob/'+a);if(!res.ok)throw{code:'a picture is missing'};const blob=await res.blob();pics[k]=await new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(f.result);f.readAsDataURL(blob)});assetIds[k]=a}
+  return{id,name:m.name,updated:m.updated,thumb:m.thumb,synced:true,text:JSON.stringify({app:'concept-sketchpad',doc:JSON.parse(await unpack(packed)),images:pics})};
+}
+function show(r){load(r.text);cur={id:r.id,name:r.name,updated:r.updated,stored:true};status()}
+async function openSketch(id){
+  finishPen();await saveLocal();saveCloud();
+  try{
+    let r=db&&await kvGet('sk:'+id);
+    if(!r||(metas[id]?.updated>r.updated)){r=await download(id);if(db)await kvPut('sk:'+id,r)}
+    show(r);if(db)await kvPut('current',id);$('gallery').classList.remove('show');
+  }catch(e){hint('That sketch could not be opened ('+(e?.code||'error')+').')}
+}
+async function startSketch(d){
+  finishPen();await saveLocal();saveCloud();
+  cur={id:newId(),name:'',updated:0,stored:false};doc=d;caches.clear();sel=live=null;selPt=-1;last=snap();undoStack=[];redoStack=[];ui();fit();status();
+}
+async function connect(){
+  if(!window.claude?.use)return;
+  try{
+    const[d,u,a]=await Promise.all(['db','user','assets'].map(n=>window.claude.use(n)));
+    const uid=d&&u&&await u.id();if(!uid)return;
+    cloud={db:d,uid,assets:a};
+    const before=edits,list=await d.collection('data/users/'+uid).get();
+    for(const x of list.docs)metas[x.id]=x.data();
+    const local=await localAll(),newest=Object.keys(metas).sort((a,b)=>metas[b].updated-metas[a].updated)[0];
+    for(const r of local){
+      if(r.synced&&!metas[r.id]&&r.id!==cur.id&&!list.metadata?.fromCache){await kvDel('sk:'+r.id);continue} // deleted on another device
+      if(r.id!==cur.id&&!(metas[r.id]?.updated>=r.updated))queue(()=>upload(r));
+    }
+    const want=cur.stored?cur.id:newest;
+    if(metas[want]&&metas[want].updated>cur.updated&&edits===before&&!drag&&!penPath){const r=await download(want);if(edits===before&&!drag&&!penPath){show(r);if(db){await kvPut('sk:'+r.id,r);await kvPut('current',r.id)}}}
+    await saveCloud();
+  }catch(e){cloudErr=e?.code||'could not connect';cloudT=0}
+  finally{connecting=false;status()}
+}
+async function gallery(){
+  finishPen();if(cur.stored)await saveLocal();
+  const all={};for(const[id,m]of Object.entries(metas))all[id]={id,...m};
+  for(const r of await localAll())if(!all[r.id]||r.updated>all[r.id].updated)all[r.id]=r;
+  const box=$('cards');box.textContent='';
+  for(const r of Object.values(all).sort((a,b)=>b.updated-a.updated)){
+    const card=document.createElement('div');card.className='card'+(r.id===cur.id?' on':'');
+    const img=document.createElement('img');if(String(r.thumb).startsWith('data:image/'))img.src=r.thumb;img.alt='Open '+r.name;img.onclick=()=>openSketch(r.id);
+    const name=document.createElement('input');name.value=r.name;name.setAttribute('aria-label','Sketch name');
+    name.onchange=async()=>{const v=name.value.trim()||r.name;if(r.id!==cur.id)await openSketch(r.id);cur.name=v;changed();gallery()};
+    const when=document.createElement('small');when.textContent=new Date(r.updated).toLocaleString();
+    const row=document.createElement('div');row.className='row';
+    const open=document.createElement('button');open.textContent='Open';open.onclick=()=>openSketch(r.id);
+    const del=document.createElement('button');del.textContent='Delete';
+    del.onclick=async()=>{
+      if(del.dataset.sure!=='1'){del.dataset.sure='1';del.textContent='Delete for good?';return}
+      if(r.id===cur.id){clearTimeout(localT);clearTimeout(cloudT);localT=cloudT=0;cur.stored=false;await startSketch(blank())}
+      if(db){await kvDel('sk:'+r.id);if(await kvGet('current')===r.id)await kvDel('current')}
+      if(cloud&&metas[r.id])await queue(async()=>{const m=metas[r.id];await mine(r.id).delete();delete metas[r.id];for(const slot of['a','b'])for(let i=0;i<=m.n;i++)await mine(r.id).collection('chunks').doc(slot+i).delete()});
+      gallery();
+    };
+    row.append(open,del);card.append(img,name,when,row);box.append(card);
+  }
+  if(!box.children.length)box.textContent='Nothing saved yet. Draw something and it saves itself.';
+  $('gallery').classList.add('show');
+}
 function addImage(id,src){images[id]=src;const im=new Image();im.onload=()=>dirty();im.src=src;imgEls[id]=im;return im}
 function load(text){
   const p=JSON.parse(text);if(p.app!=='concept-sketchpad'||!p.doc?.layers?.length)throw 0;
@@ -463,14 +595,13 @@ $('tOp').oninput=()=>{doc.layers[traceAt()].opacity=$('tOp').value/100;draw()};$
 $('tShow').onclick=()=>{finishPen();const t=doc.layers[traceAt()];t.visible=!t.visible;sel=null;ui();commit()};
 $('tDel').onclick=()=>{finishPen();const i=traceAt();doc.layers.splice(i,1);if(!doc.layers.length)doc.layers.push(newLayer('Layer 1'));doc.active=Math.max(0,doc.active-(doc.active>=i?1:0));sel=null;caches.clear();ui();commit()};
 $('imgIn').onchange=e=>{importImage(e.target.files[0]);e.target.value=''};
-$('openIn').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{finishPen();const prev=last;load(await file.text());undoStack=[prev];changed()}catch{hint('That is not a sketchpad project file.')}};
+$('openIn').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{const text=await file.text();if(JSON.parse(text).app!=='concept-sketchpad')throw 0;await startSketch(blank());load(text);cur.name=file.name.replace(/\.json$/i,'');changed()}catch{hint('That is not a sketchpad project file.')}};
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',e=>{e.preventDefault();importImage(e.dataTransfer.files[0],true)});
 addEventListener('paste',e=>{for(const i of e.clipboardData.items)if(i.type.startsWith('image/'))return importImage(i.getAsFile(),true)});
 $('file').onchange=()=>{
   const v=$('file').value;$('file').value='';$('file').blur();finishPen();
-  if(v==='new'){ // undoable, so no confirmation is needed
-    const keep=blank(doc.w,doc.h);doc=keep;caches.clear();sel=null;ui();commit();fit();hint('New drawing. Undo brings the old one back.')}
+  if(v==='new'){startSketch(blank(doc.w,doc.h));hint('New sketch. The last one is in My sketches.')}
   else if(v==='open')$('openIn').click();
   else if(v==='image')$('imgIn').click();
   else if(v==='save')give('sketch.json',new Blob([project()],{type:'application/json'}));
@@ -502,13 +633,22 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{if(e.code==='Space'){space=false;setCursor()}});
 addEventListener('blur',()=>{space=false;setCursor()});
 const setCursor=()=>{view.style.cursor=tool==='hand'?'grab':tool==='select'||tool==='direct'?'default':'crosshair'};
-addEventListener('pagehide',()=>{clearTimeout(saveT);if(db)save()});
+addEventListener('pagehide',()=>{if(localT)saveLocal();if(cloudT)saveCloud()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(localT)saveLocal();if(cloudT)saveCloud()}});
+$('mine').onclick=gallery;$('galleryX').onclick=()=>$('gallery').classList.remove('show');
+$('newS').onclick=async()=>{await startSketch(blank(doc.w,doc.h));$('gallery').classList.remove('show')};
 addEventListener('click',e=>e.target.closest?.('button')?.blur()); // so Space and Enter never press a button again
 new ResizeObserver(resize).observe($('stage'));
 (async()=>{
   resize();labels();ui();last=snap();setTool('brush');fit();
-  try{db=await idb();const text=await new Promise((ok,no)=>{const r=db.transaction('s').objectStore('s').get('doc');r.onsuccess=()=>ok(r.result);r.onerror=no});
-    if(text&&!undoStack.length)load(text)}catch{hint('Autosave is not available here. Use File, Save project file.')}
+  try{
+    db=await idb();
+    const old=await kvGet('doc'); // the single autosave from the first version
+    if(old){const id=newId();await kvPut('sk:'+id,{id,name:'Earlier sketch',updated:Date.now(),thumb:'',text:old});await kvPut('current',id);await kvDel('doc')}
+    const id=await kvGet('current'),r=id&&await kvGet('sk:'+id);
+    if(r&&!edits)show(r);
+  }catch{localBad=true}
+  status();connect();
 })();
 </script>
 </body>
