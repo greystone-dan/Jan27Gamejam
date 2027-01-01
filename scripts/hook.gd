@@ -11,15 +11,17 @@ const T := preload("res://scripts/tune.gd")
 const SIDE := 20.0 # a pull shorter than this, in pixels, is a tap
 
 # Three ways it can feel; Y steps through them while you play.
-#   speed: how fast it leaves, against the Tab panel's number. ease: how much of that it loses on the way.
-#   arc: how high it goes over. wind: seconds his body takes to swing into it. wave: the whip in the cable.
-#   cinch: seconds the loop takes to close before the winch bites. surge: how much winding in comes in heaves.
+#   time: how long the flight takes, against a heavy throw. fall: gravity on it, so how high it has to go.
+#   wind: seconds his body takes to swing into it. wave: how big a wave the whip of his arm sends down the cable, in metres.
+#   latch: seconds for the loop to drop over, close and come tight. brace: how long he sets his feet after.
+#   surge: how much winding in comes in heaves. ramp: seconds to get going. haul: how fast, against the slider.
 #   go: it winds in by itself.
 const FEELS := [
-	{"name": "HEAVY", "about": "SLOW AND WEIGHTY   HOLD E TO WIND IN", "speed": 1.1, "ease": 0.45, "arc": 1.0, "wind": 0.2, "wave": 0.16, "cinch": 0.24, "surge": 1.0, "ramp": 0.38, "go": false},
-	{"name": "SNAP", "about": "FAST   WINDS IN BY ITSELF", "speed": 1.7, "ease": 0.0, "arc": 0.2, "wind": 0.07, "wave": 0.05, "cinch": 0.07, "surge": 0.0, "ramp": 0.12, "go": true},
-	{"name": "HEAVY AUTO", "about": "WEIGHTY   WINDS IN BY ITSELF", "speed": 1.1, "ease": 0.45, "arc": 1.0, "wind": 0.2, "wave": 0.16, "cinch": 0.24, "surge": 1.0, "ramp": 0.38, "go": true},
+	{"name": "HEAVY", "about": "LATCHES, THEN HOLD E TO REEL IN", "time": 1.0, "fall": 24.0, "wind": 0.3, "wave": 0.85, "latch": 0.5, "brace": 0.22, "surge": 1.0, "ramp": 0.6, "haul": 0.85, "go": false},
+	{"name": "SNAP", "about": "FAST   REELS IN BY ITSELF", "time": 0.5, "fall": 16.0, "wind": 0.07, "wave": 0.4, "latch": 0.12, "brace": 0.0, "surge": 0.0, "ramp": 0.12, "haul": 1.0, "go": true},
+	{"name": "HEAVY AUTO", "about": "LATCHES, THEN REELS IN BY ITSELF", "time": 1.0, "fall": 24.0, "wind": 0.3, "wave": 0.85, "latch": 0.5, "brace": 0.22, "surge": 1.0, "ramp": 0.6, "haul": 0.85, "go": true},
 ]
+const OVER := 0.45               # it comes down from this far above what it is meant for
 var game: Node
 # off, ready (aiming), out (in the air), stuck (round something), held (something in your grip)
 var state := "off"
@@ -44,7 +46,8 @@ var _arm: Node3D
 var _head := Vector3.ZERO
 var _speed := 0.0
 var _from_y := 0.0
-var _whole := 1.0               # the length of this flight
+var _whole := 1.0               # the length of this flight, and how long it takes
+var _takes := 0.5
 var _cinch := 0.0               # until the loop has closed
 var _pulls := 0.0               # how long it has been winding, for the heaves
 var _last := false
@@ -81,6 +84,14 @@ func _ready() -> void:
 
 func feel() -> Dictionary:
 	return FEELS[clampi(int(T.v.throw_feel) - 1, 0, FEELS.size() - 1)]
+
+# Seconds in the air for a throw this long. It is thrown hard enough to get there, and no harder.
+func flight(far: float) -> float:
+	return (0.36 + 0.045 * far) * float(feel().time) * 20.0 / float(T.v.throw_speed)
+
+# How far above the straight line it is, a share u of the way: what gravity makes of that time.
+func lift(far: float, u: float) -> float:
+	return float(feel().fall) * pow(flight(far), 2.0) * 0.5 * u * (1.0 - u)
 
 func arm() -> Node3D:
 	return game.player.arm
@@ -188,9 +199,12 @@ func control(pressed: bool, want: Vector2, delta: float) -> void:
 				drop()
 		"stuck":
 			if _cinch > 0.0:
+				var was := _cinch
 				_cinch -= delta
-				if _cinch <= 0.0:
+				if was > float(feel().brace) and _cinch <= float(feel().brace):
 					_taut()
+				if _cinch <= 0.0:
+					auto = _goes()
 			_follow_mark()
 			_keep_hold()
 		"held":
@@ -512,14 +526,14 @@ func _fly(delta: float) -> void:
 	_flying += delta
 	var a: Node3D = arm()
 	var goal := Vector3(spot.x, game.level.top_at(spot) + 0.08, spot.y)
-	if what.get("kind", "") == "foe" and (not is_instance_valid(what.e) or what.e.dead or what.e.grabbed or what.e.pos2.distance_to(spot) > float(T.v.throw_catch) + what.e.radius + 1.2):
+	if what.get("kind", "") == "foe" and (not is_instance_valid(what.e) or what.e.dead or what.e.grabbed or what.e.pos2.distance_to(spot) > float(T.v.throw_catch) + what.e.radius + 2.4):
 		what = {}
 	if not what.is_empty():
 		goal = _hold_point()
 	if not _last:
 		_last = true
 		_head = a._head
-		_speed = lerpf(0.65, 1.0, power) * float(T.v.throw_speed) * float(feel().speed)
+		_speed = 12.0
 		# It leaves from his right hand but flies the line he aimed along, so a corner beside him
 		# never catches what he could see past.
 		var from: Vector2 = game.player.pos2
@@ -534,6 +548,8 @@ func _fly(delta: float) -> void:
 			return
 		_whole = maxf(to.length() - ahead, 0.05)
 		_from_y = _head.y
+		_takes = flight(_whole)
+		_speed = _whole / _takes
 	var flat := Vector2(goal.x, goal.z) - _path
 	var step := minf(_speed * delta, flat.length())
 	var here := _path
@@ -555,17 +571,16 @@ func _fly(delta: float) -> void:
 			_stop(Vector3(at.x, _head.y, at.y), Vector3(flat.x, 0, flat.y).normalized())
 			return
 	_path = next
-	# Over in an arc, and it slows as it pulls cable off the reel behind it.
+	# Nothing pushes it once it has left: it goes at one speed, and falls.
 	var done := clampf(1.0 - (flat.length() - step) / _whole, 0.0, 1.0)
-	_speed = maxf(_speed * (1.0 - float(feel().ease) * step / _whole * 1.2), 7.0)
-	var high := lerpf(_from_y, goal.y, done) + float(feel().arc) * minf(0.16 * _whole, 1.1) * 4.0 * done * (1.0 - done)
+	var high := lerpf(_from_y, goal.y + (OVER if not what.is_empty() else 0.0), done) + lift(_whole, done)
 	_aside = _aside.move_toward(Vector2.ZERO, step * 0.5)
 	if _aside != Vector2.ZERO and _tall_ray(here, next + _aside * 1.2) < 1.0:
 		_aside = Vector2.ZERO
 	_head = Vector3(next.x + _aside.x, maxf(high, game.level.top_at(next) + 0.06), next.y + _aside.y)
 	var left := flat.length() - step
-	if left < 0.02 or _flying > 1.3:
-		_head = Vector3(goal.x, goal.y, goal.z) if left < 0.02 else _head
+	if left < 0.02 or _flying > _takes * 1.5 + 0.15:
+		_head = Vector3(goal.x, _head.y, goal.z) if left < 0.02 else _head
 		if what.is_empty():
 			# Something may have walked in under it.
 			what = _nearest(spot, game.player.pos2)
@@ -573,7 +588,7 @@ func _fly(delta: float) -> void:
 			_follow_mark()
 			_bite()
 			return
-		a.land(_head, Vector3(flat.x, 0, flat.y).normalized() * minf(_speed * 0.12, 9.0 * (_tall_ray(next, next + flat.normalized() * 0.5) - 0.3) if flat.length() > 0.001 else 0.0))
+		a.land(_head, Vector3(flat.x, 0, flat.y).normalized() * minf(_speed * 0.12, 9.0 * (_tall_ray(next, next + flat.normalized() * 0.5) - 0.3) if flat.length() > 0.001 else 0.0) + Vector3.DOWN * 3.0)
 		game.sfx.play("clank", -12.0, 1.3)
 		game.fx.spray(_head, Vector3.UP, Color(1.0, 0.75, 0.4), 5, 4.0, 1.0, 0.2)
 		drop()
@@ -659,7 +674,7 @@ func _bite() -> void:
 	arm().bite(_mark, _head)
 	state = "stuck"
 	auto = false
-	_cinch = float(feel().cinch)
+	_cinch = float(feel().latch) + float(feel().brace)
 	_pulls = 0.0
 	turns = 0.0
 	_stall = 0.0
@@ -676,8 +691,8 @@ func _bite() -> void:
 		# It lands with the weight it was fired with.
 		var e: Node = what.e
 		var dir: Vector2 = (e.pos2 - game.player.pos2).normalized()
-		e.stagger = maxf(e.stagger, 0.5)
-		_foe_v = dir * _speed * 0.35 / weight(e)
+		e.stagger = maxf(e.stagger, _cinch + 0.25)
+		_foe_v = dir * _speed * 0.2 / weight(e)
 		game.camera_kick(dir * 0.2, 0.15 + 0.1 * power)
 		if e.type != "barrel":
 			game.zap(e, e.pos2)
@@ -710,7 +725,6 @@ func _goes() -> bool:
 
 # The loop has dropped over it and the fingers close: the slack runs out and the line cracks tight.
 func _taut() -> void:
-	auto = _goes()
 	arm().snap()
 	var at := _hold_point()
 	var dir: Vector2 = (Vector2(at.x, at.z) - game.player.pos2).normalized()
@@ -719,6 +733,11 @@ func _taut() -> void:
 	game.sfx.play("cord", -2.0, 0.9)
 	game.camera_kick(dir * (0.15 + 0.2 * hard), 0.12 + 0.1 * hard)
 	game.fx.spray(at, Vector3(-dir.x, 0.6, -dir.y), Color(1.0, 0.75, 0.35), 8, 5.0, 1.0, 0.2)
+	if what.kind == "foe" and hard > 0.0:
+		# It is jerked off its balance.
+		_foe_v = -dir * 3.0 / weight(what.e)
+		if not what.e.practice() and weight(what.e) < 1000.0:
+			what.e.push = -dir * 6.0 / weight(what.e)
 
 func _keep_hold() -> void:
 	if what.kind == "foe" and (not is_instance_valid(what.e) or what.e.dead):
@@ -848,14 +867,14 @@ func winch(delta: float) -> Vector2:
 	if zip and did.length() < v.length() * 0.5:
 		v = did
 	_was_at = p.pos2
-	var top := float(T.v.haul_speed) if light else float(T.v.zip_speed) * 1.15
+	var top := (float(T.v.haul_speed) if light else float(T.v.zip_speed) * 1.15) * float(feel().haul)
 	var come: Vector2 = ((bends[-1] if bends.size() else p.pos2) - mark).normalized()
 	var mine := length
 	rest = minf(rest, length + 0.1)
 	# In heaves: he leans back, the winch takes what that gives, and he sets his feet again.
 	_pulls += delta
 	var surge := float(feel().surge)
-	var want := top * lerpf(1.0, (0.45 if light else 0.75) + (0.75 if light else 0.4) * (0.5 - 0.5 * cos(_pulls * 13.0)), surge)
+	var want := top * lerpf(1.0, (0.45 if light else 0.75) + (0.75 if light else 0.4) * (0.5 - 0.5 * cos(_pulls * 11.0)), surge)
 	var n := maxi(1, ceili(delta * 240.0))
 	var h := delta / n
 	for k in n:

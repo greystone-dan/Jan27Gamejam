@@ -1,6 +1,7 @@
 extends CanvasLayer
 # Crosshair, readouts, title card, and the sandbox panel.
 const T := preload("res://scripts/tune.gd")
+const Hook := preload("res://scripts/hook.gd")
 const PANEL_WIDTH := 640.0
 const CYAN := Color(0.4, 1.0, 0.92)
 const AMBER := Color(1.0, 0.72, 0.25)
@@ -512,11 +513,12 @@ func _paint_sling(font: Font, p: Node) -> void:
 		# The loop's way through the air.
 		var from: Vector3 = p.hand()
 		var to := Vector3(end.x, 0.5 if got.is_empty() else float(got.get("high", 0.8)), end.y)
-		var up: float = float(h.feel().arc) * minf(0.16 * far, 1.1) * 4.0
+		if not got.is_empty():
+			to.y += Hook.OVER
 		var way := PackedVector2Array()
 		for i in 25:
 			var u := i / 24.0
-			way.append(cam.unproject_position(from.lerp(to, u) + Vector3.UP * up * u * (1.0 - u)))
+			way.append(cam.unproject_position(from.lerp(to, u) + Vector3.UP * h.lift(far, u)))
 		draw.draw_polyline(way, Color(0, 0, 0, 0.5), 9.0, true)
 		draw.draw_polyline(way, Color(1, 1, 1, 0.9), 4.0, true)
 		# Where it comes down.
