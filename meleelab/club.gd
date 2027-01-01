@@ -6,7 +6,7 @@ const BANDS := [0.14, 0.55]
 const LAG := 0.035
 const BEND := 0.4
 const THICK := 0.048
-const REACH := 1.8
+const REACH := 1.44
 
 var p := PackedVector3Array()
 var v := PackedVector3Array()

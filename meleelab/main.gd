@@ -5,7 +5,7 @@ const Club := preload("res://club.gd")
 const Combo := preload("res://combo.gd")
 const Sfx := preload("res://sfx.gd")
 const ARENA := 6.5
-const SPOTS := [Vector2(0, 2.4), Vector2(1.7, 1.5), Vector2(-1.7, 1.5), Vector2(0.4, 4.0), Vector2(-2.4, -0.6), Vector2(2.4, -0.8)]
+const SPOTS := [Vector2(0, 2.04), Vector2(1.44, 1.27), Vector2(-1.44, 1.27), Vector2(0.34, 3.4), Vector2(-2.04, -0.51), Vector2(2.04, -0.68)]
 # What "SHOW ALL" plays: a title starts a fresh group, the rest are presses.
 const SHOW := [
 	["Mash HIT: diagonal cuts, one way then the other"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"], ["l"],
