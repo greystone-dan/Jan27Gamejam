@@ -108,6 +108,17 @@ var _feed := 0.0
 var hooked := false
 var twist := 0.0                 # turns wound into the loop
 var _spear := 0.0
+# How the club hangs: it is heavy cable, so held out it droops, and it bends and swings on after every move.
+# sag is the droop in metres of a club one metre long (it grows with the square of its length); whippy is how
+# much of each move the far end is left behind by.
+var sag := 0.34
+var whippy := 0.2
+var droop := Vector3.ZERO        # where that has the tip now, from where a stiff club's would be
+var _droop_v := Vector3.ZERO
+var _tip_was := Vector3.INF
+var nose := Vector3.ZERO         # which way the open loop points in the air; zero for flat
+var _hang: Array = []            # the bent middle line: [along, off, angle] at each step
+const HANG := 12
 var _spin := 0.0
 var _loose := 0.0
 var _sparks: CPUParticles3D
@@ -374,9 +385,10 @@ func pose(face: float) -> Dictionary:
 const READY := {"hip": Vector3(0.04, 0.66, -0.02), "hip_turn": 0.3, "chest_turn": 0.45, "lean": 0.05, "roll": 0.0, "nod": 0.05,
 	"footR": Vector3(0.26, 0.0, -0.16), "footL": Vector3(0.2, 0.0, 0.26), "hand": Vector3(0.3, -0.12, 0.1), "elbow": Vector3(1.0, -0.3, -0.6),
 	"club": Vector2(0.15, 0.2), "gunarm": Vector2(-0.4, 0.15), "gun": Vector2(-0.2, 0.0), "spin": 0.0, "adv": 0.0, "lift": 0.0}
-const DRAW := {"hip": Vector3(0.1, 0.56, -0.2), "hip_turn": 0.7, "chest_turn": 0.95, "lean": 0.1, "roll": 0.06, "nod": 0.0,
-	"footR": Vector3(0.32, 0.0, -0.34), "footL": Vector3(0.18, 0.0, 0.42), "hand": Vector3(0.38, 0.24, -0.24), "elbow": Vector3(1.0, 0.0, -0.8),
-	"club": Vector2(0.0, -0.06), "gunarm": Vector2(-0.7, 0.2), "gun": Vector2(-0.3, 0.1), "spin": 0.0, "adv": 0.0, "lift": 0.0}
+# Loading an overhand throw: fist up beside his head, the loop hanging back over his shoulder.
+const DRAW := {"hip": Vector3(0.1, 0.58, -0.2), "hip_turn": 0.5, "chest_turn": 0.65, "lean": -0.12, "roll": 0.06, "nod": 0.0,
+	"footR": Vector3(0.32, 0.0, -0.34), "footL": Vector3(0.18, 0.0, 0.42), "hand": Vector3(0.3, 0.4, -0.1), "elbow": Vector3(1.0, 0.0, 0.3),
+	"club": Vector2(0.0, 2.3), "gunarm": Vector2(-0.4, 0.3), "gun": Vector2(-0.3, 0.1), "spin": 0.0, "adv": 0.0, "lift": 0.0}
 const KICK := {"hip": Vector3(0.06, 0.58, -0.24), "hip_turn": 0.35, "chest_turn": 0.5, "lean": -0.16, "roll": 0.0, "nod": 0.0,
 	"footR": Vector3(0.3, 0.0, -0.36), "footL": Vector3(0.22, 0.0, 0.44), "hand": Vector3(0.16, 0.12, 0.34), "elbow": Vector3(1.0, -0.2, -0.6),
 	"club": Vector2(0.0, 0.0), "gunarm": Vector2(-0.2, 0.25), "gun": Vector2(-0.2, 0.0), "spin": 0.0, "adv": 0.0, "lift": 0.0}
@@ -775,6 +787,51 @@ func _shape(s: float, all: float) -> Vector3:
 	var turn := twist * TAU * clampf(q.y / (a + FOLD), 0.0, 1.0)
 	return Vector3(q.x * cos(turn), 0.085 + q.x * sin(turn), q.y)
 
+# The bend in the club: a heavy spring, pulled down by its weight and left behind by every swing.
+func _hangs(hand: Transform3D, dt: float) -> void:
+	var z := hand.basis.z
+	var size := z.length()
+	z /= size
+	var long := maxf(0.05, ((out / K - PI * FOLD) * 0.5 + FOLD) * size)
+	var tip := hand * Vector3(0, 0.085, 0) + z * long
+	var moved := tip - _tip_was if _tip_was != Vector3.INF else Vector3.ZERO
+	_tip_was = tip
+	if moved.length() > 1.5:
+		moved = Vector3.ZERO
+	if dt > 0.0:
+		# Swung fast, it is thrown out straight.
+		var speed := moved.length() / dt
+		var rest := Vector3.DOWN * sag * long * long / (1.0 + speed * speed / 60.0)
+		droop -= moved * whippy
+		_droop_v += (rest - droop) * 70.0 * dt
+		_droop_v /= 1.0 + 6.0 * dt + 70.0 * dt * dt
+		droop += _droop_v * dt
+	droop = (droop - z * droop.dot(z)).limit_length(long * 0.42)
+	# It bends most near the fist, where it carries the most.
+	var most := 1.5 * droop.length() / long
+	_hang.resize(HANG + 1)
+	var at := Vector2.ZERO
+	for i in HANG + 1:
+		var a := most * (1.0 - pow(1.0 - float(i) / HANG, 2.0))
+		_hang[i] = [at.x, at.y, a]
+		at += Vector2(cos(a), sin(a)) * long / HANG
+
+# Where a point of the stiff shape is once the club hangs as it does, in the world.
+func _hung(hand: Transform3D, q: Vector3) -> Vector3:
+	if _hang.size() <= HANG or droop.length() < 0.001:
+		return hand * q
+	var size := hand.basis.z.length()
+	var z := hand.basis.z / size
+	var way := droop.normalized()
+	var long := ((out / K - PI * FOLD) * 0.5 + FOLD)
+	var s := clampf(q.z / long, 0.0, 1.0) * HANG
+	var i := mini(int(s), HANG - 1)
+	var a: Array = _hang[i]
+	var b: Array = _hang[i + 1]
+	var u := s - i
+	var side := (hand.basis * Vector3(q.x, q.y - 0.085, 0.0)).rotated(z.cross(way).normalized(), lerpf(a[2], b[2], u))
+	return hand * Vector3(0, 0.085, 0) + z * lerpf(a[0], b[0], u) + way * lerpf(a[1], b[1], u) + side
+
 func _line(dt: float) -> void:
 	var hand := skel.global_transform * _H
 	if p.size() != N or p[0].distance_to(hand.origin) > 4.0:
@@ -785,6 +842,7 @@ func _line(dt: float) -> void:
 			v[i] = Vector3.ZERO
 		_hand_was = hand.origin
 	was = p.duplicate()
+	_hangs(hand, dt)
 	# A stiff loop goes where his hand goes, however fast he dashes. Only the rest of it trails.
 	var moved := hand.origin - _hand_was if _hand_was != Vector3.INF else Vector3.ZERO
 	_hand_was = hand.origin
@@ -806,7 +864,8 @@ func _line(dt: float) -> void:
 			from.origin = hand * Vector3(0, 0.085, 0) - from.basis.y * 0.085
 		var k := lerpf(0.3, 1.0, _spear)
 		for i in N:
-			p[i] = p[i].lerp(from * _shape(lerpf(_at(i), out * i / (N - 1), 0.8), out), k)
+			var q := _shape(lerpf(_at(i), out * i / (N - 1), 0.8), out)
+			p[i] = p[i].lerp(from * q if action == "fly" else _hung(hand, q), k)
 			v[i] = ((p[i] - was[i]) / dt).limit_length(6.0)
 		return
 	var steps := (2 if dt < 0.02 else 3) if rigid > 0.3 else 3
@@ -816,13 +875,15 @@ func _line(dt: float) -> void:
 	var goal := PackedVector3Array()
 	for i in N:
 		at.append(_at(i))
-		goal.append(hand * _shape(at[i], out))
+		goal.append(_hung(hand, _shape(at[i], out)))
 	# The open loop: a ring round _head, its mouth towards the hand.
 	var ahead := _head - _hand()
 	ahead.y = 0.0
 	ahead = ahead.normalized()
+	if nose != Vector3.ZERO:
+		ahead = nose
 	# The winch side runs down the left of the post seen from the hand, like the strands in the fist.
-	var across := ahead.cross(Vector3.UP)
+	var across := ahead.cross(Vector3.UP).normalized()
 	if across.dot(p[0] - p[N - 1]) > 0.0 and not hooked:
 		_flip = -1.0
 	elif not hooked:

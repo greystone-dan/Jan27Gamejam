@@ -52,3 +52,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - YouTube publishing: `tools/youtube/` previews and uploads a video from a small post file, only after Daniel's yes. Tested against a stand-in for Google; the channel is not connected yet.
 - Filmed the rope arm on its own in the lab (`armlab/reel.gd`): the cord's route, gears, rollers, base winch, the loop folding into the melee weapon, the three swings and the new throw. Every clip sits still for a second before and after its move.
 - The lab now has the latest swings (`combo.gd`) and, for filming, the demo's weightier throw (`throw_arm.gd`).
+- Daniel's notes on the rope arm film: the throw is now overhand (loop back over the shoulder, over the top, wave down the cable), and the melee club is heavy cable that sags and lags instead of a rigid stick. Same change handed to the demo.

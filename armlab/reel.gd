@@ -19,7 +19,7 @@ const SHOTS := {
 	"base": [5.5, 0.8, [[0.0, "winch_mid", Vector3(-2.3, 1.1, 2.0), 36.0], [5.5, "winch_mid", Vector3(-2.3, 1.0, 1.7), 36.0]],
 		[[0.0, "BASE WINCH", "Feeds the cable behind him as he walks. When it runs out, he stops"]]],
 	"club": [5.5, 0.7, [[0.0, Vector3(-0.25, 0.85, 0.35), Vector3(-1.9, 0.4, 1.2), 36.0], [1.4, Vector3(-0.25, 0.85, 0.35), Vector3(-1.9, 0.4, 1.2), 36.0], [5.5, Vector3(-0.25, 1.05, 0.5), Vector3(-2.7, 0.5, 1.5), 36.0]],
-		[[0.0, "MELEE WEAPON", "The rollers run the same loop out, the thumb locks it, and it goes stiff"]]],
+		[[0.0, "MELEE WEAPON", "The rollers run the same loop out, the thumb locks it, and it sags like heavy cable"]]],
 	"swing1": [2.6, 0.45, [[0.0, Vector3(0, 1.15, 0.5), Vector3(-2.5, 0.8, 3.4), 35.0], [2.6, Vector3(0, 1.15, 0.5), Vector3(-2.7, 0.8, 3.2), 35.0]],
 		[[0.0, "SWING 1", "From the right. Hips turn first, then the arm, then the cable"]]],
 	"swing2": [2.6, 0.45, [[0.0, Vector3(0, 1.15, 0.5), Vector3(-2.5, 0.8, 3.4), 35.0], [2.6, Vector3(0, 1.15, 0.5), Vector3(-2.7, 0.8, 3.2), 35.0]],
@@ -28,10 +28,12 @@ const SHOTS := {
 		[[0.0, "SWING 3", "The finisher. All his weight goes into it"]]],
 	"swings": [2.9, 1.0, [[0.0, Vector3(0, 1.15, 0.5), Vector3(-3.1, 0.8, 2.9), 36.0], [2.9, Vector3(0, 1.1, 0.8), Vector3(-3.2, 0.8, 2.8), 36.0]],
 		[[0.0, "ALL THREE", "Full speed"]]],
-	"throw_slow": [13.4, 0.35, [[0.0, Vector3(-0.1, 1.05, 0.3), Vector3(-3.0, 0.5, -0.6), 38.0], [2.9, Vector3(-0.1, 1.05, 0.5), Vector3(-3.2, 0.5, -0.4), 38.0], [5.0, Vector3(0, 0.95, 1.8), Vector3(-5.6, 0.7, 0.0), 35.0], [9.0, Vector3(0, 0.95, 1.8), Vector3(-5.6, 0.7, 0.0), 35.0], [13.4, Vector3(0, 0.9, 1.0), Vector3(-4.4, 0.7, 0.2), 35.0]],
-		[[0.0, "WIND UP", "The winch lets cable out and the wrist gear twists it tight"], [3.4, "WHIP", "The swing of his arm rolls down the cable"], [5.8, "LATCH", "It drops over, the slack falls, the loop pulls shut"], [7.8, "REEL IN", "He sets his feet, then the back winch hauls"]]],
-	"throw": [4.9, 1.0, [[0.0, Vector3(0, 0.95, 1.75), Vector3(-5.7, 0.8, -0.2), 35.0], [4.9, Vector3(0, 0.95, 1.7), Vector3(-5.6, 0.8, -0.4), 35.0]],
+	"throw_slow": [14.0, 0.35, [[0.0, Vector3(-0.1, 1.3, 0.2), Vector3(-3.9, 0.4, -0.5), 38.0], [3.2, Vector3(-0.1, 1.35, 0.4), Vector3(-4.2, 0.4, -0.2), 38.0], [5.4, Vector3(0, 1.15, 1.7), Vector3(-5.9, 0.6, 0.0), 35.0], [9.4, Vector3(0, 1.05, 1.7), Vector3(-5.7, 0.6, 0.0), 35.0], [14.0, Vector3(0, 0.9, 1.0), Vector3(-4.4, 0.7, 0.2), 35.0]],
+		[[0.0, "WIND UP", "Fist up beside his head, the loop hanging back over his shoulder"], [3.4, "OVERHAND", "His arm comes over the top and the wave rolls down the cable"], [6.2, "LATCH", "It drops over, the slack falls, the loop pulls shut"], [8.2, "REEL IN", "He sets his feet, then the back winch hauls"]]],
+	"throw": [5.1, 1.0, [[0.0, Vector3(0, 1.15, 1.65), Vector3(-5.9, 0.7, -0.2), 35.0], [5.1, Vector3(0, 1.1, 1.6), Vector3(-5.8, 0.7, -0.4), 35.0]],
 		[[0.0, "THE THROW", "Full speed"]]],
+	"sag": [7.0, 0.6, [[0.0, Vector3(-0.15, 1.0, 0.45), Vector3(-2.1, 0.55, 2.7), 35.0], [7.0, Vector3(-0.15, 1.0, 0.45), Vector3(-2.3, 0.5, 2.5), 35.0]],
+		[[0.0, "MELEE WEAPON", "Heavy cable held at one end: it sags, and the far end lags behind his hand"]]],
 }
 const LEAD := 1.3                # he stands still this long before the move, and after it
 const TAIL := 1.1
@@ -101,7 +103,7 @@ func _ready() -> void:
 	pos = Vector2(0, -3.0)
 	face = 0.0
 	crate.position = Vector3(0, 0, 1.3)
-	if shot.begins_with("swing"):
+	if shot.begins_with("swing") or shot == "sag":
 		arm.set_club(true)
 	# Let the cable settle first.
 	for i in 90:
@@ -145,6 +147,9 @@ func _do(dt: float) -> void:
 		"swing1", "swing2", "swing3":
 			if was <= 0.0:
 				combo._start({"swing1": "l1", "swing2": "l2", "swing3": "l3"}[shot], {})
+		"sag":
+			# He hefts it: turns left and right with it, held out.
+			face = 0.5 * sin(clampf(clock - 0.2, 0.0, 3.14) * 4.0) * smoothstep(3.34, 2.6, clock)
 		"swings":
 			for k in [0.01, 0.51, 1.01]:
 				if was < k and clock >= k:
@@ -210,7 +215,7 @@ func _place(what: Variant) -> Vector3:
 		if what == "winch_mid":
 			return WINCH + Vector3(0.0, 0.75, 0.6)
 		return arm.spots[what] if arm.spots.has(what) else winch.spots[what]
-	return Vector3(pos.x, 0, pos.y) + Basis(Vector3.UP, face) * (what as Vector3)
+	return Vector3(pos.x, 0, pos.y) + Basis(Vector3.UP, 0.0 if shot == "sag" else face) * (what as Vector3)
 
 func _shoot(dt: float) -> void:
 	var keys: Array = SHOTS[shot][2]
@@ -224,7 +229,7 @@ func _shoot(dt: float) -> void:
 	var from: Vector3 = (a[2] as Vector3).lerp(b[2], u)
 	_look = look if _look == Vector3.INF else _look.lerp(look, 1.0 - exp(-dt * 7.0))
 	camera.fov = lerpf(a[3], b[3], u)
-	camera.position = _look + Basis(Vector3.UP, face) * from
+	camera.position = _look + Basis(Vector3.UP, 0.0 if shot == "sag" else face) * from
 	camera.look_at(_look)
 	key.position = _look + Basis(Vector3.UP, face) * (from * 0.7 + Vector3(0, 0.7, 0))
 	key.light_energy = 1.6 if from.length() < 1.8 else 0.9
