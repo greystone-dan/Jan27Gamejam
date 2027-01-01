@@ -46,6 +46,9 @@ var _was_at := Vector2.ZERO
 var _was_far := 0.0
 var _foe_v := Vector2.ZERO
 var _asked := false
+var _hand := Vector2.ZERO        # the pull as the mouse has it, before it is steadied
+var _lock := {}                  # what the aiming help has settled on
+var _lock_pull := Vector2.ZERO
 var _carry_on := false
 var _sway := Vector2.ZERO        # how what he holds is moving
 var blocked := false             # the throw as aimed would hit a wall first
@@ -121,11 +124,16 @@ func control(pressed: bool, want: Vector2, delta: float) -> void:
 		# Pressed too soon still counts: it starts as soon as the arm is free.
 		_asked = false
 		state = "ready"
+		_lock = {}
 		pull = Vector2.ZERO
 		power = 0.0
 		game.sfx.play("click", -8.0, 0.8)
 	if not pressed and held:
 		if state == "ready" and _quick <= 0.0:
+			if pull.distance_to(_hand) > 1.5:
+				# A quick flick: take what was meant, not where the steadying had got to.
+				pull = _hand
+				_settle()
 			if power > 0.06 and (game.club.busy() or not arm().wound()):
 				_quick = 0.01 # as soon as the blow is over, or the last throw is back in
 			elif power > 0.06:
@@ -150,9 +158,10 @@ func control(pressed: bool, want: Vector2, delta: float) -> void:
 				if _quick <= 0.0:
 					_let_go()
 			else:
-				pull = want
-				power = clampf(want.length() / reach_now(), 0.0, 1.0)
-				_aim_at(game.player.pos2 + want.limit_length(reach_now()))
+				# Steadied: a shaking hand does not shake the throw.
+				_hand = want
+				pull = pull.lerp(want, 1.0 - exp(-delta * 15.0)) if pull != Vector2.ZERO else want
+				_settle()
 			arm().draw_back(maxf(power, 0.15))
 		"out":
 			_follow_mark()
@@ -348,11 +357,66 @@ func _aim_at(at: Vector2) -> void:
 	blocked = t < 1.0 and seen.is_empty()
 	spot = at
 	caught_by_spot = seen if not seen.is_empty() else _nearest(at, from)
+	if state == "ready" and _quick <= 0.0:
+		_help()
 	# Whoever stands in the way gets it instead.
 	var to: Vector2 = caught_by_spot.p if not caught_by_spot.is_empty() else at
 	var first := _foe_on(from, to, caught_by_spot.get("e"))
 	if not first.is_empty():
 		caught_by_spot = first
+
+func _settle() -> void:
+	_aim_at(game.player.pos2 + pull.limit_length(reach_now()))
+	power = clampf(pull.length() / reach_now(), 0.0, 1.0)
+	if not _lock.is_empty() and power > 0.06:
+		power = clampf(spot.distance_to(game.player.pos2) / reach_now(), 0.2, 1.0)
+
+# Aiming help. Pointing roughly the right way is enough: the marker settles on the thing nearest your
+# line, and stays there while you walk, until you clearly pull for something else.
+func _help() -> void:
+	var ease_ := float(T.v.throw_help)
+	var from: Vector2 = game.player.pos2
+	var far := pull.length()
+	if ease_ <= 0.0 or far < 0.06 * reach_now():
+		_lock = {}
+		return
+	var dir := pull / far
+	far = minf(far, reach_now())
+	var best := {}
+	var held_on := {}
+	var least := INF
+	for c in _holds():
+		var to: Vector2 = c.p - from
+		if to.length() > reach_now() + 0.3 or to.length() < 1.0 or _tall_ray(from, c.p, _skip(c.p)) < 1.0:
+			continue
+		if _same(c, _lock):
+			held_on = c
+		var along := to.dot(dir)
+		var aside := maxf(0.0, absf(to.cross(dir)) - c.r * 0.5)
+		var off := absf(along - far)
+		if along < 0.5 or aside > (0.45 + 0.14 * along) * ease_ or off > 3.2 * ease_:
+			continue
+		var score := aside * 1.6 + off * 0.5 - (0.5 if _same(c, _lock) else 0.0)
+		if score < least:
+			least = score
+			best = c
+	if not held_on.is_empty() and pull.distance_to(_lock_pull) < 0.7 * ease_:
+		best = held_on
+	elif not best.is_empty():
+		_lock_pull = pull
+	_lock = best
+	if not best.is_empty():
+		caught_by_spot = best
+		spot = best.p
+		blocked = false
+
+func _same(a: Dictionary, b: Dictionary) -> bool:
+	if b.is_empty() or a.kind != b.kind:
+		return false
+	for k in ["e", "b", "q"]:
+		if a.has(k):
+			return is_same(a[k], b[k])
+	return a.p == b.p
 
 # What a loop coming down here would go round.
 func _nearest(at: Vector2, from: Vector2) -> Dictionary:
@@ -427,7 +491,7 @@ func _fly(delta: float) -> void:
 	if not _last:
 		_last = true
 		_head = a._head
-		_speed = lerpf(20.0, 34.0, power)
+		_speed = lerpf(0.6, 1.0, power) * float(T.v.throw_speed)
 		# It leaves from his right hand but flies the line he aimed along, so a corner beside him
 		# never catches what he could see past.
 		var from: Vector2 = game.player.pos2
@@ -470,7 +534,7 @@ func _fly(delta: float) -> void:
 		_aside = Vector2.ZERO
 	_head = Vector3(next.x + _aside.x, maxf(_head.y + _rise * delta, game.level.top_at(next) + 0.06), next.y + _aside.y)
 	var left := flat.length() - step
-	if left < 0.02 or _flying > 0.8:
+	if left < 0.02 or _flying > 1.3:
 		_head = Vector3(goal.x, goal.y, goal.z) if left < 0.02 else _head
 		if what.is_empty():
 			# Something may have walked in under it.
@@ -488,7 +552,7 @@ func _fly(delta: float) -> void:
 
 # Into a wall: a clang, a shower of sparks, and it drops at the foot of it.
 func _stop(at: Vector3, dir: Vector3) -> void:
-	var hard := clampf(_speed / 34.0, 0.4, 1.0)
+	var hard := clampf(_speed / float(T.v.throw_speed), 0.4, 1.0)
 	arm().land(at - dir * 0.08, -dir * 3.5 * hard + Vector3.UP * 1.0)
 	game.sfx.play("clank", 0.0, 1.15)
 	game.fx.spray(at, -dir, Color(1.0, 0.75, 0.4), int(20 * hard), 9.0, 1.0, 0.3)
@@ -580,7 +644,7 @@ func _bite() -> void:
 		var e: Node = what.e
 		var dir: Vector2 = (e.pos2 - game.player.pos2).normalized()
 		e.stagger = maxf(e.stagger, 0.5)
-		_foe_v = dir * _speed * 0.25 / weight(e)
+		_foe_v = dir * _speed * 0.35 / weight(e)
 		game.camera_kick(dir * 0.2, 0.15 + 0.1 * power)
 		if e.type != "barrel":
 			game.zap(e, e.pos2)
@@ -735,14 +799,14 @@ func winch(delta: float) -> Vector2:
 	if zip and did.length() < v.length() * 0.5:
 		v = did
 	_was_at = p.pos2
-	var top := 20.0 if light else float(T.v.zip_speed) * 1.15
+	var top := float(T.v.haul_speed) if light else float(T.v.zip_speed) * 1.15
 	var come: Vector2 = ((bends[-1] if bends.size() else p.pos2) - mark).normalized()
 	var mine := length
 	rest = minf(rest, length + 0.1)
 	var n := maxi(1, ceili(delta * 240.0))
 	var h := delta / n
 	for k in n:
-		turns = move_toward(turns, top, top / 0.1 * h)
+		turns = move_toward(turns, top, top / 0.22 * h)
 		rest = maxf(0.3, maxf(rest - turns * h, mine - MOST / STIFF))
 		var closing := v.dot(dir) + _foe_v.dot(come)
 		var force := clampf(STIFF * (mine - rest) - DAMP * closing + DAMP * turns, 0.0, MOST) if mine > rest else 0.0
@@ -792,7 +856,7 @@ func winch(delta: float) -> Vector2:
 		return v
 	if p.pos2.distance_to(mark) < (0.9 if what.kind == "ring" else 0.75 + foe.radius):
 		_arrive(dir, v, foe)
-		return p.hop_dir * float(T.v.zip_speed) * 0.55
+		return p.hop_dir * float(T.v.zip_speed) * 0.7
 	return v
 
 # Let go at the top and carry on over the edge, or boots first into whoever was on the other end.
@@ -825,7 +889,7 @@ func _sling() -> void:
 	p.reel_spent = true
 	if v.length() > 5.0:
 		p.hop = 0.26
-		p.hop_dir = v.normalized() * clampf(v.length() / (float(T.v.zip_speed) * 0.55), 0.6, 1.7)
+		p.hop_dir = v.normalized() * clampf(v.length() / (float(T.v.zip_speed) * 0.7), 0.6, 1.7)
 		game.sfx.play("dash", -6.0, 0.9)
 
 # Dragged along on the end of the line, off its feet. Walls hurt it, and so does whoever it meets.

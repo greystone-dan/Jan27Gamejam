@@ -486,6 +486,15 @@ func _paint_sling(font: Font, p: Node) -> void:
 	var cam: Camera3D = game.camera
 	if h.spot.distance_to(p.pos2) > 0.2:
 		var dir: Vector2 = (h.spot - p.pos2).normalized()
+		# The way it will fly, as dashes along the floor.
+		var end: Vector2 = h.caught_by_spot.get("p", h.spot)
+		var far: float = end.distance_to(p.pos2)
+		var at_ := 0.9
+		while at_ < far - 0.3:
+			var a_: Vector2 = p.pos2 + (end - p.pos2) / far * at_
+			var b_: Vector2 = p.pos2 + (end - p.pos2) / far * minf(at_ + 0.35, far - 0.3)
+			draw.draw_line(cam.unproject_position(Vector3(a_.x, 0.06, a_.y)), cam.unproject_position(Vector3(b_.x, 0.06, b_.y)), Color(tone, 0.8), 5.0, true)
+			at_ += 0.6
 		var side := Vector2(-dir.y, dir.x)
 		var arc := PackedVector2Array()
 		for i in 25:
@@ -503,9 +512,11 @@ func _paint_sling(font: Font, p: Node) -> void:
 		elif short_of_it:
 			_label(font, h.spot, 0.1, "ALL THE CABLE", tone)
 	if not game.using_pad and not game.touch.active:
-		draw.draw_line(game.pull_from, game.pull_from - game.pulled, Color(1, 1, 1, 0.55), 3.0, true)
-		draw.draw_circle(game.pull_from, 5.0, Color(1, 1, 1, 0.55))
-		draw.draw_circle(game.pull_from - game.pulled, 12.0, tone)
+		# The band runs from him, whatever corner the mouse was in.
+		var him: Vector2 = cam.unproject_position(p.position + Vector3.UP * 0.9)
+		var grip: Vector2 = him - game.pulled.limit_length(game.FULL_PULL) * 0.5
+		draw.draw_line(him, grip, Color(1, 1, 1, 0.45), 3.0, true)
+		draw.draw_circle(grip, 12.0, tone)
 
 # How much cord is left, and how many corners it is caught on.
 func _paint_cord(font: Font) -> void:

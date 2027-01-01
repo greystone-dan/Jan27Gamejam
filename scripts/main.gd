@@ -87,7 +87,13 @@ var bare: Node3D
 var fill_light: DirectionalLight3D
 var stick_was := Vector2.ZERO
 # The slingshot: where the mouse was when you took hold, and how far you have pulled since.
-const FULL_PULL := 260.0
+var FULL_PULL: float:
+	get:
+		return float(T.v.throw_pull)
+var pull_age := 0
+var pressed_at := Vector2.ZERO
+var far_kept := 7.0
+var aim_pressed := Vector2.ZERO
 var pull_from := Vector2.ZERO
 var pulled := Vector2.ZERO
 var pulling_back := false
@@ -763,25 +769,44 @@ func _read_input() -> Dictionary:
 	var throwing: bool = _cable_down() and not (leaning and Input.is_physical_key_pressed(KEY_E))
 	var pull := Vector2.ZERO
 	var mouse_at := get_viewport().get_mouse_position()
+	var by_mouse: bool = not using_pad and not touch.active
+	var can_put: bool = by_mouse and get_window().has_focus() and not OS.has_feature("web")
 	if throwing and not pulling_back:
+		pull_age = 0
+		pressed_at = mouse_at
+		far_kept = far
+		aim_pressed = aim
+		if can_put and hook.state in ["off", "out"]:
+			# Start from the middle, so there is room to pull every way.
+			get_viewport().warp_mouse(get_viewport().get_visible_rect().size / 2.0)
+	pull_age += 1
+	if throwing and pull_age < 4:
 		pull_from = mouse_at
 	if throwing and hook.state == "ready":
 		if using_pad:
 			pulled = Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)) * FULL_PULL
 		else:
-			pulled = touch.pulled if touch.active else pull_from - mouse_at
+			pulled = touch.pulled * FULL_PULL / 260.0 if touch.active else pull_from - mouse_at
 		if pulled.length() > Hook.SIDE * (2.5 if using_pad else 1.0):
-			pull = pulled.rotated(-_turn()) / FULL_PULL * hook.reach_now()
+			# The floor is seen at a slant. Allow for it, so the throw goes exactly opposite your pull.
+			var flat := pulled / Vector2(1.0, sin(deg_to_rad(float(T.v.cam_tilt)))) if not using_pad else pulled
+			pull = flat.rotated(-_turn()) / FULL_PULL * hook.reach_now()
 			aim = pull.normalized()
 			far = minf(pull.length(), hook.reach_now())
 			aim_kept = Vector2.ZERO if using_pad or touch.active else aim
 			aim_moved = -30.0
 		elif aim_kept == Vector2.ZERO and not using_pad and not touch.active:
-			aim_kept = aim
+			aim_kept = aim_pressed
 			aim_moved = 0.0
+		if pull == Vector2.ZERO and by_mouse:
+			aim = aim_kept
+			far = far_kept
 	elif pulling_back and not throwing and aim_kept != Vector2.ZERO:
 		# The mouse is behind you after a pull. Put it where the loop is going.
-		if hook.power > 0.06 and get_window().has_focus() and not OS.has_feature("web"):
+		if can_put and hook.state == "ready" and hook.power <= 0.06:
+			far = far_kept
+			get_viewport().warp_mouse(pressed_at)
+		elif can_put and hook.state == "ready":
 			get_viewport().warp_mouse(camera.unproject_position(Vector3(hook.spot.x, Player.GUN_Y, hook.spot.y)))
 	if not pulling_back or hook.state != "ready":
 		if aim_kept != Vector2.ZERO:
@@ -1191,6 +1216,10 @@ func _camera(delta: float, real: float) -> void:
 			lead = ((get_viewport().get_mouse_position() - size / 2 - Vector2(hud.PANEL_WIDTH / 2, 0)) / (size.y / 2)).limit_length(1.0) * float(T.v.cam_lead)
 	if not (using_pad or touch.active or bot.is_valid()):
 		lead = lead.rotated(-_turn())
+	# While you pull back, look where the throw is going, not where the mouse went.
+	var throwing: bool = hook.state == "ready" and hook.power > 0.06 or hook.state == "out"
+	if hook.state == "ready" and not throwing and not using_pad and not touch.active:
+		lead = look - player.pos2
 	if mode == "view":
 		lead = Vector2.ZERO
 	# Aiming looks further down the barrel and closes in a little.
@@ -1199,6 +1228,8 @@ func _camera(delta: float, real: float) -> void:
 	lead = (lead * float(T.v.cam_zoom)).limit_length(3.4 * float(T.v.cam_zoom))
 	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom)
 	camera.h_offset = lerpf(camera.h_offset, -3.4 * float(T.v.cam_zoom) if hud.panel.visible else 0.0, minf(1.0, real * 8.0))
+	if throwing:
+		lead = ((hook.spot - player.pos2) * 0.45).limit_length(4.6 * float(T.v.cam_zoom))
 	look = look.lerp(player.pos2 + lead, minf(1.0, delta * float(T.v.cam_follow)))
 	var amount := trauma * trauma * float(T.v.shake)
 	var jitter := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * amount * 0.55

@@ -331,7 +331,7 @@ func control(delta: float, input: Dictionary) -> void:
 		if dash_time <= 0.0:
 			vel = dash_dir * float(T.v.move_speed)
 	elif hop > 0.0:
-		vel = hop_dir * float(T.v.zip_speed) * 0.55
+		vel = hop_dir * float(T.v.zip_speed) * 0.7
 	elif reeling:
 		# A heavy thing on the line comes to you; otherwise you go to the line.
 		var pulled: Vector2 = line.winch(delta)
@@ -348,7 +348,7 @@ func control(delta: float, input: Dictionary) -> void:
 	elif cover >= 0:
 		_move_in_cover(delta, move)
 	else:
-		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming and not air else 1.0)) * game.cord.pace() * (float(T.v.brace_pace) if cable.braced else 1.0) * (float(T.v.carry_pace) if line.state == "held" else 1.0)
+		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming and not air else 1.0)) * game.cord.pace() * (float(T.v.brace_pace) if cable.braced else 1.0) * (float(T.v.carry_pace) if line.state == "held" else (0.55 if line.state == "ready" and line.power > 0.06 else 1.0))
 		if club.striking() and not air:
 			pace *= 0.15
 		if air:
