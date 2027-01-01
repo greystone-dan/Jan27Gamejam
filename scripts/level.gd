@@ -49,7 +49,7 @@ func _ready() -> void:
 		["wood", Vector2(0, 9.5), Vector2(2.72, 0.5)], ["metal", Vector2(-12.5, 8.5), Vector2(0.7, 3.0)],
 		["concrete", Vector2(14, -8), Vector2(0.7, 2.5)],
 		["pillar", Vector2(-2.6, 6.6), Vector2(0.9, 0.9)], ["pillar", Vector2(8.6, -5.2), Vector2(0.9, 0.9)], ["pillar", Vector2(-8.6, -3.6), Vector2(0.9, 0.9)],
-		["glass", Vector2(8.3, 1.2), Vector2(0.14, 3.0)], ["glass", Vector2(-3.2, -9.2), Vector2(3.0, 0.14)],
+		["glass", Vector2(8.3, 1.2), Vector2(0.14, 3.0)], ["glass", Vector2(3.4, -10.2), Vector2(3.0, 0.14)],
 		["glass", Vector2(-7.8, 2.2), Vector2(3.0, 0.14)]]:
 		add_cover(c[0], c[1], c[2])
 

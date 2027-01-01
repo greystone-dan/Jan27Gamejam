@@ -939,7 +939,7 @@ func enemy_shot(from: Vector2, dir: Vector2, skip: Array = []) -> void:
 	var n := B.node(world, tracer_mesh, bolt_mat, Vector3(from.x, Player.GUN_Y, from.y))
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.rotation.y = atan2(-dir.x, -dir.y)
-	n.scale = Vector3(1.6, 1.6, 1.3)
+	n.scale = Vector3(0.7, 0.7, 1.0)
 	bolts.append({"skip": skip, "n": n, "p": from, "d": dir, "s": float(T.v.enemy_bullet), "dmg": 8.0, "full": 8.0, "gone": 0.0, "life": 2.0})
 	fx.muzzle(n.position, Vector3(dir.x, 0, dir.y), false, Color(1.0, 0.25, 0.15))
 	fx.light(n.position, Color(1.0, 0.3, 0.2), 2.5, 5.0, 0.08)

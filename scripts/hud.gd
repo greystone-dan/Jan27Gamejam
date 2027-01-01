@@ -364,7 +364,7 @@ func say(text: String, seconds := 2.0) -> void:
 	banner_time = seconds
 
 func _process(delta: float) -> void:
-	hurt = maxf(0.0, hurt - delta * 2.2)
+	hurt = maxf(0.0, hurt - delta * 3.5)
 	hit_mark -= delta
 	kill_mark -= delta
 	banner_time -= delta

@@ -19,7 +19,7 @@ void fragment() {
 		texture(screen_tex, uv - vec2(split, 0.0)).b);
 	float d = distance(SCREEN_UV, vec2(0.5));
 	col *= 1.0 - smoothstep(0.3, 0.82, d) * edges;
-	float edge = smoothstep(0.25, 0.75, d);
-	col = mix(col, vec3(0.75, 0.05, 0.03), edge * clamp(hurt * 0.55 + low * (0.35 + 0.15 * sin(TIME * 6.0)), 0.0, 1.0));
+	float edge = smoothstep(0.4, 0.8, d);
+	col = mix(col, vec3(0.75, 0.05, 0.03), edge * clamp(hurt * 0.3 + low * (0.25 + 0.15 * sin(TIME * 6.0)), 0.0, 1.0));
 	COLOR = vec4(col, 1.0);
 }
