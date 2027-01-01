@@ -73,3 +73,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Melee system, at Daniel's ask: hold and drag for four directional heavies, hold still for a thrust, F to block and parry, dodge animations on Shift with a counter, and a pause branches the click string.
 - Robots that cross the cable trip over it: they pitch onto their faces, lie there a second or so, then get up. A loose cable works too; a tight or live one also hurts them.
 - The cable sits properly on the map: it drapes over cover he jumps, bends round poles and pulley stands, lies on plates and sockets, and no longer cuts through crates.
+- The club is electrified: current runs round the loop with neon glow, sparks, arcs and motion blur. Four Tab panel pages of sliders and six ready-made looks to play with. Looks only, no extra damage.
