@@ -38,7 +38,7 @@ var hand := Vector3.ZERO
 # Where the fist has pointed lately, newest first, as [clock, direction]. The fold runs LAG seconds late.
 var _led: Array = []
 var _now := 0.0
-const LAG := 0.055
+const LAG := 0.035
 var _strands: MultiMesh
 var _hand_was := Vector3.ZERO
 var _bands: Array[Node3D] = []
@@ -247,8 +247,8 @@ func follow(delta: float, body: Node3D) -> void:
 		var trail := _late(far * far * LAG)
 		# It drags behind, but never so far that it bows into a hoop.
 		var off := trail.angle_to(dir)
-		if off > 0.9 * far and off < 3.1:
-			trail = dir.slerp(trail, 0.9 * far / off)
+		if off > 0.4 * far and off < 3.1:
+			trail = dir.slerp(trail, 0.4 * far / off)
 		var at := _place(i, trail)
 		# It lies on whatever it comes down on.
 		at.y = maxf(at.y, game.level.top_at(Vector2(at.x, at.z)) + float(T.v.cord_thick))
@@ -288,12 +288,6 @@ func _hit() -> void:
 		if ev.kind == "ram":
 			if e.pos2.distance_to(mine) < e.radius + 0.75:
 				_club(e, ((e.pos2 - mine).normalized() * 0.5 + face).normalized(), Vector3(e.pos2.x, 1.0, e.pos2.y))
-			continue
-		# A punch with the gun arm: only what is right in front of you.
-		if ev.kind == "jab":
-			if e.pos2.distance_to(mine) < e.radius + 1.1 and absf(face.angle_to(e.pos2 - mine)) < 0.6 and not game.level._tall_between(mine, e.pos2, -1):
-				var front: Vector2 = e.pos2 - (e.pos2 - mine).normalized() * e.radius
-				_club(e, face, Vector3(front.x, 1.1, front.y))
 			continue
 		for i in range(5, N - 5):
 			if v[i].length() < 3.0 or p[i].y > e.height + 1.7:
@@ -355,14 +349,16 @@ func _club(e: Node, way: Vector2, at: Vector3) -> void:
 	game.sfx.play("clank", 0.0, 0.6, 0.1)
 	game.sfx.play("boom", -14.0, 2.0, 0.1)
 	game.camera_kick(way * 0.3, 0.3)
-	game._freeze(95 if heavy else 65)
-	if live() and ev.kind != "jab":
+	# A light cut only catches on the first thing it meets, so mashing stays quick.
+	if heavy or struck.size() == 1:
+		game._freeze(95 if heavy else 40)
+	if live():
 		game.arc_from(e, _hurt() * 0.5)
 
 # ---------------- looks ----------------
 
 func _remember(_delta: float) -> void:
-	if ev.get("hit", false) and ev.kind != "jab" and v[N / 2].length() > 7.0:
+	if ev.get("hit", false) and v[N / 2].length() > 7.0:
 		# A few spots a frame, so a fast swing still draws a smooth curve. Only the outer end leaves a streak.
 		for k in range(3, -1, -1):
 			var dir := _late(LAG + _delta * k / 4.0)

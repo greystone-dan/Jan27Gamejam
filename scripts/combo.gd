@@ -14,6 +14,8 @@ extends RefCounted
 #   hand (grip, measured from the right shoulder)   elbow (which way it bends)
 #   club (Vector2: turn, height angle)   gun (Vector2: same)   gunarm (Vector2: swing, out)
 #   spin (whole body)   adv (ground covered)   lift (height off the floor)
+#   bow (back rounded out)   rise (spine stretched, or squashed below 0)
+#   shoulder_r, shoulder_l (how far each shoulder is moved from its socket)
 #
 # The keys are joined by one smooth curve per value, so the body only stops where it changes
 # direction. The hips and feet run a little ahead and the club a little behind, so each blow
@@ -21,50 +23,60 @@ extends RefCounted
 # (only while standing still, or the legs will slide).
 # How far ahead (+) or behind (-) each value is read, in seconds.
 const LEAD := {"hip": 0.032, "hip_turn": 0.04, "footR": 0.028, "footL": 0.028, "adv": 0.028,
-	"chest_turn": 0.014, "lean": 0.01, "roll": 0.01, "club": -0.022, "gunarm": -0.03, "gun": -0.03, "nod": -0.04}
+	"shoulder_r": 0.016, "shoulder_l": 0.016, "bow": -0.01, "rise": -0.01, "chest_turn": 0.014, "lean": 0.01, "roll": 0.01, "club": -0.022, "gunarm": -0.03, "gun": -0.03, "nod": -0.04}
 const GUARD := {
 	"hip": Vector3(0.0, 0.69, 0.0), "hip_turn": 0.15, "chest_turn": 0.2, "lean": 0.08, "roll": 0.0, "nod": 0.0,
 	"footR": Vector3(0.23, 0.0, -0.02), "footL": Vector3(0.22, 0.0, 0.24),
 	"hand": Vector3(0.18, -0.52, 0.38), "elbow": Vector3(0.9, -0.5, -0.7), "club": Vector2(0.45, 0.35),
-	"gun": Vector2(-0.05, 0.0), "gunarm": Vector2(-0.15, 0.08), "spin": 0.0, "adv": 0.0, "lift": 0.0}
+	"gun": Vector2(-0.05, 0.0), "gunarm": Vector2(-0.15, 0.08), "spin": 0.0, "adv": 0.0, "lift": 0.0,
+	"bow": 0.0, "rise": 0.0, "shoulder_r": Vector3.ZERO, "shoulder_l": Vector3.ZERO}
+
+# How much further than written the body goes. 1.0 plays the keys as they are.
+const BIG := 1.0
 
 # key: [seconds, easing into it, what changes]. "in" speeds up (blows), "out" settles, "io" both.
 # next: what a light or heavy press leads to once past `cancel`.
 static var MOVES := {
-	"l1": {"name": "Swat", "kind": "cut", "dmg": 16.0, "shove": 4.0, "hit": [0.09, 0.23], "cancel": 0.22, "end": 0.54,
+	# The hits you get by mashing: quick sword cuts on the 45, one way then the other.
+	"l1": {"name": "Slash from the right", "kind": "cut", "dmg": 18.0, "shove": 4.0, "hit": [0.08, 0.21], "cancel": 0.19, "end": 0.48,
 		"next": {"l": "l2", "h": "ram"}, "keys": [
-		[0.07, "out", {"hip": Vector3(0.07, 0.64, -0.05), "hip_turn": 0.45, "chest_turn": 0.88, "lean": 0.06, "roll": 0.08, "footL": Vector3(0.22, 0.07, 0.3),
-			"hand": Vector3(0.42, -0.1, -0.22), "elbow": Vector3(1.0, -0.2, -0.4), "club": Vector2(2.05, 0.3), "gunarm": Vector2(-1.5, -0.15), "gun": Vector2(0.45, 0.1)}],
-		[0.14, "lin", {"hip": Vector3(-0.01, 0.6, 0.15), "hip_turn": -0.1, "chest_turn": -0.1, "lean": 0.24, "roll": -0.04, "adv": 0.16, "footL": Vector3(0.24, 0.0, 0.46), "nod": -0.2,
-			"hand": Vector3(0.18, -0.24, 0.66), "elbow": Vector3(0.8, -0.6, -0.4), "club": Vector2(0.1, -0.08), "gunarm": Vector2(0.1, 0.85), "gun": Vector2(-1.4, 0.0)}],
-		[0.25, "out", {"hip": Vector3(-0.07, 0.6, 0.2), "hip_turn": -0.5, "chest_turn": -1.05, "roll": -0.13, "adv": 0.2, "nod": 0.0,
-			"hand": Vector3(-0.44, -0.26, 0.28), "elbow": Vector3(0.4, -0.8, 0.3), "club": Vector2(-2.05, 0.0), "gunarm": Vector2(1.25, 0.65), "gun": Vector2(-2.5, 0.2)}]]},
+		[0.07, "out", {"hip": Vector3(0.06, 0.66, -0.03), "hip_turn": 0.35, "chest_turn": 0.65, "lean": -0.02, "roll": 0.14, "footL": Vector3(0.24, 0.06, 0.36),
+			"hand": Vector3(0.42, 0.30, 0.12), "elbow": Vector3(1.0, -0.1, -0.5), "club": Vector2(1.35, 1.25), "gunarm": Vector2(-0.45, 0.3), "gun": Vector2(-0.05, 0.05)}],
+		[0.13, "lin", {"hip": Vector3(0.0, 0.62, 0.13), "hip_turn": 0.0, "chest_turn": 0.0, "lean": 0.18, "roll": 0.0, "adv": 0.14, "footL": Vector3(0.24, 0.0, 0.48),
+			"hand": Vector3(0.14, -0.14, 0.68), "elbow": Vector3(0.8, -0.6, -0.4), "club": Vector2(0.0, 0.25), "gunarm": Vector2(-0.15, 0.35), "gun": Vector2(-0.3, 0.0)}],
+		[0.2, "lin", {"hip": Vector3(-0.05, 0.6, 0.16), "hip_turn": -0.38, "chest_turn": -0.72, "lean": 0.28, "roll": -0.14, "adv": 0.15,
+			"hand": Vector3(-0.36, -0.46, 0.38), "elbow": Vector3(0.4, -0.9, 0.2), "club": Vector2(-1.35, -0.46), "gunarm": Vector2(0.3, 0.4), "gun": Vector2(-0.55, -0.1)}],
+		[0.3, "out", {"chest_turn": -0.82, "lean": 0.24, "hand": Vector3(-0.44, -0.50, 0.24), "club": Vector2(-1.55, -0.52)}]]},
 
-	"l2": {"name": "Backswat", "kind": "cut", "dmg": 16.0, "shove": 4.0, "hit": [0.08, 0.22], "cancel": 0.22, "end": 0.54,
+	"l2": {"name": "Slash from the left", "kind": "cut", "dmg": 18.0, "shove": 4.0, "hit": [0.08, 0.21], "cancel": 0.19, "end": 0.48,
 		"next": {"l": "l3", "h": "whirl"}, "keys": [
-		[0.06, "out", {"hip": Vector3(-0.08, 0.62, 0.02), "hip_turn": -0.62, "chest_turn": -1.12, "lean": 0.1, "roll": -0.08, "footR": Vector3(0.24, 0.08, 0.2),
-			"hand": Vector3(-0.5, -0.08, 0.12), "elbow": Vector3(0.2, -1.0, 0.4), "club": Vector2(-2.5, 0.3), "gunarm": Vector2(1.0, 0.8), "gun": Vector2(-2.3, 0.25)}],
-		[0.13, "lin", {"hip": Vector3(0.0, 0.59, 0.18), "hip_turn": 0.0, "chest_turn": -0.1, "lean": 0.26, "roll": 0.04, "adv": 0.16, "footR": Vector3(0.28, 0.0, 0.46), "nod": -0.2,
-			"hand": Vector3(0.08, -0.18, 0.68), "elbow": Vector3(0.6, -0.8, -0.3), "club": Vector2(-0.2, 0.0), "gunarm": Vector2(-1.45, 0.25), "gun": Vector2(-0.3, 0.05)}],
-		[0.24, "out", {"hip": Vector3(0.08, 0.6, 0.2), "hip_turn": 0.5, "chest_turn": 1.0, "roll": 0.13, "adv": 0.2, "nod": 0.0,
-			"hand": Vector3(0.6, -0.12, 0.12), "elbow": Vector3(0.9, -0.5, -0.7), "club": Vector2(1.9, 0.12), "gunarm": Vector2(-0.35, 1.35), "gun": Vector2(-1.65, 0.15)}]]},
+		[0.07, "out", {"hip": Vector3(-0.06, 0.66, -0.03), "hip_turn": -0.35, "chest_turn": -0.65, "lean": -0.02, "roll": -0.14, "footR": Vector3(0.28, 0.06, 0.36),
+			"hand": Vector3(-0.42, 0.28, 0.30), "elbow": Vector3(0.2, -1.0, 0.3), "club": Vector2(-1.35, 1.25), "gunarm": Vector2(-0.45, 0.3), "gun": Vector2(-0.05, 0.05)}],
+		[0.13, "lin", {"hip": Vector3(0.0, 0.62, 0.13), "hip_turn": 0.0, "chest_turn": 0.0, "lean": 0.18, "roll": 0.0, "adv": 0.14, "footR": Vector3(0.28, 0.0, 0.48),
+			"hand": Vector3(0.08, -0.12, 0.70), "elbow": Vector3(0.6, -0.8, -0.3), "club": Vector2(0.0, 0.25), "gunarm": Vector2(-0.15, 0.35), "gun": Vector2(-0.3, 0.0)}],
+		[0.2, "lin", {"hip": Vector3(0.05, 0.6, 0.16), "hip_turn": 0.38, "chest_turn": 0.72, "lean": 0.28, "roll": 0.14, "adv": 0.15,
+			"hand": Vector3(0.56, -0.44, 0.24), "elbow": Vector3(0.9, -0.5, -0.7), "club": Vector2(1.35, -0.46), "gunarm": Vector2(0.3, 0.4), "gun": Vector2(-0.55, -0.1)}],
+		[0.3, "out", {"chest_turn": 0.82, "lean": 0.24, "hand": Vector3(0.62, -0.48, 0.10), "club": Vector2(1.55, -0.52)}]]},
 
-	"l3": {"name": "Gun jab", "kind": "jab", "dmg": 18.0, "shove": 7.0, "hit": [0.12, 0.23], "cancel": 0.25, "end": 0.56,
+	"l3": {"name": "Slash from the right", "kind": "cut", "dmg": 20.0, "shove": 4.0, "hit": [0.08, 0.21], "cancel": 0.19, "end": 0.48,
 		"next": {"l": "l4", "h": "upper"}, "keys": [
-		[0.08, "out", {"hip": Vector3(0.04, 0.63, -0.08), "hip_turn": -0.3, "chest_turn": -0.8, "lean": 0.08, "roll": -0.1, "footL": Vector3(0.22, 0.08, 0.28),
-			"hand": Vector3(0.38, -0.24, 0.42), "elbow": Vector3(0.9, -0.5, -0.5), "club": Vector2(0.8, 0.15), "gunarm": Vector2(1.35, 0.4), "gun": Vector2(0.0, -0.05)}],
-		[0.15, "lin", {"hip": Vector3(-0.02, 0.57, 0.27), "hip_turn": 0.45, "chest_turn": 0.95, "lean": 0.36, "roll": 0.06, "adv": 0.22, "footL": Vector3(0.22, 0.0, 0.6), "nod": -0.15,
-			"hand": Vector3(0.42, -0.36, -0.24), "elbow": Vector3(1.0, -0.2, -0.4), "club": Vector2(2.45, -0.12), "gunarm": Vector2(-1.9, 0.12), "gun": Vector2(0.0, 0.04)}],
-		[0.23, "out", {"hip": Vector3(-0.03, 0.56, 0.3), "hip_turn": 0.52, "chest_turn": 1.08, "lean": 0.38, "adv": 0.24, "gunarm": Vector2(-2.08, 0.08), "gun": Vector2(0.05, 0.1)}],
-		[0.36, "io", {"chest_turn": 0.5, "hip_turn": 0.2, "lean": 0.18, "nod": 0.0, "gunarm": Vector2(-0.55, 0.35), "gun": Vector2(-0.25, 0.05), "club": Vector2(1.6, 0.25)}]]},
+		[0.07, "out", {"hip": Vector3(0.06, 0.66, -0.03), "hip_turn": 0.35, "chest_turn": 0.65, "lean": -0.02, "roll": 0.14, "footL": Vector3(0.24, 0.06, 0.42),
+			"hand": Vector3(0.42, 0.30, 0.12), "elbow": Vector3(1.0, -0.1, -0.5), "club": Vector2(1.35, 1.25), "gunarm": Vector2(-0.45, 0.3), "gun": Vector2(-0.05, 0.05)}],
+		[0.13, "lin", {"hip": Vector3(0.0, 0.62, 0.18), "hip_turn": 0.0, "chest_turn": 0.0, "lean": 0.18, "roll": 0.0, "adv": 0.20, "footL": Vector3(0.24, 0.0, 0.54),
+			"hand": Vector3(0.14, -0.14, 0.68), "elbow": Vector3(0.8, -0.6, -0.4), "club": Vector2(0.0, 0.25), "gunarm": Vector2(-0.15, 0.35), "gun": Vector2(-0.3, 0.0)}],
+		[0.2, "lin", {"hip": Vector3(-0.05, 0.6, 0.22), "hip_turn": -0.38, "chest_turn": -0.72, "lean": 0.28, "roll": -0.14, "adv": 0.21,
+			"hand": Vector3(-0.36, -0.46, 0.38), "elbow": Vector3(0.4, -0.9, 0.2), "club": Vector2(-1.35, -0.46), "gunarm": Vector2(0.3, 0.4), "gun": Vector2(-0.55, -0.1)}],
+		[0.3, "out", {"chest_turn": -0.82, "lean": 0.24, "hand": Vector3(-0.44, -0.50, 0.24), "club": Vector2(-1.55, -0.52)}]]},
 
-	"l4": {"name": "Chop", "kind": "cut", "dmg": 24.0, "shove": 6.0, "hit": [0.12, 0.24], "cancel": 0.28, "end": 0.62,
+	"l4": {"name": "Slash from the left", "kind": "cut", "dmg": 20.0, "shove": 4.0, "hit": [0.08, 0.21], "cancel": 0.19, "end": 0.48,
 		"next": {"l": "l1", "h": "smash"}, "keys": [
-		[0.09, "out", {"hip": Vector3(0.0, 0.73, 0.04), "hip_turn": 0.1, "chest_turn": 0.25, "lean": -0.26, "roll": 0.0, "footR": Vector3(0.3, 0.08, 0.08), "nod": 0.15,
-			"hand": Vector3(0.16, 0.44, 0.02), "elbow": Vector3(1.0, 0.0, -0.2), "club": Vector2(0.2, 2.2), "gunarm": Vector2(-2.5, 0.35), "gun": Vector2(-0.2, 1.1)}],
-		[0.18, "lin", {"hip": Vector3(0.0, 0.52, 0.28), "chest_turn": -0.15, "hip_turn": -0.1, "lean": 0.56, "adv": 0.2, "footR": Vector3(0.32, 0.0, 0.24), "footL": Vector3(0.26, 0.0, 0.52), "nod": -0.3,
-			"hand": Vector3(0.08, -0.4, 0.58), "elbow": Vector3(0.8, -0.4, -0.5), "club": Vector2(0.0, -0.45), "gunarm": Vector2(0.9, 0.8), "gun": Vector2(-2.2, -0.3)}],
-		[0.28, "out", {"hip": Vector3(0.0, 0.49, 0.3), "lean": 0.64, "gunarm": Vector2(1.25, 0.85), "gun": Vector2(-2.45, -0.15)}]]},
+		[0.07, "out", {"hip": Vector3(-0.06, 0.66, -0.03), "hip_turn": -0.35, "chest_turn": -0.65, "lean": -0.02, "roll": -0.14, "footR": Vector3(0.28, 0.06, 0.42),
+			"hand": Vector3(-0.42, 0.28, 0.30), "elbow": Vector3(0.2, -1.0, 0.3), "club": Vector2(-1.35, 1.25), "gunarm": Vector2(-0.45, 0.3), "gun": Vector2(-0.05, 0.05)}],
+		[0.13, "lin", {"hip": Vector3(0.0, 0.62, 0.18), "hip_turn": 0.0, "chest_turn": 0.0, "lean": 0.18, "roll": 0.0, "adv": 0.20, "footR": Vector3(0.28, 0.0, 0.54),
+			"hand": Vector3(0.08, -0.12, 0.70), "elbow": Vector3(0.6, -0.8, -0.3), "club": Vector2(0.0, 0.25), "gunarm": Vector2(-0.15, 0.35), "gun": Vector2(-0.3, 0.0)}],
+		[0.2, "lin", {"hip": Vector3(0.05, 0.6, 0.22), "hip_turn": 0.38, "chest_turn": 0.72, "lean": 0.28, "roll": 0.14, "adv": 0.21,
+			"hand": Vector3(0.56, -0.44, 0.24), "elbow": Vector3(0.9, -0.5, -0.7), "club": Vector2(1.35, -0.46), "gunarm": Vector2(0.3, 0.4), "gun": Vector2(-0.55, -0.1)}],
+		[0.3, "out", {"chest_turn": 0.82, "lean": 0.24, "hand": Vector3(0.62, -0.48, 0.10), "club": Vector2(1.55, -0.52)}]]},
 
 	"upper": {"name": "Rising uppercut", "kind": "launch", "dmg": 30.0, "shove": 4.0, "hit": [0.22, 0.4], "cancel": 0.46, "end": 0.98,
 		"next": {"l": "l1", "h": "smash"}, "keys": [
@@ -276,13 +288,17 @@ func _start(to: String, ev: Dictionary) -> void:
 	_slammed = false
 	_keys = [[0.0, "lin", from]]
 	var last := from
+	var written := {}
 	for k in MOVES[to].keys:
 		var next := last.duplicate()
 		next.merge(k[2], true)
+		written.merge(k[2], true)
 		if to == "dive" and next.lift > 0.0:
 			next.lift = maxf(next.lift, lifted)
-		_keys.append([k[0], k[1], next])
+		var strikes: bool = MOVES[to].has("hit") and k[0] >= float(MOVES[to].hit[0])
+		_keys.append([k[0], k[1], _bigger(next, written, strikes)])
 		last = next
+	last = _keys[-1][2]
 	# And back on guard, wherever that has left it.
 	var home := GUARD.duplicate()
 	var far := Vector3(0, 0, last.adv)
@@ -295,6 +311,39 @@ func _start(to: String, ev: Dictionary) -> void:
 	_curve(MOVES[to], speed)
 	_now = from.duplicate()
 	ev.started = to
+
+# Push a written pose further: more twist, lean and drop, a wider stance, and the spine and
+# shoulders loading before the blow and folding into it. Only what the move itself wrote is
+# stretched, never what was carried in from the move before.
+func _bigger(pose: Dictionary, written: Dictionary, strikes: bool) -> Dictionary:
+	var out := pose.duplicate()
+	var far := 1.0 + 0.22 * BIG
+	if written.has("chest_turn"):
+		out.chest_turn = clampf(GUARD.chest_turn + (pose.chest_turn - GUARD.chest_turn) * (1.0 + 0.28 * BIG), -1.55, 1.55)
+	if written.has("hip_turn"):
+		out.hip_turn = clampf(GUARD.hip_turn + (pose.hip_turn - GUARD.hip_turn) * far, -0.95, 0.95)
+	if written.has("lean"):
+		out.lean = clampf(GUARD.lean + (pose.lean - GUARD.lean) * (1.0 + 0.4 * BIG), -0.65, 1.0)
+	if written.has("roll"):
+		out.roll = pose.roll * (1.0 + 1.0 * BIG)
+	if written.has("hip"):
+		var hip: Vector3 = pose.hip
+		var drop: float = (hip.y - GUARD.hip.y) * (1.0 + 0.4 * BIG) - (0.05 * BIG if strikes else 0.0)
+		out.hip = Vector3(hip.x * (1.0 + 0.6 * BIG), maxf(0.34, GUARD.hip.y + drop), hip.z * far)
+	for name in ["footR", "footL"]:
+		if written.has(name):
+			var foot: Vector3 = pose[name]
+			out[name] = Vector3(GUARD[name].x + (foot.x - GUARD[name].x) * (1.0 + 0.5 * BIG) + 0.03 * BIG, foot.y * (1.0 + 0.3 * BIG), foot.z * far)
+	if written.has("adv"):
+		out.adv = pose.adv * far
+	if written.has("hand"):
+		out.hand = GUARD.hand + (pose.hand - GUARD.hand) * (1.0 + 0.1 * BIG)
+	# Stretch and arch to wind up; squash and round over on the blow.
+	out.rise = (-0.055 if strikes else 0.06) * BIG
+	out.bow = (0.07 if strikes else -0.038) * BIG
+	out.shoulder_r = (Vector3(0.0, -0.02, 0.09) if strikes else Vector3(0.02, 0.05, -0.075)) * BIG
+	out.shoulder_l = (Vector3(0.0, 0.0, -0.06) if strikes else Vector3(0.0, 0.025, 0.06)) * BIG
+	return out
 
 # The pose at a moment, with the hips ahead and the club behind.
 func _sample(when: float) -> Dictionary:
