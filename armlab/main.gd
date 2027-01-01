@@ -2,14 +2,18 @@ extends Node3D
 # Rope arm lab: watch the arm's machinery work, or drive it yourself. Made for a phone as well as a PC.
 const Robot := preload("res://robot_body.gd")
 const RopeArm := preload("res://rope_arm.gd")
+const BaseWinch := preload("res://base_winch.gd")
 const Combo := preload("res://combo.gd")
 const Sfx := preload("res://sfx.gd")
-const BASE := Vector3(0.9, 0.29, -7.2)
-const REEL := 0.336
+const WINCH := Vector3(0.9, 0, -8.0)
+const BASE := Vector3(0.9, 0.72, -7.2)
+const FULL_PULL := 240.0          # screen pixels for the longest throw
+const CATCH := 1.0                # the loop is wide: anything this close to where it lands is caught
 const CRATE := Vector3(0.6, 0.0, 3.0)
 const VIEWS := ["arm", "drum", "winch", "all", "game"]
 # part: label, and what it says while it is working
-const PARTS := ["line_in", "drum", "line_out", "keep", "motor", "ratchet", "spring", "elbow", "rollers", "hand", "loop", "head"]
+const PARTS := ["line_in", "axle", "drum", "line_out", "keep", "motor", "ratchet", "spring", "elbow", "rollers", "hand", "loop", "head",
+	"w_drum", "w_motor", "w_brake", "w_chain", "w_guide"]
 
 var robot: Node3D
 var arm: Node3D
@@ -22,9 +26,17 @@ var camera: Camera3D
 var key: OmniLight3D
 var crate: Node3D
 var ring: Node3D
-var reel: Node3D
-var wraps: Array = []
-var _on_reel := -1.0
+var winch: Node3D
+var near_cam: Camera3D           # the small picture of the base winch
+var near_view: SubViewport
+# The slingshot: pull back, let go.
+var pulling := false
+var pull_power := 0.0
+var pull_way := Vector2.ZERO     # where the loop will go, on the floor
+var _pull_from := Vector2.ZERO
+var _pull_to := Vector2.ZERO
+var _pull_basis := Basis()
+var _pull_id := -9
 var view := "arm"
 var slow := false
 var labels := true
@@ -64,6 +76,9 @@ func _ready() -> void:
 	arm = RopeArm.fit(robot, cheap)
 	arm.base = BASE
 	arm.event.connect(_heard)
+	winch = BaseWinch.fit(arm, cheap)
+	add_child(winch)
+	winch.position = WINCH
 	camera = Camera3D.new()
 	camera.fov = 36.0
 	camera.near = 0.05
@@ -170,37 +185,15 @@ func _room(cheap: bool) -> void:
 	key.light_energy = 1.3
 	key.omni_range = 5.0
 	add_child(key)
-	# The base reel: every metre that is not in use is wound on here.
 	var iron := _paint(Color(0.13, 0.125, 0.12), 0.6, 0.55)
 	var rusty := _paint(Color(0.2, 0.09, 0.045), 0.2, 0.8)
-	var at := Vector3(BASE.x + 0.1, BASE.y + REEL, BASE.z)
-	reel = Node3D.new()
-	add_child(reel)
-	reel.position = at
-	for s in [-1, 1]:
-		_wheel(reel, 0.5, 0.05, rusty, Vector3(s * 0.42, 0, 0))
-		for i in 6:
-			_wheel(reel, 0.07, 0.056, iron, Vector3(s * 0.42, sin(i * PI / 3) * 0.33, cos(i * PI / 3) * 0.33))
-		_block(self, Vector3(0.08, 0.7, 0.16), iron, at + Vector3(s * 0.52, -0.28, 0))
-	_wheel(reel, 0.3, 0.8, iron)
-	var tape := ShaderMaterial.new()
-	var code2 := Shader.new()
-	code2.code = "shader_type spatial;\nvoid fragment() {\n\tfloat s = fract(UV.x * 14.0 + UV.y);\n\tALBEDO = mix(vec3(0.014), vec3(0.72, 0.43, 0.015), smoothstep(0.0, 0.05, s) * smoothstep(0.55, 0.5, s));\n\tROUGHNESS = 0.58;\n}"
-	tape.shader = code2
-	for i in 8:
-		var t := TorusMesh.new()
-		t.inner_radius = 0.3
-		t.outer_radius = 0.372
-		t.rings = 40
-		t.ring_segments = 10
-		var n := MeshInstance3D.new()
-		n.mesh = t
-		n.material_override = tape
-		n.position = Vector3((i - 3.5) * 0.09, 0, 0)
-		n.rotation.z = PI / 2
-		reel.add_child(n)
-		wraps.append(n)
-	_block(self, Vector3(1.5, 0.08, 1.2), iron, Vector3(at.x, 0.04, at.z))
+	# A work light over the base winch.
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.8, 0.58)
+	lamp.light_energy = 2.6
+	lamp.omni_range = 4.5
+	add_child(lamp)
+	lamp.position = WINCH + Vector3(-1.3, 2.2, 1.5)
 	# Something heavy to hook.
 	crate = Node3D.new()
 	add_child(crate)
@@ -229,6 +222,16 @@ func _ui() -> void:
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_over.draw.connect(_paint_over)
 	layer.add_child(_over)
+	# The same world through a second camera, so both ends of the cable can be watched at once.
+	near_view = SubViewport.new()
+	near_view.world_3d = get_viewport().world_3d
+	near_view.size = Vector2i(704, 440)
+	near_view.msaa_3d = Viewport.MSAA_2X
+	add_child(near_view)
+	near_cam = Camera3D.new()
+	near_cam.fov = 34.0
+	near_view.add_child(near_cam)
+	near_cam.look_at_from_position(WINCH + Vector3(-1.9, 1.4, 2.1), WINCH + Vector3(-0.1, 0.66, 0.16))
 	_title = Label.new()
 	_title.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_title.offset_top = 88
@@ -281,34 +284,49 @@ func _fit_screen() -> void:
 func _doing(part: String) -> String:
 	var f: float = arm.flow
 	if show_at >= 0 and SCRIPT[show_at][2] == "parts":
-		return {"line_in": "1  In from the base", "drum": "2  Back drum: 3 wraps grip the cable", "line_out": "3  Out to the arm", "spring": "4  Back pulley on a spring",
+		return {"line_in": "1  From the base, clamped here", "drum": "2  Back reel: stores the loop's cable", "line_out": "3  Out to the arm", "spring": "4  Back pulley on a spring",
 			"elbow": "5  Elbow wheel", "rollers": "6  Feed rollers", "hand": "7  Hand", "loop": "8  The loop", "head": "9  Plugged into his head"}.get(part, "")
-	var near: bool = view == "drum"
-	if near and not part in ["line_in", "line_out", "drum", "keep", "motor", "ratchet"]:
+	if view == "base":
+		return {"w_drum": "Drum: all the spare cable, one groove per turn", "w_motor": "Motor and gears: wind it back in", "w_brake": "Brake: open while it turns" if absf(winch.rate) > 0.04 else "Brake: clamped, so nothing slips",
+			"w_chain": "Chain: turns the guide's screw", "w_guide": "Guide: slides across to lay the cable"}.get(part, "")
+	if part.begins_with("w_"):
 		return ""
-	if not near and view != "winch" and part in ["line_in", "line_out"] and arm.base_tension < 0.6:
+	var near: bool = view == "drum"
+	if near and not part in ["line_in", "axle", "line_out", "drum", "keep", "motor", "ratchet"] or near and f < -0.15 and part == "motor":
+		return ""
+	if not near and view != "winch" and part in ["line_in", "axle", "line_out"] and arm.base_tension < 0.6:
+		return ""
+	# Only the parts that matter to what he is doing.
+	if arm.action == "haul" and part in ["spring", "rollers", "elbow"]:
+		return ""
+	if arm.action == "draw" and not part in ["drum", "spring"]:
 		return ""
 	match part:
 		"line_in":
-			if f > 0.15: return "IN from the base"
-			if f < -0.15: return "BACK OUT to the base"
-			if arm.base_tension > 0.6: return "Base reel empty: this is the limit"
+			if arm.base_tension > 0.6: return "Base winch empty: this is the limit"
+			if arm.base_flow > 0.15: return "Base cable: paid out as he walks"
+			return "Base cable: clamped, stays still"
+		"axle":
+			if near: return "Goes in through the hollow axle"
 		"line_out":
 			if f > 0.15: return "OUT to the arm"
 			if f < -0.15: return "IN from the arm"
 		"drum":
-			if f > 0.15: return "Drum turns forward"
-			if f < -0.15: return "Drum turns back"
-			if near or arm.base_flow > 0.15: return "Drum locked"
+			if arm.action == "draw" and arm.power > 0.2 and absf(f) < 0.15: return "Back reel locked while he pulls"
+			if f > 0.15: return "Back reel empties into the loop"
+			if f < -0.15: return "Back reel fills up again"
+			if near or arm.base_flow > 0.15: return "Back reel locked"
 		"keep":
-			if near: return "Spring roller presses the cable on"
+			if near and f < -0.15: return "Sprung roller packs the cable down"
 		"motor":
 			if near and absf(f) > 0.15: return "Motor and gears turn the drum"
 		"ratchet":
 			if arm.tension > 0.6 and not near: return "Ratchet holds the pull"
 		"spring":
+			if arm.action == "draw" and arm.power > 0.2: return "Back spring: squashed, it stores the pull"
 			if arm.tension > 0.45: return "Back pulley: spring squashed by the pull"
 		"elbow":
+			if arm.action == "draw" and arm.power > 0.2: return ""
 			if absf(f) > 0.15: return "Elbow wheel: turns with the cable"
 		"rollers":
 			if arm.clutch > 0.4: return "Feed rollers: open, cable runs free"
@@ -320,6 +338,7 @@ func _doing(part: String) -> String:
 			if arm.tension > 0.6: return "Hand: clamps, so his head feels nothing"
 		"loop":
 			if arm.action == "fly": return "Loop: opens in the air"
+			if arm.action == "lie": return "Loop: lands open"
 			if arm.action == "bite": return "Loop: drops over the post"
 			if arm.action == "haul": return "Loop: tight, the post works as a pulley"
 			if arm.action == "off": return "Loop: slackens and lifts off"
@@ -329,29 +348,45 @@ func _paint_over() -> void:
 	var size := _over.size
 	if _title.text != "":
 		_over.draw_rect(Rect2(_title.position - Vector2(8, 6), _title.size + Vector2(16, 12)), Color(0.03, 0.035, 0.04, 0.6))
+	# The base winch, always in sight.
+	if _inset():
+		var box := _inset_rect()
+		_over.draw_rect(box.grow(3), Color(1.0, 0.66, 0.3, 0.9))
+		_over.draw_texture_rect(near_view.get_texture(), box, false)
+		_over.draw_rect(Rect2(box.position, Vector2(box.size.x, 30)), Color(0.03, 0.035, 0.04, 0.78))
+		_over.draw_string(_font, box.position + Vector2(10, 22), "BASE WINCH", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(1.0, 0.72, 0.4))
+		_over.draw_string(_font, box.position + Vector2(0, 22), winch.text(), HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 10, 18, Color(1, 1, 1))
+	if pulling:
+		_paint_pull()
 	# The length bar: one cable, shared three ways.
-	var wide := minf(size.x - 48.0, 760.0)
+	var wide := minf(size.x - 48.0, 900.0)
 	var x := (size.x - wide) * 0.5
 	var y := size.y - 74.0
-	var parts := [["To base", arm.base_out, Color(0.38, 0.52, 0.66)], ["On base reel", maxf(0.0, arm.total - arm.base_out - arm.out), Color(0.62, 0.34, 0.16)], ["In the loop", arm.out, Color(0.95, 0.62, 0.24)]]
 	_over.draw_rect(Rect2(x - 10, y - 38, wide + 20, 100), Color(0.03, 0.035, 0.04, 0.72))
-	_over.draw_string(_font, Vector2(x, y - 12), "One cable, %d m to share" % int(arm.total), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.9))
-	if at_limit:
-		_over.draw_string(_font, Vector2(x, y - 12), "AT THE LIMIT", HORIZONTAL_ALIGNMENT_RIGHT, wide, 22, Color(1.0, 0.4, 0.25))
-	var at := x
-	for i in 3:
-		var w: float = wide * parts[i][1] / arm.total
-		_over.draw_rect(Rect2(at, y, maxf(0.0, w - 3), 24), parts[i][2])
-		at += w
-	for i in 3:
-		var text := "%s %.1f m" % [parts[i][0], parts[i][1]]
-		_over.draw_rect(Rect2(x + wide * i / 3.0, y + 35, 12, 12), parts[i][2])
-		_over.draw_string(_font, Vector2(x + wide * i / 3.0 + 18, y + 48), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.9))
-	if not labels or view == "game":
+	var gap := 24.0
+	var bars := [["Behind him: how far he can go", arm.total, [["To base", arm.base_out, Color(0.38, 0.52, 0.66)], ["On base winch", arm.spare(), Color(0.62, 0.34, 0.16)]]],
+		["In front: how far he can throw", arm.back, [["On his back", arm.store(), Color(0.45, 0.62, 0.42)], ["In the loop", arm.out, Color(0.95, 0.62, 0.24)]]]]
+	var full := wide - gap
+	for b in bars:
+		var long: float = full * b[1] / (arm.total + arm.back)
+		if size.y > size.x:
+			long = full * 0.5
+		_over.draw_string(_font, Vector2(x, y - 12), b[0], HORIZONTAL_ALIGNMENT_LEFT, long, 19, Color(1, 1, 1, 0.9))
+		if at_limit and b == bars[0]:
+			_over.draw_string(_font, Vector2(x, y - 12), "LIMIT", HORIZONTAL_ALIGNMENT_RIGHT, long, 20, Color(1.0, 0.4, 0.25))
+		var at := x
+		for i in 2:
+			var w: float = long * b[2][i][1] / b[1]
+			_over.draw_rect(Rect2(at, y, maxf(0.0, w - 3), 24), b[2][i][2])
+			at += w
+			_over.draw_rect(Rect2(x + long * i * 0.5, y + 35, 12, 12), b[2][i][2])
+			_over.draw_string(_font, Vector2(x + long * i * 0.5 + 17, y + 48), "%s %.1f m" % [b[2][i][0], b[2][i][1]], HORIZONTAL_ALIGNMENT_LEFT, long * 0.5 - 18, 17, Color(1, 1, 1, 0.9))
+		x += long + gap
+	if not labels or view == "game" or (pulling and show_at < 0):
 		return
 	# Arrows that run the way the cable is running.
 	if view in ["drum", "winch"]:
-		for e in [["line_in", Vector3(0, -0.2, -0.05), Vector3(0, 0.12, 0)], ["line_out", Vector3(0, 0.02, 0), Vector3.ZERO]]:
+		for e in [["line_out", Vector3(0, 0.02, 0), Vector3.ZERO]]:
 			if absf(arm.flow) < 0.1 or not arm.spots.has(e[0]):
 				continue
 			var a3: Vector3 = arm.spots[e[0]] + Basis(Vector3.UP, face) * (e[1] + Vector3(0, 0, -0.1))
@@ -369,11 +404,12 @@ func _paint_over() -> void:
 				_over.draw_polyline([q - d * 13.0 + o, q, q - d * 13.0 - o], Color(0.45, 0.95, 1.0, fade), 6.0, true)
 	# Names with a line to the part, only for what is working. Two columns, sorted by height.
 	var sides := [[], []]
+	var spots: Dictionary = arm.spots.merged(winch.spots)
 	for part in PARTS:
 		var text := _doing(part)
-		if text == "" or not arm.spots.has(part):
+		if text == "" or not spots.has(part):
 			continue
-		var spot: Vector3 = arm.spots[part]
+		var spot: Vector3 = spots[part]
 		if camera.is_position_behind(spot):
 			continue
 		var s := camera.unproject_position(spot)
@@ -383,6 +419,8 @@ func _paint_over() -> void:
 		var was: Vector3 = _seen.get(part, Vector3(s.x, s.y, 0.0 if s.x < size.x * 0.5 else 1.0))
 		if absf(s.x / size.x - 0.5) > 0.1:
 			was.z = 0.0 if s.x < size.x * 0.5 else 1.0
+		if view == "drum":
+			was.z = 0.0 if part in ["line_in", "axle", "drum", "keep"] else 1.0
 		was.y = lerpf(was.y, s.y, 0.06)
 		_seen[part] = was
 		sides[int(was.z)].append([s, text, was.y])
@@ -390,6 +428,8 @@ func _paint_over() -> void:
 	for side in 2:
 		sides[side].sort_custom(func(a, b): return a[2] < b[2])
 		var last := 215.0 if tall else 170.0
+		if side == (1 if show_at >= 0 or tall else 0) and _inset():
+			last = _inset_rect().end.y + 24.0
 		for e in sides[side]:
 			var big := 22
 			var room := size.x * (0.42 if tall else 0.33)
@@ -408,6 +448,93 @@ func _paint_over() -> void:
 			_over.draw_line(edge, e[0], Color(1.0, 0.66, 0.3, 0.9), 2.5, true)
 			_over.draw_circle(e[0], 6.0, Color(1.0, 0.66, 0.3))
 			_over.draw_multiline_string(_font, Vector2(tx, ty + _font.get_ascent(big)), e[1], HORIZONTAL_ALIGNMENT_LEFT, room, big, -1, Color(1, 1, 1))
+
+func _inset() -> bool:
+	return view != "base" and view != "game" and not pulling
+
+func _inset_rect() -> Rect2:
+	var size := _over.size
+	if size.y > size.x:
+		return Rect2(size.x - 316, 215, 300, 188)
+	if show_at < 0:
+		return Rect2(20, 90, 352, 220)   # the buttons are on the right
+	return Rect2(size.x - 372, 150, 352, 220)
+
+# Where a pull would land: the spot, and whether the cable cut it short.
+func _pull_spot() -> Array:
+	var wants := pull_power * RopeArm.FARTHEST
+	var gets: float = minf(wants, arm.throw_range())
+	return [pos + pull_way * gets, wants > gets + 0.05]
+
+func _caught(at: Vector2) -> bool:
+	return at.distance_to(Vector2(ring.global_position.x, ring.global_position.z)) < CATCH
+
+# Plain on purpose, like the rope sandbox: a wide circle the size of the loop, and the pull.
+func _paint_pull() -> void:
+	var q := _pull_spot()
+	var colour := Color(1.0, 0.25, 0.15) if q[1] else Color(1.0, 0.75, 0.2)
+	if _caught(q[0]):
+		colour = Color(0.3, 1.0, 0.55)
+	if pull_power > 0.08:
+		var line := PackedVector2Array()
+		for i in 49:
+			var on: Vector2 = q[0] + Vector2.from_angle(i * TAU / 48.0) * CATCH
+			line.append(camera.unproject_position(Vector3(on.x, 0.05, on.y)))
+		_over.draw_colored_polygon(line.slice(0, 48), Color(colour, 0.2))
+		_over.draw_polyline(line, colour, 4.0, true)
+		if q[1] and not _caught(q[0]):
+			var at := camera.unproject_position(Vector3(q[0].x, 0.05, q[0].y)) + Vector2(-150, 8)
+			_over.draw_string_outline(_font, at, "NO MORE CABLE", HORIZONTAL_ALIGNMENT_CENTER, 300, 20, 6, Color.BLACK)
+			_over.draw_string(_font, at, "NO MORE CABLE", HORIZONTAL_ALIGNMENT_CENTER, 300, 20, colour)
+	var from := _pull_from
+	var to := _pull_to
+	if show_at >= 0:
+		from = camera.unproject_position(Vector3(pos.x, 0.05, pos.y))
+		var back := pos - pull_way * pull_power * 2.6
+		to = camera.unproject_position(Vector3(back.x, 0.05, back.y))
+	_over.draw_line(from, to, Color(1, 1, 1, 0.7), 3.0, true)
+	_over.draw_circle(to, 13.0, colour)
+
+func _pull_start(at: Vector2, id: int) -> void:
+	if pulling or arm.busy() or combo.busy():
+		return
+	_end_show()
+	pulling = true
+	_pull_id = id
+	_pull_from = at
+	_pull_to = at
+	pull_power = 0.0
+	view = "aim"
+	orbit = Vector2.ZERO
+	_pull_basis = Basis(Vector3.UP, face)
+	pull_way = Vector2(sin(face), cos(face))
+
+func _pull_move(at: Vector2) -> void:
+	_pull_to = at
+	var d := _pull_to - _pull_from
+	pull_power = clampf(d.length() / FULL_PULL, 0.0, 1.0)
+	if d.length() > 8.0:
+		var right := camera.global_transform.basis.x
+		var back := camera.global_transform.basis.z
+		var w := Vector2(right.x, right.z).normalized() * d.x + Vector2(back.x, back.z).normalized() * d.y
+		pull_way = -w.normalized()
+
+func _pull_end() -> void:
+	pulling = false
+	_pull_id = -9
+	# Barely pulled, or no cable to spare: call it off.
+	if pull_power < 0.08 or arm.throw_range() < 0.8:
+		arm.cancel()
+		view = "arm"
+		return
+	_sling()
+
+func _sling() -> void:
+	var at: Vector2 = _pull_spot()[0]
+	if _caught(at):
+		arm.let_go(ring.global_position, ring)
+	else:
+		arm.let_go(Vector3(at.x, 0.05, at.y))
 
 # ---------------- input ----------------
 
@@ -436,7 +563,10 @@ func _input(event: InputEvent) -> void:
 		if event.pressed:
 			for id in _buttons:
 				if _buttons[id].visible and _buttons[id].get_global_rect().has_point(event.position):
-					_tap(id)
+					if id == "throw":
+						_pull_start(event.position, event.index)
+					else:
+						_tap(id)
 					_held[event.index] = id
 					return
 			if event.position.x < half.x * 0.4 and event.position.y > half.y * 0.5:
@@ -447,26 +577,40 @@ func _input(event: InputEvent) -> void:
 				_turn_id = event.index
 		else:
 			_held.erase(event.index)
+			if event.index == _pull_id:
+				_pull_end()
 			if event.index == _stick_id:
 				_stick_id = -1
 				_stick = Vector2.ZERO
 			if event.index == _turn_id:
 				_turn_id = -1
 	elif event is InputEventScreenDrag:
-		if event.index == _stick_id:
+		if event.index == _pull_id:
+			_pull_move(event.position)
+		elif event.index == _stick_id:
 			_stick = ((event.position - _stick_from) / 90.0).limit_length(1.0)
 		elif event.index == _turn_id:
 			orbit += Vector2(-event.relative.x, event.relative.y) * 0.006
 	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
 		if not event.pressed:
 			_held.erase(-1)
+			if pulling and _pull_id == -event.button_index:
+				_pull_end()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_pull_start(event.position, -2)
 		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			for id in _buttons:
 				if _buttons[id].visible and _buttons[id].get_global_rect().has_point(event.position):
-					_tap(id)
+					if id == "throw":
+						_pull_start(event.position, -1)
+					else:
+						_tap(id)
 					_held[-1] = id
 					return
 	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and event.button_mask:
+		if pulling:
+			_pull_move(event.position)
+			return
 		orbit += Vector2(-event.relative.x, event.relative.y) * 0.006
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var id: String = {KEY_E: "throw", KEY_F: "club", KEY_J: "hit", KEY_1: "show", KEY_R: "out", KEY_Q: "in", KEY_V: "view", KEY_T: "slow", KEY_N: "names"}.get(event.physical_keycode, "")
@@ -490,18 +634,18 @@ func _steer() -> Vector2:
 
 const SCRIPT := [
 	# caption, view, what to do, speed
-	["One cable: base reel, back drum, arm, loop, head.", "side", "parts", 1.0],
-	["LOOP OUT: in from the base, round the drum, out to the arm.", "drum", "club", 0.5],
-	["LOOP IN: the drum turns back. In from the arm, out to the base.", "drum", "in", 0.5],
-	["The same thing from the side.", "arm", "club", 0.7],
-	["", "arm", "in", 0.7],
-	["WALKING: the drum is locked. The base reel gives him the slack.", "winch", "walk", 1.0],
-	["THROW: the drum spins free and the loop flies.", "throw", "throw", 0.45],
-	["HAUL: the drum winds back, the ratchet holds between heaves.", "haul", "haul", 0.55],
+	["One cable: base winch, back reel, arm, loop, head.", "side", "parts", 1.0],
+	["THE BASE WINCH holds all the spare cable.", "base", "step", 0.3],
+	["He walks, it lets cable out. The reel on his back stays locked.", "both", "walk", 0.8],
+	["LOOP OUT: the back reel lets cable out to the arm. The base side stays still.", "drum", "club", 0.5],
+	["LOOP IN: the back reel fills up. The cable behind him does not move.", "drum", "in", 0.5],
+	["SLINGSHOT: drag back a little for a short throw.", "throw", "sling:0.34", 0.6],
+	["The back reel winds the loop home.", "throw", "home", 0.7],
+	["Drag back further and it goes further. The back spring holds the pull.", "throw", "sling:0.54", 0.6],
+	["HAUL: the back reel winds the loop in, and the crate comes with it.", "haul", "haul", 0.6],
 	["CLUB: the same loop, held stiff.", "arm", "club", 0.9],
 	["", "all", "hits", 1.0],
-	["THE LIMIT: the base reel is empty.", "all", "limit", 1.0],
-	["Take the loop in, and that length is his to walk with.", "all", "unclub", 1.0],
+	["THE LIMIT: the base winch has run out.", "all", "limit", 1.0],
 ]
 
 func _start_show() -> void:
@@ -517,9 +661,12 @@ func _start_show() -> void:
 func _end_show() -> void:
 	if show_at >= 0:
 		arm.feed = 0.0
+		if pulling:
+			pulling = false
+			arm.cancel()
 		show_at = -1
 		wish = Vector2.ZERO
-		if view in ["throw", "side", "haul"]:
+		if view in ["throw", "side", "haul", "base", "both"]:
 			view = "arm"
 
 func _enter() -> void:
@@ -527,8 +674,6 @@ func _enter() -> void:
 	wish = Vector2.ZERO
 	view = SCRIPT[show_at][1]
 	match SCRIPT[show_at][2]:
-		"throw":
-			arm.throw_at(ring.global_position, ring)
 		"club":
 			arm.set_club(true)
 		"unclub", "in":
@@ -537,14 +682,29 @@ func _enter() -> void:
 func _run_show(real: float) -> void:
 	show_t += real
 	var done := false
-	match SCRIPT[show_at][2]:
+	var what: String = SCRIPT[show_at][2]
+	if what.begins_with("sling:"):
+		# A hand pulls back, holds so the circle can be read, and lets go.
+		var most := float(what.substr(6))
+		if show_t < 1.9:
+			pulling = show_t > 0.25
+			pull_way = Vector2(sin(face), cos(face)) if most < 0.5 else (Vector2(CRATE.x, CRATE.z) - pos).normalized()
+			pull_power = most * smoothstep(0.25, 1.35, show_t)
+		elif pulling:
+			pulling = false
+			_sling()
+		done = not pulling and arm.action in ["lie", "bite"]
+	match what:
 		"parts":
 			done = show_t > 6.0
+		"step":
+			wish = Vector2(0, 0.3)
+			done = show_t > 1.35
 		"walk":
 			wish = Vector2(0, 0.42) if pos.y < -1.0 else Vector2.ZERO
-			done = pos.y >= -1.0 and vel.length() < 0.1 and show_t > 3.0
-		"throw":
-			done = arm.action in ["bite", "haul"]
+			done = pos.y >= -1.0 and vel.length() < 0.1 and show_t > 2.0
+		"home":
+			done = arm.action == ""
 		"haul":
 			done = arm.action == ""
 		"club":
@@ -584,10 +744,11 @@ func _process(real: float) -> void:
 	_step(real * rate)
 	_march += real * clampf(absf(arm.flow), 0.0, 3.0) * 0.5
 	_camera(real)
-	_title.text = SCRIPT[show_at][0] if show_at >= 0 else ("" if filming else "Drag left to walk, drag right to look round" if not arm.busy() and not arm.is_club else "")
+	_title.text = SCRIPT[show_at][0] if show_at >= 0 else ("" if filming else "Right mouse, or the THROW button: drag back, let go. WASD walks, left drag looks round." if not arm.busy() and not arm.is_club else "")
 	for id in ["hit", "club", "throw", "out", "in"]:
-		_buttons[id].visible = show_at < 0 and not filming
+		_buttons[id].visible = show_at < 0 and not filming and not pulling
 	_buttons["show"].get_child(0).text = "TRY IT" if show_at >= 0 else "SHOW ME"
+	near_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _inset() and _over.get_parent().visible else SubViewport.UPDATE_DISABLED
 	_over.queue_redraw()
 
 func _step(delta: float) -> void:
@@ -600,6 +761,11 @@ func _step(delta: float) -> void:
 			to = ring.global_position
 		face = atan2(to.x - pos.x, to.z - pos.y)
 		arm.throw_at(to, ring)
+	if pulling:
+		face = lerp_angle(face, atan2(pull_way.x, pull_way.y), 1.0 - exp(-delta * 10.0))
+		arm.draw_back(pull_power)
+	elif view == "aim" and not arm.busy():
+		view = "arm"
 	if _press.has("club"):
 		arm.set_club(not arm.is_club)
 	var ev: Dictionary = combo.step(delta, _press.has("hit") and arm.is_club and not arm.busy(), false, false)
@@ -620,10 +786,10 @@ func _step(delta: float) -> void:
 		face = lerp_angle(face, atan2(wish.x, wish.y), 1.0 - exp(-delta * 9.0))
 	var next := pos + vel * delta + Vector2(sin(face), cos(face)) * float(ev.travel)
 	# The limit: what is out of the hand comes off how far he can go.
-	var root := Vector2(BASE.x, BASE.z)
+	var root := Vector2(arm.base.x, arm.base.z)
 	# Measured at the winch, where the cable really leaves him.
-	var winch: Vector3 = arm.spots.get("line_in", Vector3(pos.x, 1, pos.y))
-	var far: float = pos.distance_to(root) + arm.reach() * 0.995 - winch.distance_to(BASE)
+	var on_back: Vector3 = arm.spots.get("line_in", Vector3(pos.x, 1, pos.y))
+	var far: float = pos.distance_to(root) + arm.reach() * 0.995 - on_back.distance_to(arm.base)
 	at_limit = false
 	if next.distance_to(root) > far:
 		at_limit = true
@@ -648,13 +814,7 @@ func _step(delta: float) -> void:
 		pose["shift"] = wish.normalized() * 0.12
 	robot.drive(delta, vel, Vector2(sin(face), cos(face)), pose)
 	arm.drive(delta)
-	# The reel gives or takes whatever the drum and his walking don't account for.
-	var spare: float = arm.spare()
-	if _on_reel >= 0.0:
-		reel.rotation.x += (spare - _on_reel) / REEL
-	_on_reel = spare
-	for i in wraps.size():
-		wraps[i].visible = i < ceili(spare / (TAU * REEL))
+	winch.drive(delta)
 	_last_hum -= delta
 	if _last_hum <= 0.0 and absf(arm.flow) > 0.3 and arm.clutch < 0.3:
 		_last_hum = 0.3
@@ -693,6 +853,15 @@ func _camera(real: float) -> void:
 		"throw":
 			look = at + turn * Vector3(-0.2, 1.1, 1.0)
 			off = turn * Vector3(-5.4, 1.4, -1.9)
+		"aim":
+			look = at + _pull_basis * Vector3(0, 0.4, 1.7)
+			off = _pull_basis * Vector3(-1.3, 4.6, -5.0)
+		"base":
+			look = WINCH + Vector3(-0.1, 0.72, 0.45)
+			off = Vector3(-2.9, 1.3, 1.9)
+		"both":
+			look = Vector3(0.5, 0.75, (WINCH.z + pos.y) * 0.5)
+			off = Vector3(-6.6, 1.9, -3.4)
 		"winch":
 			look = at + turn * Vector3(-0.1, 1.15, -0.3)
 			off = turn * Vector3(-1.5, 0.7, -2.7)

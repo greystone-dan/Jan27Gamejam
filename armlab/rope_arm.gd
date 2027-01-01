@@ -8,13 +8,19 @@ extends Node3D
 #   arm.base = Vector3                      where the cable starts, in the world
 #   robot.drive(delta, vel, aim, pose)      with arm.pose(face) merged into pose
 #   arm.drive(delta)                        straight after
-#   arm.throw_at(point, what)   arm.set_club(on)   arm.reel()
+#   arm.draw_back(power)   arm.let_go(point, what)   arm.cancel()
+#       the slingshot: call draw_back every frame with 0 to 1 while he pulls, then let go.
+#       arm.throw_range() is how far the cable lets him throw right now.
+#   arm.throw_at(point, what)   the same throw in one call   arm.set_club(on)   arm.reel()
 #   arm.busy()   arm.action   arm.reach()   how far he may be from the base right now, metres
 #   arm.p   arm.v   arm.tip()               the loop past the fist, for hits
-# The back drum has three wraps and no store: turning it takes cable in from the base and gives
-# the same length to the arm, or the other way round. The spare sits on the base reel, so one
-# total length is shared: on the base reel + to the base + in the loop. The thumb locks the
-# head side, so the loop is fed from the rollers only and a yank never reaches his head.
+# The back winch is a reel that stores the loop's cable, like an extension lead's. The cable from
+# the base is clamped to its frame and goes in through the hollow axle, so taking the loop in
+# fills the back reel and never moves the cable behind him. Only walking moves that side, and only
+# the base winch feeds it. So there are two lengths: `total` from the base to his back, which is
+# how far he may go, and `back` on the reel and in the loop, which is how far he can throw.
+# The thumb locks the head side, so the loop is fed from the reel side only and a yank never
+# reaches his head.
 const ROBOT := preload("res://robot_body.gd")
 const K := 1.08                  # the robot's scale
 const RC := 0.0333               # cable radius in model units: 0.036 m
@@ -22,10 +28,20 @@ const RS := 0.115
 const UP_L := 0.365
 const SR := 0.100
 const WR := 0.115
-const WD := 0.140
-const HX := 0.100
-const WRAPS := 3.0
-const EYE := 0.195
+const WD := 0.140                # half the back reel's width
+const RISE := 0.060              # each layer on it sits this much further out
+const PER := 4.0                 # turns in a layer
+const LAY := 0.0685              # one turn sideways
+const FIRST := 0.103             # where the first turn starts, by the hollow axle
+const EY := 0.262                # the sliding eye it leaves through
+const EZ := -0.150
+const RIM := Vector2(60.0, 9.0)  # teeth on the rim and on the motor's pinion
+const PA := 42.4                 # where the motor sits, degrees up from straight ahead
+const PR := 0.2484
+const KR := 0.030
+const KP := Vector2(-0.250, 0.060)  # keeper arm pivot (y, z), and its length
+const KL := 0.285
+const CLAMP := Vector3(0.290, -0.200, -0.060)
 const YF := 0.235
 const GA := -0.0435
 const GB := 0.1035
@@ -33,14 +49,16 @@ const IH := 0.060
 const FOLD := 0.037
 const CARRY := 0.85              # metres in the loop when nothing is going on
 const CLUB := 3.0
+const FARTHEST := 6.5            # the longest throw he has the strength for
 const LONGEST := 4.4              # a stiff loop longer than this would be too heavy to hold
 const POST := 0.112              # the loop's radius pulled tight round a post
 const KEEP := 0.5                # always left on the base reel
+const KEEP_BACK := 0.25          # and on the back reel
 const N := 48                    # points in the loop
 const NH := 36                   # points from the fist to his head
 const MID := 8                   # points each side of the loop's far end
 const NB := 32                   # points to the base
-const NC := 26                   # points on each coil
+const NC := 26                   # half the points from the clamp into the axle
 const NA := 52                   # points from the winch to the fist
 const ALL := 220
 const HIDE := ["UpperArmR", "ForearmR", "Fore", "Fist", "Hand", "Club", "Hook", "RamBody0", "RamRod0", "RamBody1", "RamRod1"]
@@ -52,7 +70,8 @@ signal event(what: String)
 
 static var _meshes := {}
 
-var total := 15.0
+var total := 13.0                # base winch to his back
+var back := 8.7                  # back reel and loop
 var base := Vector3(0, 0.3, -5)
 var light := false
 var robot: Node3D
@@ -62,6 +81,7 @@ var mat: ShaderMaterial
 var cable_mat: ShaderMaterial
 var mesh: MeshInstance3D
 var cable: MeshInstance3D
+var _coil: MeshInstance3D
 
 # What the mechanism is doing, for labels and sound.
 var action := ""
@@ -81,6 +101,9 @@ var is_club := false
 var feed := 0.0                  # set to 1 or -1 to run the loop out or in
 var _feed := 0.0
 var hooked := false
+var base_mark := 0.0             # where the stripes are at the base, for the base winch to carry on
+var power := 0.0                 # how far the slingshot is pulled back, 0 to 1
+var _auto := false
 
 var p := PackedVector3Array()
 var v := PackedVector3Array()
@@ -106,7 +129,9 @@ var _target: Node3D
 var _next := ""
 var _clock := 0.0
 var _clicks := 0
-var _pawl := [0.0, 0.0]
+var _pawl := 0.0
+var _keep := 0.115
+var _reel: ShaderMaterial
 var _pts := PackedVector4Array()
 var _side := PackedVector4Array()
 var _curve := Curve3D.new()
@@ -154,6 +179,18 @@ func _build() -> void:
 	cable_mat.shader = load("res://shaders/cable.gdshader")
 	cable.material_override = cable_mat
 	add_child(cable)
+	# What is wound on his back. It sits on the drum's axle and never turns itself: the shader
+	# moves the cable.
+	_coil = MeshInstance3D.new()
+	_coil.mesh = _tube(220 if light else 420, 8 if light else 12)
+	_coil.custom_aabb = AABB(Vector3(-0.3, -0.3, -0.3), Vector3(0.6, 0.6, 0.6))
+	_reel = ShaderMaterial.new()
+	_reel.shader = load("res://shaders/reel_cable.gdshader")
+	var set_up := {"all_of_it": back / K, "wind": WR, "rise": RISE, "per_layer": PER, "radius": RC, "pitch": -LAY, "first": FIRST, "guide": Vector2(EZ, EY), "straight": 0.0}
+	for e in set_up:
+		_reel.set_shader_parameter(e, set_up[e])
+	_coil.material_override = _reel
+	add_child(_coil)
 	_pts.resize(ALL)
 	_side.resize(ALL)
 	for i in 4:
@@ -226,23 +263,50 @@ func busy() -> bool:
 	return action != ""
 
 func spare() -> float:
-	return maxf(0.0, total - out - base_out)
+	return maxf(0.0, total - base_out)
 
-# The limit: everything that is not out of the hand or kept on the winch.
+# What is wound on his back.
+func store() -> float:
+	return maxf(0.0, back - out)
+
+# The limit: everything between the base and his back, less what stays on the base reel.
 func reach() -> float:
-	return total - out - KEEP
+	return total - KEEP
 
 func tip() -> Vector3:
 	return p[N / 2]
 
-func throw_at(point: Vector3, what: Node3D = null) -> void:
+# A throw takes two metres of cable for each metre of reach, plus the bend at the far end.
+func throw_range() -> float:
+	return clampf((back - KEEP_BACK - 1.0) / 2.1, 0.0, FARTHEST)
+
+func draw_back(how_far: float) -> void:
+	power = clampf(how_far, 0.0, 1.0)
+	if action == "" and is_club:
+		_next = "draw"
+		_start("pull_in")
+	elif action in ["", "home"] and not hooked:
+		_auto = false
+		_start("draw")
+
+func let_go(point: Vector3, what: Node3D = null) -> void:
 	_goal = point
 	_target = what
-	if is_club:
-		_next = "windup"
-		_start("pull_in")
-	elif action == "":
-		_start("windup")
+	if action == "draw":
+		_start("whip")
+	elif _next == "draw":
+		_auto = true
+
+func cancel() -> void:
+	_next = ""
+	if action == "draw":
+		_start("home")
+
+func throw_at(point: Vector3, what: Node3D = null) -> void:
+	draw_back(_hand().distance_to(point) / FARTHEST)
+	_goal = point
+	_target = what
+	_auto = true
 
 func set_club(on: bool) -> void:
 	if action == "" and on != is_club:
@@ -259,6 +323,9 @@ func pose(face: float) -> Dictionary:
 		return {}
 	return {"rig": _rig, "rig_w": _rig_w, "face": face}
 
+const READY := {"hip": Vector3(0.04, 0.66, -0.02), "hip_turn": 0.3, "chest_turn": 0.45, "lean": 0.05, "roll": 0.0, "nod": 0.05,
+	"footR": Vector3(0.26, 0.0, -0.16), "footL": Vector3(0.2, 0.0, 0.26), "hand": Vector3(0.3, -0.12, 0.1), "elbow": Vector3(1.0, -0.3, -0.6),
+	"club": Vector2(1.4, 0.5), "gunarm": Vector2(-0.4, 0.15), "gun": Vector2(-0.2, 0.0), "spin": 0.0, "adv": 0.0, "lift": 0.0}
 const WINDUP := {"hip": Vector3(0.12, 0.62, -0.14), "hip_turn": 0.75, "chest_turn": 1.05, "lean": -0.08, "roll": 0.1, "nod": 0.0,
 	"footR": Vector3(0.3, 0.0, -0.26), "footL": Vector3(0.2, 0.05, 0.36), "hand": Vector3(0.34, 0.24, -0.4), "elbow": Vector3(1.0, -0.1, -0.3),
 	"club": Vector2(2.5, 0.75), "gunarm": Vector2(-1.1, 0.2), "gun": Vector2(-0.3, 0.15), "spin": 0.0, "adv": 0.0, "lift": 0.0}
@@ -323,7 +390,7 @@ func _act(dt: float) -> void:
 			else:
 				_feed = move_toward(_feed, 0.0, dt * 9.0)
 			if _feed != 0.0:
-				out = clampf(out + _feed * dt, CARRY, minf(LONGEST, maxf(out, total - base_out - KEEP)))
+				out = clampf(out + _feed * dt, CARRY, minf(LONGEST, back - KEEP_BACK))
 				is_club = out > 2.0
 		"push_out":
 			_toward(SHOW, 9.0, dt)
@@ -342,16 +409,24 @@ func _act(dt: float) -> void:
 			if out <= CARRY:
 				_start(_next)
 				_next = ""
-		"windup":
-			_toward(WINDUP, 13.0, dt)
+		"draw":
+			# The slingshot. The drum is locked, so drawing the arm back squashes the back spring:
+			# the further he pulls, the more is stored. The loop trails behind him, ready to go.
+			var far := smoothstep(0.0, 1.0, power)
+			var b := {}
+			for k in WINDUP:
+				b[k] = lerp(READY[k], WINDUP[k], far)
+			_toward(b, 11.0, dt)
 			grip = "pair"
-			out = move_toward(out, 1.9, dt * 2.6)
-			rigid = move_toward(rigid, 0.5, dt * 3.0)
-			if t > 0.52:
+			pull = 0.12 + 1.0 * far + 0.03 * far * sin(_clock * 31.0)
+			out = move_toward(out, lerpf(1.25, 2.0, far), dt * 2.8)
+			rigid = move_toward(rigid, 0.42, dt * 3.0)
+			if _auto and t > 0.35 + 0.35 * power:
 				_start("whip")
 		"whip":
-			_toward(WHIP, 27.0, dt)
-			if t > 0.13:
+			# Spring, body and arm all let go at once.
+			_toward(WHIP, lerpf(20.0, 28.0, power), dt)
+			if t > lerpf(0.10, 0.15, power):
 				_release()
 		"fly":
 			# The loop opens as it goes and pulls two metres of cable for each metre of reach.
@@ -363,8 +438,16 @@ func _act(dt: float) -> void:
 			_head_v.y -= 12.0 * dt
 			_head += _head_v * dt
 			if t >= _fly:
-				hooked = true
-				_start("bite")
+				hooked = _target != null
+				_start("bite" if hooked else "lie")
+		"lie":
+			# Nothing there: it slaps down open on the floor, then the drum takes it home.
+			_toward(SHOW, 7.0, dt)
+			grip = "loose"
+			clutch = move_toward(clutch, 0.0, dt * 6.0)
+			_head.y = move_toward(_head.y, RC * K, dt * 3.0)
+			if t > 0.45:
+				_start("home")
 		"bite":
 			# It drops over the post, the fingers close and the slack is taken up.
 			_toward(BRACE, 11.0, dt)
@@ -415,8 +498,8 @@ func _act(dt: float) -> void:
 			grip = "loose" if out > 1.0 else "pair"
 			pull = 0.3
 			ring = move_toward(ring, 0.0, dt * 3.0)
-			out = move_toward(out, CARRY, dt * 2.6)
-			rigid = move_toward(rigid, 1.0, dt * 1.1)
+			out = move_toward(out, CARRY, dt * maxf(2.6, out * 1.3) * smoothstep(0.0, 0.25, t))
+			rigid = move_toward(rigid, 1.0, dt * 1.1 * smoothstep(3.0, 1.5, out))
 			if out <= CARRY and rigid >= 1.0:
 				_start("")
 	if action in ["", "push_out", "pull_in"]:
@@ -452,7 +535,7 @@ func _release() -> void:
 	ring = 0.0
 	ring_r = 0.08
 	_head = p[N / 2]
-	var over := _goal + Vector3.UP * 0.22
+	var over := _goal + Vector3.UP * (0.22 if _target else 0.0)
 	var far := _head.distance_to(over)
 	_fly = clampf(far / 8.0, 0.32, 0.9)
 	_head_v = (over - _head) / _fly + Vector3.UP * 6.0 * _fly
@@ -521,7 +604,7 @@ func _pose_bones(dt: float) -> void:
 	if Vector2(c.x, c.z).length() > 0.15:
 		_cuff = lerp_angle(_cuff, atan2(c.x, c.z), 1.0 - exp(-dt * 16.0) if _ready_ else 1.0)
 	_C = _F * _rot(Vector3.UP, _cuff)
-	_D = _bone("Reel") * Transform3D(Basis(), Vector3(0, -0.055, -0.115))
+	_D = _bone("Reel") * Transform3D(Basis(), Vector3(0, -0.130, -0.200))
 	_M = chest * Transform3D(Basis(), Vector3(-0.300, 0.415, -0.035))
 	_put("Upper", _U)
 	_put("Fore", _F)
@@ -529,6 +612,7 @@ func _pose_bones(dt: float) -> void:
 	_put("Cuff", _C)
 	_put("Palm", _H)
 	_put("WMount", _D)
+	_coil.transform = _D
 	var drop := 0.05 * clampf(tension, 0.0, 1.2)
 	_put("Posts", _M)
 	_put("MFrame", _M * Transform3D(Basis(), Vector3(0, -0.285, 0)))
@@ -583,7 +667,7 @@ func _line(dt: float) -> void:
 			v[i] = Vector3.ZERO
 	was = p.duplicate()
 	if action == "fly":
-		out = clampf(_need() * 1.05, out, maxf(out, total - base_out - KEEP * 0.3))
+		out = clampf(_need() * 1.05, out, back - 0.1)
 	if dt <= 0.0:
 		return
 	var steps := 4 if rigid > 0.3 else 3
@@ -624,7 +708,7 @@ func _line(dt: float) -> void:
 			p[i] += v[i] * h
 		if rigid < 0.6:
 			for it in 10:
-				if ring > 0.0 and action in ["fly", "bite", "haul", "off"]:
+				if ring > 0.0 and action in ["fly", "bite", "haul", "off", "lie"]:
 					for i in range(first, last + 1):
 						var a := (at[i] - out * 0.5) / ring_r
 						var on := _head + (ahead * cos(a) * 1.15 + across * sin(a) + tilt * cos(a)) * ring_r
@@ -663,7 +747,7 @@ func _line(dt: float) -> void:
 
 func _to_base(dt: float) -> void:
 	var inv := skel.global_transform
-	var from := inv * (_D * Vector3(HX, -EYE, -WR))
+	var from := inv * (_D * CLAMP)
 	if _bp.size() != NB:
 		_bp.resize(NB)
 		_bv.resize(NB)
@@ -672,9 +756,9 @@ func _to_base(dt: float) -> void:
 			var q := base.lerp(from, float(i) / (NB - 1))
 			_bp[i] = Vector3(q.x, maxf(RC * K, q.y - 1.2 * sin(PI * i / (NB - 1))), q.z)
 			_bv[i] = Vector3.ZERO
-	# The left coil keeps a little slack on the floor, until the one length runs out.
+	# The base winch keeps a little slack on the floor, until the one length runs out.
 	var far := from.distance_to(base)
-	var most := maxf(far * 0.9, total - out - KEEP)
+	var most := maxf(far * 0.9, total - KEEP)
 	if base_out < far * 1.04 + 0.25:
 		base_out = move_toward(base_out, minf(most, far * 1.04 + 0.3), dt * 4.5)
 	elif base_out > far * 1.04 + 0.8:
@@ -729,7 +813,8 @@ func _wheels(dt: float, gone: float, paid: float) -> void:
 	paid /= K
 	_turn.elbow -= gone / RS
 	_turn.top += gone / SR
-	_turn.drum += gone / WR
+	var lay := _lay(store() / K)
+	_turn.drum = lay.x * TAU + _leave(lay.y)
 	# Gripping, the rollers drive the cable. Open, only the inner one is spun by it.
 	_turn.drive += gone / 0.045
 	_turn.free += gone / 0.045 * (1.0 - clutch)
@@ -742,21 +827,31 @@ func _wheels(dt: float, gone: float, paid: float) -> void:
 	_put("IdlerA", _F * Transform3D(Basis(x, _turn.drive * 1.7), Vector3(0, YF + IH, 0.0032)))
 	_put("IdlerB", _F * Transform3D(Basis(x, -_turn.drive * 1.7), Vector3(0, YF + IH, 0.0568)))
 	_put("Pinion", _F * Transform3D(Basis(Vector3.UP, -_cuff * 6.0), Vector3(0, 0, -0.12)))
-	_put("Drum", _D * _rot(x, _turn.drum))
-	_put("WPinion", _D * Transform3D(Basis(x, -_turn.drum * 6.25), Vector3(0, 0.127, 0.1393)))
-	_put("KeepIn", _D * Transform3D(Basis(x, -_turn.drum * WR / 0.034), Vector3(HX, 0.077, -0.1652)))
-	_put("KeepOut", _D * Transform3D(Basis(x, -_turn.drum * WR / 0.034), Vector3(-HX, -0.077, -0.1652)))
-	# Both pawls down: the drum is locked. Turning lifts one and the other rides over its teeth.
+	_put("Drum", _D * _rot(x, -_turn.drum))
+	var mesh_at := deg_to_rad(PA)
+	var tooth_in := TAU / RIM.y
+	_put("WPinion", _D * Transform3D(Basis(x, -(mesh_at + PI - tooth_in * (0.5 - (mesh_at - _turn.drum) / (TAU / RIM.x)))), Vector3(0, PR * sin(mesh_at), PR * cos(mesh_at))))
+	# The eye follows the cable across, on a screw cut both ways.
+	_put("Eye", _D * Transform3D(Basis(), Vector3(lay.z, EY, EZ)))
+	_put("XScrew", _D * Transform3D(Basis(x, -_turn.drum * 2.0), Vector3(0, EY, EZ + RC + 0.030)))
+	# The keeper rides on the cable and swings out as the reel fills.
+	_keep = lerpf(_keep, lay.y, 1.0 - exp(-dt * 20.0)) if _ready_ else lay.y
+	var rr := _keep + RC + KR
+	var d := KP.length()
+	var q := atan2(KP.x, KP.y) - acos(clampf((d * d + rr * rr - KL * KL) / (2.0 * d * rr), -1.0, 1.0))
+	var roll := Vector3(0, rr * sin(q), rr * cos(q))
+	var foot := Vector3(0, KP.x, KP.y)
+	_put("Keeper", _D * Transform3D(Basis(x, _turn.drum * _keep / KR), roll))
+	_put("KArm", _D * _on(x, (roll - foot).normalized(), foot))
+	# The pawl lets the reel wind in and stops it running out. He lifts it to feed the loop.
 	var tooth := TAU / 20.0
-	for side in 2:
-		var a: float = -_turn.drum if side == 0 else _turn.drum
-		var free := gone > 0.0004 if side == 0 else gone < -0.0004
-		var ride := fposmod(a, tooth) / tooth * 0.2 if absf(gone) > 0.0004 else 0.0
-		_pawl[side] = lerpf(_pawl[side], 0.55 if free else ride, 0.5)
-		_put(["PawlR", "PawlL"][side], _D * Transform3D(Basis(x, -_pawl[side]), Vector3((WD + 0.022) * (-1.0 if side == 0 else 1.0), 0.115, 0.004)))
-		if not free and absf(gone) > 0.0004 and int(floorf(a / tooth)) != _clicks:
-			_clicks = int(floorf(a / tooth))
-			event.emit("click")
+	var free := gone > 0.0004 or clutch > 0.3
+	var ride := fposmod(_turn.drum, tooth) / tooth * 0.2 if gone < -0.0004 else 0.0
+	_pawl = lerpf(_pawl, 0.55 if free else ride, 0.5)
+	_put("PawlR", _D * Transform3D(Basis(x, -_pawl), Vector3(-WD - 0.026, 0.115, 0.004)))
+	if not free and gone < -0.0004 and int(floorf(_turn.drum / tooth)) != _clicks:
+		_clicks = int(floorf(_turn.drum / tooth))
+		event.emit("click")
 	# The cable ends in his head.
 	_put("Plug", _on(_bone("Head").basis.x, -_socket().basis.y, _socket().origin + _socket().basis.y * 0.10))
 	var chase := fposmod(_turn.drive * 0.35, 3.0)
@@ -768,8 +863,8 @@ func _wheels(dt: float, gone: float, paid: float) -> void:
 	mat.set_shader_parameter("lamp_color", Color(1.0, 0.62, 0.22).lerp(Color(1.0, 0.16, 0.08), clampf(tension * 1.3 - 0.6, 0.0, 1.0)))
 	_ready_ = true
 	var w := skel.global_transform
-	spots = {"winch": w * _D.origin, "line_in": w * (_D * Vector3(HX, -EYE, -WR - RC)), "line_out": w * (_D * Vector3(-HX, EYE, -WR - RC)), "drum": w * (_D * Vector3(0, 0, -WR - RC)), "keep": w * (_D * Vector3(HX, 0.077, -0.19)), "motor": w * (_D * Vector3(-0.05, 0.16, 0.139)),
-		"ratchet": w * (_D * Vector3(-WD - 0.03, 0.07, 0)), "top": w * (_M * Vector3(-0.06, -drop, 0)), "spring": w * (_M * Vector3(-0.05, -0.21, 0)),
+	spots = {"winch": w * _D.origin, "line_in": w * (_D * (CLAMP + Vector3(0, 0, -0.05))), "axle": w * (_D * Vector3(WD + 0.08, 0.03, -0.03)), "line_out": w * (_D * Vector3(lay.z, EY, EZ - RC)), "drum": w * (_D * Vector3(0, 0, -lay.y - RC)), "keep": w * (_D * roll), "motor": w * (_D * Vector3(-0.05, 0.2, 0.184)),
+		"ratchet": w * (_D * Vector3(-WD - 0.03, 0.08, 0)), "top": w * (_M * Vector3(-0.06, -drop, 0)), "spring": w * (_M * Vector3(-0.05, -0.21, 0)),
 		"elbow": w * (_F * Vector3(-0.1, 0, 0)), "rollers": w * (_F * Vector3(-0.13, YF, 0.03)), "hand": w * (_H * Vector3(0, 0.1, 0)), "loop": p[N / 2], "head": w * _socket().origin, "base": base}
 
 # Where the cable plugs into his head, Y pointing out along the cable.
@@ -807,22 +902,31 @@ func _draw() -> void:
 	# 1. The base to the eye under the drum.
 	for i in NB:
 		line.append(inv * _bp[i])
-	# 2. Three wraps: on at one side from below, off at the other going up.
+	# 2. Held by the clamp, then up and into the hollow axle. This piece never moves on him.
 	var lead := out / K
-	for i in NC * 2:
-		var u := float(i) / (NC * 2 - 1)
-		var ang := u * WRAPS * TAU
-		line.append(_D * Vector3(lerpf(HX, -HX, u), WR * sin(ang), -WR * cos(ang)))
-	# 3. Up from the winch, over the sprung pulley, round the elbow and through the rollers.
 	var key := PackedVector3Array()
-	var leave := line[line.size() - 1]
-	key.append(leave)
-	key.append(leave + _D.basis * Vector3(0, EYE, 0))
+	for q in [CLAMP, Vector3(0.292, -0.13, -0.045), Vector3(0.288, -0.065, -0.018), Vector3(0.255, -0.012, 0.0), Vector3(0.205, 0, 0), Vector3(0.10, 0, 0)]:
+		key.append(_D * q)
+	var into_axle := _smooth(key)
+	for i in NC * 2 - 2:
+		line.append(_curve.sample_baked(into_axle * (i + 1.0) / (NC * 2 - 2), true))
+	# Then it jumps, unseen, to where the cable comes off the reel.
+	var lay := _lay(store() / K)
+	var ang := _leave(lay.y)
+	var off := _D * Vector3(lay.z, lay.y * sin(ang), lay.y * cos(ang))
+	var up := _D.basis * Vector3(0, -cos(ang), sin(ang))
+	line.append(off - up * 0.02)
+	line.append(off - up * 0.01)
+	key.clear()
+	# 3. Up from the winch, over the sprung pulley, round the elbow and through the rollers.
+	key.append(off)
+	key.append(_D * Vector3(lay.z, EY - 0.02, EZ))
+	key.append(_D * Vector3(lay.z, EY + 0.02, EZ))
 	var drop := 0.05 * clampf(tension, 0.0, 1.2)
 	var hub := _M * Vector3(0, -drop, 0)
 	var mi := _M.affine_inverse()
 	# Straight off the drum's eye to the back pulley, hanging a little when nothing pulls.
-	var eye := key[1]
+	var eye := key[2]
 	key.append(_ease_(0, eye.lerp(hub + _M.basis * Vector3(0, 0.02, -SR), 0.5), 0.035 * slack))
 	var a_in := _tangent(mi * eye - Vector3(0, -drop, 0), SR, -1.0)
 	var saddle := _U * Vector3(0, 0.085, RS)
@@ -840,9 +944,9 @@ func _draw() -> void:
 	var aside := (_M.basis * Vector3(-1, 0, 0)).normalized()
 	for i in 2:
 		var q := gap.lerp(saddle, (i + 1) / 3.0)
-		var off := q - shoulder
-		if off.length() < 0.112:
-			q = shoulder + (off + aside * 0.06).normalized() * 0.112
+		var gap_ := q - shoulder
+		if gap_.length() < 0.112:
+			q = shoulder + (gap_ + aside * 0.06).normalized() * 0.112
 		if i == 0:
 			q = _ease_(1, q, 0.018 * slack)
 		key.append(q)
@@ -869,7 +973,7 @@ func _draw() -> void:
 	key.append(inv * p[0])
 	var long := _smooth(key)
 	for i in NA:
-		var at := long * (i + 1.0) / (NA + 1.0)
+		var at := long * float(i) / NA
 		line.append(_curve.sample_baked(at, true))
 	# 4. The loop, out of the fist and back.
 	for i in N:
@@ -878,8 +982,12 @@ func _draw() -> void:
 	mark.resize(NB + NC * 2 + NA)
 	var run := lead
 	for i in range(NB + NC * 2 + NA - 1, -1, -1):
-		run += line[i].distance_to(line[i + 1])
+		# The base side is measured from the axle, since that end of it stays put on him.
+		run = 0.0 if i == NB + NC * 2 - 3 else run + line[i].distance_to(line[i + 1])
 		mark[i] = run
+	base_mark = mark[0]
+	_reel.set_shader_parameter("spare", store() / K)
+	_reel.set_shader_parameter("mark", mark[NB + NC * 2])
 	for i in N:
 		mark.append(lead - _at(i) / K)
 	# 5. Back through the fist, up the inside of the arm and into his head.
@@ -930,11 +1038,33 @@ func _draw() -> void:
 			var d := (line[mini(i + 1, ALL - 1)] - line[maxi(i - 1, 0)]).normalized()
 			n = (n - d * n.dot(d)).normalized()
 			_pts[i] = Vector4(line[i].x, line[i].y, line[i].z, mark[i])
-			_side[i] = Vector4(n.x, n.y, n.z, 0)
+			_side[i] = Vector4(n.x, n.y, n.z, 1.0 if i >= NB + NC * 2 - 4 and i < NB + NC * 2 else 0.0)
 			i += way
 	cable_mat.set_shader_parameter("pts", _pts)
 	cable_mat.set_shader_parameter("side", _side)
 	cable_mat.set_shader_parameter("radius", RC)
+
+# Where the cable is after `s` has been wound on the back reel: turns so far, radius, sideways.
+# The same sum is in shaders/reel_cable.gdshader.
+static func _lay(s: float) -> Vector3:
+	var r := WR
+	var turns := 0.0
+	var x := FIRST
+	var way := -1.0
+	for k in 3:
+		var t := s / (TAU * r)
+		if t <= PER or k == 2:
+			return Vector3(turns + t, r - (0.0 if k == 0 else RISE * (1.0 - smoothstep(0.0, 0.2, t))), x + way * t * LAY)
+		s -= PER * TAU * r
+		turns += PER
+		x += way * PER * LAY
+		way = -way
+		r += RISE
+	return Vector3.ZERO
+
+# The angle round the drum where the cable leaves for the eye.
+static func _leave(r: float) -> float:
+	return atan2(EY, EZ) + acos(r / Vector2(EY, EZ).length())
 
 func _smooth(key: PackedVector3Array) -> float:
 	_curve.clear_points()

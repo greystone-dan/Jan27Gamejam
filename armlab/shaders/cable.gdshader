@@ -27,7 +27,8 @@ void vertex() {
 	vec3 o = cross(way, n);
 	float ang = UV.x * TAU;
 	NORMAL = n * cos(ang) + o * sin(ang);
-	VERTEX = p + NORMAL * radius;
+	// side.w hides the jump from the hollow axle to where the cable comes off the reel.
+	VERTEX = p + NORMAL * radius * (1.0 - mix(side[i].w, side[i + 1].w, t));
 	along = mix(pts[i].w, pts[i + 1].w, t);
 	turn = UV.x;
 }
