@@ -6,3 +6,4 @@
 - Check `docs/JAM_RULES.md` before changing scope, builds or anything for submission.
 - Keep `docs/DEVLOG.md` current: when you finish a piece of work, add a short bullet or two under today's date in the same push. Keep it light, with no commit-by-commit detail.
 - This game is separate from all earlier work. Never look at, list or reuse the owner's other projects or Godot files. On their computer, work only inside this repository's own new folder.
+- Before pushing game code, run `tools/check.sh` (or `tools/check.sh <project folder>`) and look at a screenshot from `tools/shot.sh`; its usage is at the top of the script. Godot can exit cleanly after an error, so "it ran" is not enough.

@@ -4,6 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 1, 2027 (day 1 of 28)
 
+- Added `tools/check.sh` (catches errors Godot reports as success) and `tools/shot.sh` (plays with scripted input and saves screenshots).
 - Researched Claude and Godot workflows: work in small playable steps, and check each one by reading the log and a screenshot, because Godot can report success after an error.
 - Set up the Godot 4.8 project, folders and GitHub repository.
 - Broke the jam rules down into a [checklist](JAM_RULES.md).
