@@ -23,6 +23,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Rope sandbox (`sandbox/`, its own Godot project): a plain room for trying the cable, hook, lasso, blade loop, pulley door and drag puzzles. Published at `/sandbox/` beside the web game.
 - Rope sandbox: throws now run on a real point-by-point rope, with six throw styles, a lasso loop, four rope weights, and a folded-cable club.
 - Rope sandbox: slingshot aim to try. Right-drag back and release; a cone and target show where it goes and stop at the slack limit.
+- Rope sandbox: the slingshot now throws a two-strand loop with a half-circle target, and it lands where aimed.
 - Next: pick the game idea.
 - Rope lab (`ropelab/`, browser at /ropelab/): Daniel chose to simulate the whole cable physically. One chain from the winch that stretches about 1-3% in tests, catches on posts and walls, shoves barrels, with a weighted end to swing and throw. Plain placeholders and touch controls for phones.
 - Rope lab: the folded-cable baton (F, or FOLD on a phone) comes out of the same cable, at the same thickness. Its attack is an animated three-hit combo; the cable and throw stay physical. Daniel picked a thickness between 3 and 4 (about 9.5 cm).

@@ -363,7 +363,7 @@ func _process(delta: float) -> void:
 
 # How much cable the working end has taken from the cable.
 func in_hand() -> float:
-	return hands.length
+	return hands.length * (2.0 if hands.looped else 1.0)
 
 func limit() -> float:
 	var most := maxf(2.0, float(tune.cable[1]) - in_hand())
@@ -689,6 +689,8 @@ func _draw_hands() -> void:
 	var loop := 0
 	var shown := 0
 	var thick := 0
+	if state == "loop" or state == "sling":
+		robot.rotation.x = -0.2 if state == "loop" else 0.2
 	if tool == 2 and (state == "stuck" or state == "grab"):
 		_piece(_line_mesh, 0, hand, _at(hands.grip.p, 0.9))
 		n = 1
@@ -729,7 +731,7 @@ func _draw_hands() -> void:
 		elif r.ring:
 			_piece(_line_mesh, n, from, r.p[r.count])
 			n += 1
-		else:
+		elif not hands.looped:
 			# The hook on the end.
 			var tip: Vector3 = r.p[last]
 			var way: Vector3 = (tip - r.p[last - 1]).normalized()
