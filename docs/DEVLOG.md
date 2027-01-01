@@ -24,4 +24,5 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Rope sandbox: throws now run on a real point-by-point rope, with six throw styles, a lasso loop, four rope weights, and a folded-cable club.
 - Next: pick the game idea.
 - Rope lab (`ropelab/`, browser at /ropelab/): Daniel chose to simulate the whole cable physically. One chain from the winch that stretches about 1-3% in tests, catches on posts and walls, shoves barrels, with a weighted end to swing and throw. Plain placeholders and touch controls for phones.
+- Rope lab: the folded-cable baton (F, or FOLD on a phone) comes out of the same cable, at the same thickness. Daniel picked a thickness between 3 and 4 (about 9.5 cm).
 - Size check: the browser demo is about 55 MB, far under the jam limit.

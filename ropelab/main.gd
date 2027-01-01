@@ -1,13 +1,14 @@
 extends Node3D
 # Rope lab: a robot on one physical cable, with a weighted end to swing and throw.
 const Rope := preload("res://rope.gd")
+const Club := preload("res://club.gd")
 
 const HALF := Vector2(18, 13)
 const BASE := Vector3(0, 0.6, 11.0)
 const HAND_MIN := 1.4
 const HAND_MAX := 8.0
 # How thick the cable looks, to compare. It still bumps into things at its old size (Rope.RADIUS).
-const THICK := [0.02, 0.03, 0.042, 0.055, 0.07] # radius of each look, thinnest first
+const THICK := [0.02, 0.03, 0.048, 0.055, 0.07] # radius of each look, thinnest first
 const VIEW := Vector3(0, 10.0, 6.2) # where the camera sits from the robot
 
 # name, value, step, lowest, highest
@@ -44,6 +45,12 @@ var reel_home := false
 var lock := false
 var reel_line := false
 
+# The end of the same cable folded double and gripped, as a baton.
+var club := Club.new()
+var folded := false
+var swing := 1.0 # 0 to 1 through a swing; 1 is at rest
+var swing_side := 1.0
+
 var solve_ms := 0.0
 var stretch := 0.0
 
@@ -57,7 +64,7 @@ var _look_at := Vector2.ZERO
 var _held_keys := {} # finger -> button name
 var _locked := false
 var _pad: Control
-const BUTTONS := ["THROW", "PULL", "GRAB", "LOCK", "HOME", "THICK", "RESET"]
+const BUTTONS := ["THROW", "PULL", "GRAB", "FOLD", "LOCK", "HOME", "THICK", "RESET"]
 
 var camera: Camera3D
 var robot: Node3D
@@ -96,6 +103,8 @@ func reset() -> void:
 	cable.lay(BASE, _back(), BASE.distance_to(_back()) + 2.5)
 	cable.pin_end = true
 	line.lay(_hand(), _hand() + Vector3(0, -0.9, -0.9), line_len)
+	folded = false
+	swing = 1.0
 	var spots := [Vector2(5, 3), Vector2(6.2, 3.4), Vector2(-9, -6), Vector2(2, -8)]
 	for i in barrels.size():
 		barrels[i].p = spots[i]
@@ -146,7 +155,10 @@ func sim(delta: float) -> void:
 		if b != held:
 			solids.append([Rect2(b.p - Vector2(0.42, 0.42), Vector2(0.84, 0.84)), 1.1])
 	cable.step(delta, solids)
-	line.step(delta, solids)
+	if folded:
+		_swing_club(delta)
+	else:
+		line.step(delta, solids)
 	solve_ms = lerpf(solve_ms, (Time.get_ticks_usec() - t) / 1000.0, 0.05)
 
 	_tension(delta)
@@ -201,7 +213,7 @@ func _barrels(delta: float) -> void:
 			b.p = next
 			continue
 		var shove := Vector2.ZERO
-		for r in [cable, line]:
+		for r in ([cable] if folded else [cable, line]):
 			for v in r.p:
 				if v.y > 1.2:
 					continue
@@ -214,6 +226,30 @@ func _barrels(delta: float) -> void:
 
 # ---------------- actions ----------------
 
+func fold() -> void:
+	held = {}
+	folded = not folded
+	swing = 1.0
+	if folded:
+		club.lay(_hand(), Vector3(face.x, 0, face.y))
+	else:
+		line_len = HAND_MIN
+		line_want = HAND_MIN
+		line.lay(_hand(), _hand() + Vector3(face.x, -0.8, face.y), line_len)
+
+func _swing_club(delta: float) -> void:
+	swing = minf(1.0, swing + delta / 0.28)
+	# At rest it points ahead; a swing sweeps it across, one way then the other.
+	var turn := 0.0 if swing >= 1.0 else lerpf(-2.0, 2.0, smoothstep(0.0, 1.0, swing)) * swing_side
+	var dir := face.rotated(turn)
+	club.step(delta, _hand(), Vector3(dir.x, 0.05, dir.y).normalized())
+	if swing >= 1.0:
+		return
+	var tip := club.tip()
+	for b in barrels:
+		if b.p.distance_to(Vector2(tip.x, tip.z)) < 0.7:
+			b.v = (b.p - pos).normalized() * 9.0
+
 func set_thick(i: int) -> void:
 	thick = i
 	for mm in [_cable_mm, _line_mm]:
@@ -221,6 +257,11 @@ func set_thick(i: int) -> void:
 		mm.mesh.bottom_radius = THICK[i]
 
 func throw_end() -> void:
+	if folded:
+		if swing >= 1.0:
+			swing = 0.0
+			swing_side = -swing_side
+		return
 	var to := aim - pos
 	var reach := clampf(to.length(), 2.5, HAND_MAX)
 	line_want = reach
@@ -231,6 +272,8 @@ func throw_end() -> void:
 		line.push(i, Vector3(dir.x, 0.18, dir.y) * (reach * 2.6 + 6.0) * t)
 
 func grab() -> void:
+	if folded:
+		return
 	if not held.is_empty():
 		held = {}
 		return
@@ -259,6 +302,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_E: grab()
+			KEY_F: fold()
 			KEY_TAB: _panel.visible = not _panel.visible
 			KEY_BACKSPACE: reset()
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: set_thick(e.physical_keycode - KEY_1)
@@ -305,6 +349,7 @@ func _press(what: String, finger: int) -> void:
 				aim = pos + face * 6.0
 			throw_end()
 		"GRAB": grab()
+		"FOLD": fold()
 		"LOCK": _locked = not _locked
 		"RESET": reset()
 		"THICK": set_thick((thick + 1) % THICK.size())
@@ -314,9 +359,10 @@ func _draw_pad() -> void:
 	var font := ThemeDB.fallback_font
 	for i in BUTTONS.size():
 		var r := _button_rect(i)
+		var text: String = "SWING" if BUTTONS[i] == "THROW" and folded else BUTTONS[i]
 		var on: bool = BUTTONS[i] in _held_keys.values() or (BUTTONS[i] == "LOCK" and _locked)
 		_pad.draw_rect(r, Color(1, 0.75, 0.2, 0.55) if on else Color(0, 0, 0, 0.45))
-		_pad.draw_string(font, r.position + Vector2(0, 50), BUTTONS[i], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 22)
+		_pad.draw_string(font, r.position + Vector2(0, 50), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 22)
 	if _stick >= 0:
 		_pad.draw_circle(_stick_at, 60.0, Color(1, 1, 1, 0.12))
 		_pad.draw_circle(_stick_at + move * 60.0, 24.0, Color(1, 1, 1, 0.35))
@@ -350,7 +396,8 @@ func _draw_all(delta: float) -> void:
 	robot.rotation.y = atan2(-face.x, -face.y)
 	_drum.rotation.y = cable.length() * 2.0
 	_draw_rope(_cable_mm, cable)
-	_draw_rope(_line_mm, line)
+	_draw_end()
+	_tip.visible = not folded
 	_tip.position = line.p[line.p.size() - 1]
 	_tip.scale = Vector3.ONE * (0.7 + sqrt(tune.weight[1]) * 0.16)
 	for b in barrels:
@@ -365,10 +412,46 @@ func _draw_all(delta: float) -> void:
 		_info.text += "Left thumb walks, right thumb aims and swings. Turn the phone sideways."
 	else:
 		_info.text += "Cable thickness %d of 5 (keys 1 to 5)\n" % (thick + 1)
-		_info.text += "WASD move   mouse aim and swing   left click throw   right hold pull back   wheel line length\nE hook/drop a barrel   Q hold winch lock   R hold winch home   Tab tuning   Backspace reset"
+		_info.text += "WASD move   mouse aim and swing   left click throw   right hold pull back   wheel line length\nF fold into baton (click swings)   E hook/drop a barrel   Q hold winch lock   R hold winch home   Tab tuning   Backspace reset"
+
+# Everything from the backpack round to the hand, then what comes out of the hand: all one
+# mesh at one thickness, so it reads as the same cable.
+func _draw_end() -> void:
+	var back := _back()
+	var hand := _hand()
+	var side := Vector3(-face.y, 0, face.x)
+	var bulge := Vector3(pos.x, 0.8, pos.y) + side * 0.75
+	var spots := PackedVector3Array()
+	for i in 9:
+		var t := i / 8.0
+		spots.append(back.lerp(bulge, t).lerp(bulge.lerp(hand, t), t))
+	_cylinders(_line_mm, spots, 0)
+	var k := spots.size() - 1
+	if folded:
+		var c := club.p
+		var half := c.size() / 2
+		k = _cylinders(_line_mm, c.slice(0, half), k)
+		k = _cylinders(_line_mm, PackedVector3Array([c[half - 1], c[half]]), k)
+		k = _cylinders(_line_mm, c.slice(half), k)
+		_line_mm.visible_instance_count = k
+	else:
+		_draw_rope(_line_mm, line, k)
+
+func _cylinders(mm: MultiMesh, spots: PackedVector3Array, from: int) -> int:
+	for i in spots.size() - 1:
+		if from >= mm.instance_count:
+			break
+		var a := spots[i]
+		var d := spots[i + 1] - a
+		var far := maxf(d.length(), 0.005)
+		d /= far
+		var x := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
+		mm.set_instance_transform(from, Transform3D(Basis(x, d * far * 1.15, -d.cross(x)), a + d * far * 0.5))
+		from += 1
+	return from
 
 # Smooth the chain into a round cable with two short tubes per link.
-func _draw_rope(mm: MultiMesh, r: RefCounted) -> void:
+func _draw_rope(mm: MultiMesh, r: RefCounted, from := 0) -> void:
 	var p: PackedVector3Array = r.p
 	var n := p.size()
 	var spots := PackedVector3Array()
@@ -379,14 +462,7 @@ func _draw_rope(mm: MultiMesh, r: RefCounted) -> void:
 			var d := p[mini(n - 1, i + 2)]
 			spots.append((p[i] + p[i + 1]) * 0.5625 - (a + d) * 0.0625)
 	spots.append(p[n - 1])
-	mm.visible_instance_count = mini(mm.instance_count, spots.size() - 1)
-	for k in mm.visible_instance_count:
-		var a := spots[k]
-		var d := spots[k + 1] - a
-		var far := maxf(d.length(), 0.005)
-		d /= far
-		var x := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
-		mm.set_instance_transform(k, Transform3D(Basis(x, d * far * 1.15, -d.cross(x)), a + d * far * 0.5))
+	mm.visible_instance_count = _cylinders(mm, spots, from)
 
 # ---------------- building ----------------
 
