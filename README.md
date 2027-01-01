@@ -15,6 +15,7 @@ Our entry for the January 2027 game jam. The name is a placeholder until the gam
 | `scenes/` | Scenes (`.tscn`). `main.tscn` is what runs first |
 | `scripts/` | GDScript files |
 | `assets/` | `art/`, `audio/` and `fonts/` |
+| `tools/sketchpad/` | Drawing program for concept art. Open `index.html` in a browser |
 | `docs/` | Notes and the jam rules. Godot ignores this folder |
 | `builds/` | Exported builds, on your computer only. Git ignores this folder |
 

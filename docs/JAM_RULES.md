@@ -112,7 +112,7 @@ Any edit or new build needs another scan and review, so submit early. Leave the 
 
 | Tool | Used for | First used |
 |---|---|---|
-| Claude | Rules research, planning, project setup and code | Jan 1, 2027 |
+| Claude | Rules research, planning, project setup, code and code-made sound effects | Jan 1, 2027 |
 
 ## Asset and code log
 
@@ -127,3 +127,4 @@ Log everything we didn't make ourselves, in the same commit that adds it: art, a
 | Item | Type | Author | Source link | License | Used in | Changes made | Added | Credit text needed |
 |---|---|---|---|---|---|---|---|---|
 | Godot Engine 4.8 | Engine | Godot Engine contributors | https://godotengine.org | MIT | Whole game | None | Jan 1, 2027 | Yes, include the Godot license text with the game |
+| Universal Animation Library (Standard, free) | 3D mannequin and 46 animations | Quaternius | https://quaternius.com/packs/universalanimationlibrary.html (downloaded from https://opengameart.org/content/universal-animation-library) | CC0 1.0 | assets/animations/universal_animation_library, not used in the game yet | None, only the Godot GLB and license file kept | Jan 1, 2027 | No |

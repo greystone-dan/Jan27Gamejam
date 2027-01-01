@@ -18,4 +18,12 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Turned the demo into a sandbox: spawn any enemy, practice dummies that show damage, freeze, slow motion, cannot die, endless ammo; waves are now a switch.
 - The Tab panel has about 80 sliders in groups (guns, recoil, movement, aim and lean, cover, enemies, look), four feel presets, three save slots and undo. Settings are kept between runs.
 - Cover is now concrete, wood, glass or metal and breaks where it is hit: concrete crumbles, bullets go through wood and glass, metal throws ricochets. Explosions, enemy fire and charging brutes break it too, and gunners run when their cover goes.
+- Researched other shooters and horror games for ideas worth borrowing.
+- Looked into sound early: free CC0 packs and code-made sounds first, AI generators later. Browser builds can't use Godot's live audio effects, so effects get built into the files.
+- Made a listening test of placeholder sounds, and a script that makes the code ones (`tools/sfx/`).
+- Built a small drawing program for concept art, with freehand, vector curves and tracing (`tools/sketchpad/`).
+- Shortlisted free packs and code for environments, effects and destruction. Nothing added to the game yet.
+- Added Quaternius's free Universal Animation Library (46 animations, CC0). Not used in the game yet.
+- Drawing program: sketches now save themselves, with a My sketches list.
 - Next: an animated body for the player, then flesh enemies from Daniel's sketch.
+- Still to do: pick the game idea.
