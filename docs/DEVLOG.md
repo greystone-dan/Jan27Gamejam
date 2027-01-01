@@ -65,3 +65,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - VHS look, to try (P steps through Home tape, Liminal, Night camcorder, Worn-out copy, Off). Our own shader, made after Daniel shared a paid old-camera pack that has no stated license and needs Forward+.
 - Controls again: the wheel button is out, because pressing it is awkward. Hold E, point with the mouse, let go, and the loop goes there; you can shoot while you aim it. F powers the cable. Dragging back is still there as a switch in the Tab panel.
 - Three throw feels to compare with Y: Heavy, Snap and Heavy auto.
+- Aiming a throw now shows where it goes: arrows along the floor, the arc of the loop, the landing ring, and a word for what winding in will do.
