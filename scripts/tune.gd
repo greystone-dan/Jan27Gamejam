@@ -90,6 +90,60 @@ const GROUPS := [
 		["reel_wait", 0.9, "Wait before it reels you in", 0.0, 3.0, 0.1],
 		["reel_speed", 13.0, "Reel-in speed", 3.0, 40.0, 1.0],
 	]],
+	# The electricity in the club (volt.gd). Power 0 switches it off.
+	["Electric", [
+		["volt_power", 1.0, "Overall power", 0.0, 2.0, 0.05],
+		["volt_idle", 0.5, "Power when he just holds it", 0.0, 1.0, 0.05],
+		["volt_rise", 0.08, "Time to charge up (seconds)", 0.01, 0.6, 0.01],
+		["volt_fade", 0.45, "Time to die down (seconds)", 0.05, 2.0, 0.05],
+		["volt_flicker", 0.35, "Flicker", 0.0, 1.0, 0.05],
+		["volt_buzz", 24.0, "Jumps per second", 4.0, 60.0, 1.0],
+		["volt_hue", 0.53, "Neon color", 0.0, 1.0, 0.01],
+		["volt_hue2", 0.72, "Second color (arcs and trail)", 0.0, 1.0, 0.01],
+		["volt_rich", 0.95, "How strong the color is", 0.0, 1.0, 0.05],
+		["volt_white", 0.7, "White-hot middle", 0.0, 1.0, 0.05],
+	]],
+	["Current", [
+		["volt_speed", 7.0, "Speed round the loop (metres a second)", 0.0, 30.0, 0.5],
+		["volt_pulses", 3.0, "Pulses on the loop", 1.0, 12.0, 1.0],
+		["volt_pulse_long", 0.3, "Length of a pulse", 0.05, 1.0, 0.05],
+		["volt_steady", 0.25, "Glow between the pulses", 0.0, 1.0, 0.05],
+		["volt_climb", 2.0, "Arcs climbing between the strands", 0.0, 8.0, 1.0],
+		["volt_stripes", 0.85, "Yellow stripes turn to neon", 0.0, 1.0, 0.05],
+		["volt_through", 0.7, "Current along the whole cable", 0.0, 2.0, 0.05],
+		["volt_glow", 1.0, "Brightness", 0.0, 4.0, 0.05],
+		["volt_halo", 1.0, "Soft glow round it", 0.0, 4.0, 0.05],
+		["volt_wide", 0.26, "Width of the glow (metres)", 0.05, 1.0, 0.01],
+		["volt_light", 2.0, "Light on the room", 0.0, 10.0, 0.1],
+		["volt_light_far", 4.0, "How far that light reaches", 1.0, 12.0, 0.25],
+	]],
+	["Arcs", [
+		["volt_crawl", 5.0, "Arcs crawling along it", 0.0, 16.0, 1.0],
+		["volt_cross", 3.0, "Arcs across the loop", 0.0, 12.0, 1.0],
+		["volt_ground", 1.5, "Arcs to the floor and metal", 0.0, 8.0, 0.25],
+		["volt_reach", 0.9, "How far those jump (metres)", 0.2, 3.0, 0.05],
+		["volt_jump", 0.10, "How far arcs stand off", 0.02, 0.5, 0.01],
+		["volt_jag", 1.0, "Jaggedness", 0.0, 3.0, 0.05],
+		["volt_fork", 0.35, "Forks", 0.0, 1.0, 0.05],
+		["volt_cling", 0.5, "Arcs left on what he hits (seconds)", 0.0, 3.0, 0.1],
+		["volt_thick", 0.07, "Arc thickness", 0.02, 0.3, 0.01],
+	]],
+	["Sparks", [
+		["volt_sparks", 70.0, "Sparks a second in a swing", 0.0, 400.0, 5.0],
+		["volt_drip", 6.0, "Sparks a second when held", 0.0, 100.0, 1.0],
+		["volt_hit_sparks", 60.0, "Sparks on a hit", 0.0, 200.0, 5.0],
+		["volt_spark_speed", 3.5, "Spark speed", 0.5, 14.0, 0.25],
+		["volt_spark_life", 0.5, "Spark life (seconds)", 0.1, 2.0, 0.05],
+		["volt_spark_size", 1.0, "Spark size", 0.3, 4.0, 0.1],
+		["volt_spark_fall", 9.0, "Spark gravity", -5.0, 25.0, 0.5],
+		["volt_spark_bounce", 0.45, "Spark bounce", 0.0, 0.95, 0.05],
+		["volt_blur", 1.0, "Motion blur", 0.0, 1.0, 0.05],
+		["volt_shutter", 0.03, "Blur length (seconds)", 0.005, 0.12, 0.005],
+		["volt_trail", 1.0, "Light trail", 0.0, 4.0, 0.05],
+		["volt_trail_long", 0.16, "Trail length (seconds)", 0.03, 0.8, 0.01],
+		["volt_streaks", 0.6, "Streaks in the trail", 0.0, 1.0, 0.05],
+		["volt_hit_flash", 1.0, "Flash on a hit", 0.0, 3.0, 0.1],
+	]],
 	["Aim + lean", [
 		["aim_tight", 0.25, "Spread while aiming", 0.0, 1.0, 0.05],
 		["hip_loose", 1.8, "Spread from the hip", 0.5, 5.0, 0.1],
@@ -248,10 +302,22 @@ static func use(settings: Dictionary) -> void:
 	for key in defaults:
 		v[key] = settings.get(key, defaults[key])
 
+# A look for the electric club, by its number in volt.gd. Everything else stays as it is.
+static func volt_look(n: int) -> void:
+	var d := v.duplicate()
+	var look: Dictionary = preload("res://scripts/volt.gd").PRESETS[n][1]
+	for key in defaults:
+		if key.begins_with("volt_"):
+			d[key] = look.get(key.trim_prefix("volt_"), defaults[key])
+	use(d)
+
 static func use_preset(name: String) -> void:
 	var d: Dictionary = PRESETS[name].duplicate()
 	for row in GROUPS[-1][1]:
 		d[row[0]] = v[row[0]]
+	for key in v:
+		if key.begins_with("volt_"):
+			d[key] = v[key]
 	use(d)
 
 # The camera you chose as your own. Reset and presets come back to this one.
