@@ -7,6 +7,7 @@ extends Node3D
 #   robot.set_gun(0 or 1)                   autocannon or scattergun
 #   robot.set_hand("club" / "fist" / "hook")
 #   robot.muzzle()  robot.winch()  robot.hand()  robot.lamp()    global transforms
+#   robot.set_armor(on, which)              panels on or off, all or one from PLATES
 #   robot.wear(node)                        replaces the backpack
 #   robot.fallen = true                     collapses; false gets it back up
 #
@@ -21,12 +22,16 @@ const SIZE := 1.08
 # Standing height of the hips, and how far ahead of them the feet sit.
 const STAND := 0.726
 const AHEAD := 0.12
+# From the ankle to the ball of the foot.
+const TOES := 0.11
+const SIDES := ["R", "L"]
+const PLATES := ["ArmorChest", "ArmorArm", "ArmorThighR", "ArmorThighL", "ArmorShinR", "ArmorShinL"]
 const RAMS := 8
 # Colour, metal, roughness. The order is fixed by the model.
 const PALETTE := [
 	["8a857c", 0.82, 0.6], ["3b3936", 0.78, 0.62], ["262524", 0.55, 0.7], ["b9b6ae", 1.0, 0.26],
 	["6b4a33", 0.35, 0.8], ["08201d", 0.3, 0.1], ["ffb454", 0.0, 0.3], ["141312", 0.0, 0.55],
-	["968d7a", 0.25, 0.7], ["6f685c", 0.25, 0.7], ["47443e", 0.5, 0.6], ["171615", 0.0, 0.9]]
+	["5f5e5a", 0.35, 0.62], ["474643", 0.35, 0.65], ["47443e", 0.5, 0.6], ["171615", 0.0, 0.9]]
 
 static var _wear: Texture2D
 
@@ -48,12 +53,33 @@ var _go := 0.0
 var _down := 0.0
 var _air := 0.0
 var _reach := 0.0
-var _lean_run := 0.0
 var _scan := 0.0
 var _last_aim := 0.0
 var _thigh := 0.0
 var _shin := 0.0
 var _sole := 0.0
+var _leg := 0.0
+# Springs: x is the value, y its speed.
+var _tip := Vector2.ZERO
+var _roll := Vector2.ZERO
+var _rock := Vector2.ZERO
+var _load := Vector2.ZERO
+var _hip := Vector2(STAND, 0)
+var _chest := Vector2.ZERO
+var _look := Vector2.ZERO
+var _yaw_speed := 0.0
+var _trail := Vector2.ZERO
+var _fast := 0.0
+var _glide := 0.0
+var _steady := 0.0
+var _room := 0.8
+var _aloft := 0.0
+var _back := false
+var _turning := false
+var _was_moving := false
+var _ready_to_go := false
+var _last_root := Vector3.ZERO
+var _feet: Array = []
 var _hand_goal := Transform3D()
 var _rope: MultiMesh
 var _rope_node: MultiMeshInstance3D
@@ -89,6 +115,7 @@ func _build() -> void:
 	mesh.extra_cull_margin = 1.5
 	_thigh = _flat(_rest("LowerLegR"))
 	_shin = _flat(_rest("FootR"))
+	_leg = _rest("LowerLegR").length() + _rest("FootR").length()
 	_sole = -_rest("SoleR").y
 	var hose := CylinderMesh.new()
 	hose.top_radius = 1.0
@@ -105,7 +132,7 @@ func _build() -> void:
 	_rope = MultiMesh.new()
 	_rope.transform_format = MultiMesh.TRANSFORM_3D
 	_rope.mesh = hose
-	_rope.instance_count = 22 if light else 44
+	_rope.instance_count = 30 if light else 60
 	_rope_node = MultiMeshInstance3D.new()
 	_rope_node.multimesh = _rope
 	_rope_node.custom_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 4, 4))
@@ -142,6 +169,12 @@ func set_hand(what: String) -> void:
 	if _b.has("Hook"):
 		_show("Hook", hook)
 
+# Armor panels on or off, all of them or one from PLATES.
+func set_armor(on: bool, which := "") -> void:
+	for n in PLATES:
+		if which == "" or which == n:
+			_show(n, on)
+
 # Swap the built-in pack for another model, drawn in the pack's own space (+Z towards the chest).
 func wear(pack: Node3D) -> void:
 	_show("PackShell", false)
@@ -169,29 +202,48 @@ func hurt(color: Color) -> void:
 
 func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 	time += delta
-	var ease_ := func(rate: float) -> float: return 1.0 - exp(-delta * rate)
-	_down = lerpf(_down, 1.0 if fallen else 0.0, ease_.call(7.0))
-	_air = lerpf(_air, 1.0 if pose.get("air", false) and not fallen else 0.0, ease_.call(14.0))
+	# A hitch must not fling the springs about.
+	var dt := minf(delta, 0.05)
+	_down = lerpf(_down, 1.0 if fallen else 0.0, _ease(7.0, dt))
+	var up_there: bool = pose.get("air", false) and not fallen
+	_air = lerpf(_air, 1.0 if up_there else 0.0, _ease(14.0, dt))
 	var alive := 1.0 - _down
 	var duck: float = float(pose.get("duck", 0.0)) * alive
 	var kick: float = pose.get("kick", 0.0)
 	var blind: float = float(pose.get("blind", 0.0)) * alive
 	var lean: float = pose.get("lean", 0.0)
 	var shift: Vector2 = pose.get("shift", Vector2.ZERO)
-	var speed := 0.0 if fallen else vel.length()
+	var aiming: bool = pose.get("aiming", false)
+	if fallen:
+		vel = Vector2.ZERO
+	var speed := vel.length()
 	var aim_yaw := _last_aim if fallen or aim.length() < 0.01 else atan2(aim.x, aim.y)
 	_last_aim = aim_yaw
+	if not _ready_to_go:
+		_ready_to_go = true
+		yaw = aim_yaw
 
-	# Hips go where it walks; it backs up rather than twisting right round.
-	var want := aim_yaw
-	var way := 1.0
-	if speed > 0.4:
+	# Hips go where it walks, a little toward the aim; it backs up rather than twisting right
+	# round. Standing, they only follow once the chest has turned a good way.
+	var off_aim := absf(angle_difference(yaw, aim_yaw))
+	var want := yaw
+	var moving := speed > 0.4
+	if moving:
 		want = atan2(vel.x, vel.y)
-		if absf(angle_difference(aim_yaw, want)) > deg_to_rad(100.0):
+		var apart := absf(angle_difference(aim_yaw, want))
+		_back = apart > deg_to_rad(82.0 if _back else 112.0)
+		if _back:
 			want += PI
-			way = -1.0
+		want = lerp_angle(want, aim_yaw, 0.25)
+		_turning = true
+	elif _turning or off_aim > (0.3 if aiming else 0.6):
+		_turning = off_aim > 0.06
+		want = aim_yaw
 	if not fallen:
-		yaw = lerp_angle(yaw, want, ease_.call(14.0 if speed > 0.4 else 8.0))
+		var turn := _spring(Vector2(0, _yaw_speed), angle_difference(yaw, want), 15.0 if moving else 11.0, 1.0, dt)
+		yaw = wrapf(yaw + turn.x, -PI, PI)
+		_chest.x -= turn.x
+		_yaw_speed = turn.y
 	var rig: Dictionary = pose.get("rig", {})
 	var rig_w: float = 0.0 if fallen or rig.is_empty() else float(pose.get("rig_w", 0.0))
 	model.rotation.y = yaw
@@ -199,79 +251,247 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 		# The attack decides which way the whole body faces, spins included.
 		model.rotation.y = lerp_angle(yaw, float(pose.face) - float(rig.spin), rig_w)
 		yaw = lerp_angle(yaw, float(pose.face), rig_w)
-	_go = lerpf(_go, clampf(speed / 1.5, 0.0, 1.0), ease_.call(12.0))
-	var fast := clampf(speed / 6.5, 0.0, 1.0)
+		_yaw_speed = 0.0
+	_go = lerpf(_go, clampf(speed / 1.5, 0.0, 1.0), _ease(10.0, dt))
+	_fast = lerpf(_fast, clampf(speed / 6.5, 0.0, 1.0), _ease(12.0, dt))
+	_glide = lerpf(_glide, clampf((speed - 11.0) / 4.0, 0.0, 1.0) * alive, _ease(18.0, dt))
+	var fast := _fast
 
-	# Gait. The planted foot moves back exactly as fast as the floor does.
-	var half := lerpf(0.14, 0.36, fast) * (1.0 - duck * 0.25)
-	var duty := lerpf(0.62, 0.38, fast)
-	phase = fposmod(phase + delta * speed / SIZE * way * duty / (2.0 * half), 1.0)
+	# The body's weight: it lags behind every start, stop and turn, then settles.
+	_trail = _trail.lerp(vel, _ease(6.5, dt))
+	var push := (vel - _trail).limit_length(7.0)
+	var local := Vector2(vel.x * cos(yaw) - vel.y * sin(yaw), vel.x * sin(yaw) + vel.y * cos(yaw))
+	var shove := Vector2(push.x * cos(yaw) - push.y * sin(yaw), push.x * sin(yaw) + push.y * cos(yaw))
+	var run := local / 6.5
+	run = run.limit_length(1.0)
+	_tip = _spring(_tip, run.y * 0.17 + shove.y * 0.03 + _glide * 0.22, 13.0, 0.7, dt)
+	_roll = _spring(_roll, -run.x * 0.08 - shove.x * 0.028, 13.0, 0.7, dt)
+
+	# Feet: each stays exactly where it lands until it takes its next step.
+	var quick := clampf(speed / 6.5, 0.0, 1.0)
+	var half := lerpf(0.15, 0.45, quick) * (1.0 - duck * 0.25)
+	var duty := lerpf(0.62, 0.36, quick)
+	_walk(dt, vel, speed, moving, half, duty, up_there or _glide > 0.5 or fallen)
+
+	# Hips: a spring, so crouching, landing and stopping have weight.
+	if up_there:
+		_aloft += dt
+	elif _aloft > 0.0:
+		_hip.y -= clampf(_aloft * 5.0, 0.4, 2.6)
+		_aloft = 0.0
+	var tall := (STAND - duck * 0.27 - _go * (0.015 + 0.05 * fast) - _glide * 0.12) * alive + 0.2 * _down
+	_hip = _spring(_hip, tall, 17.0, 0.72, dt)
 	var beat := phase * TAU
-	var bob := _go * (0.012 + 0.03 * fast) * cos(beat * 2.0) + sin(time * 1.5) * 0.004 * (1.0 - _go)
-	var sway := _go * 0.022 * sin(beat)
-	var hips := (STAND - duck * 0.27 - _go * (0.02 + 0.05 * fast)) * alive + 0.2 * _down + bob * alive
+	var bob := (_go * (0.01 + 0.026 * fast) * cos(beat * 2.0 + 0.5) * (1.0 - _air) * (1.0 - _glide) + sin(time * 1.5) * 0.004 * (1.0 - _go)) * alive
+	var sway := _go * (1.0 - _glide) * 0.024 * sin(beat)
 	var place := model.basis.orthonormalized().inverse() * Vector3(shift.x, 0, shift.y) / SIZE * 0.55
-	_move("Pelvis", Vector3(sway + place.x, hips + _sole, place.z - duck * 0.05))
-	_turn("Pelvis", Basis.from_euler(Vector3(0.0, _go * 0.07 * cos(beat), -sway * 0.9 + _down * 0.35)))
-	for i in 2:
-		var s: String = ["R", "L"][i]
-		var p := fposmod(phase + 0.5 * i, 1.0)
-		var z := 0.0
-		var up := 0.0
-		if p < duty:
-			z = half * (1.0 - 2.0 * p / duty)
-		else:
-			var q := (p - duty) / (1.0 - duty)
-			z = -half * cos(PI * q)
-			up = sin(PI * q) * (0.09 + 0.1 * fast)
-		z = z * _go
-		up *= _go
-		var h := lerpf(hips - up, 0.5 + 0.07 * i, _air)
-		var ahead := lerpf(AHEAD + duck * 0.05 + z - place.z, 0.2 - 0.26 * i, _air) + _down * (0.12 if i == 0 else 0.42)
-		_step(s, h, ahead, up * 1.6 + _air * 0.5)
+	var inv := skel.global_transform.affine_inverse()
+	var hips := _hip.x + bob
+	# Never so high that a planted foot is pulled off the floor.
+	var room := 2.0
+	if _air < 0.5 and _glide < 0.5 and not fallen:
+		for i in 2:
+			if _feet[i].q >= 1.0:
+				var d: Vector3 = inv * _feet[i].at
+				var away := Vector2(d.x - _rest("UpperLeg" + SIDES[i]).x - place.x, d.z - place.z).length()
+				room = minf(room, sqrt(maxf(0.1, _leg * _leg * 0.985 - away * away)) + _feet[i].heel)
+	_room = lerpf(_room, clampf(room, 0.48, 0.9), _ease(28.0, dt))
+	hips = clampf(minf(hips, _room), 0.16, 0.85)
+	_move("Pelvis", Vector3(sway + place.x, hips + _sole, place.z - duck * 0.05 - _tip.x * 0.12))
+	_turn("Pelvis", Basis.from_euler(Vector3(_tip.x * 0.25, _go * 0.09 * cos(beat), -sway * 1.1 + _roll.x * 0.4 + _down * 0.35)))
+	_legs(inv, duck)
 
-	# Chest: turns to the aim, leans into a run, rocks with the gun.
+	# Chest: swings round to the aim, leans into the run, rocks with the gun.
 	var off := angle_difference(yaw, aim_yaw)
-	var twist := clampf(off, -1.7, 1.7)
-	_lean_run = lerpf(_lean_run, fast * 0.2 * way, ease_.call(8.0))
-	var pitch := _lean_run + duck * 0.22 + _down * 0.85 + _air * 0.12 + sin(time * 1.5) * 0.008 * alive
-	var rock := kick * (0.1 if gun == 1 else 0.03)
-	_turn("Chest", Basis(Vector3.RIGHT, pitch) * Basis(Vector3.UP, twist * alive - _go * 0.06 * cos(beat)) * Basis(Vector3.BACK, lean + _down * 0.25) * Basis(Vector3.RIGHT, -rock))
+	_chest = _spring(_chest, clampf(off, -1.7, 1.7), 24.0, 0.9, dt)
+	var twist := clampf(_chest.x, -1.9, 1.9)
+	var pitch := _tip.x * 0.8 + duck * 0.22 + _down * 0.85 + _air * 0.12 + sin(time * 1.5) * 0.01 * alive + _hip.y * -0.05
+	_rock = _spring(_rock, kick * (0.1 if gun == 1 else 0.03), 34.0, 0.6, dt)
+	_turn("Chest", Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, lean + _roll.x + _down * 0.25) * Basis(Vector3.UP, twist * alive - _go * 0.1 * cos(beat)) * Basis(Vector3.RIGHT, -_rock.x))
+	# The pack has its own weight on its mounts.
+	_load = _spring(_load, -shove.y * 0.012 - _hip.y * 0.03, 15.0, 0.35, dt)
+	skel.set_bone_pose_rotation(_b["Pack"], skel.get_bone_rest(_b["Pack"]).basis.get_rotation_quaternion() * Quaternion(Vector3.RIGHT, clampf(_load.x, -0.09, 0.09)))
 
-	# Head: looks down the aim, glancing about when nothing is happening.
-	_scan = lerpf(_scan, 0.0 if speed > 0.4 or pose.get("aiming", false) else 1.0, ease_.call(2.0))
-	var look := (off - twist) * 0.6 + _scan * 0.28 * sin(time * 0.55) * alive
+	# Head: gets to the aim first and stays level, glancing about when nothing is happening.
+	_scan = lerpf(_scan, 0.0 if moving or aiming else 1.0, _ease(2.0, dt))
+	_look = _spring(_look, clampf(off - twist, -0.9, 0.9), 34.0, 0.9, dt)
+	var look := _look.x + _scan * 0.28 * sin(time * 0.55) * alive
 	_turn("Neck", Basis(Vector3.RIGHT, -pitch * 0.6 * alive + 0.35 * _down))
-	_turn("Head", Basis.from_euler(Vector3(-pitch * 0.25 * alive + sin(time * 0.9) * 0.03 * alive, look, -lean * 0.5)))
+	_turn("Head", Basis.from_euler(Vector3((-pitch * 0.3 - bob * 1.2 + sin(time * 0.9) * 0.03) * alive, look, -(lean + _roll.x) * 0.6)))
 	_turn("Core", Basis(Vector3.BACK, time * 0.5))
 
 	# Gun arm: the barrel points down the aim whatever the body is doing.
 	var reload: float = pose.get("reload", 0.0)
 	var dip := sin(clampf(reload, 0.0, 1.0) * PI)
-	_turn("UpperArmL", Basis.from_euler(Vector3(-2.1 * blind - 0.25 * duck * (1.0 - blind) + kick * 0.16 + 0.35 * _down, 0, 0.25 * blind)))
+	dip = dip * dip * (3.0 - 2.0 * dip)
+	_steady = lerpf(_steady, 1.0 if aiming else 0.0, _ease(9.0, dt))
+	_turn("UpperArmL", Basis.from_euler(Vector3(-2.1 * blind - 0.25 * duck * (1.0 - blind) + kick * 0.16 + 0.35 * _down - 0.12 * _steady + shove.y * 0.015 * (1.0 - _steady), 0, 0.25 * blind + 0.05 * _go * sin(beat) * (1.0 - _steady))))
 	var flat := Vector3(sin(off), 0, cos(off))
 	var across := Vector3.UP.cross(flat)
-	var level := flat.rotated(across, dip * 0.85 - kick * (0.1 if gun == 1 else 0.045) + 0.75 * _down + (0.0 if pose.get("aiming", false) else 0.03 * sin(time * 1.2)))
+	var loose := (0.03 * sin(time * 1.2) + 0.05 * _go * sin(beat * 2.0)) * (1.0 - _steady)
+	var level := flat.rotated(across, dip * 0.85 - kick * (0.1 if gun == 1 else 0.045) + 0.75 * _down + loose)
 	_point("ForearmL", _rest("Muzzle0"), level, Vector3.UP.rotated(flat, dip * 0.5))
 
-	# Rope arm: hangs and swings, or reaches for the grip it is given.
-	var swing := -cos(beat) * _go
-	_turn("UpperArmR", Basis.from_euler(Vector3(swing * (0.25 + 0.2 * fast) - 0.35 * duck - 0.5 * _air + 0.3 * _down, 0, -0.12 * _go)))
-	_turn("ForearmR", Basis.from_euler(Vector3(-0.1 * _go - 0.35 * duck - 0.5 * _air - maxf(0.0, swing) * 0.3, 0, 0)))
-	_turn("Hand", Basis())
-	if pose.has("hand") and not fallen:
-		_hand_goal = pose.hand
-		_reach = lerpf(_reach, 1.0, ease_.call(30.0))
-	else:
-		_reach = lerpf(_reach, 0.0, ease_.call(10.0))
-	if _reach > 0.01:
-		_grab(skel.global_transform.affine_inverse() * _hand_goal, _reach)
-
+	_rope_arm(dt, pose, duck, fast, beat)
 	if rig_w > 0.001:
 		_rig(rig, rig_w)
+		# Step off from wherever the attack left the feet.
+		for i in 2:
+			var s: Vector3 = _at("Sole" + SIDES[i]).origin
+			s.y = global_position.y
+			_feet[i].at = (_feet[i].at as Vector3).lerp(s, rig_w)
+			_feet[i].q = 1.0
 	_pistons()
 	_cable()
 	mat.set_shader_parameter("power", 1.0 - _down * 0.92)
+
+# The rope arm hangs and swings, or reaches for the grip it is given.
+func _rope_arm(dt: float, pose: Dictionary, duck: float, fast: float, beat: float) -> void:
+	var swing := -cos(beat) * _go * (1.0 - _glide)
+	_turn("UpperArmR", Basis.from_euler(Vector3(swing * (0.25 + 0.2 * fast) - 0.35 * duck - 0.5 * _air + 0.3 * _down + 0.5 * _glide, 0, -0.12 * _go)))
+	_turn("ForearmR", Basis.from_euler(Vector3(-0.1 * _go - 0.35 * duck - 0.5 * _air - (sqrt(swing * swing + 0.04) + swing) * 0.15, 0, 0)))
+	_turn("Hand", Basis())
+	if pose.has("hand") and not fallen:
+		_hand_goal = pose.hand
+		_reach = lerpf(_reach, 1.0, _ease(30.0, dt))
+	else:
+		_reach = lerpf(_reach, 0.0, _ease(10.0, dt))
+	if _reach > 0.01:
+		_grab(skel.global_transform.affine_inverse() * _hand_goal, _reach)
+
+# ---------------- feet ----------------
+
+# Where each foot is in the world. A step starts when the gait says so, or when standing still
+# leaves a foot in an awkward place, and always lands where the body is about to be.
+func _walk(dt: float, vel: Vector2, speed: float, moving: bool, half: float, duty: float, loose: bool) -> void:
+	var root := global_position
+	var facing := Basis(Vector3.UP, model.global_rotation.y)
+	var reach := half * SIZE
+	var dir := Vector3(vel.x, 0, vel.y) / maxf(speed, 0.01)
+	var homes: Array[Vector3] = []
+	for i in 2:
+		homes.append(root + facing * Vector3(_rest("UpperLeg" + SIDES[i]).x * (1.0 - 0.25 * _fast), 0, AHEAD * (1.0 - 0.75 * _fast)) * SIZE)
+	if loose or _feet.is_empty() or root.distance_to(_last_root) > 1.5:
+		if _feet.is_empty():
+			_feet = [{}, {}]
+		for i in 2:
+			_feet[i] = {"at": homes[i], "from": homes[i], "yaw": yaw, "from_yaw": yaw, "q": 1.0, "time": 0.2, "lift": 0.0, "heel": 0.0, "toe": 0.0, "wait": 0.0}
+		_was_moving = false
+		_last_root = root
+		return
+	_last_root = root
+	var cycle := 2.0 * reach / duty / maxf(speed, 0.4)
+	if moving:
+		if not _was_moving:
+			# Set off on whichever foot is further behind.
+			var lag := [(_feet[0].at - homes[0]).dot(dir), (_feet[1].at - homes[1]).dot(dir)]
+			phase = duty if lag[0] <= lag[1] else fposmod(duty + 0.5, 1.0)
+		phase = fposmod(phase + dt / cycle, 1.0)
+	_was_moving = moving
+	for i in 2:
+		var f: Dictionary = _feet[i]
+		var other: Dictionary = _feet[1 - i]
+		f.at.y = root.y
+		f.wait += dt
+		var astray: Vector3 = homes[i] - f.at
+		if f.q >= 1.0:
+			var go := false
+			if moving:
+				var p := fposmod(phase + 0.5 * i, 1.0)
+				go = (p >= duty and p < duty + (1.0 - duty) * 0.6 and f.wait > cycle * 0.25) or (astray.length() > reach * 1.45 + 0.08 and (other.q >= 1.0 or other.q > 0.5))
+			else:
+				var crooked := absf(angle_difference(f.yaw, yaw))
+				go = other.q >= 1.0 and other.wait > 0.04 and (astray.length() > 0.07 or crooked > 0.35) and astray.length() + crooked * 0.2 >= (homes[1 - i] - other.at).length() + absf(angle_difference(other.yaw, yaw)) * 0.2 - 0.02
+			if go:
+				f.q = 0.0
+				f.from = f.at
+				f.from_yaw = f.yaw
+				f.time = clampf((1.0 - duty) * cycle, 0.13, 0.34) if moving else 0.24
+				f.high = (0.07 + 0.13 * _fast) if moving else clampf(0.03 + astray.length() * 0.12, 0.03, 0.09)
+		if f.q < 1.0:
+			if moving:
+				f.time = minf(f.time, maxf(0.1, (1.0 - duty) * cycle))
+			f.q = minf(1.0, f.q + dt / f.time)
+			var q: float = f.q
+			var e := q * q * (3.0 - 2.0 * q)
+			var target: Vector3 = homes[i]
+			if moving:
+				target += dir * (reach + speed * (1.0 - q) * f.time)
+			f.at = (f.from as Vector3).lerp(target, e)
+			f.yaw = lerp_angle(f.from_yaw, yaw, e)
+			f.lift = pow(sin(PI * q), 1.5) * f.high
+			f.wait = 0.0
+			if q >= 1.0:
+				f.lift = 0.0
+		# Roll off the toes at the back of the stride, toes up before landing.
+		var roll := 0.0
+		var ahead := cos(angle_difference(f.yaw, atan2(dir.x, dir.z))) if moving else 0.0
+		if f.q < 1.0:
+			roll = (0.8 * (1.0 - f.q) * (1.0 - f.q) - 0.35 * sin(PI * f.q) * f.q) * _fast * maxf(ahead, 0.0)
+		elif moving:
+			roll = 0.75 * smoothstep(0.1, 1.1, astray.dot(dir) / reach) * _fast * maxf(ahead, 0.0)
+		f.toe = lerpf(f.toe, roll, _ease(26.0, dt))
+		f.heel = sin(maxf(f.toe, 0.0)) * TOES
+
+func _legs(inv: Transform3D, duck: float) -> void:
+	for i in 2:
+		var f: Dictionary = _feet[i]
+		var s: String = SIDES[i]
+		var hip := _in("UpperLeg" + s)
+		var turn := Basis(Vector3.UP, angle_difference(model.global_rotation.y, f.yaw))
+		var pivot := Vector3(0, 0, TOES if f.toe > 0.0 else -0.05)
+		var tilt := turn * Basis(Vector3.RIGHT, f.toe)
+		var ankle: Vector3 = inv * f.at + Vector3(0, f.lift, 0) + turn * pivot + tilt * (Vector3(0, _sole, 0) - pivot)
+		var out := 1.0 if i == 1 else -1.0
+		# In the air, sliding in a dash, and in a heap, the legs go with the body instead.
+		var free := maxf(maxf(_air, _glide), _down)
+		if free > 0.001:
+			var tuck := Vector3(hip.x, hip.y - 0.5 - 0.08 * i, hip.z + 0.22 - 0.3 * i)
+			var slide := Vector3(hip.x + out * 0.03, _sole + 0.07 * i, hip.z + 0.42 - 0.85 * i)
+			var heap := Vector3(hip.x + out * 0.05, _sole, hip.z + (0.12 if i == 0 else 0.42))
+			var total := _air + _glide + _down
+			var to := (tuck * _air + slide * _glide + heap * _down) / total
+			var w := smoothstep(0.0, 1.0, free)
+			ankle = ankle.lerp(to, w)
+			tilt = Basis(tilt.get_rotation_quaternion().slerp(Quaternion(Vector3.RIGHT, (0.5 * _air + (0.1 + 0.6 * i) * _glide) / total), w))
+		_leg_to(s, ankle, Vector3(out * (0.12 + duck * 0.25), 0, 1))
+		_turn_global("Foot" + s, tilt)
+
+# Hip and knee bend so the ankle lands on a point, knee toward `knee`. Model space.
+func _leg_to(s: String, ankle: Vector3, knee: Vector3) -> void:
+	var hip := _in("UpperLeg" + s)
+	var a := _rest("LowerLeg" + s)
+	var b := _rest("Foot" + s)
+	var l1 := a.length()
+	var l2 := b.length()
+	var to := ankle - hip
+	var d := clampf(to.length(), absf(l1 - l2) * 1.02, (l1 + l2) * 0.998)
+	to = to.normalized()
+	var bend := (knee - to * knee.dot(to)).normalized()
+	var along := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
+	var thigh := to * along + bend * sqrt(maxf(0.0, l1 * l1 - along * along))
+	# Both bones turn about the same knee pin, so nothing flips when the knee comes up high.
+	var pin := bend.cross(to).normalized()
+	_turn_global("UpperLeg" + s, _hinge(thigh, pin) * _hinge(a, Vector3.BACK.cross(a).normalized()).inverse())
+	_turn_global("LowerLeg" + s, _hinge(to * d - thigh, pin) * _hinge(b, Vector3.BACK.cross(b).normalized()).inverse())
+
+static func _hinge(along: Vector3, pin: Vector3) -> Basis:
+	var z := along.normalized()
+	return Basis(pin, z.cross(pin), z)
+
+# ---------------- motion helpers ----------------
+
+static func _ease(rate: float, dt: float) -> float:
+	return 1.0 - exp(-dt * rate)
+
+# A damped spring: x is where it is, y how fast it is going.
+static func _spring(s: Vector2, goal: float, stiff: float, damp: float, dt: float) -> Vector2:
+	var steps := maxi(1, ceili(dt * 120.0))
+	var h := dt / steps
+	for i in steps:
+		s.y += (stiff * stiff * (goal - s.x) - 2.0 * damp * stiff * s.y) * h
+		s.x += s.y * h
+	return s
 
 # ---------------- bones ----------------
 
@@ -380,14 +600,17 @@ func _pistons() -> void:
 			skel.set_bone_pose_rotation(b, turn)
 			skel.set_bone_pose_scale(b, Vector3(1, part[2], 1))
 
-# The working end of the cable: off the winch, round the elbow, down the arm, into the fist.
+# The working end of the cable: off the winch, up beside the pack, over the shoulder, down the
+# outside of the arm and into the fist. The other end leaves the winch for the base (see winch()).
 func _cable() -> void:
 	_rope_node.visible = rope_on
 	if not rope_on:
 		return
 	var elbow := _rest("ForearmR")
-	var pts := [_in("Reel", Vector3(-0.03, 0.036, 0)), _in("Reel", Vector3(-0.13, 0.03, -0.01)), _in("Reel", Vector3(-0.24, 0.1, 0.06)),
-		_in("UpperArmR", elbow * 0.5 + Vector3(-0.075, -0.03, -0.06)), _in("UpperArmR", elbow + Vector3(-0.095, -0.01, -0.085))]
+	var top := _rest("UpperArmR")
+	var pts := [_in("Reel", Vector3(-0.04, -0.036, -0.01)), _in("Reel", Vector3(-0.1, -0.03, -0.035)), _in("Reel", Vector3(-0.235, 0.05, -0.02)),
+		_in("Chest", top + Vector3(0.0, -0.03, -0.2)), _in("Chest", top + Vector3(-0.01, 0.1, -0.1)), _in("Chest", top + Vector3(-0.05, 0.115, 0.0)),
+		_in("UpperArmR", Vector3(-0.115, 0.0, 0.01)), _in("UpperArmR", elbow * 0.55 + Vector3(-0.085, 0.0, -0.01)), _in("UpperArmR", elbow + Vector3(-0.095, 0.0, -0.05))]
 	for i in (5 if held == "hook" else 7):
 		pts.append(_in("Rope%d" % i))
 	var n := _rope.instance_count
