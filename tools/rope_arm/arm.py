@@ -231,59 +231,78 @@ def plug():
     for i in range(3):
         a = i * 2.094 + .5; cyl((math.cos(a) * .021, .062, math.sin(a) * .021), (math.cos(a) * .021, .092, math.sin(a) * .021), .0085, 'chrome', 12)
 
-WD, WR = .140, .115    # half width of the back drum, and the cable's centre line on it
-HX = .100              # the cable comes on at +HX (from the base) and leaves at -HX (to the arm)
-TEETH, RIM, PIN = 20, .165, .0235   # ratchet teeth, toothed rim and motor pinion radii
-PY, PZ = .127, .1393   # where the motor shaft sits above and ahead of the drum
-KR, KY, KZ = .034, .077, -.1652     # spring rollers that press the cable onto the drum
+WD, WR = .140, .115    # half width of the back reel, and the first layer's centre line on it
+RISE, PER, LAY = .060, 4, .0685     # each layer sits this much further out; turns in a layer; one turn sideways
+RIM, RT, PT = .216, 60, 9           # toothed rim
+PIN = RIM * PT / RT; PA = math.radians(42.4); PY, PZ = (RIM + PIN) * math.sin(PA), (RIM + PIN) * math.cos(PA)
+EY, EZ = .262, -.150   # the sliding eye the cable leaves through
+TEETH, KR = 20, .030
+KP = (-.250, .060); KL = .285       # the keeper arm's pivot (y, z) and length
+CLAMP = (.290, -.200, -.060)        # where the cable from the base is held
 def winch():
-    # One drum for both directions. Three wraps grip it, so turning it takes cable in on one side
-    # and gives the same length out on the other.
+    # A reel, like an extension lead's. The cable from the base is clamped to the frame and goes in
+    # through the hollow axle, so it never moves; the drum winds on or lets out the loop's cable.
     part('Drum')
     core = WR - RC
-    # the drum flares a little at both ends, which keeps the wraps sliding to the middle
-    lathe((0, 0, 0), X, [(0, -WD), (core + .010, -WD), (core + .002, -WD + .025), (core, 0), (core + .002, WD - .025), (core + .010, WD), (0, WD)], 'steel', 48, mod=(None if kit.LITE else (lambda i: 1 if i % 4 < 3 else .955)), angle=28)
+    lathe((0, 0, 0), X, [(0, -WD), (core, -WD), (core, WD), (0, WD)], 'iron', 40)
     for s in (-1, 1):
-        plate(circle((0, 0), .152, 52), [circle((math.cos(a * 1.0472) * .104, math.sin(a * 1.0472) * .104), .026, 18) for a in range(6)], s * (WD + .006), .010, 'rust')
-        gear(RIM, 50, s * (WD + .006), .018, 'steel', bore=.146, depth=.008, phase=.5 if s > 0 else 0)
-        ring((s * (WD + .013), 0, 0), X, .010, .040, .008, 'dark', 26)
-        for a in range(6): hexbolt((s * (WD + .011), math.sin(a * 1.0472 + .52) * .060, math.cos(a * 1.0472 + .52) * .060), (s, 0, 0), .008)
-        for a in (0, math.pi):   # two painted wedges so the turning can be read
-            q = [(.100, -.020), (.143, -.028), (.143, .028), (.100, .020)]
-            a += .524; plate(fillet([(x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)) for x, y in q], .003), [], s * (WD + .0125), .003, 'bone', .0008)
-        # ratchets, cut opposite ways: one pawl holds against the arm, the other against the base
-        pts = []
-        for a in range(TEETH):
-            b, c = a * 2 * math.pi / TEETH, (a + .86) * 2 * math.pi / TEETH; k = -s
-            pts += [V((math.cos(k * b) * .060, math.sin(k * b) * .060)), V((math.cos(k * c) * .076, math.sin(k * c) * .076)), V((math.cos(k * (c + .012)) * .060, math.sin(k * (c + .012)) * .060))]
-        plate(pts, [circle((0, 0), .036, 26)], s * (WD + .022), .012, 'steel', .001)
-    for name in ('PawlR', 'PawlL'):
-        part(name)   # pivot at the origin, nose down towards -Y
-        cyl((-.014, 0, 0), (.014, 0, 0), .010, 'chrome', 16)
-        plate(fillet([(-.012, .012), (.012, .012), (.012, -.018), (-.002, -.046), (-.012, -.044), (-.010, -.018)], [.008, .008, .01, .001, .002, .01]), [], 0, .014, 'bone', .002)
+        plate(circle((0, 0), .212, 60), [circle((math.cos(a * 1.0472) * .146, math.sin(a * 1.0472) * .146), .047, 24) for a in range(6)], s * (WD + .005), .010, 'rust', .0015)
+        ring((s * (WD + .005), 0, 0), X, .200, .214, .018, 'rust', 60)
+        ring((s * (WD + .012), 0, 0), X, .034 if s > 0 else .010, .062, .012, 'dark', 30)
+        for a in range(6):
+            t = a * 1.0472 + .5236; hexbolt((s * (WD + .010), math.sin(t) * .090, math.cos(t) * .090), (s, 0, 0), .009)
+            if a % 3 == 0: plate([(x * math.cos(t) - y * math.sin(t), x * math.sin(t) + y * math.cos(t)) for x, y in ((.110, -.014), (.196, -.034), (.196, .034), (.110, .014))], [], s * (WD + .0115), .003, 'bone', .0006)
+    gear(RIM, RT, -(WD + .012), .016, 'steel', bore=.198, depth=.011)
+    pts = []     # ratchet
+    for a in range(TEETH):
+        b, c = a * 2 * math.pi / TEETH, (a + .86) * 2 * math.pi / TEETH
+        pts += [V((math.cos(b) * .060, math.sin(b) * .060)), V((math.cos(c) * .076, math.sin(c) * .076)), V((math.cos(c + .012) * .060, math.sin(c + .012) * .060))]
+    plate(pts, [circle((0, 0), .036, 26)], -(WD + .026), .012, 'steel', .001)
+    cyl((-(WD + .060), 0, 0), (-WD, 0, 0), .018, 'chrome', 20); hexbolt((-(WD + .060), 0, 0), (-1, 0, 0), .013)
+    ring((WD + .030, 0, 0), X, RC + .003, .050, .040, 'chrome', 36)      # the hollow axle
+    part('PawlR')
+    cyl((-.014, 0, 0), (.014, 0, 0), .010, 'chrome', 16)
+    plate(fillet([(-.012, .012), (.012, .012), (.012, -.018), (-.002, -.046), (-.012, -.044), (-.010, -.018)], [.008, .008, .01, .001, .002, .01]), [], 0, .014, 'bone', .002)
     part('WPinion')
-    for s in (-1, 1): gear(PIN, 8, s * (WD + .006), .020, 'chrome', depth=.008); cyl((s * (WD - .03), 0, 0), (s * (WD + .034), 0, 0), .009, 'dark', 12)
-    for name, s in (('KeepIn', 1), ('KeepOut', -1)):
-        part(name)
-        lathe((0, 0, 0), X, [(.010, -.036), (.030, -.036), (KR, -.030), (KR - .004, 0), (KR, .030), (.030, .036), (.010, .036)], 'black', 30, mod=(None if kit.LITE else (lambda i: 1 if i % 4 < 2 else .92)), angle=28)
-        cyl((-.040, 0, 0), (.040, 0, 0), .011, 'chrome', 14)
+    gear(PIN, PT, -(WD + .012), .022, 'chrome', depth=.011); cyl((-(WD + .050), 0, 0), (.06, 0, 0), .009, 'dark', 12)
+    part('Keeper')     # a sprung roller that rides on the cable: it swings out as the reel fills
+    lathe((0, 0, 0), X, [(.010, -.118), (KR - .004, -.118), (KR, -.112), (KR, .112), (KR - .004, .118), (.010, .118)], 'black', 28, mod=(None if kit.LITE else (lambda i: 1 if i % 4 < 2 else .94)), angle=28)
+    cyl((-WD - .026, 0, 0), (WD + .026, 0, 0), .010, 'chrome', 14)
+    part('KArm')       # from its pivot along +Y to the roller
+    for s in (-1, 1):
+        plate(fillet([(-.014, -.016), (.014, -.016), (.012, KL + .016), (-.012, KL + .016)], .010), [], s * (WD + .031), .009, 'steel'); hexbolt((s * (WD + .035), KL, 0), (s, 0, 0), .010); hexbolt((s * (WD + .035), 0, 0), (s, 0, 0), .012)
+    cyl((-WD - .03, 0, 0), (WD + .03, 0, 0), .011, 'dark', 14)
+    n = 6; tube([(-.06 + .12 * t / 60, .020 * math.sin(t * n * 2 * math.pi / 60), .020 * math.cos(t * n * 2 * math.pi / 60)) for t in range(61)], .0045, 'rust', 4, 1)
+    part('XScrew')     # cut with a left and a right thread, so the eye goes across and comes back
+    cyl((-WD - .03, 0, 0), (WD + .03, 0, 0), .0105, 'steel', 16)
+    for h in (-1, 1):
+        m = 48 if kit.LITE else 140; tube([(-.125 + .25 * t / m, .0115 * math.sin(h * t / m * .25 / .034 * 2 * math.pi), .0115 * math.cos(h * t / m * .25 / .034 * 2 * math.pi)) for t in range(m + 1)], .0035, 'chrome', 4, 1)
+    part('Eye')        # slides along the bar with the cable through it
+    ring((0, 0, 0), Y, RC + .004, RC + .017, .030, 'dark', 32); ring((0, 0, 0), Y, RC + .002, RC + .010, .042, 'steel', 32)
+    box((0, 0, RC + .030), (.060, .040, .040), 'tan', .005); hexbolt((.018, .020, RC + .030), Y, .006); hexbolt((-.018, .020, RC + .030), Y, .006)
     part('WMount')
     for s in (-1, 1):
-        plate(fillet([(-.034, -.030), (.034, -.030), (.060, .030), (.180, .098), (.180, .172), (.030, .200), (-.034, .060)], .028), [circle((0, 0), .020, 20), circle((PZ, PY), .012, 16), fillet([(-.008, .040), (.040, .045), (.095, .090), (.085, .158), (.030, .165)], .014)], s * (WD + .042), .012, 'dark')
-        cyl((s * (WD + .010), 0, 0), (s * (WD + .054), 0, 0), .018, 'chrome', 20); hexbolt((s * (WD + .054), 0, 0), (s, 0, 0), .013)
-        for z, y in ((.163, .160), (.045, .183), (.163, .110)): hexbolt((s * (WD + .048), y, z), (s, 0, 0), .007)
-        cyl((s * .070, PY, PZ), (s * .124, PY, PZ), .033, 'iron', 26); ring((s * .128, PY, PZ), X, .012, .030, .010, 'rust', 26); cyl((s * .132, PY, PZ), (s * (WD + .046), PY, PZ), .008, 'chrome', 12)
-        # spring arm for the pressure roller, and an eye that leads the cable on (below) or off (above)
-        y = s * KY; e = -s
-        plate(fillet([(.012, y * .1 - .016), (.012, y * .1 + .016), (KZ - .016, y + .016), (KZ - .016, y - .016)], .012), [], s * (WD + .060), .009, 'steel')
-        cyl((s * (HX + .030), y, KZ), (s * (WD + .068), y, KZ), .008, 'chrome', 12); hexbolt((s * (WD + .066), y, KZ), (s, 0, 0), .010)
-        plate(fillet([(.020, e * .030), (-.012, e * .034), (-WR - .016, e * .186), (-WR + .016, e * .206)], .010), [], s * (WD + .042), .010, 'dark')
-        box((s * (HX + RC + .030), e * .195, -WR), (.050, .020, .022), 'dark', .004)
-        ring((s * HX, e * .195, -WR), Y, RC + .003, RC + .017, .026, 'dark', 32); ring((s * HX, e * .195, -WR), Y, RC + .0015, RC + .010, .036, 'steel', 32)
-    cyl((-.066, PY, PZ), (.066, PY, PZ), .034, 'dark', 28)
-    for a in range(5): ring(((a - 2) * .024, PY, PZ), X, .030, .038, .006, 'dark', 28)
-    cyl((-WD - .042, .186, .060), (WD + .042, .186, .060), .010, 'steel', 14)
-    tube([(-.10, PY + .040, PZ), (-.06, PY + .070, PZ + .01), (.06, PY + .070, PZ + .01), (.10, PY + .040, PZ)], .007, 'black')
+        plate(fillet([(-.040, -.050), (.036, -.060), (.090, .010), (.262, .140), (.262, .240), (.120, .250), (-.060, .290), (-.140, .290), (-.140, .236), (-.050, .060)], .022), [circle((0, 0), .034, 20), circle((PZ, PY), .012, 16), fillet([(.030, .055), (.090, .060), (.150, .110), (.135, .200), (.010, .222), (-.045, .215)], .016)], s * (WD + .047), .012, 'dark')
+        plate(fillet([(-.022, .0), (.030, .0), (KP[1] + .022, KP[0] + .01), (KP[1] + .012, KP[0] - .022), (KP[1] - .016, KP[0] - .018)], .010), [], s * (WD + .049), .010, 'dark')
+        ring((s * (WD + .054), 0, 0), X, .034, .050, .012, 'steel', 30)
+        for z, y in ((.240, .222), (.240, .165), (-.115, .272), (.110, .232)): hexbolt((s * (WD + .053), y, z), (s, 0, 0), .008)
+        cyl((s * (WD + .040), EY, EZ + RC + .030), (s * (WD + .062), EY, EZ + RC + .030), .018, 'dark', 20)
+    cyl((-WD - .046, EY - .026, EZ + RC + .030), (WD + .046, EY - .026, EZ + RC + .030), .0065, 'chrome', 14)
+    for z, y in ((.245, .195), (.110, .236)): cyl((-WD - .046, y, z), (WD + .046, y, z), .010, 'steel', 14)
+    # motor ahead of the drum, and a cover over the belt that turns the eye's screw
+    cyl((-.085, PY, PZ), (.066, PY, PZ), .0335, 'dark', 28)
+    for a in range(6): ring(((a - 2.6) * .024, PY, PZ), X, .030, .0375, .006, 'dark', 28)
+    cyl((.066, PY, PZ), (.100, PY, PZ), .030, 'iron', 24); box((WD - .010, PY, PZ), (.060, .030, .030), 'dark', .004)
+    plate(slotted((.004, .004), (EZ + RC + .030, EY), .024), [], -(WD + .066), .020, 'tan', .003)
+    hexbolt((-(WD + .076), .004, .004), (-1, 0, 0), .010); hexbolt((-(WD + .076), EY, EZ + RC + .030), (-1, 0, 0), .010)
+    tube([(.02, PY + .036, PZ), (.03, PY + .070, PZ + .01), (.08, PY + .070, PZ + .03), (.11, PY + .02, PZ + .05)], .007, 'black')
+    # the clamp that holds the base cable, and the boot where it goes into the axle
+    x, y, z = CLAMP
+    box((WD + .085, y + .03, z), (.064, .070, .050), 'dark', .005); plate(fillet([(.02, -.03), (-.03, -.02), (z - .024, y), (z + .026, y - .004)], .01), [], WD + .054, .010, 'dark')
+    for k in (-1, 1):
+        ring((x, y + k * .022, z), Y, RC - .001, RC + .018, .026, 'iron', 28)
+        for q in (-1, 1): box((x + q * .002, y + k * .022, z + q * (RC + .020)), (.030, .026, .016), 'iron', .003); hexbolt((x + .017, y + k * .022, z + q * (RC + .021)), X, .007)
+    lathe((WD + .056, 0, 0), X, [(RC + .002, 0), (.052, 0), (.052, .020), (.046, .024), (.046, .034), (.041, .038), (.041, .050), (.037, .054), (RC + .001, .056)], 'black', 32, angle=28)
 
 SR = .100
 def mast():
@@ -340,8 +359,9 @@ def pose(bend=1.0):
         q = frame(b - a).to_4x4(); P[n + 'Body'] = T(a) @ q; P[n + 'Rod'] = T(b) @ q
     aim(V((0, .109, -.073)), fo @ V((0, .100, -.058)), 'Ram'); aim(V((.35, .05, -.1)), V((.078, .150, -.010)), 'Sram')
     G = W @ T((.046, .085, -.25)) @ R(-math.pi / 2, 'X'); P['Plug'] = G
-    D = T((-.2, -.25, .95)); P['Drum'] = P['WMount'] = D; P['WPinion'] = D @ T((0, PY, PZ))
-    P['KeepIn'] = D @ T((HX, KY, KZ)); P['KeepOut'] = D @ T((-HX, -KY, KZ))
-    for n, q in (('R', -1), ('L', 1)): P['Pawl' + n] = D @ T((q * (WD + .022), .115, .004))
+    D = T((-.2, -.25, .95)); P['Drum'] = P['WMount'] = D; P['WPinion'] = D @ T((0, PY, PZ)); P['PawlR'] = D @ T((-(WD + .026), .115, .004))
+    P['XScrew'] = D @ T((0, EY, EZ + RC + .030)); P['Eye'] = D @ T((-.05, EY, EZ))
+    rr = WR + RISE + RC + KR; py, pz = KP; d = math.hypot(py, pz); q = math.atan2(py, pz) - math.acos((d * d + rr * rr - KL * KL) / (2 * d * rr))
+    k = V((0, rr * math.sin(q), rr * math.cos(q))); P['Keeper'] = D @ T(k); P['KArm'] = D @ T((0, py, pz)) @ frame(k - V((0, py, pz)), X).to_4x4()
     M = T((-.6, -.3, .1)); P['SWheel'] = P['Yoke'] = P['Posts'] = M; P['Spring'] = M @ T((0, -.285, 0)); P['MFrame'] = M @ T((0, -.285, 0))
     return P

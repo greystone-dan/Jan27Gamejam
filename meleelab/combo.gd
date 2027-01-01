@@ -38,45 +38,45 @@ const BIG := 1.0
 # next: what a light or heavy press leads to once past `cancel`.
 static var MOVES := {
 	# The hits you get by mashing: quick sword cuts on the 45, one way then the other.
-	"l1": {"name": "Slash from the right", "kind": "cut", "dmg": 18.0, "shove": 4.0, "hit": [0.08, 0.21], "cancel": 0.19, "end": 0.48,
+	"l1": {"name": "Slash from the right", "kind": "cut", "dmg": 18.0, "shove": 4.0, "hit": [0.1, 0.26], "cancel": 0.24, "end": 0.6,
 		"next": {"l": "l2", "h": "ram"}, "keys": [
-		[0.07, "out", {"hip": Vector3(0.06, 0.66, -0.03), "hip_turn": 0.35, "chest_turn": 0.65, "lean": -0.02, "roll": 0.14, "footL": Vector3(0.24, 0.06, 0.36),
+		[0.09, "out", {"hip": Vector3(0.06, 0.66, -0.03), "hip_turn": 0.35, "chest_turn": 0.65, "lean": -0.02, "roll": 0.14, "footL": Vector3(0.24, 0.06, 0.36),
 			"hand": Vector3(0.42, 0.30, 0.12), "elbow": Vector3(1.0, -0.1, -0.5), "club": Vector2(1.35, 1.25), "gunarm": Vector2(-0.45, 0.3), "gun": Vector2(-0.05, 0.05)}],
-		[0.13, "lin", {"hip": Vector3(0.0, 0.62, 0.13), "hip_turn": 0.0, "chest_turn": 0.0, "lean": 0.18, "roll": 0.0, "adv": 0.14, "footL": Vector3(0.24, 0.0, 0.48),
+		[0.16, "lin", {"hip": Vector3(0.0, 0.62, 0.13), "hip_turn": 0.0, "chest_turn": 0.0, "lean": 0.18, "roll": 0.0, "adv": 0.14, "footL": Vector3(0.24, 0.0, 0.48),
 			"hand": Vector3(0.14, -0.14, 0.68), "elbow": Vector3(0.8, -0.6, -0.4), "club": Vector2(0.0, 0.25), "gunarm": Vector2(-0.15, 0.35), "gun": Vector2(-0.3, 0.0)}],
-		[0.2, "lin", {"hip": Vector3(-0.05, 0.6, 0.16), "hip_turn": -0.38, "chest_turn": -0.72, "lean": 0.28, "roll": -0.14, "adv": 0.15,
+		[0.25, "lin", {"hip": Vector3(-0.05, 0.6, 0.16), "hip_turn": -0.38, "chest_turn": -0.72, "lean": 0.28, "roll": -0.14, "adv": 0.15,
 			"hand": Vector3(-0.36, -0.46, 0.38), "elbow": Vector3(0.4, -0.9, 0.2), "club": Vector2(-1.35, -0.46), "gunarm": Vector2(0.3, 0.4), "gun": Vector2(-0.55, -0.1)}],
-		[0.3, "out", {"chest_turn": -0.82, "lean": 0.24, "hand": Vector3(-0.44, -0.50, 0.24), "club": Vector2(-1.55, -0.52)}]]},
+		[0.37, "out", {"chest_turn": -0.82, "lean": 0.24, "hand": Vector3(-0.44, -0.50, 0.24), "club": Vector2(-1.55, -0.52)}]]},
 
-	"l2": {"name": "Slash from the left", "kind": "cut", "dmg": 18.0, "shove": 4.0, "hit": [0.08, 0.21], "cancel": 0.19, "end": 0.48,
+	"l2": {"name": "Slash from the left", "kind": "cut", "dmg": 18.0, "shove": 4.0, "hit": [0.1, 0.26], "cancel": 0.24, "end": 0.6,
 		"next": {"l": "l3", "h": "whirl"}, "keys": [
-		[0.07, "out", {"hip": Vector3(-0.06, 0.66, -0.03), "hip_turn": -0.35, "chest_turn": -0.65, "lean": -0.02, "roll": -0.14, "footR": Vector3(0.28, 0.06, 0.36),
+		[0.09, "out", {"hip": Vector3(-0.06, 0.66, -0.03), "hip_turn": -0.35, "chest_turn": -0.65, "lean": -0.02, "roll": -0.14, "footR": Vector3(0.28, 0.06, 0.36),
 			"hand": Vector3(-0.42, 0.28, 0.30), "elbow": Vector3(0.2, -1.0, 0.3), "club": Vector2(-1.35, 1.25), "gunarm": Vector2(-0.45, 0.3), "gun": Vector2(-0.05, 0.05)}],
-		[0.13, "lin", {"hip": Vector3(0.0, 0.62, 0.13), "hip_turn": 0.0, "chest_turn": 0.0, "lean": 0.18, "roll": 0.0, "adv": 0.14, "footR": Vector3(0.28, 0.0, 0.48),
+		[0.16, "lin", {"hip": Vector3(0.0, 0.62, 0.13), "hip_turn": 0.0, "chest_turn": 0.0, "lean": 0.18, "roll": 0.0, "adv": 0.14, "footR": Vector3(0.28, 0.0, 0.48),
 			"hand": Vector3(0.08, -0.12, 0.70), "elbow": Vector3(0.6, -0.8, -0.3), "club": Vector2(0.0, 0.25), "gunarm": Vector2(-0.15, 0.35), "gun": Vector2(-0.3, 0.0)}],
-		[0.2, "lin", {"hip": Vector3(0.05, 0.6, 0.16), "hip_turn": 0.38, "chest_turn": 0.72, "lean": 0.28, "roll": 0.14, "adv": 0.15,
+		[0.25, "lin", {"hip": Vector3(0.05, 0.6, 0.16), "hip_turn": 0.38, "chest_turn": 0.72, "lean": 0.28, "roll": 0.14, "adv": 0.15,
 			"hand": Vector3(0.56, -0.44, 0.24), "elbow": Vector3(0.9, -0.5, -0.7), "club": Vector2(1.35, -0.46), "gunarm": Vector2(0.3, 0.4), "gun": Vector2(-0.55, -0.1)}],
-		[0.3, "out", {"chest_turn": 0.82, "lean": 0.24, "hand": Vector3(0.62, -0.48, 0.10), "club": Vector2(1.55, -0.52)}]]},
+		[0.37, "out", {"chest_turn": 0.82, "lean": 0.24, "hand": Vector3(0.62, -0.48, 0.10), "club": Vector2(1.55, -0.52)}]]},
 
-	"l3": {"name": "Slash from the right", "kind": "cut", "dmg": 20.0, "shove": 4.0, "hit": [0.08, 0.21], "cancel": 0.19, "end": 0.48,
+	"l3": {"name": "Slash from the right", "kind": "cut", "dmg": 20.0, "shove": 4.0, "hit": [0.1, 0.26], "cancel": 0.24, "end": 0.6,
 		"next": {"l": "l4", "h": "upper"}, "keys": [
-		[0.07, "out", {"hip": Vector3(0.06, 0.66, -0.03), "hip_turn": 0.35, "chest_turn": 0.65, "lean": -0.02, "roll": 0.14, "footL": Vector3(0.24, 0.06, 0.42),
+		[0.09, "out", {"hip": Vector3(0.06, 0.66, -0.03), "hip_turn": 0.35, "chest_turn": 0.65, "lean": -0.02, "roll": 0.14, "footL": Vector3(0.24, 0.06, 0.42),
 			"hand": Vector3(0.42, 0.30, 0.12), "elbow": Vector3(1.0, -0.1, -0.5), "club": Vector2(1.35, 1.25), "gunarm": Vector2(-0.45, 0.3), "gun": Vector2(-0.05, 0.05)}],
-		[0.13, "lin", {"hip": Vector3(0.0, 0.62, 0.18), "hip_turn": 0.0, "chest_turn": 0.0, "lean": 0.18, "roll": 0.0, "adv": 0.20, "footL": Vector3(0.24, 0.0, 0.54),
+		[0.16, "lin", {"hip": Vector3(0.0, 0.62, 0.18), "hip_turn": 0.0, "chest_turn": 0.0, "lean": 0.18, "roll": 0.0, "adv": 0.20, "footL": Vector3(0.24, 0.0, 0.54),
 			"hand": Vector3(0.14, -0.14, 0.68), "elbow": Vector3(0.8, -0.6, -0.4), "club": Vector2(0.0, 0.25), "gunarm": Vector2(-0.15, 0.35), "gun": Vector2(-0.3, 0.0)}],
-		[0.2, "lin", {"hip": Vector3(-0.05, 0.6, 0.22), "hip_turn": -0.38, "chest_turn": -0.72, "lean": 0.28, "roll": -0.14, "adv": 0.21,
+		[0.25, "lin", {"hip": Vector3(-0.05, 0.6, 0.22), "hip_turn": -0.38, "chest_turn": -0.72, "lean": 0.28, "roll": -0.14, "adv": 0.21,
 			"hand": Vector3(-0.36, -0.46, 0.38), "elbow": Vector3(0.4, -0.9, 0.2), "club": Vector2(-1.35, -0.46), "gunarm": Vector2(0.3, 0.4), "gun": Vector2(-0.55, -0.1)}],
-		[0.3, "out", {"chest_turn": -0.82, "lean": 0.24, "hand": Vector3(-0.44, -0.50, 0.24), "club": Vector2(-1.55, -0.52)}]]},
+		[0.37, "out", {"chest_turn": -0.82, "lean": 0.24, "hand": Vector3(-0.44, -0.50, 0.24), "club": Vector2(-1.55, -0.52)}]]},
 
-	"l4": {"name": "Slash from the left", "kind": "cut", "dmg": 20.0, "shove": 4.0, "hit": [0.08, 0.21], "cancel": 0.19, "end": 0.48,
+	"l4": {"name": "Slash from the left", "kind": "cut", "dmg": 20.0, "shove": 4.0, "hit": [0.1, 0.26], "cancel": 0.24, "end": 0.6,
 		"next": {"l": "l1", "h": "smash"}, "keys": [
-		[0.07, "out", {"hip": Vector3(-0.06, 0.66, -0.03), "hip_turn": -0.35, "chest_turn": -0.65, "lean": -0.02, "roll": -0.14, "footR": Vector3(0.28, 0.06, 0.42),
+		[0.09, "out", {"hip": Vector3(-0.06, 0.66, -0.03), "hip_turn": -0.35, "chest_turn": -0.65, "lean": -0.02, "roll": -0.14, "footR": Vector3(0.28, 0.06, 0.42),
 			"hand": Vector3(-0.42, 0.28, 0.30), "elbow": Vector3(0.2, -1.0, 0.3), "club": Vector2(-1.35, 1.25), "gunarm": Vector2(-0.45, 0.3), "gun": Vector2(-0.05, 0.05)}],
-		[0.13, "lin", {"hip": Vector3(0.0, 0.62, 0.18), "hip_turn": 0.0, "chest_turn": 0.0, "lean": 0.18, "roll": 0.0, "adv": 0.20, "footR": Vector3(0.28, 0.0, 0.54),
+		[0.16, "lin", {"hip": Vector3(0.0, 0.62, 0.18), "hip_turn": 0.0, "chest_turn": 0.0, "lean": 0.18, "roll": 0.0, "adv": 0.20, "footR": Vector3(0.28, 0.0, 0.54),
 			"hand": Vector3(0.08, -0.12, 0.70), "elbow": Vector3(0.6, -0.8, -0.3), "club": Vector2(0.0, 0.25), "gunarm": Vector2(-0.15, 0.35), "gun": Vector2(-0.3, 0.0)}],
-		[0.2, "lin", {"hip": Vector3(0.05, 0.6, 0.22), "hip_turn": 0.38, "chest_turn": 0.72, "lean": 0.28, "roll": 0.14, "adv": 0.21,
+		[0.25, "lin", {"hip": Vector3(0.05, 0.6, 0.22), "hip_turn": 0.38, "chest_turn": 0.72, "lean": 0.28, "roll": 0.14, "adv": 0.21,
 			"hand": Vector3(0.56, -0.44, 0.24), "elbow": Vector3(0.9, -0.5, -0.7), "club": Vector2(1.35, -0.46), "gunarm": Vector2(0.3, 0.4), "gun": Vector2(-0.55, -0.1)}],
-		[0.3, "out", {"chest_turn": 0.82, "lean": 0.24, "hand": Vector3(0.62, -0.48, 0.10), "club": Vector2(1.55, -0.52)}]]},
+		[0.37, "out", {"chest_turn": 0.82, "lean": 0.24, "hand": Vector3(0.62, -0.48, 0.10), "club": Vector2(1.55, -0.52)}]]},
 
 	"upper": {"name": "Rising uppercut", "kind": "launch", "dmg": 30.0, "shove": 4.0, "hit": [0.22, 0.4], "cancel": 0.46, "end": 0.98,
 		"next": {"l": "l1", "h": "smash"}, "keys": [

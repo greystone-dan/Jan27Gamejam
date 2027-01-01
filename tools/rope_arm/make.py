@@ -1,4 +1,5 @@
 # Builds the rope arm: python make.py out_folder [--lite] [--size 2048] [--preview out.png]
+# or the base winch:   python make.py out_folder --model winch [--lite] [--size 1024]
 #   rope_arm.glb        one skinned mesh, a bone per moving part (all at the origin)
 #   rope_arm_mask.png   baked maps: R soft shadow, G worn edges, B hollows
 import sys, os, json, struct, argparse
@@ -6,10 +7,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import kit, arm
 from kit import *
-ap = argparse.ArgumentParser(); ap.add_argument('out'); ap.add_argument('--lite', action='store_true'); ap.add_argument('--size', type=int, default=2048)
+ap = argparse.ArgumentParser(); ap.add_argument('out'); ap.add_argument('--model', default='arm'); ap.add_argument('--lite', action='store_true'); ap.add_argument('--size', type=int, default=2048)
 ap.add_argument('--samples', type=int, default=24); ap.add_argument('--preview'); ap.add_argument('--bend', type=float, default=1.0); A = ap.parse_args()
 bpy.ops.wm.read_factory_settings(use_empty=True)
-kit.LITE = A.lite; arm.build(); P = arm.pose(A.bend); S = bpy.context.scene
+mod = __import__(A.model); NAME = {'arm': 'rope_arm', 'winch': 'base_winch'}[A.model]
+kit.LITE = A.lite; mod.build(); P = mod.pose(A.bend); S = bpy.context.scene
 names = list(kit.parts); dg = bpy.context.evaluated_depsgraph_get()
 # flatten every piece, tag it with its part, and join the lot in the standing pose
 pieces = []
@@ -73,7 +75,7 @@ if not A.lite or True:
     tx = N_('ShaderNodeTexImage'); tx.image = img; nt.nodes.active = tx
     me.materials.clear(); me.materials.append(m); me.polygons.foreach_set('material_index', [0] * len(me.polygons))
     S.render.bake.margin = 6; bpy.ops.object.bake(type='EMIT')
-    img.filepath_raw = os.path.join(A.out, 'rope_arm%s_mask.png' % ('_lite' if A.lite else '')); img.file_format = 'PNG'; img.save()
+    img.filepath_raw = os.path.join(A.out, NAME + '%s_mask.png' % ('_lite' if A.lite else '')); img.file_format = 'PNG'; img.save()
 # write the GLB by hand: positions go back into each part's own space
 n = len(me.loops); co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
 vi = np.empty(n, int); me.loops.foreach_get('vertex_index', vi); nr = np.empty(n * 3); me.corner_normals.foreach_get('vector', nr); nr = nr.reshape(-1, 3)
@@ -93,7 +95,7 @@ for q in (2, 3, 5): acc[q]['normalized'] = True
 acc[0].update(min=ps.min(0).tolist(), max=ps.max(0).tolist())
 g = dict(asset=dict(version='2.0', generator='rope arm'), scene=0, scenes=[dict(nodes=[0, 1])], nodes=[dict(name='RopeArm', mesh=0, skin=0), dict(name='Root', children=list(range(2, 2 + len(names))))] + [dict(name=x) for x in names],
     meshes=[dict(name='RopeArm', primitives=[dict(attributes=dict(POSITION=0, NORMAL=1, TEXCOORD_0=2, COLOR_0=3, JOINTS_0=4, WEIGHTS_0=5), indices=6)])], skins=[dict(joints=list(range(2, 2 + len(names))), inverseBindMatrices=7, skeleton=1)], bufferViews=bvs, accessors=acc, buffers=[dict(byteLength=len(buf))])
-j = json.dumps(g).encode(); j += b' ' * (-len(j) % 4); out = os.path.join(A.out, 'rope_arm%s.glb' % ('_lite' if A.lite else ''))
+j = json.dumps(g).encode(); j += b' ' * (-len(j) % 4); out = os.path.join(A.out, NAME + '%s.glb' % ('_lite' if A.lite else ''))
 open(out, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(buf)) + struct.pack('<II', len(j), 0x4E4F534A) + j + struct.pack('<II', len(buf), 0x004E4942) + buf)
 print('verts', c, 'bytes', os.path.getsize(out))
 t = np.bincount(bo[back.reshape(-1)[::3]], minlength=len(names)); print({n: int(k) for n, k in zip(names, t)})
