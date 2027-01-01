@@ -13,6 +13,7 @@ var blocks: Array[Rect2] = []
 # Lamps: {"l": light, "e": energy, "seed": flicker, or -2 for steady}
 var lamps: Array = []
 var gaps: Array = []
+var mood := {}
 var fans: Array = []
 var dark: Material
 
@@ -49,7 +50,7 @@ func _floor() -> void:
 			S.piece(self, kind, Vector3(at.x, 0, at.y), turn, Vector3.ONE, 1.0)
 	for p in PITS:
 		if not _in_gap(p[0]):
-			_grate(p[0], p[1])
+			_grate(p[0], mood.get("pit", p[1]))
 	for g: Rect2 in gaps:
 		_chasm(g)
 
@@ -72,10 +73,10 @@ func _chasm(g: Rect2) -> void:
 		var z: float = c.y + s * g.size.y / 2.0
 		var n := B.node(self, strip, tape, Vector3(c.x, 0.012, z + s * 0.2))
 		n.scale = Vector3(g.size.x, 1, 0.3)
-		B.box(self, Vector3(g.size.x, 6.0, 0.2), wall, Vector3(c.x, -3.04, z + s * 0.1))
+		B.box(self, Vector3(g.size.x, 12.0, 0.2), wall, Vector3(c.x, -6.04, z + s * 0.1))
 		for i in 9:
-			B.box(self, Vector3(0.25, 6.0, 0.3), dark, Vector3(c.x - 18.0 + i * 4.5, -3.1, z + s * 0.02))
-	B.box(self, Vector3(g.size.x, 0.2, g.size.y), dark, Vector3(c.x, -7.0, c.y))
+			B.box(self, Vector3(0.25, 12.0, 0.3), dark, Vector3(c.x - 18.0 + i * 4.5, -6.1, z + s * 0.02))
+	B.box(self, Vector3(g.size.x, 0.2, g.size.y), dark, Vector3(c.x, -12.5, c.y))
 	var pipe := S.worn("pipe", Color(0.3, 0.2, 0.14), 0.7, 0.5, {"rust": 0.9})
 	for i in 3:
 		B.tube(self, 0.3, 0.3, g.size.x, pipe, Vector3(c.x, -3.6 - i * 0.9, c.y - 1.0 + i * 0.9), Vector3(0, 0, PI / 2))
@@ -140,11 +141,13 @@ func _grate(at: Vector2, color: Color) -> void:
 
 var north := Node3D.new()
 var west := Node3D.new()
+# Bare graphics draw their own walls.
+var plain := false
 
 # A wall drops out of sight when the camera is turned round behind it.
 func seen_from(eye: Vector3) -> void:
-	north.visible = eye.z > -11.5
-	west.visible = eye.x > -16.5
+	north.visible = not plain and eye.z > -11.5
+	west.visible = not plain and eye.x > -16.5
 
 func _walls() -> void:
 	add_child(north)
@@ -266,6 +269,12 @@ func _spot(color: Color, energy: float, from: Vector3, to: Vector3, angle: float
 	return l
 
 func _light() -> void:
+	for d in mood.get("lamps", []):
+		lamps.append({"l": B.lamp(self, d[1], d[2], d[3], d[0]), "e": d[2], "seed": d[4]})
+	for d in mood.get("spots", []):
+		_spot(d[0], d[1], d[2], d[3], d[4], 2.2)
+	if mood.size():
+		return
 	# Cold light pours in over the north wall; everything else is a small pool.
 	_spot(Color(0.2, 0.78, 0.82), 11.0, Vector3(-1, 11, -18), Vector3(1, 0, -6), 34.0, 2.6)
 	_spot(Color(0.22, 0.58, 0.8), 10.0, Vector3(21, 11, -15), Vector3(11, 0, -2), 27.0, 2.4)

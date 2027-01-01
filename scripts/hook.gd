@@ -301,7 +301,7 @@ func _holds() -> Array:
 		found.append({"kind": "ring", "p": c.p, "r": 0.0, "size": 0.16, "high": 0.45})
 	for c in z.posts:
 		found.append({"kind": "ring", "p": c.p, "r": 0.1, "size": 0.3, "high": 1.3})
-	if z.info.get("light", false):
+	if z.info.get("light", false) or z.info.get("loop", false):
 		for b in z.blocks:
 			if not b.held:
 				found.append({"kind": "block", "p": b.p, "r": 0.7, "size": 0.9, "b": b})

@@ -193,6 +193,7 @@ func apply_graphics() -> void:
 	for n in level.room.get_children() + level.covers:
 		if n is Node3D and n != level.room.winch:
 			n.visible = not plain
+	level.room.plain = plain
 	hud.screen_rect.visible = not plain
 	env.adjustment_enabled = not plain
 	# On a sharp phone screen the 3D picture is drawn smaller and stretched.
@@ -266,8 +267,9 @@ func _start() -> void:
 	level = Level.new()
 	level.fx = fx
 	level.layout = room_name
-	level.gaps = Puzzle.ROOMS[room_name].get("gaps", [])
-	level.extra = Puzzle.ROOMS[room_name].get("covers", [])
+	level.mood = Puzzle.data(room_name).get("mood", {})
+	level.gaps = Puzzle.data(room_name).get("gaps", [])
+	level.extra = Puzzle.data(room_name).get("covers", [])
 	world.add_child(level)
 	player = Player.new()
 	player.game = self
@@ -301,7 +303,7 @@ func _start() -> void:
 	hud.game = self
 	add_child(hud)
 	apply_graphics()
-	for foe in Puzzle.ROOMS[room_name].get("foes", []):
+	for foe in Puzzle.data(room_name).get("foes", []):
 		_spawn(foe[0], foe[1])
 	if room_name != "arena":
 		return
@@ -332,7 +334,7 @@ func go_to_room(name: String) -> void:
 	room_name = name
 	set_waves(false)
 	rebuild()
-	hud.say(Puzzle.ROOMS[name].name.to_upper(), 2.0)
+	hud.say(Puzzle.data(name).name.to_upper(), 2.0)
 
 # The lift carries you on. The first time through a room, the base winch gets more cable.
 func clear_room() -> void:
@@ -345,10 +347,22 @@ func clear_room() -> void:
 		hud.say("ROOM CLEARED   +%d M OF CABLE" % int(T.v.cord_prize), 3.0)
 
 func next_room() -> void:
+	var was := room_name
 	var i: int = Puzzle.ORDER.find(room_name) + 1
+	if was == Puzzle.Levels.ORDER[-1]:
+		go_to_room("arena")
+		hud.say("THAT IS THE DEMO. THANKS FOR PLAYING", 7.0)
+		return
 	go_to_room(Puzzle.ORDER[i % Puzzle.ORDER.size()])
 	if i == Puzzle.ORDER.size():
 		hud.say("ALL CABLE ROOMS DONE", 3.0)
+
+# From the title card.
+func start_at(name: String) -> void:
+	if name != room_name:
+		panel_open = false
+		go_to_room(name)
+	connect_link()
 
 # The tight cable catches something: trips it, burns it, and can take a limb off.
 func zap(e: Node, at: Vector2) -> void:
@@ -580,8 +594,12 @@ func _input(event: InputEvent) -> void:
 	if mode == "title":
 		if click and event.device == InputEvent.DEVICE_ID_EMULATION:
 			touch.active = true
-		if (click and event.button_index == MOUSE_BUTTON_LEFT) or pad == JOY_BUTTON_A or key == KEY_ENTER:
-			connect_link()
+		if pad == JOY_BUTTON_A or key == KEY_ENTER or key == KEY_1:
+			start_at(Puzzle.Levels.ORDER[0])
+		elif key >= KEY_2 and key <= KEY_4:
+			start_at(Puzzle.Levels.ORDER[key - KEY_1])
+		elif pad == JOY_BUTTON_B or key == KEY_0:
+			start_at("arena")
 		return
 	if key == KEY_O or mode == "view" and (key in [KEY_ESCAPE, KEY_TAB, KEY_T] or pad in [JOY_BUTTON_B, JOY_BUTTON_START, JOY_BUTTON_BACK]):
 		set_view()

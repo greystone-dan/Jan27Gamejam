@@ -28,10 +28,15 @@ var gaps: Array = []
 var bridges: Array = []
 var flickers: Array = []
 var time := 0.0
+# The level's own light, and how much power the lamps get. See levels.gd.
+var mood := {}
+var mains := 1.0
+var mains_goal := 1.0
 
 func _ready() -> void:
 	room = Room.new()
 	room.gaps = gaps
+	room.mood = mood
 	add_child(room)
 	flickers = room.lamps
 	for r in room.blocks:
@@ -217,14 +222,16 @@ func _process(delta: float) -> void:
 			c.t = randf_range(0.08, 0.2) if randf() < 0.55 else randf_range(1.5, 4.5)
 			fx.spray(c.p, Vector3(randf_range(-0.4, 0.4), -0.2, randf_range(-0.4, 0.4)), Color(0.75, 0.85, 1.0), randi_range(8, 18), 6.0, 1.2, 0.6)
 			fx.light(c.p, Color(0.6, 0.75, 1.0), 2.5, 5.0, 0.09)
+	mains = move_toward(mains, mains_goal, delta * 0.5)
+	# Coming on, the lamps stutter.
+	var power := float(T.v.lamps) * mains * (randf_range(0.3, 1.0) if mains < mains_goal else 1.0)
 	for f in flickers:
-		if f.seed < -1.5:
-			f.l.light_energy = f.e * float(T.v.lamps)
-		elif f.seed < 0.0:
-			f.l.light_energy = f.e * (0.8 + 0.2 * sin(time * 2.2)) * float(T.v.lamps)
-		else:
-			var dip := 0.25 if sin(time * 1.3 + f.seed) + sin(time * 17.0 + f.seed * 3.0) > 1.75 else 1.0
-			f.l.light_energy = f.e * dip * float(T.v.lamps)
+		var dip := 1.0
+		if f.seed >= -1.5 and f.seed < 0.0:
+			dip = 0.8 + 0.2 * sin(time * 2.2)
+		elif f.seed >= 0.0 and sin(time * 1.3 + f.seed) + sin(time * 17.0 + f.seed * 3.0) > 1.75:
+			dip = 0.25
+		f.l.light_energy = f.e * dip * power
 
 # Push a circle out of walls and the arena edge.
 func gap_at(p: Vector2) -> bool:

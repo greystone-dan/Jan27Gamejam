@@ -50,7 +50,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Club combos from the melee lab are in: whole-body chain, charged smash, ram, whirlwind, lunge and dive. The club is now plainly the same cable folded over, without bulky clamps.
 - Polish: a faint edge light on your robot so you can find it in the dark, the camera keeps the robot well inside the picture when you aim, smoother club blows, softer red flash when hit, slimmer enemy shots, smooth thin club streak, clear way out of the base.
 - Idea for later, from Daniel: cleared sectors become fast travel, riding the cable like a zip line.
-- Next: see how the club, jump, cover and live cable play.
+- Next: Daniel plays the four levels; tune difficulty and controls from that.
 - Still to do: pick the game idea.
 - Player robot moves with weight now: each foot stays where it lands, and he leans into starts, stops and turns. First plain steel armor panels on chest, gun shoulder, thighs and shins, and better worn metal.
 - Livelier robot: a spine that bends, the gun carried low and brought up to fire, real recoil and reload moves. Shots now leave the barrel.
@@ -58,3 +58,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - It all comes together: one yellow and black cable now runs from the new base winch, through a reel on the robot's back, over the pulleys of his right arm, out as a loop and into his head. The club is that loop held stiff.
 - Slingshot throw: hold E, pull the mouse back, let go. The arm twists the loop into a spear and fires it, and it snaps open where it lands. It hooks rings, pulleys, batteries and enemies; hold E to wind in. The loop comes off his back reel, so it no longer costs walking distance.
 - New controls so shooting, club and cable work together: left button shoots, F clubs, E works the cable, Q reels you back. The armored robot is a lighter model made for the game.
+- Four first levels after the sandbox, picked from the start screen: Wake up (moving, shooting, clubbing, a battery to drag), The drop (flying over gaps on the loop, a short cable and a socket), Lights out (bring the power back through your own cable, then a loader) and Hold the lift (three waves). Each teaches one step at a time, has its own light, and shows where to go next.

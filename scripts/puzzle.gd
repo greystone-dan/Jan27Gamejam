@@ -15,10 +15,15 @@ extends Node3D
 const B := preload("res://scripts/build.gd")
 const S := preload("res://scripts/surface.gd")
 const T := preload("res://scripts/tune.gd")
-const ORDER := ["arena", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
+const Levels := preload("res://scripts/levels.gd")
+# The sandbox, the levels, then the practice rooms.
+const ORDER := ["arena", "wake", "drop", "dark", "hold", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
 const LIVE := Color(0.25, 1.0, 0.75)
 const DEAD := Color(1.0, 0.16, 0.05)
 const WARM := Color(1.0, 0.6, 0.2)
+
+static func data(name: String) -> Dictionary:
+	return ROOMS[name] if ROOMS.has(name) else Levels.ROOMS[name]
 
 const ROOMS := {
 	"arena": {
@@ -82,12 +87,15 @@ var pad := {}
 var near_socket := {}
 var towing := 0.0
 var was_done := false
+# How far you are through a level's steps, and the robots this step sent.
+var stage := -1
+var brood: Array = []
 
 func build(name: String, of: Node3D, game_: Node) -> void:
 	which = name
 	level = of
 	game = game_
-	info = ROOMS[name]
+	info = data(name)
 	var steel := S.worn("post", Color(0.3, 0.3, 0.3), 0.7, 0.45, {"rust": 0.6, "scale": 2.0})
 	var black := S.worn("post_dark", Color(0.08, 0.08, 0.08), 0.4, 0.5, {"scale": 2.0})
 	var tape := S.worn("post_tape", Color(0.6, 0.36, 0.05), 0.0, 0.75, {"grime": 0.8, "scuffs": 1.0, "scale": 2.5})
@@ -181,7 +189,7 @@ func _build_gate(d: Dictionary, black: Material, tape: Material) -> Dictionary:
 		B.box(g.slab, Vector3(r.size.x, 0.22, r.size.y * 0.7), tape, Vector3(0, y, 0))
 	for x in [-1.0, 1.0]:
 		B.box(self, Vector3(0.35, 2.5, r.size.y * 1.3), black, Vector3(c.x + x * (r.size.x / 2.0 + 0.1), 1.25, c.y))
-	for i: int in d.by:
+	for i: int in d.get("by", []):
 		var from: Vector2 = cleats[i].p
 		var bend := Vector2(c.x, from.y)
 		B.box(self, Vector3(absf(bend.x - from.x), 0.03, 0.07), g.wire, Vector3((from.x + bend.x) / 2.0, 0.02, from.y))
@@ -232,7 +240,7 @@ func _run_cleats(delta: float) -> void:
 				game.camera_kick(Vector2.ZERO, 0.2)
 		_colour(d, LIVE if d.live else (Color(0.5, 0.8, 1.0) if c.live and d.fast else (Color(1.0, 0.9, 0.5) if d.fast else DEAD)), 1.0 + d.k * 2.0)
 	for g in gates:
-		var open: bool = g.by.all(func(i: int) -> bool: return cleats[i].live)
+		var open: bool = g.get("by", []).all(func(i: int) -> bool: return cleats[i].live) and stage > int(g.get("step", -2))
 		if open and g.k == 0.0:
 			game.sfx.play("clank", 0.0, 0.4)
 		if open and g.k < 1.0:
@@ -395,6 +403,72 @@ func _recolour() -> void:
 		if not s.has("base"):
 			_colour(s, LIVE if game.cord and game.cord.socket == s.p else WARM)
 
+func steps() -> Array:
+	return info.get("steps", [])
+
+func _run_steps() -> void:
+	if steps().is_empty():
+		return
+	if stage < 0:
+		_begin(0)
+	var s: Dictionary = steps()[stage]
+	var done := false
+	if s.has("near"):
+		done = game.player.pos2.distance_to(s.near) < float(s.get("r", 2.0)) and not game.player.reeling
+	elif s.has("kill"):
+		done = left_alive().is_empty()
+	elif s.has("plug"):
+		done = game.cord.socket == s.plug
+	elif s.has("fast"):
+		done = cleats[s.fast].fast
+	elif s.has("live"):
+		done = live() >= int(s.live)
+	if done:
+		game.sfx.play("spawn", -5.0, 1.5)
+		game.player.hp = minf(100.0, game.player.hp + 25.0)
+		_begin(stage + 1)
+
+func _begin(n: int) -> void:
+	stage = n
+	brood = []
+	for foe in steps()[n].get("foes", []):
+		var at: Vector2 = foe[1]
+		# Never right on top of you.
+		if at.distance_to(game.player.pos2) < 3.5:
+			at = level.resolve(at + (at - game.player.pos2).normalized() * 3.0, 0.8)
+		brood.append(game._spawn(foe[0], at))
+		game._spawn_flare(at)
+	var mains: Array = info.get("mood", {}).get("mains", [])
+	if mains.size():
+		level.mains_goal = mains[mini(n, mains.size() - 1)]
+		if n == 0:
+			level.mains = level.mains_goal
+
+func left_alive() -> Array:
+	return brood.filter(func(e: Variant) -> bool: return is_instance_valid(e) and not e.dead)
+
+# Where to go next, or INF.
+func goal_at() -> Vector2:
+	if steps().is_empty() or stage < 0:
+		return Vector2.INF
+	var s: Dictionary = steps()[stage]
+	if s.has("near"):
+		return s.near
+	if s.has("plug"):
+		return s.plug
+	if s.has("fast"):
+		return cleats[s.fast].p
+	if s.has("pad"):
+		return pad.p
+	if s.has("live"):
+		for d in plates + cleats:
+			if not d.live:
+				return d.p
+	if s.has("kill"):
+		var some := left_alive()
+		return some[0].pos2 if some.size() == 1 else Vector2.INF
+	return Vector2.INF
+
 func cable() -> float:
 	return float(info.get("cable", 0.0))
 
@@ -404,14 +478,15 @@ func live() -> int:
 func total() -> int:
 	return posts.size() + plates.size() + pulleys.size() + _counted().size()
 
-# In the sandbox the cleats are only there to play with.
+# Some cleats are only there to play with.
 func _counted() -> Array:
-	return [] if info.get("light", false) else cleats
+	return [] if info.get("light", false) or info.get("toys", false) else cleats
 
 func step(delta: float) -> void:
 	var p: Vector2 = game.player.pos2
 	var before := live()
 	towing = maxf(0.0, towing - delta)
+	_run_steps()
 	for d in posts:
 		d.live = game.cord_on and game.cord.corners.any(func(c: Vector2) -> bool: return c.distance_to(d.p) < 0.75)
 	for d in plates:
@@ -433,8 +508,8 @@ func step(delta: float) -> void:
 	elif now < before:
 		game.sfx.play("click", -2.0, 0.5)
 	if pad.size():
-		var done := now == total()
-		if done != was_done and total() > 0:
+		var done: bool = now == total() and (steps().is_empty() or steps()[mini(stage, steps().size() - 1)].has("pad"))
+		if done != was_done and (total() > 0 or steps().size()):
 			was_done = done
 			if done:
 				game.hud.say("LIFT POWERED", 1.6)

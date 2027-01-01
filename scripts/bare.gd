@@ -5,6 +5,9 @@ extends Node3D
 const B := preload("res://scripts/build.gd")
 const TONES := {"concrete": Color(0.5, 0.49, 0.45), "pillar": Color(0.42, 0.41, 0.38), "wood": Color(0.42, 0.26, 0.13), "glass": Color(0.3, 0.55, 0.6), "metal": Color(0.34, 0.37, 0.4), "room": Color(0.13, 0.15, 0.17)}
 
+# The base winch is drawn as itself.
+const WINCH := Vector2(-2, -13.5)
+
 var level: Node3D
 var _boxes: MultiMesh
 var _seen: Array = []
@@ -60,7 +63,7 @@ func _process(delta: float) -> void:
 	for i in _seen.size():
 		var w: Rect2 = _seen[i]
 		var owner_: Node = level.owners[i]
-		if w == level.GONE or k >= 160 or (owner_ == null and not level.room.blocks.has(w)):
+		if w == level.GONE or k >= 160 or w.has_point(WINCH) or (owner_ == null and not level.room.blocks.has(w)):
 			continue
 		var high: float = owner_.data.high if owner_ else 1.7
 		var tone: Color = TONES[owner_.kind if owner_ else "room"]

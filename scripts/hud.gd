@@ -73,10 +73,10 @@ func _build_title() -> void:
 	box.add_theme_constant_override("separation", 18)
 	title.add_child(box)
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
-	_text(box, "cover shooter sandbox      you run on a power cable: watch your slack", 30, Color(0.6, 0.7, 0.72))
+	_text(box, "an old analog robot, wired to the wall by one long cable", 30, Color(0.6, 0.7, 0.72))
+	_menu(box)
 	if DisplayServer.is_touchscreen_available():
 		_text(box, "Left thumb moves      Right thumb aims, push past the orange ring to fire\nTHROW: hold, pull back and let go to throw a loop of cable. Hold it again to wind in, tap to let go\nCLUB: tap for slashes, hold for a heavy blow\nREEL IN pulls you home along the cable      LOCK holds it tight      CAMERA and MENU have the settings", 34, Color(0.88, 0.9, 0.9))
-		_text(box, "Tap to connect", 44, AMBER)
 		return
 	var keys := GridContainer.new()
 	keys.columns = 2
@@ -89,7 +89,20 @@ func _build_title() -> void:
 			var l := _text(keys, row[i], 30, AMBER if i == 0 else Color(0.88, 0.9, 0.9))
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if i == 0 else HORIZONTAL_ALIGNMENT_LEFT
 	_text(box, "More: G power down the cable     Z lock it tight     1 2 or wheel swap gun     Q E lean while aiming     Tab sandbox panel     L graphics     O camera     N next room     Esc pause\nGamepad: RT shoot, LT aim, RB club, LB cable (right stick sets the throw), A jump, B dash, X reload, Y swap, right stick press cover, D-pad down reel, up power", 22, GREY)
-	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
+
+# Where to begin.
+func _menu(box: Node) -> void:
+	var rows := HBoxContainer.new()
+	rows.alignment = BoxContainer.ALIGNMENT_CENTER
+	rows.add_theme_constant_override("separation", 20)
+	box.add_child(rows)
+	for pick in [["wake", "START   (Enter)"], ["drop", "LEVEL 2"], ["dark", "LEVEL 3"], ["hold", "LEVEL 4"], ["arena", "SANDBOX   (0)"]]:
+		var b := _button(rows, pick[1], func() -> void: game.start_at(pick[0]))
+		b.add_theme_font_size_override("font_size", 34)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		if pick[0] == "wake":
+			b.add_theme_color_override("font_color", AMBER)
+		b.custom_minimum_size = Vector2(300 if pick[0] in ["wake", "arena"] else 170, 84)
 
 func _build_panel() -> void:
 	panel = PanelContainer.new()
@@ -300,10 +313,10 @@ func _sandbox_page(parent: Node) -> Control:
 	var flips := _grid(page, 2)
 	for row in SWITCHES:
 		switches[row[0]] = _button(flips, row[1], func() -> void: game.toggle(row[0]), true)
-	_text(page, "Cable rooms (N for the next one)", 18, GREY)
-	var rooms := _grid(page, 6)
+	_text(page, "Levels and cable rooms (N for the next one)", 18, GREY)
+	var rooms := _grid(page, 4)
 	for name in game.Puzzle.ORDER:
-		_button(rooms, game.Puzzle.ROOMS[name].name, func() -> void: game.go_to_room(name))
+		_button(rooms, game.Puzzle.data(name).name, func() -> void: game.go_to_room(name))
 	_button(page, "Set the camera view  (O)", func() -> void: game.set_view())
 	_text(page, "Clean up", 18, GREY)
 	var clean := _grid(page, 2)
@@ -415,7 +428,7 @@ func _paint() -> void:
 	draw.draw_rect(Rect2(36, 64, 364, 22), Color(0, 0, 0, 0.55))
 	var frac := clampf(p.hp / 100.0, 0.0, 1.0)
 	draw.draw_rect(Rect2(38, 66, 360 * frac, 18), cyan if frac > 0.3 else Color(1.0, 0.25, 0.2))
-	draw.draw_string(font, Vector2(size.x - 360, 52), ("WAVE %d    KILLS %d" % [game.wave, game.kills]) if game.waves_on else "SANDBOX    KILLS %d" % game.kills, HORIZONTAL_ALIGNMENT_RIGHT, 324, 28, cyan)
+	draw.draw_string(font, Vector2(size.x - 760, 52), ("WAVE %d    KILLS %d" % [game.wave, game.kills]) if game.waves_on else "%s    KILLS %d" % [game.puzzle.info.name.to_upper(), game.kills], HORIZONTAL_ALIGNMENT_RIGHT, 724, 28, cyan)
 
 	if game.cord_on:
 		_paint_cord(font)
@@ -514,14 +527,19 @@ func _paint_cord(font: Font) -> void:
 func _paint_puzzle(font: Font, left: float, room: float) -> void:
 	var z: Node = game.puzzle
 	var goal: String = z.info.goal
+	if z.stage >= 0:
+		goal = z.steps()[z.stage].say
 	if game.touch.active:
 		goal = goal.replace("Hold E", "Hold THROW").replace("hold E", "hold THROW").replace("press E", "tap THROW").replace("(Q)", "(REEL IN)").replace("(F)", "(CLUB)").replace("(G)", "(POWER)").replace("the mouse back", "back")
+		for swap in [["(E", "(THROW"], ["tap F", "tap CLUB"], ["(hold Z)", "(LOCK)"], ["(WASD)", "(left thumb)"], ["left button, R reloads", "push the right thumb out"], ["Cover is C", "Cover is COVER"]]:
+			goal = goal.replace(swap[0], swap[1])
 	if goal != "":
-		if z.total() > 0:
+		if z.total() > 0 and (z.stage < 0 or z.steps()[z.stage].has("live")):
 			goal += "     %d / %d" % [z.live(), z.total()]
-		if z.pad.live and z.total() > 0 and z.pulleys.is_empty():
+		if z.pad.live and z.total() > 0 and z.pulleys.is_empty() and z.stage < 0:
 			goal = "The lift has power. Stand on it to go on"
-		draw.draw_string(font, Vector2(left, 128), goal, HORIZONTAL_ALIGNMENT_CENTER, room, 24, WHITE)
+		draw.draw_string(font, Vector2(left, 128), goal, HORIZONTAL_ALIGNMENT_CENTER, room, 30 if z.stage >= 0 else 24, WHITE)
+	_paint_goal(font, z.goal_at())
 	if z.near_socket.size() and game.cord_on:
 		_label(font, z.near_socket.p, 1.2, "PLUG IN" if game.touch.active else "E   PLUG IN", CYAN)
 	if z.pad.size() and z.pad.p.distance_to(game.player.pos2) < 5.0:
@@ -535,6 +553,26 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 	for b in z.blocks:
 		if not b.held and b.p.distance_to(game.player.pos2) < 4.5 and z._corners_on(b).size():
 			_label(font, b.p, 1.8, "REEL IN TO DRAG" if game.touch.active else "HOLD Q TO DRAG", AMBER)
+
+# A marker on the place to go, or at the edge of the picture when it is out of sight.
+func _paint_goal(font: Font, at: Vector2) -> void:
+	if at == Vector2.INF or at.distance_to(game.player.pos2) < 1.6:
+		return
+	var spot: Vector2 = game.camera.unproject_position(Vector3(at.x, 0.1, at.y))
+	var edge := Rect2(Vector2(90, 170), draw.size - Vector2(180, 290))
+	var tone := Color(CYAN, 0.65 + 0.35 * sin(Time.get_ticks_msec() * 0.006))
+	if edge.has_point(spot):
+		spot.y -= 46.0 + 6.0 * sin(Time.get_ticks_msec() * 0.006)
+		draw.draw_colored_polygon(PackedVector2Array([spot, spot + Vector2(-15, -24), spot + Vector2(15, -24)]), tone)
+		return
+	var mid := edge.get_center()
+	var way := spot - mid
+	var k := minf(edge.size.x / 2.0 / maxf(absf(way.x), 0.01), edge.size.y / 2.0 / maxf(absf(way.y), 0.01))
+	var tip := mid + way * k
+	var d := way.normalized()
+	var side := Vector2(-d.y, d.x)
+	draw.draw_colored_polygon(PackedVector2Array([tip, tip - d * 34.0 + side * 20.0, tip - d * 34.0 - side * 20.0]), tone)
+	draw.draw_string(font, tip - d * 62.0 + Vector2(-60, 8), "%d m" % roundi(at.distance_to(game.player.pos2)), HORIZONTAL_ALIGNMENT_CENTER, 120, 22, tone)
 
 func _label(font: Font, at: Vector2, high: float, text: String, color: Color) -> void:
 	var spot: Vector2 = game.camera.unproject_position(Vector3(at.x, high, at.y))
