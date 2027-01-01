@@ -8,7 +8,7 @@ uniform float grime = 0.75;
 uniform float rust = 0.5;
 uniform float dents = 0.003;
 uniform float power = 1.0;
-// A faint cold light along his outline, so he reads in the dark.
+// A faint grey light along his outline, so he reads in the dark.
 uniform float edge = 0.9;
 uniform vec3 hurt : source_color = vec3(0.0);
 
@@ -47,5 +47,5 @@ void fragment() {
 	METALLIC = metal * (1.0 - dirt * 0.5) * (1.0 - rusty * 0.8);
 	ROUGHNESS = mix(mix(rough, 0.85, dirt * 0.6), 0.9, rusty);
 	EMISSION = (slot == 6 ? colors[6].rgb * 1.1 * power : vec3(0.0)) + hurt
-		+ edge * (vec3(0.4, 0.55, 0.62) * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.2) + ALBEDO * 0.3);
+		+ edge * (vec3(0.34, 0.35, 0.35) * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.2) + ALBEDO * 0.3);
 }
