@@ -63,7 +63,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - New controls so shooting, club and cable work together: at Daniel's call the right button aims and shoots, the left button clubs, and the wheel button throws the cable (press, drag, let go). Q reels you back. The armored robot is a lighter model made for the game.
 - Four first levels after the sandbox, picked from the start screen: Wake up (moving, shooting, clubbing, a battery to drag), The drop (flying over gaps on the loop, a short cable and a socket), Lights out (bring the power back through your own cable, then a loader) and Hold the lift (three waves). Each teaches one step at a time, has its own light, and shows where to go next.
 - VHS look, to try (P steps through Home tape, Liminal, Night camcorder, Worn-out copy, Off). Our own shader, made after Daniel shared a paid old-camera pack that has no stated license and needs Forward+.
-- Controls again: the wheel button is out, because pressing it is awkward. Hold E, point with the mouse, let go, and the loop goes there; you can shoot while you aim it. F powers the cable. Dragging back is still there as a switch in the Tab panel.
+- Controls again: the wheel button is out, because pressing it is awkward. Hold E, point with the mouse, let go, and the loop goes there; you can shoot while you aim it. G powers the cable. Dragging back is still there as a switch in the Tab panel.
 - Three throw feels to compare with Y: Heavy, Snap and Heavy auto.
 - Aiming a throw now shows where it goes: arrows along the floor, the arc of the loop, the landing ring, and a word for what winding in will do.
 - The throw has weight now: the loop flies in a real arc with a whip wave rolling down the cable, drops over the target, is drawn shut, he braces, and only then does the winch pull.
@@ -71,3 +71,5 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - A club swing no longer carries him off the edge of a drop.
 - The throw is overhand now, and the club sags like the heavy cable it is, straightening only in a fast swing.
 - Melee system, at Daniel's ask: hold and drag for four directional heavies, hold still for a thrust, F to block and parry, dodge animations on Shift with a counter, and a pause branches the click string.
+- Robots that cross the cable trip over it: they pitch onto their faces, lie there a second or so, then get up. A loose cable works too; a tight or live one also hurts them.
+- The cable sits properly on the map: it drapes over cover he jumps, bends round poles and pulley stands, lies on plates and sockets, and no longer cuts through crates.

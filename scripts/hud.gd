@@ -606,7 +606,7 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 	if z.stage >= 0:
 		goal = z.steps()[z.stage].say
 	if game.touch.active:
-		goal = goal.replace("Hold E", "Hold THROW").replace("hold E", "hold THROW").replace("press E", "tap THROW").replace("(Q)", "(REEL IN)").replace("(F)", "(POWER)").replace("point, let go", "pull back, let go")
+		goal = goal.replace("Hold E", "Hold THROW").replace("hold E", "hold THROW").replace("press E", "tap THROW").replace("(Q)", "(REEL IN)").replace("(G)", "(POWER)").replace("point, let go", "pull back, let go")
 		for swap in [["(E", "(THROW"], ["tap the left button", "tap CLUB"], ["(hold Z)", "(LOCK)"], ["(WASD)", "(left thumb)"], ["hold the right button, R reloads", "push the right thumb out"], ["Cover is C", "Cover is COVER"]]:
 			goal = goal.replace(swap[0], swap[1])
 	if goal != "":

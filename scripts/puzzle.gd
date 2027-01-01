@@ -62,7 +62,7 @@ const ROOMS := {
 		"covers": [["metal", Vector2(9, 1), Vector2(0.7, 3.0)], ["concrete", Vector2(-3, 8), Vector2(0.7, 2.5)], ["concrete", Vector2(6, 9), Vector2(2.5, 0.7)]],
 		"foes": [["barrel", Vector2(1, -8)], ["barrel", Vector2(7, 2.6)], ["scrapper", Vector2(12, 1)], ["gunner", Vector2(-9, 11)], ["scrapper", Vector2(-6, 10)], ["scrapper", Vector2(0, 11)]]},
 	"wire": {
-		"name": "6. Live wire", "goal": "Loop the cable round the back of a cleat, then power it (F)", "cable": 68.0,
+		"name": "6. Live wire", "goal": "Loop the cable round the back of a cleat, then power it (G)", "cable": 68.0,
 		"gaps": [Rect2(-20, -7, 40, 2.2)],
 		"bulkheads": [Rect2(-19, 1, 16, 0.6), Rect2(0, 1, 19, 0.6)],
 		"cleats": [Vector2(-9, -2), Vector2(-9, 6.5), Vector2(6, 7.6)], "pairs": [[1, 2]],

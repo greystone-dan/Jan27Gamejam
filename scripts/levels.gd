@@ -67,9 +67,9 @@ const ROOMS := {
 		"foes": [["barrel", Vector2(-14, 11)], ["barrel", Vector2(13, 4)]],
 		"steps": [
 			{"say": "The power is out. Take your cable round the back of the floor cleat", "fast": 0, "foes": [["scrapper", Vector2(13, -10)]]},
-			{"say": "Now send power down the cable   (F)", "live": 1},
+			{"say": "Now send power down the cable   (G)", "live": 1},
 			{"say": "The lights woke them. Hold them off", "kill": true, "foes": [["scrapper", Vector2(-13, -8)], ["scrapper", Vector2(14, -4)], ["gunner", Vector2(-4.5, 3)]]},
-			{"say": "Take the cable round both cleats through the door, then power it   (F)", "live": 3, "foes": [["scrapper", Vector2(1, 11.5)], ["drone", Vector2(8, 4)]]},
+			{"say": "Take the cable round both cleats through the door, then power it   (G)", "live": 3, "foes": [["scrapper", Vector2(1, 11.5)], ["drone", Vector2(8, 4)]]},
 			{"say": "A loader. Dash aside when it charges, or trip it on a tight cable   (hold Z)", "kill": true, "foes": [["loader", Vector2(11, 6.5)], ["scrapper", Vector2(-14, 9)]]},
 			{"say": "The lift has power", "pad": true}],
 		"mood": {"pit": RED, "mains": [0.06, 0.06, 0.5, 0.5, 1.0],
