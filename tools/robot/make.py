@@ -34,7 +34,7 @@ def tree(skip):
     vs,fs=[],[]; n=0
     for o in O:
         nm=names[o['b']]
-        if nm.startswith(('RamB','RamR')) or nm in skip or o['s']==5: continue
+        if nm.startswith(('RamB','RamR')) or nm in skip or o['s'] in (5,11): continue   # nor do glass and drawn lines cast any
         vs.append(o['co']); fs.append(o['vi'][o['tl']].reshape(-1,3)+n); n+=len(o['co'])
     return BVHTree.FromPolygons(np.vstack(vs).tolist(),np.vstack(fs).tolist(),all_triangles=True)
 T=[tree(('Gun1',)),tree(('Gun0',))]
