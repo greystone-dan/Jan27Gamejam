@@ -1,19 +1,21 @@
 extends Node3D
 # The working end of your own cable, drawn off the small winch on your back: whatever is out
 # here is not there to walk with. Throw it, fire it, or fold it double as a club (club.gd).
-# The line you throw from the small winch on your back. It is a real rope: points that fall,
-# drag and pull on each other. Hold the throw button and the head hangs from your hand and swings
+# The line you throw from the small winch on your back. It is the same physical rope (rope.gd) as
+# the cable behind you, with a weight on the end, and it feeds out as the weight flies. Hold the throw button and the head hangs from your hand and swings
 # with the mouse; let go and it flies the way you flicked. Once it bites, reeling (X) pulls you to
 # something solid, and pulls light things to you.
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
-const POINTS := 18
+const Rope := preload("res://scripts/rope.gd")
+const POINTS := 26
 
 var game: Node
 # off, ready, out, stuck, held (something in your grip)
 var state := "off"
 var pts := PackedVector3Array()
-var old := PackedVector3Array()
+var line := Rope.new()
+var most := 1.0
 var length := 1.0
 var what := {}
 var held := false
@@ -71,10 +73,14 @@ func _hand() -> Vector3:
 
 func _lay(at: Vector3) -> void:
 	pts.resize(POINTS)
-	old.resize(POINTS)
 	for i in POINTS:
 		pts[i] = at + Vector3.DOWN * 0.05 * i
-		old[i] = pts[i]
+	line.p = pts
+	line.q = pts.duplicate()
+	line.awake = 0
+	line.squash = 0.0
+	line.end_mass = 8.0
+	line.start = at
 
 func drop() -> void:
 	if state == "held" and is_instance_valid(what.e) and not what.e.dead:
@@ -262,7 +268,9 @@ func _throw(flick: Vector2) -> void:
 	# A throw close to something worth hooking finds it.
 	var target := _target(dir)
 	state = "out"
-	length = reach_now()
+	most = reach_now() * 1.12 # the aim is measured flat, from your middle
+	length = 0.6
+	line.end_mass = 80.0 if fast else 25.0 # so the cable it drags out does not stop it
 	var from := _hand()
 	var go := Vector3(dir.x * speed, 0.0 if fast else 4.2, dir.y * speed)
 	if target != Vector2.INF:
@@ -278,7 +286,10 @@ func _throw(flick: Vector2) -> void:
 	for i in POINTS:
 		var k := float(i) / (POINTS - 1)
 		pts[i] = from + go.normalized() * 0.3 * k
-		old[i] = pts[i] - go * k * k / 60.0
+	line.p = pts
+	line.awake = 0
+	for i in POINTS:
+		line.push(i, go * i / (POINTS - 1))
 	game.sfx.play("dash", -5.0, 1.5)
 	game.sfx.play("cord", -10.0, 1.7)
 
@@ -311,96 +322,68 @@ func _target(dir: Vector2) -> Vector2:
 			best = c[0]
 	return best
 
-# Verlet rope. The head is heavier than the line.
 func _simulate(delta: float, flick: Vector2) -> void:
-	var step := clampf(delta, 0.004, 0.034)
 	var tip := POINTS - 1
-	for i in range(1, POINTS):
-		var v := (pts[i] - old[i]) * (0.992 if i == tip else 0.975)
-		old[i] = pts[i]
-		var heavy := 0.0 if fast and state == "out" else -17.0
-		pts[i] += v + Vector3(0, heavy, 0) * step * step
-	if state == "ready":
+	line.start = _hand()
+	line.pin_end = state == "stuck"
+	if line.pin_end:
+		line.end = _hold_point()
+	elif state == "out" and not game.player.reeling:
+		# It feeds out as the weight carries it, and no further than there is cable.
+		length = clampf(line.start.distance_to(pts[tip]) * 1.03 + 0.4, length, maxf(length, most))
+	elif state == "ready":
 		# Waving the mouse whirls it.
-		pts[tip] += Vector3(flick.x, 0.15 * flick.length(), flick.y) * 0.9 * step
-	var link := length / tip
-	var reach := link
-	if state == "out" and not game.player.reeling:
-		reach = length / tip
-	for turn in 7:
-		pts[0] = _hand()
-		if state == "stuck":
-			pts[tip] = _hold_point()
-		for i in tip:
-			var d := pts[i + 1] - pts[i]
-			var far := d.length()
-			if far <= reach or far < 0.0001:
-				continue
-			var fix := d * ((far - reach) / far)
-			if i == 0:
-				pts[1] -= fix
-			elif i + 1 == tip:
-				pts[i] += fix * (1.0 if state == "stuck" else 0.85)
-				if state != "stuck":
-					pts[tip] -= fix * 0.15
-			else:
-				pts[i] += fix * 0.5
-				pts[i + 1] -= fix * 0.5
-	for i in range(1, POINTS):
-		var ground := 0.05
-		if game.level.gap_at(Vector2(pts[i].x, pts[i].z)):
-			ground = -6.0
-		if pts[i].y < ground:
-			pts[i].y = ground
-			# It drags on the floor.
-			old[i].x = lerpf(old[i].x, pts[i].x, 0.25)
-			old[i].z = lerpf(old[i].z, pts[i].z, 0.25)
-		if i < tip and state != "ready" and not zip:
-			_keep_out(i)
+		line.push(tip, line.velocity(tip) + Vector3(flick.x, 0.15 * flick.length(), flick.y) * 0.9)
+	line.seg = length / tip
+	line.first = line.seg
+	line.gravity = 0.0 if fast and state == "out" else 17.0
+	line.steps = 14 if game.graphics > 0 else 28
+	if game.level.gaps.size():
+		line.floors.resize(POINTS)
+		for i in POINTS:
+			line.floors[i] = -6.0 if game.level.gap_at(Vector2(pts[i].x, pts[i].z)) else Rope.RADIUS
+	else:
+		line.floors.clear()
+	line.step(delta, [] if zip or state == "ready" else _boxes())
+	pts = line.p
 	if state == "out":
 		_bounce(tip)
 
-# The line itself drapes over low cover and lies against tall things instead of passing through.
-func _keep_out(i: int) -> void:
-	var p := Vector2(pts[i].x, pts[i].z)
-	for k in game.level.walls.size():
-		var w: Rect2 = game.level.walls[k]
-		if not w.has_point(p):
-			continue
-		if game.level.low[k]:
-			pts[i].y = maxf(pts[i].y, 1.15)
-			continue
-		if pts[i].y > 2.2:
-			continue
-		var gaps := [p.x - w.position.x, w.end.x - p.x, p.y - w.position.y, w.end.y - p.y]
-		var least: int = gaps.find(gaps.min())
-		var out: Vector2 = [Vector2(-gaps[0], 0), Vector2(gaps[1], 0), Vector2(0, -gaps[2]), Vector2(0, gaps[3])][least]
-		p += out * 1.05
-		pts[i].x = p.x
-		pts[i].z = p.y
+# It drapes over low cover and lies against anything tall.
+func _boxes() -> Array:
+	var area := Rect2(Vector2(pts[0].x, pts[0].z), Vector2.ZERO)
+	for v in pts:
+		area = area.expand(Vector2(v.x, v.z))
+	area = area.grow(0.8)
+	var found := []
+	for i in game.level.walls.size():
+		var w: Rect2 = game.level.walls[i]
+		if w != game.level.GONE and area.intersects(w):
+			found.append([w, 1.15 if game.level.low[i] else 2.3])
+	return found.slice(0, 62)
 
 func _bounce(tip: int) -> void:
 	var p := Vector2(pts[tip].x, pts[tip].z)
 	for i in game.level.walls.size():
 		var w: Rect2 = game.level.walls[i]
-		if w == game.level.GONE or not w.has_point(p):
-			continue
-		if game.level.low[i] and pts[tip].y > 1.25:
+		if w == game.level.GONE or not w.grow(0.1).has_point(p):
 			continue
 		if game.level.low[i]:
-			_bite({"kind": "cover", "i": i, "at": Vector3(p.x, 1.15, p.y)})
+			if pts[tip].y < 1.25:
+				_bite({"kind": "cover", "i": i, "at": Vector3(p.x, 1.15, p.y)})
 			return
-		var was := Vector2(old[tip].x, old[tip].z)
-		old[tip] = pts[tip] + (pts[tip] - old[tip]) * 0.3
-		pts[tip] = Vector3(was.x, pts[tip].y, was.y)
-		game.sfx.play("clank", -8.0, 1.1, 0.1, 80)
+		if speed() > 3.0:
+			line.push(tip, line.velocity(tip) * 0.3)
+			game.sfx.play("clank", -8.0, 1.1, 0.1, 80)
 		return
 	if absf(p.x) > game.level.HALF.x or absf(p.y) > game.level.HALF.y:
-		pts[tip] = Vector3(old[tip].x, pts[tip].y, old[tip].z)
-		old[tip] = pts[tip]
+		var inside := p.clamp(-game.level.HALF, game.level.HALF)
+		pts[tip] = Vector3(inside.x, pts[tip].y, inside.y)
+		line.p = pts
+		line.push(tip, Vector3.ZERO)
 
 func speed() -> float:
-	return (pts[POINTS - 1] - old[POINTS - 1]).length() * 60.0
+	return line.velocity(POINTS - 1).length()
 
 func _look_for_hold() -> void:
 	var tip := pts[POINTS - 1]

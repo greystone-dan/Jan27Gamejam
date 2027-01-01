@@ -1,7 +1,7 @@
 extends Node3D
 # The melee weapon: the end of your own cable folded in half and gripped like a club.
-# It is heavy. Every point is pulled toward its place by a spring, stiff by the hand and loose at
-# the fold, so it drags behind the swing, whips through and overshoots.
+# It is animated by hand, not simulated: the poses in _pose() lead, and the far end follows the same
+# path a moment later, so it drags behind the swing and whips through.
 # Tap for a three-blow combo: across, back across, and a slam. Keep holding and it goes up over
 # your head; let go to bring it down harder. Falling with it from a jump hits hardest.
 const T := preload("res://scripts/tune.gd")
@@ -27,6 +27,10 @@ var p := PackedVector3Array()
 var v := PackedVector3Array()
 var was := PackedVector3Array()
 var hand := Vector3.ZERO
+# Where the fist has pointed lately, newest first, as [clock, direction]. The fold runs LAG seconds late.
+var _led: Array = []
+var _now := 0.0
+const LAG := 0.055
 var _strands: MultiMesh
 var _bands: Array[Node3D] = []
 var _head: Node3D
@@ -225,37 +229,38 @@ func _move(delta: float) -> void:
 	var right := Vector2(-who.aim.y, who.aim.x) * 0.16
 	var lift := 1.15 + (0.45 * clampf(_pose()[1], 0.0, 1.0))
 	hand = Vector3(who.position.x + f.x * 0.42 + right.x, who.position.y + lift - who.duck * 0.3, who.position.z + f.y * 0.42 + right.y)
+	_now += delta
 	if p.size() == 0 or p[0].distance_to(hand) > 3.0:
+		_led.clear()
 		p.resize(N)
 		v.resize(N)
 		for i in N:
 			p[i] = _place(i, dir)
-			v[i] = Vector3.ZERO
+	_led.push_front([_now, dir])
+	while _led.size() > 2 and _now - _led[-2][0] > LAG * 1.5:
+		_led.pop_back()
 	was = p.duplicate()
-	var steps := maxi(1, int(ceil(delta * 240.0)))
-	var h := delta / steps
-	# What each point can rest on.
-	var ground := PackedFloat32Array()
 	for i in N:
-		ground.append(game.level.top_at(Vector2(p[i].x, p[i].z)) + 0.07)
-	for s in steps:
-		for i in N:
-			var far := _out(i)
-			if far < 0.06:
-				p[i] = _place(i, dir)
-				v[i] = Vector3.ZERO
-				continue
-			var k := lerpf(2200.0, 650.0, far)
-			v[i] += ((_place(i, dir) - p[i]) * k - v[i] * sqrt(k) * 0.8) * h
-			v[i].y -= 12.0 * far * h
-			p[i] += v[i] * h
-			if p[i].y < ground[i] and v[i].y < 0.0:
-				p[i].y = maxf(ground[i], p[i].y)
-				v[i] *= 0.9
-				v[i].y = 0.0
+		var far := _out(i)
+		var at := _place(i, _late(far * far * LAG))
+		# It lies on whatever it comes down on.
+		at.y = maxf(at.y, game.level.top_at(Vector2(at.x, at.z)) + float(T.v.cord_thick))
+		p[i] = at
+		v[i] = (at - was[i]) / maxf(delta, 0.001)
 	if phase == "strike" or phase == "slam":
 		_hit()
 	_remember(delta)
+
+# Which way it pointed this long ago.
+func _late(ago: float) -> Vector3:
+	var then := _now - ago
+	for i in range(1, _led.size()):
+		if _led[i][0] <= then:
+			var a: Array = _led[i]
+			var b: Array = _led[i - 1]
+			var k: float = (then - a[0]) / maxf(b[0] - a[0], 0.0001)
+			return (a[1] as Vector3).slerp(b[1], clampf(k, 0.0, 1.0))
+	return _led[-1][1]
 
 func tip() -> Vector3:
 	return p[N / 2]

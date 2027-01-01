@@ -295,7 +295,10 @@ func _turn_global(name: String, basis_: Basis) -> void:
 
 static func _frame(forward: Vector3, up: Vector3) -> Basis:
 	var z := forward.normalized()
-	var x := up.cross(z).normalized()
+	var x := up.cross(z)
+	if x.length_squared() < 0.0001:
+		x = Vector3.BACK.cross(z) if absf(z.z) < 0.9 else Vector3.RIGHT.cross(z)
+	x = x.normalized()
 	return Basis(x, z.cross(x), z)
 
 # Turn a bone so that `axis`, in its own space, points along `to`.

@@ -257,7 +257,22 @@ func resolve(p: Vector2, r: float, flying := false) -> Vector2:
 					p.x = c.x + signf(s.x) * (w.size.x / 2 + r)
 				else:
 					p.y = c.y + signf(s.y) * (w.size.y / 2 + r)
+	# Pushed out of one thing and into another, in a tight corner: take the nearest free spot.
+	if _inside(p, 0.0, flying):
+		for k in range(1, 25):
+			for turn in 12:
+				var at := p + Vector2.from_angle(turn * TAU / 12.0) * k * 0.15
+				if not _inside(at, r * 0.95, flying):
+					return at
 	return p
+
+func _inside(p: Vector2, r: float, flying: bool) -> bool:
+	if absf(p.x) > HALF.x - r or absf(p.y) > HALF.y - r:
+		return true
+	for i in walls.size():
+		if not (flying and low[i]) and walls[i].grow(r).has_point(p):
+			return true
+	return false
 
 # How far along a->b (0..1) the segment first touches a wall, or 2.0 if it does not.
 # skip lists low walls that are being fired over.
