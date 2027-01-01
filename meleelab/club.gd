@@ -20,6 +20,8 @@ var _trail: ImmediateMesh
 var _past: Array = []
 var _led: Array = []
 var _now := 0.0
+var _since := 0.0
+var _was_hand := Vector3.ZERO
 
 static func paint(color: Color, metal := 0.0, rough := 0.6, glow := Color(0, 0, 0), power := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -135,14 +137,18 @@ func drive(delta: float, hand: Vector3, dir: Vector3, swinging: bool, charge: fl
 		at.y = maxf(at.y, THICK)
 		p[i] = at
 		v[i] = (at - was[i]) / maxf(delta, 0.001)
-	if swinging and v[N / 2].length() > 7.0:
+	# The streak starts once the wind-up has passed, so it only draws the cut itself.
+	_since = _since + delta if swinging else 0.0
+	if _since > 0.06 and v[N / 2].length() > 7.0:
 		for k in range(3, -1, -1):
 			var d := _late(LAG + delta * k / 4.0)
-			_past.push_front([hand + d * REACH * 0.8, hand + d * (REACH - 0.05)])
+			var from := hand.lerp(_was_hand, k / 4.0)
+			_past.push_front([from + d * REACH * 0.8, from + d * (REACH - 0.05)])
 		while _past.size() > 32:
 			_past.pop_back()
 	elif _past.size():
 		_past.resize(maxi(0, _past.size() - 6))
+	_was_hand = hand
 	_draw(charge)
 
 # Which way it pointed this long ago.
