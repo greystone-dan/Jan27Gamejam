@@ -121,7 +121,7 @@ func drive(delta: float, hand: Vector3, dir: Vector3, swinging: bool, charge: fl
 		for i in N:
 			p[i] = _place(i, hand, dir)
 	_led.push_front([_now, dir])
-	while _led.size() > 2 and _now - _led[-2][0] > LAG * 1.5:
+	while _led.size() > 2 and _now - _led[-2][0] > 0.15:
 		_led.pop_back()
 	was = p.duplicate()
 	for i in N:
