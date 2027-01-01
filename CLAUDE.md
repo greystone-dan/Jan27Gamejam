@@ -1,0 +1,7 @@
+# Working in this repository
+
+- Godot 4.8 standard, GDScript. Commit straight to `main`, and check that the game runs first. Each push that changes the game rebuilds the browser version.
+- Public assets and code from online are welcome. Log each one in the "Asset and code log" in `docs/JAM_RULES.md`, in the same commit that adds it, and follow the license guidance there. Nothing goes in without a known license.
+- Log each new AI tool in the "AI tool log" in the same file.
+- Check `docs/JAM_RULES.md` before changing scope, builds or anything for submission.
+- Keep `docs/DEVLOG.md` current: when you finish a piece of work, add a short bullet or two under today's date in the same push. Keep it light, with no commit-by-commit detail.

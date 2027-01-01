@@ -4,7 +4,7 @@ name: Web build
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "README.md"]
+    paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
 
 permissions:

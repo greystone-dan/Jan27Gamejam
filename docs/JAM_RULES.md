@@ -12,7 +12,7 @@ Tick a box only when it has been checked, not when it is planned.
 | K2 | At least 30 minutes of gameplay, with a clear beginning and ending | Sets the minimum scope. Ask organizers before relying on repeated rounds or an endless mode |
 | K3 | Windows PC or browser | Pick the export target early |
 | K4 | Free to play throughout the event | No purchase or subscription |
-| K5 | Rights to everything included | Log the source and license of each asset as it is added |
+| K5 | Rights to everything included | Log the source and license of each asset and piece of outside code as it is added |
 | K6 | Every AI tool disclosed (code, art, writing, audio) | Log tools as we use them, Claude included |
 | K7 | No real person's name, likeness, voice or persona without written permission | Includes Asmongold, AI voice clones and lookalikes |
 | K8 | One game per person | The first submission locks the team, project and listing |
@@ -44,7 +44,7 @@ Tick a box only when it has been checked, not when it is planned.
 - [ ] Git history running from the first day, as dated proof of work
 - [ ] Dated screenshots or exports saved along the way
 - [ ] AI tool log kept up to date (below)
-- [ ] Asset and library log kept up to date (below)
+- [ ] Asset and code log kept up to date (below)
 - [ ] Full playthrough timed at 30 minutes or more
 - [ ] Clear beginning and ending in the game
 - [ ] Tested on a Windows PC or in a browser, outside the Godot editor
@@ -114,8 +114,16 @@ Any edit or new build needs another scan and review, so submit early. Leave the 
 |---|---|---|
 | Claude | Rules research, planning, project setup and code | Jan 1, 2027 |
 
-## Asset and library log
+## Asset and code log
 
-| Item | Source | License | Credit needed |
-|---|---|---|---|
-| Godot Engine 4.8 | https://godotengine.org | MIT | Yes, include the Godot license text with the game |
+Log everything we didn't make ourselves, in the same commit that adds it: art, audio, fonts, shaders, add-ons, libraries, and code copied or adapted from online.
+
+- **Good to use:** CC0, MIT, BSD, Apache 2.0, CC BY, OFL (fonts). Credit the author where the license asks for it.
+- **Check first:** GPL, CC BY-SA, and store or custom licenses. Read the terms and note any limits here.
+- **Don't use:** anything with no stated license, "non-commercial" or "no derivatives" terms (the jam pays prizes, and we will edit things), or ripped from another game.
+- Keep the license file next to the asset or code when it comes with one.
+- If a pack was made with AI, add it to the AI tool log too.
+
+| Item | Type | Author | Source link | License | Used in | Changes made | Added | Credit text needed |
+|---|---|---|---|---|---|---|---|---|
+| Godot Engine 4.8 | Engine | Godot Engine contributors | https://godotengine.org | MIT | Whole game | None | Jan 1, 2027 | Yes, include the Godot license text with the game |

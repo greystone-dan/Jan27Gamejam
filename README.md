@@ -18,6 +18,12 @@ Our entry for the January 2027 game jam. The name is a placeholder until the gam
 | `docs/` | Notes and the jam rules. Godot ignores this folder |
 | `builds/` | Exported builds, on your computer only. Git ignores this folder |
 
+## Play it in a browser
+
+Every push to `main` that changes the game rebuilds https://greystone-dan.github.io/Jan27Gamejam/. It takes a few minutes to update.
+
 ## Jam rules
 
 [docs/JAM_RULES.md](docs/JAM_RULES.md) has the rules, deadlines and submission checklist. When you add an asset, add-on or AI tool, log it there in the same commit.
+
+[docs/DEVLOG.md](docs/DEVLOG.md) tracks our progress day by day.
