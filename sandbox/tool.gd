@@ -523,10 +523,15 @@ func _second_hand() -> Vector3:
 # Put the far bend round `centre`: a half circle bulging away along `dir`.
 func _bend(centre: Vector3, dir: Vector2, radius: float, t: float) -> void:
 	var side := Vector2(-dir.y, dir.x)
+	var walls: Array = game.boxes()
 	for i in range(BEND_FROM, BEND_TO + 1):
 		var th := lerpf(-PI / 2.0, PI / 2.0, float(i - BEND_FROM) / (BEND_TO - BEND_FROM))
 		var off := (dir * cos(th) + side * sin(th)) * radius
 		var want := centre + Vector3(off.x, 0, off.y)
+		# Drape over a wall or crate instead of disappearing inside it.
+		for box in walls:
+			if box[0].has_point(Vector2(want.x, want.z)):
+				want.y = maxf(want.y, box[1] + 0.07)
 		rope.p[i] = rope.p[i].lerp(want, t)
 		rope.q[i] = rope.p[i]
 
