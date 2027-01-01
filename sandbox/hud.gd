@@ -14,48 +14,52 @@ var _message := ""
 var _message_left := 0.0
 var _press_mouse := Vector2.ZERO
 
-# Slingshot aim: press the mouse wheel, pull back, let go. Same button as the demo.
-const FULL_PULL := 240.0 # screen pixels for the longest throw
+# Loop throw, as in the demo: hold E, point with the mouse, let go.
 var slinging := false
-var _sling_from := Vector2.ZERO
-var _sling_to := Vector2.ZERO
+var _point := Vector2.ZERO # the spot on the floor under the mouse
 
-func pull() -> Vector2:
-	return _sling_to - _sling_from
-
-# The distance the pull asks for, before the cable has its say.
+# How far away the mouse is pointing, before the cable has its say.
 func sling_wants() -> float:
-	return clampf(pull().length() / FULL_PULL, 0.0, 1.0) * float(game.tune.reach[1])
+	return minf(game.pos.distance_to(_point), float(game.tune.reach[1]))
 
 func sling_spot() -> Vector2:
-	var back := pull()
-	if back.length() < 1.0:
-		return game.pos + game.face
-	return game.pos - back.normalized() * clampf(sling_wants(), 0.0, game.throw_reach())
+	var to: Vector2 = _point - game.pos
+	if to.length() < 0.5:
+		return game.pos + game.face * 0.5
+	return game.pos + to.limit_length(game.throw_reach())
 
-func _sling_start(at: Vector2) -> void:
+func _floor_under_mouse() -> Vector2:
+	var m := get_viewport().get_mouse_position()
+	var from: Vector3 = game.camera.project_ray_origin(m)
+	var dir: Vector3 = game.camera.project_ray_normal(m)
+	if dir.y > -0.01:
+		return _point
+	var at := from + dir * ((0.15 - from.y) / dir.y)
+	return Vector2(at.x, at.z)
+
+func _sling_start() -> void:
 	if game.tool == 2 or slinging:
 		return
 	slinging = true
-	_sling_from = at
-	_sling_to = at
+	_point = _floor_under_mouse()
 	helping = false
+	touch = false
 	game.hands.sling_start()
 
-func _sling_end(at: Vector2) -> void:
+func _sling_end() -> void:
 	if not slinging:
 		return
-	_sling_to = at
+	_point = _floor_under_mouse()
 	var spot := sling_spot()
-	# Barely pulled, or no cable to spare: call it off.
-	if pull().length() < 20.0 or game.throw_reach() < 1.0:
+	# No cable to spare: call it off.
+	if game.throw_reach() < 1.0:
 		game.hands.stow()
 	else:
 		game.hands.sling_throw(spot)
 	slinging = false
 
-# A half circle where the far bend of the loop will land, and the band you are
-# pulling. Anything it comes down round gets caught.
+# A half circle where the far bend of the loop will land. Anything it comes down
+# round gets caught.
 func _draw_sling(font: Font) -> void:
 	var reach: float = game.throw_reach()
 	var spot := sling_spot()
@@ -65,7 +69,7 @@ func _draw_sling(font: Font) -> void:
 	for c in game.targets():
 		if c.p.distance_to(spot) - c.r * 0.5 < size:
 			colour = Color(0.3, 1.0, 0.55)
-	if pull().length() >= 20.0 and spot.distance_to(game.pos) > 0.2:
+	if spot.distance_to(game.pos) > 0.2:
 		var dir: Vector2 = (spot - game.pos).normalized()
 		var side := Vector2(-dir.y, dir.x)
 		var arc := PackedVector2Array()
@@ -79,8 +83,6 @@ func _draw_sling(font: Font) -> void:
 			at.y = maxf(at.y, 130.0)
 			draw_string_outline(font, at, "NO MORE CABLE", HORIZONTAL_ALIGNMENT_CENTER, 300, 20, 6, Color.BLACK)
 			draw_string(font, at, "NO MORE CABLE", HORIZONTAL_ALIGNMENT_CENTER, 300, 20, colour)
-	draw_line(_sling_from, _sling_to, Color(1, 1, 1, 0.6), 3.0, true)
-	draw_circle(_sling_to, 12.0, colour)
 
 func _screen(p: Vector2, y := 0.08) -> Vector2:
 	return game.camera.unproject_position(Vector3(p.x, y, p.y))
@@ -126,11 +128,12 @@ func reeling() -> bool:
 	for f in _down.values():
 		if f.role == "reel":
 			return true
-	return Input.is_physical_key_pressed(KEY_X) or Input.is_physical_key_pressed(KEY_SPACE)
+	return Input.is_physical_key_pressed(KEY_Q) or Input.is_physical_key_pressed(KEY_X) or Input.is_physical_key_pressed(KEY_SPACE)
 
 # Where on the floor you are aiming.
 func aim_at(pos: Vector2, face: Vector2) -> Vector2:
 	if slinging:
+		_point = _floor_under_mouse()
 		return sling_spot()
 	if not touch:
 		var m := get_viewport().get_mouse_position()
@@ -159,7 +162,7 @@ func _layout() -> void:
 	_add(Rect2(12, 132, 110, 52), "HELP", "help", helping)
 	_add(Rect2(w / 2 - 232, h - 76, 228, 64), "THROW: " + game.hands.STYLES[game.hands.style], "style", false)
 	_add(Rect2(w / 2 + 4, h - 76, 228, 64), game.hands.FEELS[game.hands.feel][0], "feel", false)
-	_add(Rect2(w - 150, h - 150, 136, 136), "REEL\n(hold X)", "reel", reeling())
+	_add(Rect2(w - 150, h - 150, 136, 136), "REEL\n(hold Q)", "reel", reeling())
 	_add(Rect2(w - 150, h - 246, 136, 84), "LOCK (C)", "lock", game.locked)
 	_add(Rect2(w - 150, h - 342, 136, 84), "SHAKE (F)", "shake", false)
 	if tuning:
@@ -199,7 +202,7 @@ func _draw() -> void:
 	elif helping:
 		var lines := (["Left side: drag to walk", "Right side: drag to aim, let go to throw",
 			"Tap again: let go of what you hold"] if touch else
-			["WASD: walk. 1 2 3: pick tool", "Press the WHEEL, pull back, let go: throw the loop", "Hold left mouse, let go to throw", "Click again: let go. R: reset", "Q: throw style. E: rope feel"])
+			["WASD: walk. 1 2 3: pick tool", "Hold E, point with the mouse, let go: throw the loop", "Hold left mouse, let go to throw", "Click again: let go. R: reset", "Q: reel in. T: throw style. Y: rope feel"])
 		lines += ["Holding a dummy: drag to swing it, let go to fling", "CLUB: tap = heavy swing, hold = overhead slam", "CLUB + REEL: a hit snares", "Circle a dummy to tie it",
 			"REEL with cable round the battery drags it"]
 		draw_rect(Rect2(12, 196, 420, 14 + lines.size() * 26), Color(0, 0, 0, 0.6))
@@ -221,17 +224,14 @@ func _input(e: InputEvent) -> void:
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			touch = false
 			_pointer(-1, e.position, e.pressed)
-		elif e.button_index == MOUSE_BUTTON_MIDDLE:
-			touch = false
-			if e.pressed:
-				_sling_start(e.position)
-			else:
-				_sling_end(e.position)
 	elif e is InputEventMouseMotion and e.device != InputEvent.DEVICE_ID_EMULATION:
 		if _down.has(-1):
 			_down[-1].at = e.position
-		if slinging:
-			_sling_to = e.position
+	elif e is InputEventKey and e.physical_keycode == KEY_E and not e.echo:
+		if e.pressed:
+			_sling_start()
+		else:
+			_sling_end()
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_1: game.pick(0)
@@ -239,8 +239,8 @@ func _input(e: InputEvent) -> void:
 			KEY_3: game.pick(2)
 			KEY_C: game.lock()
 			KEY_F: game.jolt()
-			KEY_Q: game.hands.pick_style((game.hands.style + 1) % game.hands.STYLES.size())
-			KEY_E: game.hands.pick_feel((game.hands.feel + 1) % game.hands.FEELS.size())
+			KEY_T: game.hands.pick_style((game.hands.style + 1) % game.hands.STYLES.size())
+			KEY_Y: game.hands.pick_feel((game.hands.feel + 1) % game.hands.FEELS.size())
 			KEY_R: game.reset()
 			KEY_TAB: tuning = not tuning
 			KEY_H: helping = not helping
