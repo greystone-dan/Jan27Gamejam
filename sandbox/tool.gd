@@ -44,6 +44,7 @@ var flick := Vector2.ZERO # how fast the drag is moving, metres a second
 var _drag_was := Vector2.ZERO
 var _grab_v := Vector2.ZERO
 var swing_hit: Array = []
+var sling := false # aimed by pulling back with the right button
 var held_for := 0.0 # how long the button was down before letting go
 var curve := Vector3.ZERO # sideways pull while a sidearm throw is in the air
 var curve_time := 0.0
@@ -151,7 +152,7 @@ func release() -> void:
 
 # Where the throw is meant to go, snapped to something near it.
 func _choose_target() -> void:
-	var reach: float = game.tune.reach[1]
+	var reach: float = game.throw_reach() if sling else float(game.tune.reach[1])
 	aim = game.pos + (game.aim_point - game.pos).limit_length(reach)
 	aim_y = 0.15
 	var best: float = game.tune.assist[1]
