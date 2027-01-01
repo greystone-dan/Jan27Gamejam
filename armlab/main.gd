@@ -4,11 +4,11 @@ const Robot := preload("res://robot_body.gd")
 const RopeArm := preload("res://rope_arm.gd")
 const Combo := preload("res://combo.gd")
 const Sfx := preload("res://sfx.gd")
-const BASE := Vector3(0.9, 0.42, -5.2)
-const CRATE := Vector3(0.6, 0.0, 3.2)
+const BASE := Vector3(0.9, 0.42, -7.2)
+const CRATE := Vector3(0.6, 0.0, 3.0)
 const VIEWS := ["arm", "winch", "all", "game"]
 # part: label, and what it says while it is working
-const PARTS := ["base_coil", "arm_coil", "ratchet", "spring", "elbow", "rollers", "hand", "plug"]
+const PARTS := ["base_coil", "arm_coil", "ratchet", "spring", "elbow", "rollers", "hand", "loop", "head"]
 
 var robot: Node3D
 var arm: Node3D
@@ -43,6 +43,7 @@ var _down := {}
 var _over: Control
 var _title: Label
 var _font: Font
+var _seen := {}
 var _was_limit := false
 var _last_hum := 0.0
 
@@ -74,6 +75,11 @@ func _ready() -> void:
 			_buttons[id].hide()
 	if not "still" in args:
 		_start_show()
+	# Filming in parts: play this many frames unseen first.
+	for a in args:
+		if a.begins_with("skip="):
+			for i in int(a.substr(5)):
+				_process(1.0 / 30)
 
 func _paint(color: Color, metal := 0.0, rough := 0.8) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -187,20 +193,13 @@ func _room(cheap: bool) -> void:
 		_block(crate, Vector3(0.66, 0.05, 0.66), iron, Vector3(0, 0.27 + s * 0.235, 0))
 		for z in [-1, 1]:
 			_block(crate, Vector3(0.06, 0.5, 0.06), iron, Vector3(s * 0.3, 0.27, z * 0.3))
-	var hoop := TorusMesh.new()
-	hoop.inner_radius = 0.085
-	hoop.outer_radius = 0.125
-	hoop.rings = 24
-	hoop.ring_segments = 8
-	var h := MeshInstance3D.new()
-	h.mesh = hoop
-	h.material_override = rusty
-	h.position = Vector3(0, 0.6, -0.1)
-	h.rotation.x = PI / 2
-	crate.add_child(h)
+	# A mooring post to drop the loop over.
+	_wheel(crate, 0.06, 0.30, rusty, Vector3(0, 0.67, 0), Vector3.UP)
+	_wheel(crate, 0.095, 0.04, rusty, Vector3(0, 0.83, 0), Vector3.UP)
+	_wheel(crate, 0.11, 0.025, iron, Vector3(0, 0.53, 0), Vector3.UP)
 	ring = Node3D.new()
 	crate.add_child(ring)
-	ring.position = Vector3(0, 0.62, -0.1)
+	ring.position = Vector3(0, 0.65, 0)
 
 # ---------------- buttons, labels and the length bar ----------------
 
@@ -264,7 +263,7 @@ func _doing(part: String) -> String:
 	var f: float = arm.flow
 	if show_at >= 0 and SCRIPT[show_at][2] == "parts":
 		return {"base_coil": "1  Base coil: slack for walking", "arm_coil": "2  Arm coil: slack for the hand", "ratchet": "3  Ratchet: stops it slipping", "spring": "4  Back pulley on a spring",
-			"elbow": "5  Elbow wheel", "rollers": "6  Feed rollers: push and pull", "hand": "7  Hand: clamps the cable", "plug": "8  Plug with folding claws"}[part]
+			"elbow": "5  Elbow wheel", "rollers": "6  Feed rollers: push and pull", "hand": "7  Hand: clamps the cable", "loop": "8  The loop: throws, hooks, hits", "head": "9  Plugged into his head"}[part]
 	match part:
 		"base_coil":
 			if arm.base_tension > 0.6: return "Base coil: all out, this is the limit"
@@ -286,12 +285,14 @@ func _doing(part: String) -> String:
 			if f > 0.15: return "Feed rollers: pushing cable out"
 			if f < -0.15: return "Feed rollers: pulling cable in"
 		"hand":
-			if arm.grip == "open": return "Hand: open"
-			if arm.action == "fold_out" and arm.fold > 0.05 and arm.fold < 1.0: return "Hand: cable end folds back in"
-			if arm.fold >= 1.0 and arm.action != "": return "Thumb: locks the end in the fist"
-			if arm.tension > 0.6: return "Hand: clamps, like a brake"
-		"plug":
-			if arm.claws > 0.3: return "Claws: hooked on" if arm.hooked else "Claws: open"
+			if arm.grip == "open": return "Hand: fingers open, thumb holds the head side"
+			if arm.action == "push_out": return "Thumb: locks the head side"
+			if arm.tension > 0.6: return "Hand: clamps, so his head feels nothing"
+		"loop":
+			if arm.action == "fly": return "Loop: opens in the air"
+			if arm.action == "bite": return "Loop: drops over the post"
+			if arm.action == "haul": return "Loop: tight, the post works as a pulley"
+			if arm.action == "off": return "Loop: slackens and lifts off"
 	return ""
 
 func _paint_over() -> void:
@@ -302,9 +303,9 @@ func _paint_over() -> void:
 	var wide := minf(size.x - 48.0, 760.0)
 	var x := (size.x - wide) * 0.5
 	var y := size.y - 74.0
-	var parts := [["To base", arm.base_out, Color(0.38, 0.52, 0.66)], ["On winch", maxf(0.0, arm.total - arm.base_out - arm.out), Color(0.62, 0.34, 0.16)], ["Out of hand", arm.out, Color(0.95, 0.62, 0.24)]]
+	var parts := [["To base", arm.base_out, Color(0.38, 0.52, 0.66)], ["On winch", maxf(0.0, arm.total - arm.base_out - arm.out), Color(0.62, 0.34, 0.16)], ["In the loop", arm.out, Color(0.95, 0.62, 0.24)]]
 	_over.draw_rect(Rect2(x - 10, y - 38, wide + 20, 100), Color(0.03, 0.035, 0.04, 0.72))
-	_over.draw_string(_font, Vector2(x, y - 12), "One cable, %d m in all" % int(arm.total), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.9))
+	_over.draw_string(_font, Vector2(x, y - 12), "One cable, %d m to share" % int(arm.total), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.9))
 	if at_limit:
 		_over.draw_string(_font, Vector2(x, y - 12), "AT THE LIMIT", HORIZONTAL_ALIGNMENT_RIGHT, wide, 22, Color(1.0, 0.4, 0.25))
 	var at := x
@@ -330,10 +331,16 @@ func _paint_over() -> void:
 		var s := camera.unproject_position(spot)
 		if s.x < -40 or s.y < -40 or s.x > size.x + 40 or s.y > size.y - 60:
 			continue
-		sides[0 if s.x < size.x * 0.5 else 1].append([s, text])
+		# Names keep their side and order through small movements, so they stay readable.
+		var was: Vector3 = _seen.get(part, Vector3(s.x, s.y, 0.0 if s.x < size.x * 0.5 else 1.0))
+		if absf(s.x / size.x - 0.5) > 0.1:
+			was.z = 0.0 if s.x < size.x * 0.5 else 1.0
+		was.y = lerpf(was.y, s.y, 0.06)
+		_seen[part] = was
+		sides[int(was.z)].append([s, text, was.y])
 	var tall := size.y > size.x
 	for side in 2:
-		sides[side].sort_custom(func(a, b): return a[0].y < b[0].y)
+		sides[side].sort_custom(func(a, b): return a[2] < b[2])
 		var last := 215.0 if tall else 170.0
 		for e in sides[side]:
 			var big := 22
@@ -429,13 +436,13 @@ func _steer() -> Vector2:
 # ---------------- the show: every state, one after another ----------------
 
 const SCRIPT := [
-	["One cable, from the base to his hand. These are the parts that move it.", "side", "parts", 1.0],
+	["One cable, from the base, through the arm and back to his head.", "side", "parts", 1.0],
 	# caption, view, what to do, slow
 	["Slack goes out behind him as he walks. The base coil turns.", "winch", "walk", 1.0],
-	["THROW: rollers open, both the winch and the cable run free.", "throw", "throw", 0.45],
-	["RETRACT: the hand clamps, the winch winds in, the ratchet holds.", "arm", "haul", 0.55],
-	["CLUB: the end folds into the fist, then the rollers push a loop out.", "arm", "club", 0.7],
-	["The loop is now a club.", "all", "hits", 1.0],
+	["THROW: a loop. The rollers open and the winch runs free.", "throw", "throw", 0.45],
+	["RETRACT: the winch winds in, the ratchet holds, the loop pulls tight.", "haul", "haul", 0.55],
+	["CLUB: the rollers push the same loop out, stiff.", "arm", "club", 0.7],
+	["Now he can swing it.", "all", "hits", 1.0],
 	["THE LIMIT: with the club out, there is less cable left for walking.", "all", "limit", 1.0],
 	["Pull the club back in and he can go further.", "all", "unclub", 1.0],
 ]
@@ -454,7 +461,7 @@ func _end_show() -> void:
 	if show_at >= 0:
 		show_at = -1
 		wish = Vector2.ZERO
-		if view in ["throw", "side"]:
+		if view in ["throw", "side", "haul"]:
 			view = "arm"
 
 func _enter() -> void:
@@ -490,7 +497,7 @@ func _run_show(real: float) -> void:
 				_press["hit"] = true
 			done = show_t > 3.0 and not combo.busy()
 		"limit":
-			wish = Vector2(-0.3, 0.55)
+			wish = Vector2(-0.08, 0.6)
 			done = at_limit and show_t > 4.2
 		"unclub":
 			wish = Vector2(-0.12, 0.6) if not arm.busy() else Vector2.ZERO
@@ -528,7 +535,7 @@ func _step(delta: float) -> void:
 	if _press.has("throw") and not arm.busy() and not combo.busy():
 		var to := ring.global_position
 		if Vector2(to.x - pos.x, to.z - pos.y).length() < 2.2 or Vector2(to.x - pos.x, to.z - pos.y).length() > 5.0:
-			crate.position = Vector3(pos.x + sin(face) * 3.7, 0, pos.y + cos(face) * 3.7)
+			crate.position = Vector3(pos.x + sin(face) * 3.6, 0, pos.y + cos(face) * 3.6)
 			to = ring.global_position
 		face = atan2(to.x - pos.x, to.z - pos.y)
 		arm.throw_at(to, ring)
@@ -605,6 +612,9 @@ func _camera(real: float) -> void:
 		"side":
 			look = at + turn * Vector3(-0.2, 1.08, 0.1)
 			off = turn * Vector3(-2.9, 0.85, -1.9)
+		"haul":
+			look = at + turn * Vector3(-0.2, 1.05, 0.55)
+			off = turn * Vector3(-4.1, 1.1, -1.5)
 		"throw":
 			look = at + turn * Vector3(-0.2, 1.1, 1.0)
 			off = turn * Vector3(-5.4, 1.4, -1.9)

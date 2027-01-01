@@ -44,6 +44,12 @@ def upper():
     cyl((-.066, .225, -.02), (-.082, .225, -.02), .004, 'chrome', 8, .001)
     tube([(-.05, .135, .045), (-.075, .16, .060), (-.084, .22, .058), (-.080, .28, .046)], .0055, 'black')
     hexbolt((-.0705, .28, .030), (-1, 0, 0), .009, 'rust')
+    # the head side of the cable runs back up the inner side, through a hinged clip
+    for cy, cx in ((.235, .150),):
+        ring((cx, cy, 0), Y, RC + .003, RC + .0135, .026, 'dark', 32)
+        ring((cx, cy, 0), Y, RC + .0015, RC + .008, .034, 'iron', 32)
+        box((cx - RC - .010, cy, 0), (.026, .030, .034), 'dark', .004)
+        for s in (-1, 1): hexbolt((cx - .012, cy, s * (RC + .0135)), (0, 0, s), .0065)
 
 def sheave():
     part('Sheave')
@@ -119,6 +125,12 @@ def fore():
         a = i * math.pi / 5 + .3; hexbolt((math.cos(a) * .080, .361, math.sin(a) * .080), (0, -1, 0), .005)
     cyl((0, .300, -.120), (0, .386, -.120), .0165, 'iron', 18); ring((0, .330, -.120), Y, .0155, .0185, .006, 'rust', 18)
     box((0, .345, -.104), (.030, .034, .024), 'dark', .003)
+    # the head side of the cable runs back up the inner side, through a hinged clip
+    for cy, cx in ((.285, .150),):
+        ring((cx, cy, .055), Y, RC + .003, RC + .0135, .026, 'dark', 32)
+        ring((cx, cy, .055), Y, RC + .0015, RC + .008, .034, 'iron', 32)
+        box((cx - RC - .010, cy, .055), (.026, .030, .034), 'dark', .004)
+        for s in (-1, 1): hexbolt((cx - .012, cy, .055 + s * (RC + .0135)), (0, 0, s), .0065)
 
 def drives():
     for name, z, ph in (('DriveA', GA, 0), ('DriveB', GB, .5)):
@@ -211,20 +223,13 @@ def ram(name, r, L, rod):
     cyl((-r * .8, 0, 0), (r * .8, 0, 0), r * .68, 'dark', 14)
 
 def plug():
-    part('Plug')  # the free end: a power plug heavy enough to throw. Y points out of the cable
+    part('Plug')  # the boot that plugs into his head. Y points out of the cable
     lathe((0, 0, 0), Y, [(RC - .002, -.050), (RC + .006, -.048), (RC + .006, -.026), (RC + .002, -.022), (RC + .002, -.014), (.056, -.010), (.058, -.004), (.058, .026), (.054, .032), (.046, .036), (.046, .058), (.041, .063), (0, .063)], 'steel', 30, angle=28)
     ring((0, -.037, 0), Y, RC + .004, RC + .0085, .010, 'rust', 30)
     for i in range(3 if kit.LITE else 8):
         a = i * math.pi / 4; box((math.cos(a) * .0575, .011, math.sin(a) * .0575), (.006, .030, .012), 'dark', .0015, rot=Matrix.Rotation(-a, 3, 'Y'))
     for i in range(3):
         a = i * 2.094 + .5; cyl((math.cos(a) * .021, .062, math.sin(a) * .021), (math.cos(a) * .021, .092, math.sin(a) * .021), .0085, 'chrome', 12)
-
-    # four claws fold shut round the prongs and spring open to hook things
-    for i in range(4):
-        part('Tine%d' % i)   # hinged on X, folded along +Y, opens towards +Z
-        cyl((-.013, 0, 0), (.013, 0, 0), .0085, 'chrome', 12)
-        plate(fillet([(-.006, -.010), (.010, -.008), (.016, .050), (.014, .088), (-.006, .122), (-.034, .134), (-.016, .112), (-.004, .084), (-.003, .050)], [.004, .004, .02, .02, .012, .001, .004, .02, .02]), [], 0, .015, 'iron', .0025)
-        for s in (-1, 1): plate(fillet([(-.005, .010), (.007, .012), (.011, .050), (.009, .078), (-.001, .078), (.0, .050)], .003), [], s * .0085, .003, 'steel', .0008)
 
 WD, WR = .205, .085    # half width of the back winch, and the cable's centre line on it
 TEETH, RIM, PIN = 20, .143, .0235   # ratchet teeth, toothed rim and motor pinion radii
@@ -321,7 +326,6 @@ def pose(bend=1.0):
         q = frame(b - a).to_4x4(); P[n + 'Body'] = T(a) @ q; P[n + 'Rod'] = T(b) @ q
     aim(V((0, .109, -.073)), fo @ V((0, .100, -.058)), 'Ram'); aim(V((.35, .05, -.1)), V((.078, .150, -.010)), 'Sram')
     G = W @ T((.046, .085, -.25)) @ R(-math.pi / 2, 'X'); P['Plug'] = G
-    for i in range(4): P['Tine%d' % i] = G @ R(i * math.pi / 2, 'Y') @ T((0, .012, .060))
     D = T((-.2, -.25, .95)); P['DrumR'] = P['DrumL'] = P['WMount'] = D
     for n, q in (('R', -1), ('L', 1)): P['Pawl' + n] = D @ T((q * (WD + .022), .115, .004)); P['Pinion' + n] = D @ T((0, PY, PZ))
     M = T((-.6, -.3, .1)); P['SWheel'] = P['Yoke'] = P['Posts'] = M; P['Spring'] = M @ T((0, -.285, 0)); P['MFrame'] = M @ T((0, -.285, 0))

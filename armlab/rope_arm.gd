@@ -1,7 +1,8 @@
 extends Node3D
 # The rope arm: one cable from the base, through the back winch, over the sprung pulley, round
-# the elbow wheel, between the forearm's drive rollers and out of the fist. It hangs on the
-# robot's own skeleton, so the walk and the melee combos still move it.
+# the elbow wheel, between the forearm's drive rollers, out of the fist as a loop, back into the
+# fist, up the inside of the arm and into his head. There is no free end: he throws a loop.
+# It hangs on the robot's own skeleton, so the walk and the melee combos still move it.
 #
 #   var arm = RopeArm.fit(robot, light)     hides the robot's old right arm and cable
 #   arm.base = Vector3                      where the cable starts, in the world
@@ -9,8 +10,9 @@ extends Node3D
 #   arm.drive(delta)                        straight after
 #   arm.throw_at(point, what)   arm.set_club(on)   arm.reel()
 #   arm.busy()   arm.action   arm.reach()   how far he may be from the base right now, metres
-#   arm.p   arm.v   arm.tip()               the cable past the fist, for hits
-# One total length is shared: to the base + on the winch + out of the hand.
+#   arm.p   arm.v   arm.tip()               the loop past the fist, for hits
+# One total length is shared: to the base + on the winch + in the loop. The thumb locks the
+# head side, so the loop is fed from the rollers only and a yank never reaches his head.
 const ROBOT := preload("res://robot_body.gd")
 const K := 1.08                  # the robot's scale
 const RC := 0.0444               # cable radius in model units: 0.048 m
@@ -24,25 +26,27 @@ const GA := -0.0435
 const GB := 0.1035
 const IH := 0.060
 const FOLD := 0.046
-const CARRY := 0.36              # metres out of the fist when nothing is going on
-const TUCK := 0.80
-const CLUB := 3.15
+const CARRY := 0.85              # metres in the loop when nothing is going on
+const CLUB := 3.0
+const POST := 0.112              # the loop's radius pulled tight round a post
 const KEEP := 0.5                # always left on the winch
-const N := 40                    # points past the fist
+const N := 48                    # points in the loop
+const NH := 36                   # points from the fist to his head
+const MID := 8                   # points each side of the loop's far end
 const NB := 32                   # points to the base
 const NC := 26                   # points on each coil
 const NA := 52                   # points from the winch to the fist
-const ALL := 176
+const ALL := 220
 const HIDE := ["UpperArmR", "ForearmR", "Fore", "Fist", "Hand", "Club", "Hook", "RamBody0", "RamRod0", "RamBody1", "RamRod1"]
 const SEG := [0.074, 0.072, 0.064]
 const GRIPS := {"pair": [-2.0, 57.0, 97.0], "one": [6.0, 78.0, 130.0], "loose": [-14.0, 34.0, 66.0], "open": [-42.0, -16.0, 12.0]}
-const THUMB := {"pair": [2.0, 62.0], "one": [6.0, 84.0], "loose": [-12.0, 34.0], "open": [-38.0, -8.0]}
+const THUMB := {"pair": [2.0, 62.0], "one": [6.0, 84.0], "loose": [2.0, 62.0], "open": [2.0, 62.0]}
 
 signal event(what: String)
 
 static var _meshes := {}
 
-var total := 10.0
+var total := 15.0
 var base := Vector3(0, 0.3, -5)
 var light := false
 var robot: Node3D
@@ -63,9 +67,9 @@ var base_flow := 0.0
 var clutch := 0.0                # 1 = rollers open, the cable runs free
 var tension := 0.0
 var base_tension := 0.0
-var fold := 0.0
-var claws := 0.0
-var grip := "one"
+var ring := 0.0                  # how far the loop is opened into a lasso
+var ring_r := 0.1
+var grip := "pair"
 var rigid := 1.0
 var is_club := false
 var hooked := false
@@ -97,6 +101,7 @@ var _clicks := 0
 var _pts := PackedVector4Array()
 var _side := PackedVector4Array()
 var _curve := Curve3D.new()
+var _flip := 1.0
 var _ready_ := false
 
 static func fit(to: Node3D, cheap := false) -> Node3D:
@@ -144,7 +149,7 @@ func _build() -> void:
 	_side.resize(ALL)
 	for i in 4:
 		_fingers.append([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
-	for i in 3:
+	for i in 6:
 		_sag.append({"p": Vector3.ZERO, "v": Vector3.ZERO, "on": false})
 
 # The robot is one mesh with a bone per part, so its old arm comes off by dropping triangles.
@@ -195,7 +200,7 @@ static func _tube(rings: int, sides: int) -> ArrayMesh:
 		for j in sides:
 			var a := i * (sides + 1) + j
 			var b := a + sides + 1
-			index.append_array([a, a + 1, b, b, a + 1, b + 1])
+			index.append_array([a, b, a + 1, b, b + 1, a + 1])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -219,20 +224,20 @@ func reach() -> float:
 	return total - out - KEEP
 
 func tip() -> Vector3:
-	return p[N - 1] if not is_club else p[int(N * 0.47)]
+	return p[N / 2]
 
 func throw_at(point: Vector3, what: Node3D = null) -> void:
 	_goal = point
 	_target = what
 	if is_club:
 		_next = "windup"
-		_start("fold_in")
+		_start("pull_in")
 	elif action == "":
 		_start("windup")
 
 func set_club(on: bool) -> void:
 	if action == "" and on != is_club:
-		_start("fold_out" if on else "fold_in")
+		_start("push_out" if on else "pull_in")
 
 func _start(what: String) -> void:
 	action = what
@@ -299,80 +304,63 @@ func _act(dt: float) -> void:
 			if _rig_w <= 0.0:
 				_rig = {}
 			pull = 0.35 if is_club else 0.12
-			grip = "pair" if is_club else "one"
-		"fold_out":
-			# Feed a little, bend the end back into the thumb, then push the loop out.
+			grip = "pair"
+		"push_out":
 			_toward(SHOW, 9.0, dt)
 			pull = 0.1
-			if t < 0.45:
-				grip = "loose"
-				out = move_toward(out, TUCK, dt * 1.6)
-			elif t < 1.05:
-				grip = "loose"
-				fold = smoothstep(0.0, 1.0, (t - 0.45) / 0.55)
-			else:
-				if grip != "pair":
-					event.emit("latch")
-				grip = "pair"
-				fold = 1.0
-				out = move_toward(out, CLUB, dt * 2.6 * smoothstep(0.0, 0.25, t - 1.15))
-				if out >= CLUB:
-					is_club = true
-					_start("")
-		"fold_in":
+			grip = "loose" if t < 0.2 else "pair"
+			out = move_toward(out, CLUB, dt * 2.6 * smoothstep(0.1, 0.4, t))
+			if out >= CLUB:
+				is_club = true
+				event.emit("latch")
+				_start("")
+		"pull_in":
 			is_club = false
 			_toward(SHOW, 10.0, dt)
 			pull = 0.5
-			if out > TUCK and fold >= 1.0:
-				out = move_toward(out, TUCK, dt * (4.6 if _next != "" else 3.0))
-				t = 0.0
-			elif fold > 0.0:
-				grip = "loose"
-				fold = 1.0 - smoothstep(0.0, 1.0, t / 0.4)
-				if t >= 0.4:
-					fold = 0.0
-			else:
-				grip = "one"
-				out = move_toward(out, CARRY, dt * 2.0)
-				if out <= CARRY or _next != "":
-					_start(_next)
-					_next = ""
+			out = move_toward(out, CARRY, dt * (4.6 if _next != "" else 2.6) * smoothstep(0.0, 0.2, t))
+			if out <= CARRY:
+				_start(_next)
+				_next = ""
 		"windup":
 			_toward(WINDUP, 13.0, dt)
-			grip = "one"
-			out = move_toward(out, 0.7, dt * 1.6)
-			rigid = move_toward(rigid, 0.45, dt * 3.0)
-			if t > 0.5:
+			grip = "pair"
+			out = move_toward(out, 1.9, dt * 2.6)
+			rigid = move_toward(rigid, 0.5, dt * 3.0)
+			if t > 0.52:
 				_start("whip")
 		"whip":
 			_toward(WHIP, 27.0, dt)
 			if t > 0.13:
 				_release()
 		"fly":
+			# The loop opens as it goes and pulls two metres of cable for each metre of reach.
 			_toward(WHIP, 12.0, dt)
 			grip = "open"
 			clutch = move_toward(clutch, 1.0, dt * 14.0)
-			claws = move_toward(claws, 1.0, dt * 6.0)
+			ring = move_toward(ring, 1.0, dt * 5.0)
+			ring_r = move_toward(ring_r, 0.27, dt * 0.9)
 			_head_v.y -= 12.0 * dt
 			_head += _head_v * dt
 			if t >= _fly:
-				_head = _goal
 				hooked = true
 				_start("bite")
 		"bite":
-			# The claws close on it, the hand clamps and the slack is taken up.
+			# It drops over the post, the fingers close and the slack is taken up.
 			_toward(BRACE, 11.0, dt)
-			claws = move_toward(claws, 0.55, dt * 5.0)
-			grip = "one"
+			grip = "pair"
 			clutch = move_toward(clutch, 0.0, dt * 6.0)
-			pull = smoothstep(0.15, 0.5, t)
-			_head = _target.global_position if _target else _goal
-			if t > 0.2:
-				out = minf(out, maxf(_hand().distance_to(_head) * 1.004, out - dt * 3.0))
-			if t > 0.7:
+			pull = smoothstep(0.3, 0.7, t)
+			_head = _head.lerp(_post(), 1.0 - exp(-dt * 12.0))
+			if t > 0.15:
+				ring_r = move_toward(ring_r, POST, dt * 0.45)
+				out = minf(out, maxf(_need(), out - dt * 4.0))
+			if t > 0.85:
+				ring_r = POST
 				_start("haul")
 		"haul":
 			# Short heaves: the winch turns, the ratchet holds, the body leans back into it.
+			# The post works as a pulley, so it comes one metre for every two wound in.
 			var beat := 0.5 - 0.5 * cos(t * 5.2)
 			var b := BRACE.duplicate()
 			b.hand = BRACE.hand + Vector3(0.02, 0.03, -0.14) * beat
@@ -380,49 +368,80 @@ func _act(dt: float) -> void:
 			b.lean = -0.1 - 0.1 * beat
 			_toward(b, 9.0, dt)
 			pull = 0.75 + 0.25 * beat
-			grip = "loose" if beat < 0.35 else "one"
-			out = maxf(1.25, out - dt * (0.5 + 1.7 * beat) * smoothstep(0.0, 0.3, t))
+			grip = "pair"
+			out = maxf(2.5, out - dt * (0.6 + 2.6 * beat) * smoothstep(0.0, 0.3, t))
+			_head = _post()
 			if _target:
-				var from := _hand()
-				var to := _target.global_position
-				var flat := Vector3(to.x - from.x, 0, to.z - from.z)
-				var far := (to - from).length()
-				if far > out:
-					tug = far - out
-					_target.get_parent().global_position -= flat.normalized() * tug
-				_head = _target.global_position
-			if out <= 1.3:
+				var away := _target.global_position - _hand()
+				away.y = 0.0
+				for n in 3:
+					tug = maxf(0.0, _need() - out) * 0.5
+					_target.get_parent().global_position -= away.normalized() * tug
+					_head = _post()
+			if out <= 2.5:
+				_start("off")
+		"off":
+			# A flick of slack opens the loop and lifts it back over the post.
+			_toward(SHOW, 7.0, dt)
+			pull = 0.1
+			ring_r = move_toward(ring_r, 0.24, dt * 0.7)
+			_head += Vector3(0, 1.5, 0) * dt
+			out = maxf(out, _need() * 1.03)
+			if t > 0.3:
 				hooked = false
 				_start("home")
 		"home":
-			_toward(SHOW, 8.0, dt, 0.0 if out < 0.5 else 1.0)
-			grip = "loose" if out > 0.5 else "one"
+			_toward(SHOW, 8.0, dt, 0.0 if out < 1.0 else 1.0)
+			grip = "loose" if out > 1.0 else "pair"
 			pull = 0.3
-			claws = move_toward(claws, 1.0 if t < 0.12 else 0.0, dt * 6.0)
-			out = move_toward(out, CARRY, dt * 1.9)
+			ring = move_toward(ring, 0.0, dt * 3.0)
+			out = move_toward(out, CARRY, dt * 2.6)
 			rigid = move_toward(rigid, 1.0, dt * 1.1)
 			if out <= CARRY and rigid >= 1.0:
 				_start("")
-	if action in ["", "fold_out", "fold_in"]:
+	if action in ["", "push_out", "pull_in"]:
 		rigid = move_toward(rigid, 1.0, dt * 3.0)
-		claws = move_toward(claws, 0.0, dt * 5.0)
+		ring = move_toward(ring, 0.0, dt * 5.0)
 	_tight = _spring(_tight, pull, 22.0, 0.45, dt)
 	tension = clampf(_tight.x, -0.1, 1.3)
+
+func _post() -> Vector3:
+	return _target.global_position if _target else _goal
+
+# How much cable a loop round _head takes, there and back.
+func _need() -> float:
+	return 2.0 * maxf(0.0, _hand().distance_to(_head)) + 2.0 * _half() * ring_r
+
+func _half() -> float:
+	return lerpf(1.75, 2.5, smoothstep(POST, 0.24, ring_r))
+
+# Distance along the loop to point i. The far end gets more points, so it can bend round a post.
+func _at(i: int) -> float:
+	var mid := lerpf(minf(PI * FOLD * K * 1.5, out * 0.5), 2.0 * _half() * ring_r, ring)
+	var side := N / 2 - MID
+	var leg := (out - mid) * 0.5
+	if i < side:
+		return leg * i / side
+	if i >= N - side:
+		return out - leg * (N - 1 - i) / side
+	return leg + mid * float(i - side) / (N - 1 - 2 * side)
 
 func _release() -> void:
 	_start("fly")
 	rigid = 0.0
-	_head = p[N - 1]
-	var far := _head.distance_to(_goal)
-	_fly = clampf(far / 8.5, 0.3, 0.9)
-	_head_v = (_goal - _head) / _fly + Vector3.UP * 6.0 * _fly
+	ring = 0.0
+	ring_r = 0.08
+	_head = p[N / 2]
+	var over := _goal + Vector3.UP * 0.22
+	var far := _head.distance_to(over)
+	_fly = clampf(far / 8.0, 0.32, 0.9)
+	_head_v = (over - _head) / _fly + Vector3.UP * 6.0 * _fly
 	for i in N:
-		v[i] = _head_v * pow(float(i) / (N - 1), 1.5)
+		v[i] = _head_v * pow(1.0 - absf(2.0 * i / (N - 1) - 1.0), 1.5)
 
 func reel() -> void:
 	if action in ["fly", "bite", "haul"]:
-		hooked = false
-		_start("home")
+		_start("off" if hooked else "home")
 
 static func _spring(s: Vector2, goal: float, w: float, z: float, dt: float) -> Vector2:
 	if dt <= 0.0:
@@ -518,24 +537,20 @@ func _ram(name: String, a: Vector3, b: Vector3) -> void:
 
 # ---------------- the cable past the fist ----------------
 
-# Where point `s` metres along should be when the cable is held stiff, in the hand's space.
+# Where point `s` metres along should be when the loop is held stiff, in the hand's space.
 func _shape(s: float, all: float) -> Vector3:
 	s /= K
 	all /= K
-	var left := lerpf(0.0, -FOLD, smoothstep(0.0, 0.3, fold))
-	if fold < 0.01:
-		return Vector3(0, 0.085, s)
 	var bow := PI * FOLD
-	var a := maxf(0.03, (all - bow - 0.17) * 0.5)
-	var q := Vector2(left, s)
-	if s > a:
-		var r := FOLD / fold
-		var th := minf(s - a, bow) / r
-		q = Vector2(left + r * (1.0 - cos(th)), a + r * sin(th))
-		if s > a + bow:
-			q += Vector2(sin(th), cos(th)) * (s - a - bow)
+	var a := maxf(0.02, (all - bow) * 0.5)
+	var q := Vector2(-FOLD, s)
+	if s > a + bow:
+		q = Vector2(FOLD, all - s)
+	elif s > a:
+		var th := (s - a) / FOLD
+		q = Vector2(-FOLD * cos(th), a + FOLD * sin(th))
 	# A stiff cable bulges where it folds.
-	q.x *= 1.0 + fold * 0.75 * exp(-pow((q.y - a) / 0.13, 2.0))
+	q.x *= 1.0 + 0.75 * exp(-pow((q.y - a) / 0.13, 2.0))
 	return Vector3(q.x, 0.085, q.y)
 
 func _line(dt: float) -> void:
@@ -544,59 +559,82 @@ func _line(dt: float) -> void:
 		p.resize(N)
 		v.resize(N)
 		for i in N:
-			p[i] = hand * _shape(out * i / (N - 1), out)
+			p[i] = hand * _shape(_at(i), out)
 			v[i] = Vector3.ZERO
 	was = p.duplicate()
-	var far := 0.0
 	if action == "fly":
-		# The flying plug pulls out what it needs, and a little more.
-		out = maxf(out, minf(total - base_out - KEEP * 0.3, (hand * Vector3(0, 0.085, 0)).distance_to(_head) * 1.05 + 0.1))
+		out = clampf(_need() * 1.05, out, maxf(out, total - base_out - KEEP * 0.3))
 	if dt <= 0.0:
 		return
 	var steps := 4 if rigid > 0.3 else 3
 	var h := dt / steps
-	var seg := out / (N - 1)
-	var floor_: float = robot.global_position.y * 0.0 + RC * K
+	var low := RC * K
+	var at := PackedFloat32Array()
+	var goal := PackedVector3Array()
+	for i in N:
+		at.append(_at(i))
+		goal.append(hand * _shape(at[i], out))
+	# The open loop: a ring round _head, its mouth towards the hand.
+	var ahead := _head - _hand()
+	ahead.y = 0.0
+	ahead = ahead.normalized()
+	# The winch side runs down the left of the post seen from the hand, like the strands in the fist.
+	var across := ahead.cross(Vector3.UP)
+	if across.dot(p[0] - p[N - 1]) > 0.0 and not hooked:
+		_flip = -1.0
+	elif not hooked:
+		_flip = 1.0
+	across *= _flip
+	var tilt := Vector3.UP * (0.0 if hooked else 0.35)
+	var first := N / 2 - MID
+	var last := N - 1 - first
 	for n in steps:
 		var old := p.duplicate()
 		for i in N:
-			far = float(i) / (N - 1)
-			var goal := hand * _shape(seg * i, out)
-			if i < 2 or (is_club or fold >= 1.0) and i == N - 1:
-				p[i] = goal
+			if i < 2 or i > N - 3:
+				p[i] = goal[i]
 				v[i] = Vector3.ZERO
 				continue
 			if rigid > 0.02:
-				var lever := far if fold < 0.5 else 1.0 - absf(far * 2.0 - 1.0)
-				var k := lerpf(4200.0, 1500.0, lever) * rigid * rigid
-				v[i] += ((goal - p[i]) * k - v[i] * sqrt(k) * 1.0) * h
+				var far := 1.0 - absf(2.0 * i / (N - 1) - 1.0)
+				var k := lerpf(4200.0, 1500.0, far) * rigid * rigid
+				v[i] += ((goal[i] - p[i]) * k - v[i] * sqrt(k)) * h
 			v[i].y -= 11.0 * h * (1.0 - rigid * 0.5)
 			v[i] *= 1.0 - 0.6 * h
 			p[i] += v[i] * h
 		if rigid < 0.6:
-			var pinned := hooked or action == "fly"
-			for it in 9:
-				if pinned:
-					p[N - 1] = _head
-				for i in range(1, N - 1):
+			for it in 10:
+				if ring > 0.0 and action in ["fly", "bite", "haul", "off"]:
+					for i in range(first, last + 1):
+						var a := (at[i] - out * 0.5) / ring_r
+						var on := _head + (ahead * cos(a) * 1.15 + across * sin(a) + tilt * cos(a)) * ring_r
+						p[i] = p[i].lerp(on, ring if hooked else ring * 0.6)
+				for i in range(1, N - 2):
 					var d := p[i + 1] - p[i]
 					var l := d.length()
+					var seg := at[i + 1] - at[i]
 					if l < 0.0001:
 						continue
-					var fix := d * ((l - seg) / l)
-					var wa := 0.0 if i < 2 else 0.5
-					var wb := 0.0 if pinned and i == N - 2 else (0.5 if i < N - 2 else 0.12)
+					var wa := 0.0 if i < 2 or (hooked and i >= first and i <= last) else 0.5
+					var wb := 0.0 if i + 1 > N - 3 or (hooked and i + 1 >= first and i + 1 <= last) else 0.5
 					if wa + wb <= 0.0:
 						continue
-					p[i] += fix * (wa / (wa + wb))
-					p[i + 1] -= fix * (wb / (wa + wb))
-			for i in range(2, N):
-				v[i] = (p[i] - old[i]) / h
-				if v[i].length() > 30.0:
-					v[i] = v[i].normalized() * 30.0
-		for i in range(2, N):
-			if p[i].y < floor_:
-				p[i].y = floor_
+					var fix := d * ((l - seg) / l / (wa + wb))
+					p[i] += fix * wa
+					p[i + 1] -= fix * wb
+			if hooked and tension > 0.3:
+				# Under load both strands snap straight between fist and post.
+				var hard := clampf((tension - 0.3) * 0.5, 0.0, 0.3)
+				for i in range(2, first):
+					var u := float(i) / first
+					var down := Vector3.DOWN * 0.04 * sin(PI * u)
+					p[i] = p[i].lerp(p[0].lerp(p[first], u) + down, hard)
+					p[N - 1 - i] = p[N - 1 - i].lerp(p[N - 1].lerp(p[last], u) + down, hard)
+			for i in range(2, N - 2):
+				v[i] = ((p[i] - old[i]) / h).limit_length(30.0)
+		for i in range(2, N - 2):
+			if p[i].y < low:
+				p[i].y = low
 				v[i].y = maxf(0.0, v[i].y)
 				v[i].x *= 0.9
 				v[i].z *= 0.9
@@ -698,14 +736,8 @@ func _wheels(dt: float, gone: float, paid: float) -> void:
 		if side == 0 and going < -0.0004 and int(floorf(a / tooth)) != _clicks:
 			_clicks = int(floorf(a / tooth))
 			event.emit("click")
-	# The plug and its claws ride on the very end.
-	var inv := skel.global_transform.affine_inverse()
-	var end := inv * p[N - 1]
-	var way := (end - inv * p[N - 3]).normalized()
-	var plug := _on(_H.basis.x if absf(way.dot(_H.basis.x)) < 0.9 else _H.basis.y, way, end + way * 0.03)
-	_put("Plug", plug)
-	for i in 4:
-		_put("Tine%d" % i, plug * _rot(Vector3.UP, i * PI / 2.0) * Transform3D(Basis(x, 1.95 * claws), Vector3(0, 0.012, 0.060)))
+	# The cable ends in his head.
+	_put("Plug", _on(_bone("Head").basis.x, -_socket().basis.y, _socket().origin + _socket().basis.y * 0.10))
 	var chase := fposmod(_turn.drive * 0.35, 3.0)
 	var lamps := Vector3.ONE * (0.15 + 0.85 * clampf(tension, 0.0, 1.0))
 	if absf(flow) > 0.05:
@@ -717,9 +749,16 @@ func _wheels(dt: float, gone: float, paid: float) -> void:
 	var w := skel.global_transform
 	spots = {"winch": w * (_D * Vector3(-0.1, 0, -0.1)), "base_coil": w * (_D * Vector3(0.14, 0, -0.12)), "arm_coil": w * (_D * Vector3(-0.14, 0, -0.12)),
 		"ratchet": w * (_D * Vector3(-WD - 0.03, 0.07, 0)), "top": w * (_M * Vector3(-0.06, -drop, 0)), "spring": w * (_M * Vector3(-0.05, -0.21, 0)),
-		"elbow": w * (_F * Vector3(-0.1, 0, 0)), "rollers": w * (_F * Vector3(-0.13, YF, 0.03)), "hand": w * (_H * Vector3(0, 0.1, 0)), "plug": p[N - 1], "base": base}
+		"elbow": w * (_F * Vector3(-0.1, 0, 0)), "rollers": w * (_F * Vector3(-0.13, YF, 0.03)), "hand": w * (_H * Vector3(0, 0.1, 0)), "loop": p[N / 2], "head": w * _socket().origin, "base": base}
 
-# ---------------- one tube from base to plug ----------------
+# Where the cable plugs into his head, Y pointing out along the cable.
+func _socket() -> Transform3D:
+	var i := skel.find_bone("Socket")
+	if i >= 0:
+		return skel.get_bone_global_pose(i)
+	return _bone("Head") * _on(Vector3.RIGHT, Vector3(-0.25, 0.8, -0.55).normalized(), Vector3(-0.045, 0.045, 0.035))
+
+# ---------------- one tube from base to head ----------------
 
 func _ease_(i: int, at: Vector3, amount: float) -> Vector3:
 	# A loose stretch of cable: it hangs, and lags behind the body.
@@ -826,22 +865,54 @@ func _draw() -> void:
 	key.append(throat)
 	key.append(_H * (into + Vector3(0, 0, -0.10)))
 	key.append(inv * p[0])
-	_curve.clear_points()
-	_curve.bake_interval = 0.02
-	for i in key.size():
-		var a := key[maxi(i - 1, 0)]
-		var b := key[mini(i + 1, key.size() - 1)]
-		var way := (b - a).normalized()
-		_curve.add_point(key[i], -way * key[i].distance_to(a) * 0.34, way * key[i].distance_to(b) * 0.34)
-	var long := _curve.get_baked_length()
+	var long := _smooth(key)
 	for i in NA:
 		var at := long * (i + 1.0) / (NA + 1.0)
 		line.append(_curve.sample_baked(at, true))
 		mark.append(lead + long - at)
-	# 4. Out of the fist to the plug.
+	# 4. The loop, out of the fist and back.
 	for i in N:
 		line.append(inv * p[i])
-		mark.append(lead * (1.0 - float(i) / (N - 1)))
+		mark.append(lead - _at(i) / K)
+	# 5. Back through the fist, up the inside of the arm and into his head.
+	key.clear()
+	var back := _shape(out, out)
+	key.append(inv * p[N - 1])
+	key.append(_H * (back + Vector3(0, 0, -0.10)))
+	key.append(_H * (back + Vector3(0.012, -0.020, -0.165)))
+	var clip := _F * Vector3(0.150, 0.285, 0.055)
+	var turn := _H * (back + Vector3(0.02, -0.07, -0.165))
+	key.append(_ease_(3, turn.lerp(_F * Vector3(0.160, 0.40, 0.055), 0.5), 0.01 * slack))
+	key.append(clip)
+	key.append(_F * Vector3(0.168, 0.14, 0.050))
+	key.append(_F.origin + _axis * 0.170)
+	key.append(_U * Vector3(0.150, 0.235, 0.0))
+	var sock := _socket()
+	var plugged := sock * Vector3(0, 0.12, 0)
+	var rear := sock * Vector3(0, 0.20, 0)
+	var front := _U * Vector3(0.10, 0.06, 0.0)
+	var chest := _bone("Chest")
+	front = front.lerp(chest * Vector3(-0.30, 0.17, 0.43), 0.7)
+	key.append(_ease_(4, front, 0.02))
+	# A round arch above the shoulder, so he can turn his head without kinking it.
+	var aside_ := front - rear
+	aside_.y = 0.0
+	aside_ = aside_.normalized()
+	key.append(_ease_(5, rear + aside_ * 0.21 + Vector3(0, -0.10, 0), 0.01))
+	key.append(rear + aside_ * 0.10 + Vector3(0, 0.055, 0))
+	key.append(rear)
+	key.append(plugged)
+	long = _smooth(key)
+	var way_home := PackedVector3Array()
+	for i in NH:
+		way_home.append(_curve.sample_baked(long * (i + 1.0) / NH, true))
+	# Round off anything tighter than the cable could bend.
+	for n in 6:
+		for i in range(3, NH - 3):
+			way_home[i] = way_home[i] * 0.5 + (way_home[i - 1] + way_home[i + 1]) * 0.25
+	for i in NH:
+		line.append(way_home[i])
+		mark.append(-long * (i + 1.0) / NH)
 	# The coils share the arm's print.
 	for i in NC * 2:
 		mark[NB + i] = lead + long + 0.045 * (NC * 2 - i)
@@ -858,6 +929,16 @@ func _draw() -> void:
 	cable_mat.set_shader_parameter("pts", _pts)
 	cable_mat.set_shader_parameter("side", _side)
 	cable_mat.set_shader_parameter("radius", RC)
+
+func _smooth(key: PackedVector3Array) -> float:
+	_curve.clear_points()
+	_curve.bake_interval = 0.02
+	for i in key.size():
+		var a := key[maxi(i - 1, 0)]
+		var b := key[mini(i + 1, key.size() - 1)]
+		var way := (b - a).normalized()
+		_curve.add_point(key[i], -way * key[i].distance_to(a) * 0.34, way * key[i].distance_to(b) * 0.34)
+	return _curve.get_baked_length()
 
 # Where a straight line from `q` just touches a wheel at the origin (in its Z, Y plane).
 static func _tangent(q: Vector3, r: float, way: float) -> float:

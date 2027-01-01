@@ -1,9 +1,9 @@
 shader_type spatial;
 // One black power cable. The mesh is a plain tube; the vertex shader lays it along the points.
-// pts.xyz is the line, pts.w the distance from the plug, so the printed marks travel with the cable.
-const int N = 176;
-uniform vec4 pts[176];
-uniform vec4 side[176];
+// pts.xyz is the line, pts.w the distance from the fist, so the printed marks travel with the cable.
+const int N = 220;
+uniform vec4 pts[220];
+uniform vec4 side[220];
 uniform float radius = 0.0444;
 varying float along;
 varying float turn;
@@ -40,7 +40,7 @@ void fragment() {
 	float dash = step(0.3, ring) * step(ring, 0.8) * step(0.45, fract(along * 24.0)) * step(abs(abs(turn - 0.5) - 0.25), 0.035);
 	float scuff = fract(sin(dot(floor(vec2(along * 260.0, turn * 70.0)), vec2(12.99, 78.23))) * 43758.5);
 	float ink = clamp(print + dash, 0.0, 1.0) * step(0.28, scuff);
-	ALBEDO = mix(vec3(0.016, 0.016, 0.018) * (0.75 + 0.5 * groove), vec3(0.50, 0.48, 0.43), ink * 0.8);
-	ROUGHNESS = mix(0.46, 0.34, groove) + ink * 0.25;
-	SPECULAR = 0.55;
+	ALBEDO = mix(vec3(0.016, 0.016, 0.018) * (0.75 + 0.5 * groove), vec3(0.38, 0.365, 0.33), ink * 0.8);
+	ROUGHNESS = mix(0.66, 0.52, groove) + ink * 0.2;
+	SPECULAR = 0.38;
 }
