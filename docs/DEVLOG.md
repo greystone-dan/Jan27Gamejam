@@ -4,7 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 1, 2027 (day 1 of 28)
 
-- Wrote five dark background loop demos in the music tool (Basement Hum, Cable Drag, Rusted Music Box, Dead Network Choir, Something Follows). Daniel to pick by ear. Then five versions of Cable Drag with bass, drums and light glitches. Daniel picked Machine Walk; made five variations of it.
+- Wrote five dark background loop demos in the music tool (Basement Hum, Cable Drag, Rusted Music Box, Dead Network Choir, Something Follows). Daniel to pick by ear. Then five versions of Cable Drag with bass, drums and light glitches. Daniel picked Machine Walk; made five variations of it, then five heavier, glitchier takes on Corrupted.
 - Built a music tool for the soundtrack (`tools/composer`): step sequencer, piano roll, song timeline, mixer and effects, sheet music, recorded orchestra and drums, synths, and loop and stem export. It is at https://claude.ai/artifact/Jdrdj7ef9Wq1o1nTPALmLX, where Claude can see and edit the song, and at `/composer/` beside the browser build.
 - Added `tools/check.sh` (catches errors Godot reports as success) and `tools/shot.sh` (plays with scripted input and saves screenshots).
 - Researched Claude and Godot workflows: work in small playable steps, and check each one by reading the log and a screenshot, because Godot can report success after an error.
@@ -42,7 +42,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Rope arm lab: mouse buttons match the demo (wheel button throws, left clubs; right looks round, since the lab has no gun).
 - Rope throw rebuilt for the PC demo: the loop now flies as a real object that walls, glass and robots stop, and the winch pulls on both ends, so weight decides who moves. Posts could never be caught before. Nothing in clear view was missed in about 450 scripted throws (battery and post misses gone) and random button mashing.
 - Rope throw, second pass after Daniel found it a little fast: slower flight and winding, twice the mouse distance for a full pull, and a marker that settles on what you point near. The camera leans toward the target. Sliders for all of it are in the Tab panel under Cable.
-- Rope throw, third pass: it still didn't feel right, so there are three feels to switch between with Y. Heavy swings his whole body into it and the loop arcs over, opens, drops on and cracks tight. Snap is quick and winds in by itself. Point goes to the cursor with no pulling back.
+- Rope throw, third pass: it still didn't feel right, so there are three feels to switch between with Y. Heavy swings his whole body into it and the loop arcs over, opens, drops on and cracks tight. Snap is quick and winds in by itself. Heavy auto is Heavy that winds in by itself. The throw is now on E: hold, point, let go. While you hold it, arrows on the floor, the loop's arc and a landing ring show where it will go.
 - HIT is now a quick mashable four (swat, backswat, gun jab, chop) that loops; the uppercut and leaping smash moved to HEAVY. The gun arm and torso swing much more in every attack. Lab uses the demo's current robot body.
 - HIT reworked to quick sword-style cuts on the 45, back and forth, with a stiffer club and no gun hit.
 - Club hits use the new five-piece spine and push the body further: arch and stretch to wind up, a deeper, rounded drop on the hit, shoulders thrown back and driven through.
