@@ -13,4 +13,5 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Looked into sound early: free CC0 packs and code-made sounds first, AI generators later. Browser builds can't use Godot's live audio effects, so effects get built into the files.
 - Made a listening test of placeholder sounds, and a script that makes the code ones (`tools/sfx/`).
 - Built a small drawing program for concept art, with freehand, vector curves and tracing (`tools/sketchpad/`).
+- Shortlisted free packs and code for environments, effects and destruction. Nothing added to the game yet.
 - Next: pick the game idea.
