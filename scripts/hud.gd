@@ -6,7 +6,7 @@ const CYAN := Color(0.4, 1.0, 0.92)
 const AMBER := Color(1.0, 0.72, 0.25)
 const WHITE := Color(0.85, 0.88, 0.88)
 const GREY := Color(0.55, 0.65, 0.66)
-const SWITCHES := [["still", "Freeze enemies  (F)"], ["slow", "Slow motion  (V)"], ["god", "Cannot die  (G)"], ["endless_ammo", "Endless ammo"], ["waves_on", "Enemy waves"]]
+const SWITCHES := [["still", "Freeze enemies  (F)"], ["slow", "Slow motion  (V)"], ["god", "Cannot die  (G)"], ["endless_ammo", "Endless ammo"], ["waves_on", "Enemy waves"], ["robot", "Old robot body"]]
 
 var game: Node
 var draw: Control
@@ -325,7 +325,7 @@ func _paint() -> void:
 	if game.mode == "dead":
 		draw.draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0, 0, 0.6))
 		draw.draw_string(font, Vector2(left, size.y * 0.42), "SIGNAL LOST", HORIZONTAL_ALIGNMENT_CENTER, room, 84, Color(1.0, 0.3, 0.25))
-		draw.draw_string(font, Vector2(left, size.y * 0.52), "Press R, A or click to send another robot.", HORIZONTAL_ALIGNMENT_CENTER, room, 32, Color.WHITE)
+		draw.draw_string(font, Vector2(left, size.y * 0.52), "Press R, A or click to get back up.", HORIZONTAL_ALIGNMENT_CENTER, room, 32, Color.WHITE)
 
 	if game.mode == "play":
 		_paint_cover(font, p, cyan)

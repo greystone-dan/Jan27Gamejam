@@ -23,7 +23,8 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Made a listening test of placeholder sounds, and a script that makes the code ones (`tools/sfx/`).
 - Built a small drawing program for concept art, with freehand, vector curves and tracing (`tools/sketchpad/`).
 - Shortlisted free packs and code for environments, effects and destruction. Nothing added to the game yet.
-- Added Quaternius's free Universal Animation Library (46 animations, CC0). Not used in the game yet.
+- Added Quaternius's free Universal Animation Library (46 animations, CC0).
 - Drawing program: sketches now save themselves, with a My sketches list.
-- Next: an animated body for the player, then flesh enemies from Daniel's sketch.
+- The player now has an animated body (the library's mannequin): legs run where you go, the upper body follows the aim, both hands hold the gun. The old robot is a switch in the Spawn tab.
+- Next: flesh enemies from Daniel's sketch.
 - Still to do: pick the game idea.

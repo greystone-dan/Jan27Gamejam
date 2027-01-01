@@ -49,6 +49,7 @@ var god := false
 var endless_ammo := false
 var slow := false
 var waves_on := false
+var robot := false
 var panel_open := true
 # What B puts down.
 var material := "concrete"
@@ -196,7 +197,7 @@ func respawn() -> void:
 	player.invuln = 1.5
 	player.cover = -1
 	player.travel = {}
-	player.visible = true
+	player.rise()
 	connect_link()
 
 func clear_all(type := "") -> void:
@@ -225,6 +226,8 @@ func toggle(what: String) -> void:
 		set_waves(not waves_on)
 	else:
 		set(what, not get(what))
+	if what == "robot":
+		player.use_robot(robot)
 
 # From the panel: somewhere near that you can see, clear of the panel and of you.
 func spawn_near(type: String) -> void:
@@ -692,7 +695,7 @@ func hurt_player(amount: float, dir: Vector2) -> void:
 		mode = "dead"
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		fx.explosion(player.position + Vector3.UP, 2.0)
-		player.visible = false
+		player.fall()
 
 # ---------------- feel ----------------
 

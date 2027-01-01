@@ -1,7 +1,8 @@
 extends Node3D
-# The robot: movement, aiming, dashing and both guns.
+# The player: movement, aiming, dashing and both guns.
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
+const Body := preload("res://scripts/body.gd")
 const Guns := preload("res://scripts/guns.gd")
 const RADIUS := 0.5
 const GUN_Y := 0.95
@@ -50,6 +51,10 @@ var arms: Node3D
 # How far recoil has thrown the aim, in radians.
 var thrown := 0.0
 var beam_mat: StandardMaterial3D
+# The animated body, and the robot parts it replaces.
+var body: Node
+var robot_parts: Array[Node3D] = []
+var gun_shift := Vector3.ZERO
 
 var torso: Node3D
 var hips: Node3D
@@ -136,7 +141,36 @@ func _ready() -> void:
 	beam.top_level = true
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	beam.visible = false
+	robot_parts.append(hips)
+	for part in torso.get_children() + arms.get_children():
+		if part is MeshInstance3D:
+			robot_parts.append(part)
+	body = Body.make(self)
+	use_robot(game.robot)
 	B.lamp(self, Color(0.75, 0.82, 0.9), 1.25, 4.0, Vector3(-0.6, 2.4, 0.4))
+
+# Swap between the animated body and the old robot. Only looks change.
+func use_robot(on: bool) -> void:
+	for part in robot_parts:
+		part.visible = on
+	body.model.visible = not on
+	gun_shift = Vector3.ZERO if on else Body.GUN_SHIFT
+	for g in gun_nodes:
+		g.scale = Vector3.ONE * (1.0 if on else Body.GUN_SIZE)
+	muzzle.position = Vector3(0.34, -0.01, -0.34 - 1.04 * (1.0 if on else Body.GUN_SIZE))
+
+func fall() -> void:
+	if game.robot:
+		visible = false
+		return
+	arms.visible = false
+	beam.visible = false
+	body.die()
+
+func rise() -> void:
+	visible = true
+	arms.visible = true
+	body.revive()
 
 func control(delta: float, input: Dictionary) -> void:
 	var move: Vector2 = input.move
@@ -243,7 +277,7 @@ func control(delta: float, input: Dictionary) -> void:
 	gun_nodes[gun].rotation.x = jump * 0.09
 	gun_nodes[gun].rotation.z = randf_range(-0.05, 0.05) * jump
 	# Blind fire holds the gun up over the cover.
-	arms.position = Vector3(0, blind * 0.78, -blind * 0.18)
+	arms.position = Vector3(0, blind * 0.78, -blind * 0.18) + gun_shift
 	torso.rotation.x = jump * (0.07 if gun == 1 else 0.018)
 	# Bend at the hips into a lean.
 	var right := Vector3(cos(torso.rotation.y), 0, -sin(torso.rotation.y))
@@ -252,6 +286,7 @@ func control(delta: float, input: Dictionary) -> void:
 	torso.position.x = right.x * across
 	torso.position.z = right.z * across
 	torso.rotation.z = -tilt * float(T.v.lean_tilt)
+	body.follow(delta)
 
 	if input.swap:
 		gun = 1 - gun
