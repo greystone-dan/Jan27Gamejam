@@ -193,7 +193,7 @@ func step(delta: float) -> void:
 		pad.live = done
 		pad.k = pad.k + delta if done and p.distance_to(pad.p) < 1.15 and game.mode == "play" else 0.0
 		if pad.k > 0.9:
-			game.next_room()
+			game.clear_room()
 			return
 	if now != before or Engine.get_process_frames() % 15 == 0:
 		_recolour()

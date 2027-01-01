@@ -120,3 +120,10 @@ static func blob(hardness := 0.0) -> GradientTexture2D:
 	t.width = 64
 	t.height = 64
 	return t
+
+# The browser renderer stripes lit floors with their own shadow unless it is pushed off them.
+static func browser_shadows(l: Light3D) -> void:
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		l.shadow_bias = 0.25
+		l.shadow_normal_bias = 3.0
+		l.shadow_blur = 1.0

@@ -143,6 +143,7 @@ func _ready() -> void:
 	torch.light_specular = 0.5
 	torch.spot_angle = 32.0
 	torch.shadow_enabled = true
+	B.browser_shadows(torch)
 	torso.add_child(torch)
 	var line := BoxMesh.new()
 	line.size = Vector3(0.018, 0.018, 1.0)

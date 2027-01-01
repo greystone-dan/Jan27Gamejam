@@ -55,6 +55,7 @@ const GROUPS := [
 		["self_reel", 10.0, "Reeling yourself in (X)", 2.0, 25.0, 0.5],
 		["brace_pace", 0.65, "Speed while it is locked (Z)", 0.2, 1.0, 0.05],
 		["cord_shock", 22.0, "Damage from a tight cable", 0.0, 100.0, 2.0],
+		["cord_prize", 3.0, "Cable won per room cleared", 0.0, 15.0, 1.0],
 		["throw_power", 1.0, "How hard you throw the line", 0.4, 2.0, 0.05],
 		["throw_reach", 11.0, "How far the line reaches", 4.0, 25.0, 0.5],
 		["zip_speed", 15.0, "Winching to a hook (X)", 4.0, 35.0, 1.0],

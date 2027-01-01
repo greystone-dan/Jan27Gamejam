@@ -93,16 +93,48 @@ func _throw(flick: Vector2) -> void:
 	var hard := flick.length()
 	var dir: Vector2 = flick / hard if hard > 0.5 else game.player.aim
 	var speed := clampf(8.0 + hard * 3.2, 11.0, 24.0) * float(T.v.throw_power)
+	# A throw close to something worth hooking finds it.
+	var target := _target(dir)
 	state = "out"
 	length = float(T.v.throw_reach)
 	var from := _hand()
 	var go := Vector3(dir.x * speed, 4.2, dir.y * speed)
+	if target != Vector2.INF:
+		var to: Vector2 = target - Vector2(from.x, from.z)
+		var time := to.length() / speed * 1.12
+		dir = to.normalized()
+		go = Vector3(dir.x * speed, (1.5 - from.y) / time + 8.5 * time, dir.y * speed)
 	for i in POINTS:
 		var k := float(i) / (POINTS - 1)
 		pts[i] = from + go.normalized() * 0.3 * k
 		old[i] = pts[i] - go * k * k / 60.0
 	game.sfx.play("dash", -5.0, 1.5)
 	game.sfx.play("cord", -10.0, 1.7)
+
+# The best thing to hook near this direction: rings first, then a loose block, then enemies.
+func _target(dir: Vector2) -> Vector2:
+	var best := Vector2.INF
+	var score := 1e9
+	var from: Vector2 = game.player.pos2
+	var found: Array = []
+	for r in game.puzzle.rings:
+		found.append([r.p, 0.5, 0.0])
+	if game.puzzle.info.get("light", false):
+		for b in game.puzzle.blocks:
+			found.append([b.p, 0.35, 3.0])
+	for e in game.enemies:
+		if not e.dead and e.type != "barrel":
+			found.append([e.pos2, 0.3, 5.0])
+	for c in found:
+		var to: Vector2 = c[0] - from
+		var off := absf(dir.angle_to(to))
+		if to.length() > float(T.v.throw_reach) or to.length() < 1.2 or off > c[1]:
+			continue
+		var s: float = off * 14.0 + to.length() * 0.3 + c[2]
+		if s < score and not game.level._tall_between(from, c[0], -1):
+			score = s
+			best = c[0]
+	return best
 
 # Verlet rope. The head is heavier than the line.
 func _simulate(delta: float, flick: Vector2) -> void:
@@ -201,7 +233,7 @@ func _bite(hold: Dictionary) -> void:
 	game.sfx.play("clank", -1.0, 0.9)
 	var at := _hold_point()
 	game.fx.spray(at, Vector3.UP, Color(1.0, 0.75, 0.35), 14, 7.0, 1.0, 0.25)
-	game.hud.say("HOOKED   HOLD X", 0.9)
+	game.hud.say("HOOKED   REEL IN" if game.touch.active else "HOOKED   HOLD X", 0.9)
 
 func _hold_point() -> Vector3:
 	match what.get("kind", ""):

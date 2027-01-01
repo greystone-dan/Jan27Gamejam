@@ -89,7 +89,7 @@ func on() -> bool:
 
 func longest() -> float:
 	var room: float = game.puzzle.cable()
-	return float(T.v.cord_length) * (room / float(T.defaults.cord_length) if room > 0.0 else 1.0)
+	return float(T.v.cord_length) * (room / float(T.defaults.cord_length) if room > 0.0 else 1.0) + float(game.spool)
 
 # How far it lets you go right now.
 func limit() -> float:

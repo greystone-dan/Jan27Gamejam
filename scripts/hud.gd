@@ -62,6 +62,10 @@ func _build_title() -> void:
 	title.add_child(box)
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
 	_text(box, "cover shooter sandbox      you run on a power cable: watch your slack", 30, Color(0.6, 0.7, 0.72))
+	if DisplayServer.is_touchscreen_available():
+		_text(box, "Left thumb moves      Right thumb aims, push past the orange ring to fire\nCOVER, DASH, RELOAD, SWAP and DUCK are buttons      AIM comes up out of cover\nREEL IN and LOCK work the cable      Hold THROW, flick your thumb and let go to throw the line, then hold REEL IN\nMENU opens the sandbox panel", 34, Color(0.88, 0.9, 0.9))
+		_text(box, "Tap to connect", 44, Color(1.0, 0.72, 0.25))
+		return
 	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      C crouch\nIn cover, fire without aiming to shoot blind\nCable: hold X to reel yourself in, hold Z to lock it tight and trip enemies, F to plug into a socket\nLine: hold middle mouse or Alt, flick and let go to throw it, then hold X to winch in. Flick while holding Z to shake the cable\nSpace take cover (hold a direction to jump to the next)      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      N next cable room      3 to 0 place an enemy at the crosshair      B place cover      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, B crouch, D-pad lean, LB dash, Y swap, X reload\nGamepad cable: D-pad down to reel in, press left stick to lock, D-pad up to plug in, hold right stick and flick to throw", 30, Color(0.88, 0.9, 0.9))
 	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
 
@@ -328,11 +332,11 @@ func _paint() -> void:
 		var a := minf(1.0, banner_time * 2.0)
 		draw.draw_string(font, Vector2(left, size.y * 0.22), banner, HORIZONTAL_ALIGNMENT_CENTER, room, 56, Color(amber, a))
 	if game.mode == "paused":
-		draw.draw_string(font, Vector2(left, size.y * 0.45), "PAUSED  -  Esc or click to resume", HORIZONTAL_ALIGNMENT_CENTER, room, 44, cyan)
+		draw.draw_string(font, Vector2(left, size.y * 0.45), "PAUSED  -  tap to resume" if game.touch.active else "PAUSED  -  Esc or click to resume", HORIZONTAL_ALIGNMENT_CENTER, room, 44, cyan)
 	if game.mode == "dead":
 		draw.draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0, 0, 0.25))
 		draw.draw_string(font, Vector2(left, size.y * 0.16), "SIGNAL LOST", HORIZONTAL_ALIGNMENT_CENTER, room, 84, Color(1.0, 0.3, 0.25))
-		draw.draw_string(font, Vector2(left, size.y * 0.21), "Pulling you back to base. Hold on, or click to speed it up.", HORIZONTAL_ALIGNMENT_CENTER, room, 32, Color.WHITE)
+		draw.draw_string(font, Vector2(left, size.y * 0.21), "Pulling you back to base. Hold on, or click or tap to speed it up.", HORIZONTAL_ALIGNMENT_CENTER, room, 32, Color.WHITE)
 
 	if game.mode == "play":
 		_paint_cover(font, p, cyan)
@@ -377,6 +381,8 @@ func _paint_cord(font: Font) -> void:
 func _paint_puzzle(font: Font, left: float, room: float) -> void:
 	var z: Node = game.puzzle
 	var goal: String = z.info.goal
+	if game.touch.active:
+		goal = goal.replace("middle mouse or Alt", "THROW").replace("hold X", "hold REEL IN").replace("Hold X", "Hold REEL IN").replace("(X)", "(REEL IN)").replace("(F)", "(PLUG IN)")
 	if goal != "":
 		if z.total() > 0:
 			goal += "     %d / %d" % [z.live(), z.total()]
@@ -384,7 +390,7 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 			goal = "The lift has power. Stand on it to go on"
 		draw.draw_string(font, Vector2(left, 128), goal, HORIZONTAL_ALIGNMENT_CENTER, room, 24, WHITE)
 	if z.near_socket.size() and game.cord_on:
-		_label(font, z.near_socket.p, 1.2, "F   PLUG IN", CYAN)
+		_label(font, z.near_socket.p, 1.2, "PLUG IN" if game.touch.active else "F   PLUG IN", CYAN)
 	if z.pad.size() and z.pad.p.distance_to(game.player.pos2) < 5.0:
 		_label(font, z.pad.p, 1.0, ("CABLE ROOMS" if z.which == "arena" else "LIFT") if z.pad.live else "LIFT   NO POWER", CYAN if z.pad.live else AMBER)
 	for r in z.rings:
@@ -392,7 +398,7 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 			_label(font, r.p, 2.3, "HOOK", Color(0.55, 0.85, 1.0))
 	for b in z.blocks:
 		if not b.held and b.p.distance_to(game.player.pos2) < 4.5 and z._corners_on(b).size():
-			_label(font, b.p, 1.8, "HOLD X TO DRAG", AMBER)
+			_label(font, b.p, 1.8, "REEL IN TO DRAG" if game.touch.active else "HOLD X TO DRAG", AMBER)
 
 func _label(font: Font, at: Vector2, high: float, text: String, color: Color) -> void:
 	var spot: Vector2 = game.camera.unproject_position(Vector3(at.x, high, at.y))
@@ -425,7 +431,7 @@ func _paint_cover(font: Font, p: Node, cyan: Color) -> void:
 			var tip: Vector2 = ends[i] + p.offer.n * 0.4
 			draw.draw_line(pts[i], cam.unproject_position(Vector3(tip.x, 0.05, tip.y)), tone, 5.0)
 		var label := cam.unproject_position(Vector3(spot.x, 0.05, spot.y))
-		draw.draw_string(font, label + Vector2(-60, 30), "SPACE", HORIZONTAL_ALIGNMENT_CENTER, 120, 18, tone)
+		draw.draw_string(font, label + Vector2(-60, 30), "COVER" if game.touch.active else "SPACE", HORIZONTAL_ALIGNMENT_CENTER, 120, 18, tone)
 
 	var level: Node = game.level
 	var mine: Array = [] if p.crouched else level.near_cover(p.pos2)
