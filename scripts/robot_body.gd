@@ -132,7 +132,7 @@ func _build() -> void:
 	_rope = MultiMesh.new()
 	_rope.transform_format = MultiMesh.TRANSFORM_3D
 	_rope.mesh = hose
-	_rope.instance_count = 22 if light else 44
+	_rope.instance_count = 30 if light else 60
 	_rope_node = MultiMeshInstance3D.new()
 	_rope_node.multimesh = _rope
 	_rope_node.custom_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 4, 4))
@@ -600,14 +600,17 @@ func _pistons() -> void:
 			skel.set_bone_pose_rotation(b, turn)
 			skel.set_bone_pose_scale(b, Vector3(1, part[2], 1))
 
-# The working end of the cable: off the winch, round the elbow, down the arm, into the fist.
+# The working end of the cable: off the winch, up beside the pack, over the shoulder, down the
+# outside of the arm and into the fist. The other end leaves the winch for the base (see winch()).
 func _cable() -> void:
 	_rope_node.visible = rope_on
 	if not rope_on:
 		return
 	var elbow := _rest("ForearmR")
-	var pts := [_in("Reel", Vector3(-0.03, 0.036, 0)), _in("Reel", Vector3(-0.13, 0.03, -0.01)), _in("Reel", Vector3(-0.24, 0.1, 0.06)),
-		_in("UpperArmR", elbow * 0.5 + Vector3(-0.075, -0.03, -0.06)), _in("UpperArmR", elbow + Vector3(-0.095, -0.01, -0.085))]
+	var top := _rest("UpperArmR")
+	var pts := [_in("Reel", Vector3(-0.04, -0.036, -0.01)), _in("Reel", Vector3(-0.1, -0.03, -0.035)), _in("Reel", Vector3(-0.235, 0.05, -0.02)),
+		_in("Chest", top + Vector3(0.0, -0.03, -0.2)), _in("Chest", top + Vector3(-0.01, 0.1, -0.1)), _in("Chest", top + Vector3(-0.05, 0.115, 0.0)),
+		_in("UpperArmR", Vector3(-0.115, 0.0, 0.01)), _in("UpperArmR", elbow * 0.55 + Vector3(-0.085, 0.0, -0.01)), _in("UpperArmR", elbow + Vector3(-0.095, 0.0, -0.05))]
 	for i in (5 if held == "hook" else 7):
 		pts.append(_in("Rope%d" % i))
 	var n := _rope.instance_count
