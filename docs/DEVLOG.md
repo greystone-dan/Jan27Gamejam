@@ -51,6 +51,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Polish: a faint edge light on your robot so you can find it in the dark, the camera keeps the robot well inside the picture when you aim, smoother club blows, softer red flash when hit, slimmer enemy shots, smooth thin club streak, clear way out of the base.
 - Idea for later, from Daniel: cleared sectors become fast travel, riding the cable like a zip line.
 - Rope throw rebuilt: the loop flies as a real object that walls, glass and robots stop, weight decides what moves, posts and batteries can be caught, flings help you aim, and the loop slips off if you keep walking away.
+- Throw made slower and easier to aim: more room to drag, a dashed line to the target, a marker that settles on what is near, and sliders for speed and aim help.
 - First one-minute showcase video, filmed in the game.
 - Next: Daniel plays the four levels; tune difficulty and controls from that.
 - Still to do: pick the game idea.
