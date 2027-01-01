@@ -720,12 +720,20 @@ func crosshair() -> Vector2:
 
 # ---------------- shooting ----------------
 
-func bullet(from: Vector2, dir: Vector2, speed: float, dmg: float, force: float, life: float, pellet: bool) -> void:
+func bullet(from: Vector2, dir: Vector2, speed: float, dmg: float, force: float, life: float, pellet: bool, barrel := Vector3.INF) -> void:
 	var n := B.node(world, tracer_mesh, tracer_mat, Vector3(from.x, Player.GUN_Y, from.y))
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.rotation.y = atan2(-dir.x, -dir.y)
 	n.visible = false
-	bullets.append({"skip": level.near_cover(player.pos2), "n": n, "p": from, "d": dir, "s": speed, "dmg": dmg, "f": force, "life": life, "gone": 0.0, "pellet": pellet, "full": dmg})
+	# It is drawn leaving the barrel, and eases over to the line it really flies along.
+	var ahead := 1.2
+	var off := Vector3.ZERO
+	if barrel != Vector3.INF:
+		off = barrel - n.position
+		var along := off.dot(Vector3(dir.x, 0, dir.y))
+		ahead = maxf(0.0, along)
+		off -= Vector3(dir.x, 0, dir.y) * along
+	bullets.append({"off": off, "ahead": ahead, "skip": level.near_cover(player.pos2), "n": n, "p": from, "d": dir, "s": speed, "dmg": dmg, "f": force, "life": life, "gone": 0.0, "pellet": pellet, "full": dmg})
 
 # Carry a shot forward, through or off whatever it meets.
 # find(from, to) gives {"t", "who"} for the nearest body in the way, or {}.
@@ -809,8 +817,13 @@ func _move_bullets(delta: float) -> void:
 		var end: Vector2 = b.p
 		var n: MeshInstance3D = b.n
 		var length := minf(b.gone, 0.5 if b.pellet else float(T.v.tracer_length))
-		n.visible = b.gone > 1.2
-		n.position = Vector3(end.x - b.d.x * length * 0.5, Player.GUN_Y, end.y - b.d.y * length * 0.5)
+		length = minf(length, b.gone - b.ahead)
+		n.visible = length > 0.05
+		var nose := _seen(b, b.gone)
+		var back := _seen(b, b.gone - maxf(length, 0.05))
+		n.position = (nose + back) * 0.5
+		if n.visible:
+			n.basis = Basis.looking_at(nose - back)
 		var thick := float(T.v.tracer_width)
 		n.scale = Vector3((0.8 if b.pellet else 1.0) * thick, thick, maxf(length, 0.05))
 		if hit.has("who"):
@@ -818,6 +831,11 @@ func _move_bullets(delta: float) -> void:
 		if not hit.is_empty() or b.life <= 0.0:
 			n.queue_free()
 			bullets.remove_at(i)
+
+# Where a shot is drawn once it has gone this far.
+func _seen(b: Dictionary, gone: float) -> Vector3:
+	var at: Vector2 = b.p - b.d * (b.gone - gone)
+	return Vector3(at.x, Player.GUN_Y, at.y) + b.off * (1.0 - smoothstep(b.ahead, b.ahead + 7.0, gone))
 
 func _enemy_between(from: Vector2, to: Vector2) -> Dictionary:
 	var best := {}
