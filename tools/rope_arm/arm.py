@@ -100,6 +100,7 @@ def fore():
     tube([(M + .038, YF - .046, GA), (M + .038, YF - .085, GA), (M + .022, .100, -.030), (M + .012, .055, -.046), (.090, .020, -.052)], .0072, 'black')
     tube([(M + .030, YF - .046, GA + .010), (M + .028, YF - .080, GA + .016), (M + .016, .110, -.004), (M + .010, .062, -.030), (.094, .030, -.040)], .0055, 'rust')
     # gear case: an open guard outside the gear train, and the brake lamp block
+    part('Cover')
     g = fillet([(GA - .060, YF - .030), (GA - .030, YF - .058), (GB + .030, YF - .058), (GB + .060, YF - .030), (GB + .060, YF + .030), (GB + .020, YF + .100), (GA - .020, YF + .100), (GA - .060, YF + .030)], .022)
     ho = [circle((GA, YF), .0435, 26), circle((GB, YF), .0435, 26), slotted((ZF - .027, YF + IH + .002), (ZF + .027, YF + IH + .002), .023)]
     with at((0, 0, 0)):
@@ -107,6 +108,7 @@ def fore():
         plate(fillet([(GA - .056, YF - .050), (GB + .056, YF - .050), (GB + .056, YF - .040), (GA - .056, YF - .040)], .003), [], -.1305, .0035, 'rust', .0008)
     for z, y in ((GA - .050, YF - .018), (GB + .050, YF - .018), (GB + .010, YF + .091), (GA - .010, YF + .091), (ZF, YF - .050)):
         cyl((-.094, y, z), (-.1265, y, z), .0055, 'dark', 8, .001); hexbolt((-.129, y, z), (-1, 0, 0), .0062)
+    part('Fore')
     for i, s in enumerate(('lamp0', 'lamp1', 'lamp2')):
         lathe((-.066 + i * .066, .316, .078), Z, [(0, 0), (.0095, 0), (.0095, .005), (.0065, .0055)], 'dark', 14)
         lathe((-.066 + i * .066, .316, .078), Z, [(.0068, .004), (.006, .0085), (0, .0100)], s, 12, angle=70)
@@ -208,19 +210,7 @@ def ram(name, r, L, rod):
     cyl((0, -L * .96, 0), (0, -.008, 0), rod, 'chrome', 14, .001)
     cyl((-r * .8, 0, 0), (r * .8, 0, 0), r * .68, 'dark', 14)
 
-def club():
-    # clamps that hold the folded cable together; Z runs up the club, X across the strands
-    for i in range(3):
-        part('Band%d' % i)
-        o = fillet([(-.092, -.050), (.092, -.050), (.108, -.020), (.108, .020), (.092, .050), (-.092, .050), (-.108, .020), (-.108, -.020)], .014)
-        plate(o, [circle((s * .047, 0), RC - .001, 26) for s in (-1, 1)], 0, .026, 'iron', .003, 'xy')
-        for s in (-1, 1):
-            box((s * .047, .0505, 0), (.050, .012, .034), 'steel', .004); box((s * .047, -.0505, 0), (.050, .012, .034), 'steel', .004)
-            for k in (-1, 1): hexbolt((s * .047, k * .0565, 0), (0, k, 0), .0085)
-        box((0, .050, 0), (.018, .006, .020), 'glow', .0015); box((0, -.050, 0), (.018, .006, .020), 'glow', .0015)
-    part('Thimble')  # the steel eye inside the fold, where the cable takes the blow
-    lathe((0, -.030, 0), Y, [(.012, 0), (.036, 0), (.038, .004), (.030, .014), (.027, .030), (.030, .046), (.038, .056), (.036, .060), (.012, .060)], 'steel', 28, closed=True)
-    for s in (-1, 1): ring((0, s * .030, 0), Y, .012, .020, .006, 'rust', 18)
+def plug():
     part('Plug')  # the free end: a power plug heavy enough to throw. Y points out of the cable
     lathe((0, 0, 0), Y, [(RC - .002, -.050), (RC + .006, -.048), (RC + .006, -.026), (RC + .002, -.022), (RC + .002, -.014), (.056, -.010), (.058, -.004), (.058, .026), (.054, .032), (.046, .036), (.046, .058), (.041, .063), (0, .063)], 'steel', 30, angle=28)
     ring((0, -.037, 0), Y, RC + .004, RC + .0085, .010, 'rust', 30)
@@ -229,19 +219,94 @@ def club():
     for i in range(3):
         a = i * 2.094 + .5; cyl((math.cos(a) * .021, .062, math.sin(a) * .021), (math.cos(a) * .021, .092, math.sin(a) * .021), .0085, 'chrome', 12)
 
+    # four claws fold shut round the prongs and spring open to hook things
+    for i in range(4):
+        part('Tine%d' % i)   # hinged on X, folded along +Y, opens towards +Z
+        cyl((-.013, 0, 0), (.013, 0, 0), .0085, 'chrome', 12)
+        plate(fillet([(-.006, -.010), (.010, -.008), (.016, .050), (.014, .088), (-.006, .122), (-.034, .134), (-.016, .112), (-.004, .084), (-.003, .050)], [.004, .004, .02, .02, .012, .001, .004, .02, .02]), [], 0, .015, 'iron', .0025)
+        for s in (-1, 1): plate(fillet([(-.005, .010), (.007, .012), (.011, .050), (.009, .078), (-.001, .078), (.0, .050)], .003), [], s * .0085, .003, 'steel', .0008)
+
+WD, WR = .205, .085    # half width of the back winch, and the cable's centre line on it
+TEETH, RIM, PIN = 20, .143, .0235   # ratchet teeth, toothed rim and motor pinion radii
+PY, PZ = .112, .1232   # where the motor shaft sits above and ahead of the drum
+def winch():
+    # two drums on one axle: -X feeds the arm, +X feeds the base. The cable crosses through the divider
+    for name, s in (('DrumR', -1), ('DrumL', 1)):
+        part(name)
+        cyl((s * .006, 0, 0), (s * WD, 0, 0), WR - RC, 'steel', 30)
+        plate(circle((0, 0), .128, 44), [circle((math.cos(a * 1.0472) * .086, math.sin(a * 1.0472) * .086), .021, 16) for a in range(6)], s * (WD + .006), .010, 'rust')
+        gear(RIM, 44, s * (WD + .006), .018, 'steel', bore=.122, depth=.008, phase=.5 if s > 0 else 0)
+        plate(circle((0, 0), .132, 40), [], s * .006, .007, 'rust')
+        ring((s * .006, 0, 0), X, .124, .136, .010, 'steel', 40)
+        ring((s * (WD + .013), 0, 0), X, .010, .038, .008, 'dark', 26)
+        for a in range(6): hexbolt((s * (WD + .011), math.sin(a * 1.0472 + .52) * .054, math.cos(a * 1.0472 + .52) * .054), (s, 0, 0), .008)
+        plate(fillet([(.092, -.013), (.118, -.017), (.118, .017), (.092, .013)], .003), [], s * (WD + .0125), .003, 'bone', .0008)
+        # ratchet: slanted teeth let it wind in, and the pawl stops it running back out
+        pts = []
+        for a in range(TEETH):
+            b, c = a * 2 * math.pi / TEETH, (a + .86) * 2 * math.pi / TEETH; k = -s
+            pts += [V((math.cos(k * b) * .060, math.sin(k * b) * .060)), V((math.cos(k * c) * .076, math.sin(k * c) * .076)), V((math.cos(k * (c + .012)) * .060, math.sin(k * (c + .012)) * .060))]
+        plate(pts, [circle((0, 0), .036, 26)], s * (WD + .022), .012, 'steel', .001)
+    for name, s in (('PawlR', -1), ('PawlL', 1)):
+        part(name)   # pivot at the origin, nose down towards -Y
+        cyl((-.014, 0, 0), (.014, 0, 0), .010, 'chrome', 16)
+        plate(fillet([(-.012, .012), (.012, .012), (.012, -.018), (-.002, -.046), (-.012, -.044), (-.010, -.018)], [.008, .008, .01, .001, .002, .01]), [], 0, .014, 'bone', .002)
+    for name, s in (('PinionR', -1), ('PinionL', 1)):
+        part(name); gear(PIN, 8, s * (WD + .006), .020, 'chrome', depth=.008); cyl((s * (WD - .03), 0, 0), (s * (WD + .034), 0, 0), .009, 'dark', 12)
+    part('WMount')
+    for s in (-1, 1):
+        plate(fillet([(-.034, -.030), (.034, -.030), (.060, .030), (.160, .085), (.160, .160), (.030, .175), (-.034, .060)], .028), [circle((0, 0), .020, 20), circle((PZ, PY), .012, 16), fillet([(-.008, .040), (.040, .045), (.090, .085), (.080, .145), (.030, .150)], .014)], s * (WD + .042), .012, 'dark')
+        cyl((s * (WD + .010), 0, 0), (s * (WD + .054), 0, 0), .018, 'chrome', 20); hexbolt((s * (WD + .054), 0, 0), (s, 0, 0), .013)
+        for z, y in ((.145, .148), (.045, .160), (.145, .098)): hexbolt((s * (WD + .048), y, z), (s, 0, 0), .007)
+        # each side has its own clutch between the motor and the drum
+        cyl((s * .070, PY, PZ), (s * .130, PY, PZ), .036, 'iron', 26); ring((s * .136, PY, PZ), X, .012, .032, .012, 'rust', 26); cyl((s * .142, PY, PZ), (s * (WD + .046), PY, PZ), .008, 'chrome', 12)
+    cyl((-.072, PY, PZ), (.072, PY, PZ), .040, 'dark', 28)
+    for a in range(5): ring(((a - 2) * .024, PY, PZ), X, .036, .046, .006, 'dark', 28)
+    cyl((-WD - .042, .160, .050), (WD + .042, .160, .050), .010, 'steel', 14)
+    for s in (-1, 1): box((s * .10, PY + .038, PZ), (.030, .022, .034), 'dark', .004)
+    tube([(-.10, PY + .045, PZ), (-.06, PY + .075, PZ + .01), (.06, PY + .075, PZ + .01), (.10, PY + .045, PZ)], .007, 'black')
+
+SR = .100
+def mast():
+    part('SWheel')
+    w = .054; k = 4 if kit.LITE else 9
+    g = [(SR - (RC + .001) * math.sin(math.pi * (.1 + .8 * i / k)), -(RC + .001) * math.cos(math.pi * (.1 + .8 * i / k))) for i in range(k + 1)]
+    lathe((0, 0, 0), X, [(.040, -.040), (.044, -w), (.092, -w), (.097, -w + .004)] + g + [(.097, w - .004), (.092, w), (.044, w), (.040, .040)], 'steel', 44, closed=True, angle=40)
+    for s in (-1, 1):
+        plate(circle((0, 0), .046, 26), [circle((math.cos(i * 1.2566) * .030, math.sin(i * 1.2566) * .030), .0095, 12) for i in range(5)], s * .034, .010, 'iron')
+        plate(fillet([(.050, -.011), (.088, -.016), (.088, .016), (.050, .011)], .003), [], s * (w + .0005), .003, 'bone', .0008)
+        for i in range(5): hexbolt((s * w, math.sin(i * 1.2566 + .63) * .070, math.cos(i * 1.2566 + .63) * .070), (s, 0, 0), .0065, 'dark')
+    cyl((-.055, 0, 0), (.055, 0, 0), .018, 'dark', 20)
+    part('Yoke')   # carries the wheel; slides down its posts when the cable pulls
+    for s in (-1, 1):
+        plate(fillet([(-.026, .020), (-.018, .034), (.018, .034), (.026, .020), (.030, -.110), (.022, -.145), (-.022, -.145), (-.030, -.110)], .014), [slotted((0, -.045), (0, -.095), .012)], s * .068, .011, 'steel')
+        cyl((s * .060, 0, 0), (s * .082, 0, 0), .017, 'chrome', 18); hexbolt((s * .082, 0, 0), (s, 0, 0), .011, 'dark')
+    box((0, -.138, 0), (.148, .022, .050), 'dark', .005)
+    for s in (-1, 1): ring((s * .042, -.150, 0), Y, .010, .018, .016, 'rust', 18)
+    part('Posts')  # fixed to the chest, same origin as the yoke at rest
+    for s in (-1, 1): cyl((s * .042, -.285, 0), (s * .042, -.125, 0), .0095, 'chrome', 14)
+    box((0, -.285, 0), (.150, .026, .060), 'dark', .005)
+    for s in (-1, 1): hexbolt((s * .042, -.298, 0), (0, -1, 0), .012)
+    part('Spring')  # one unit tall, squashed to fit between the two blocks
+    n, m = 7, (40 if kit.LITE else 84)
+    for s in (-1, 1): tube([(s * .042 + .0185 * math.cos(t * n * 2 * math.pi / m), t / m * .135, .0185 * math.sin(t * n * 2 * math.pi / m)) for t in range(m + 1)], .0048, 'rust', 4, 2)
+    part('MFrame')  # braces from the posts to the shoulder bar and the pack frame; drawn round the posts' foot
+    tube([(.02, 0, .0), (.10, -.03, .06), (.16, -.06, .11)], .015, 'steel', 6); tube([(-.02, .0, .0), (.02, -.03, .09), (.06, -.05, .20)], .015, 'steel', 6)
+    tube([(.05, 0, 0), (.14, -.005, .0), (.19, .01, .0)], .013, 'dark', 6)
+
 def build():
     upper(); sheave(); fore(); drives(); cuff(); palm()
     for i in range(3):
         digit('F%da' % i, SEG[0], .033, False); digit('F%db' % i, SEG[1], .030, False); digit('F%dc' % i, SEG[2], .028, True)
     digit('Ta', TS[0], .046, False, -1); digit('Tb', TS[1], .040, True, -1)
-    ram('Ram', .0165, .190, .0085); ram('Sram', .0125, .120, .0062); club()
+    ram('Ram', .0165, .190, .0085); ram('Sram', .0125, .120, .0062); plug(); winch(); mast()
 
 # A standing pose, used for baking the shadows and for test renders.
 def pose(bend=1.0):
     P = {}
     T, R = Matrix.Translation, lambda a, ax: Matrix.Rotation(a, 4, ax)
     up = Matrix(); E = T((0, UP_L, 0)); fo = E @ R(-bend, 'X')
-    P['Upper'] = up; P['Fore'] = fo; P['Sheave'] = fo
+    P['Upper'] = up; P['Fore'] = P['Cover'] = fo; P['Sheave'] = fo
     P['DriveA'] = fo @ T((0, YF, GA)); P['DriveB'] = fo @ T((0, YF, GB))
     P['IdlerA'] = fo @ T((0, YF + IH, ZF - .0268)); P['IdlerB'] = fo @ T((0, YF + IH, ZF + .0268))
     P['Cuff'] = fo; P['Pinion'] = fo @ T((0, 0, -.120))
@@ -255,6 +320,9 @@ def pose(bend=1.0):
     def aim(a, b, n):
         q = frame(b - a).to_4x4(); P[n + 'Body'] = T(a) @ q; P[n + 'Rod'] = T(b) @ q
     aim(V((0, .109, -.073)), fo @ V((0, .100, -.058)), 'Ram'); aim(V((.35, .05, -.1)), V((.078, .150, -.010)), 'Sram')
-    for i in range(3): P['Band%d' % i] = W @ T((0, .085, .14 + i * .2))
-    P['Thimble'] = W @ T((0, .085, .8)); P['Plug'] = W @ T((.046, .085, -.14)) @ R(-math.pi / 2, 'X')
+    G = W @ T((.046, .085, -.25)) @ R(-math.pi / 2, 'X'); P['Plug'] = G
+    for i in range(4): P['Tine%d' % i] = G @ R(i * math.pi / 2, 'Y') @ T((0, .012, .060))
+    D = T((-.2, -.25, .95)); P['DrumR'] = P['DrumL'] = P['WMount'] = D
+    for n, q in (('R', -1), ('L', 1)): P['Pawl' + n] = D @ T((q * (WD + .022), .115, .004)); P['Pinion' + n] = D @ T((0, PY, PZ))
+    M = T((-.6, -.3, .1)); P['SWheel'] = P['Yoke'] = P['Posts'] = M; P['Spring'] = M @ T((0, -.285, 0)); P['MFrame'] = M @ T((0, -.285, 0))
     return P

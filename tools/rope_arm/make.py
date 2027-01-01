@@ -41,15 +41,15 @@ if A.preview:
         for p, q in zip(s.points, pts): p.co = (*q, 1)
         cu.materials.append(me.materials[7]); o = bpy.data.objects.new('c', cu); S.collection.objects.link(o)
     E = V((0, arm.UP_L, 0)); arc = [E + Matrix.Rotation(-A.bend * i / 6, 3, 'X') @ V((0, 0, arm.RS)) for i in range(7)]; W = P['Palm']
-    cable([V((.1, -.15, .2)), V((0, 0, arm.RS)), V((0, .1, arm.RS)), V((0, .2, arm.RS))] + arc + [fo @ V(q) for q in ((0, .09, .088), (0, .16, .052), (0, .235, .03), (0, .33, .004), (0, .40, -.018), (0, .462, -.05), (0, .53, -.095))] + [W @ V(q) for q in ((-.02, .05, -.16), (-.046, .085, -.15), (-.046, .085, -.10), (-.046, .085, 0), (-.046, .085, .3), (-.046, .085, .55), (-.085, .085, .75), (-.07, .085, .88), (0, .085, .90), (.07, .085, .88), (.085, .085, .75), (.046, .085, .55), (.046, .085, .3), (.046, .085, 0), (.046, .085, -.12))])
+    cable([V((0, -.02, arm.RS)), V((0, .1, arm.RS)), V((0, .2, arm.RS))] + arc + [fo @ V(q) for q in ((0, .09, .088), (0, .16, .052), (0, .235, .03), (0, .33, .004), (0, .40, -.018), (0, .462, -.05), (0, .53, -.095))] + [W @ V(q) for q in ((-.02, .05, -.16), (-.046, .085, -.15), (-.046, .085, -.10), (-.046, .085, 0), (-.046, .085, .3), (-.046, .085, .55), (-.085, .085, .75), (-.07, .085, .88), (0, .085, .90), (.07, .085, .88), (.085, .085, .75), (.046, .085, .55), (.046, .085, .3), (.046, .085, 0), (.046, .085, -.12))])
     w = bpy.data.worlds.new('w'); S.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.5, .55, .6, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .5
     def sun(d, e, c):
         l = bpy.data.lights.new('l', 'AREA'); l.energy = e; l.size = .8; l.color = c; o = bpy.data.objects.new('l', l); S.collection.objects.link(o); o.location = d; o.rotation_euler = (V((0, .4, 0)) - V(d)).to_track_quat('-Z', 'Y').to_euler()
     sun((-1.2, -.8, 1.2), 45, (1, .95, .85)); sun((1.5, .2, .8), 20, (.6, .8, 1)); sun((-.6, .6, -1.5), 30, (1, .7, .4))
     cam = bpy.data.cameras.new('c'); cam.lens = 60; co = bpy.data.objects.new('c', cam); S.collection.objects.link(co); S.camera = co
     S.render.resolution_x, S.render.resolution_y = 900, 900; S.cycles.samples = 20; S.cycles.use_denoising = True; S.view_settings.view_transform = 'AgX'; S.view_settings.exposure = .8
-    views = {'out': ((-1.7, .05, .7), (0, .5, -.05)), 'in': ((1.6, .1, .8), (0, .5, -.05)), 'back': ((-.35, .1, 1.9), (0, .5, -.05)), 'hand': ((-.75, 1.05, .35), tuple(W @ V((0, .05, .02))))}
-    for k, (p, t) in views.items():
+    views = {'mast': ((-1.4, -.9, .35), (-.2, -.2, .97)), 'plug': ((-.6, 1.0, .6), tuple(P['Plug'].translation)), 'out': ((-1.7, .05, .7), (0, .5, -.05)), 'in': ((1.6, .1, .8), (0, .5, -.05)), 'back': ((-.35, .1, 1.9), (0, .5, -.05)), 'hand': ((-.75, 1.05, .35), tuple(W @ V((0, .05, .02))))}
+    for k, (p, t) in list(views.items())[:1]:
         co.location = p; q = (V(p) - V(t)).normalized(); up = V((0, -1, 0)); x = up.cross(q).normalized(); co.matrix_world = Matrix.Translation(V(p)) @ Matrix((x, q.cross(x), q)).transposed().to_4x4()
         S.render.filepath = A.preview.replace('.png', '_%s.png' % k); bpy.ops.render.render(write_still=True)
     sys.exit()
@@ -84,11 +84,12 @@ for i, nme in enumerate(names):
     M_ = np.array(P[nme].inverted()); k = bo == i; ps[k] = ps[k] @ M_[:3, :3].T + M_[:3, 3]; nr[k] = nr[k] @ M_[:3, :3].T
 key = np.round(np.hstack([ps * 1e5, nr * 200, uv * 8192, sl[:, None], bo[:, None]])).astype(np.int64)
 _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); ps, nr, uv, sl, bo = ps[first], nr[first], uv[first], sl[first], bo[first]
-c = len(ps); blobs = [ps.astype('<f4'), nr.astype('<f4'), uv.astype('<f4'), np.stack([(sl + .5) / 16, sl * 0, sl * 0, sl * 0 + 1], 1).astype('<f4'),
-    np.stack([bo, bo * 0, bo * 0, bo * 0], 1).astype('<u2'), np.tile([1, 0, 0, 0], (c, 1)).astype('<f4'), back.reshape(-1).astype('<u4'), np.tile(np.eye(4).reshape(-1), (len(names), 1)).astype('<f4')]
+c = len(ps); blobs = [ps.astype('<f4'), nr.astype('<f4'), (np.clip(uv, 0, 1) * 65535).round().astype('<u2'), np.stack([sl * 16 + 8, sl * 0, sl * 0, sl * 0 + 255], 1).astype('u1'),
+    np.stack([bo, bo * 0, bo * 0, bo * 0], 1).astype('u1'), np.tile([255, 0, 0, 0], (c, 1)).astype('u1'), back.reshape(-1).astype('<u4'), np.tile(np.eye(4).reshape(-1), (len(names), 1)).astype('<f4')]
 buf = b''; bvs = []; acc = []
-for b, (ct, ty, tg) in zip(blobs, [(5126, 'VEC3', 34962), (5126, 'VEC3', 34962), (5126, 'VEC2', 34962), (5126, 'VEC4', 34962), (5123, 'VEC4', 34962), (5126, 'VEC4', 34962), (5125, 'SCALAR', 34963), (5126, 'MAT4', None)]):
+for b, (ct, ty, tg) in zip(blobs, [(5126, 'VEC3', 34962), (5126, 'VEC3', 34962), (5123, 'VEC2', 34962), (5121, 'VEC4', 34962), (5121, 'VEC4', 34962), (5121, 'VEC4', 34962), (5125, 'SCALAR', 34963), (5126, 'MAT4', None)]):
     d = b.tobytes(); v = dict(buffer=0, byteOffset=len(buf), byteLength=len(d)); v.update(dict(target=tg) if tg else {}); bvs.append(v); acc.append(dict(bufferView=len(acc), componentType=ct, count=len(b), type=ty)); buf += d + b'\0' * (-len(d) % 4)
+for q in (2, 3, 5): acc[q]['normalized'] = True
 acc[0].update(min=ps.min(0).tolist(), max=ps.max(0).tolist())
 g = dict(asset=dict(version='2.0', generator='rope arm'), scene=0, scenes=[dict(nodes=[0, 1])], nodes=[dict(name='RopeArm', mesh=0, skin=0), dict(name='Root', children=list(range(2, 2 + len(names))))] + [dict(name=x) for x in names],
     meshes=[dict(name='RopeArm', primitives=[dict(attributes=dict(POSITION=0, NORMAL=1, TEXCOORD_0=2, COLOR_0=3, JOINTS_0=4, WEIGHTS_0=5), indices=6)])], skins=[dict(joints=list(range(2, 2 + len(names))), inverseBindMatrices=7, skeleton=1)], bufferViews=bvs, accessors=acc, buffers=[dict(byteLength=len(buf))])
