@@ -498,7 +498,9 @@ func _paint_sling(font: Font, p: Node) -> void:
 		if not h.caught_by_spot.is_empty():
 			var c: Vector2 = h.caught_by_spot.p
 			draw.draw_arc(cam.unproject_position(Vector3(c.x, 0.5, c.y)), 34.0, 0.0, TAU, 32, tone, 4.0, true)
-		if short_of_it:
+		if h.blocked and h.caught_by_spot.is_empty():
+			_label(font, h.spot, 0.1, "WALL IN THE WAY", Color(1.0, 0.25, 0.15))
+		elif short_of_it:
 			_label(font, h.spot, 0.1, "ALL THE CABLE", tone)
 	if not game.using_pad and not game.touch.active:
 		draw.draw_line(game.pull_from, game.pull_from - game.pulled, Color(1, 1, 1, 0.55), 3.0, true)

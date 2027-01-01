@@ -274,7 +274,6 @@ func control(delta: float, input: Dictionary) -> void:
 	if input.get("drop", false):
 		line.cancel()
 	line.control(input.get("throw", false), input.get("pull", Vector2.ZERO), delta)
-	line.zip = false
 	var line_used: bool = line.state == "stuck" or line.state == "out"
 	# After the line lets go, the button has to be pressed again before it reels the cable.
 	var reel_now: bool = input.get("reel", false) or line.winding()
@@ -299,6 +298,8 @@ func control(delta: float, input: Dictionary) -> void:
 		# Drop down where the swing ends instead of sailing on.
 		vel = hop_dir * 2.0
 	hop = maxf(0.0, hop - delta)
+	if not reeling or line.state != "stuck":
+		line.zip = false
 	if reeling:
 		_leave_cover()
 		travel = {}
@@ -335,7 +336,7 @@ func control(delta: float, input: Dictionary) -> void:
 		# A heavy thing on the line comes to you; otherwise you go to the line.
 		var pulled: Vector2 = line.winch(delta)
 		if pulled != Vector2.INF:
-			vel = vel.move_toward(pulled, delta * 110.0)
+			vel = pulled
 		else:
 			var heavy: bool = game.puzzle.tow(delta)
 			vel = vel.move_toward(Vector2.ZERO if heavy else _slide_past(cable.inward()) * float(T.v.self_reel), delta * 60.0)
@@ -358,6 +359,8 @@ func control(delta: float, input: Dictionary) -> void:
 			if position.y < 0.3:
 				_auto_cover(delta, move)
 	vel = game.cord.soften(vel)
+	if not reeling:
+		vel = line.hold_back(vel, delta)
 	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 12.0))
 	if not travel.is_empty():
 		var held_at: Vector2 = game.cord.hold(pos2, vel)
