@@ -158,6 +158,13 @@ func _room_ahead(far: float) -> float:
 		var to: Vector2 = e.pos2 - game.player.pos2
 		if not e.dead and absf(face.angle_to(to)) < 0.7:
 			far = minf(far, maxf(0.0, to.length() - e.radius - 0.85))
+	# Nor does he step off an edge.
+	if not game.player.air:
+		var s := 0.0
+		while s < far + 0.5:
+			s += 0.15
+			if game.level.gap_at(game.player.pos2 + face * s):
+				return maxf(0.0, s - 0.65)
 	return far
 
 # The pose for robot_body.gd.

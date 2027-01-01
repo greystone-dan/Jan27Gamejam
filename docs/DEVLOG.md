@@ -68,3 +68,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Aiming a throw now shows where it goes: arrows along the floor, the arc of the loop, the landing ring, and a word for what winding in will do.
 - The throw has weight now: the loop flies in a real arc with a whip wave rolling down the cable, drops over the target, is drawn shut, he braces, and only then does the winch pull.
 - Melee, from Daniel's "super rushed" note: mashing is now three readable cuts (wind up, snap, follow through) at about half the speed, ending in a bigger felling cut. Hits stop longer and rock the enemy over.
+- A club swing no longer carries him off the edge of a drop.
