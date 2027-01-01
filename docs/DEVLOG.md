@@ -4,7 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 1, 2027 (day 1 of 28)
 
-- Wrote five dark background loop demos in the music tool (Basement Hum, Cable Drag, Rusted Music Box, Dead Network Choir, Something Follows). Daniel to pick by ear. Then five versions of Cable Drag with bass, drums and light glitches. Daniel picked Machine Walk; made five variations of it.
+- Wrote five dark background loop demos in the music tool (Basement Hum, Cable Drag, Rusted Music Box, Dead Network Choir, Something Follows). Daniel to pick by ear. Then five versions of Cable Drag with bass, drums and light glitches. Daniel picked Machine Walk; made five variations of it, then five heavier, glitchier takes on Corrupted.
 - Built a music tool for the soundtrack (`tools/composer`): step sequencer, piano roll, song timeline, mixer and effects, sheet music, recorded orchestra and drums, synths, and loop and stem export. It is at https://claude.ai/artifact/Jdrdj7ef9Wq1o1nTPALmLX, where Claude can see and edit the song, and at `/composer/` beside the browser build.
 - Added `tools/check.sh` (catches errors Godot reports as success) and `tools/shot.sh` (plays with scripted input and saves screenshots).
 - Researched Claude and Godot workflows: work in small playable steps, and check each one by reading the log and a screenshot, because Godot can report success after an error.
