@@ -14,6 +14,7 @@ var hauling := false
 var calm := 1.0
 var still := true
 var catch_r := POST              # how wide the loop closes on what it caught
+var _skid := Vector3.ZERO
 var _was_swing := false
 
 static func on(to: Node3D, cheap: bool) -> Node3D:
@@ -78,12 +79,50 @@ func catching(what: Node3D, size: float) -> void:
 func release() -> void:
 	hauling = false
 	_target = null
-	if hooked:
-		_start("off")
-	elif action in ["fly", "lie", "bite", "hold"]:
+	bends.clear()
+	if hooked and _hand().distance_to(_head) < 2.0:
+		# He is right on top of it: the loop just slips off as he goes by.
+		hooked = false
 		_start("home")
-	else:
+	elif hooked:
+		_start("off")
+	elif action in ["whip", "fly", "bite", "hold"]:
+		_start("home")
+	elif action != "lie":
 		cancel()
+
+# hook.gd flies the loop: it knows what is in the way.
+func fly_to(at: Vector3) -> void:
+	_head = at
+
+func bite(what: Node3D, at: Vector3) -> void:
+	_target = what
+	_head = at
+	_spear = 0.0
+	rigid = 0.0
+	ring_r = 0.07
+	hooked = true
+	_start("bite")
+
+# Nothing caught. It bounces and slides with what speed it has left.
+func land(at: Vector3, speed: Vector3) -> void:
+	_target = null
+	_goal = at
+	_head = at
+	_skid = speed
+	_spear = 0.0
+	rigid = 0.0
+	ring_r = 0.07
+	hooked = false
+	_start("lie")
+
+# Enough of it is in to throw again.
+func wound() -> bool:
+	return action != "draw" or out < 3.0
+
+# 0 to 1 and back: how hard he is leaning into it at this moment.
+func heave() -> float:
+	return 0.55 + 0.9 * (0.5 - 0.5 * cos(_clock * 9.0))
 
 func _act(dt: float) -> void:
 	# Two metres of cable go out for each metre of reach.
@@ -106,7 +145,7 @@ func _act(dt: float) -> void:
 		_was_swing = false
 		is_club = false
 		_start("home")
-	if action == "haul":
+	if action == "haul" or action == "bite" and hauling and t > 0.07:
 		action = "hold"
 	if action == "hold":
 		# The game moves him, or it. The loop only has to fit.
@@ -119,11 +158,34 @@ func _act(dt: float) -> void:
 		clutch = 0.0
 		ring_r = move_toward(ring_r, catch_r, dt * 0.9)
 		_head = _post()
-		out = move_toward(out, clampf(_need() * (1.0 if hauling else 1.04), 0.4, back - 0.1), dt * (30.0 if hauling else 8.0))
+		out = move_toward(out, clampf(_need() * (0.985 if hauling else 1.04), 0.4, back - 0.1), dt * (70.0 if hauling or out > _need() * 1.1 else 8.0))
 		_tight = _spring(_tight, 0.75 + 0.25 * beat if hauling else 0.3, 22.0, 0.45, dt)
 		tension = clampf(_tight.x, -0.1, 1.3)
 		return
+	if action == "fly":
+		# Held off from ending by itself: bite() or land() does that.
+		_head_v = Vector3.ZERO
+		t = minf(t, _fly * 0.5) if t < 1.0 else t
+	elif action == "lie":
+		_skid.y -= 16.0 * dt
+		_head += _skid * dt
+		if _head.y < RC * K:
+			_head.y = RC * K
+			_skid.y = absf(_skid.y) * 0.25
+		_skid = _skid.move_toward(Vector3(0, _skid.y, 0), 14.0 * dt)
+		_goal = _head
 	super(dt)
+	if action == "draw" and out > 2.6:
+		# Still out from the last throw: whip it in first, as loose cable, then load.
+		out = maxf(2.5, out - dt * (12.0 + out * 6.0))
+		if not wound():
+			_spear = 0.0
+			rigid = minf(rigid, 0.2)
+			twist = 0.0
+			clutch = 0.0
+	if action == "bite" and hauling:
+		_head = _post()
+	out = minf(out, back - 0.05)
 	if action == "home" and out > 1.2:
 		# Long throws wind in quicker than the lab's, so the next one is not kept waiting.
 		out = maxf(CARRY, out - out * 3.2 * dt)
