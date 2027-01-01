@@ -93,7 +93,8 @@ func longest() -> float:
 
 # How far it lets you go right now.
 func limit() -> float:
-	return minf(longest(), lock) if braced else longest()
+	var most: float = longest() - game.hook.taken()
+	return minf(most, lock) if braced else most
 
 func brace(hold_it: bool) -> void:
 	if hold_it and not braced:

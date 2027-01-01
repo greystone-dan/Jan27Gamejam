@@ -1,6 +1,7 @@
 extends RefCounted
 # Worn materials, and pieces of the Modular SciFi MegaKit dressed in them.
 const SHADER := preload("res://shaders/worn.gdshader")
+const PLAIN := preload("res://shaders/simple.gdshader")
 const WEAR := preload("res://assets/art/surfaces/wear_noise.png")
 const SCREEN := preload("res://assets/art/surfaces/screen.png")
 const KIT := "res://assets/environment/modular_scifi_megakit/"
@@ -9,6 +10,15 @@ static var _plain := {}
 static var _kit := {}
 static var _scenes := {}
 static var level_of_detail := 0.3
+
+static var simple := false
+
+# Swap every surface between the worn look and flat colours.
+static func simplify(on: bool) -> void:
+	simple = on
+	for m in _plain.values() + _kit.values():
+		if m is ShaderMaterial:
+			m.shader = PLAIN if on else SHADER
 
 # How much fine detail every surface shows.
 static func detail(amount: float) -> void:
@@ -22,7 +32,7 @@ static func worn(name: String, color: Color, metal: float, rough: float, extra :
 	if _plain.has(name):
 		return _plain[name]
 	var m := ShaderMaterial.new()
-	m.shader = SHADER
+	m.shader = PLAIN if simple else SHADER
 	m.set_shader_parameter("wear", WEAR)
 	m.set_shader_parameter("detail", level_of_detail)
 	m.set_shader_parameter("tint", color)
@@ -57,7 +67,7 @@ static func _aged(from: BaseMaterial3D, wet: float) -> Material:
 		made = from
 	else:
 		var m := ShaderMaterial.new()
-		m.shader = SHADER
+		m.shader = PLAIN if simple else SHADER
 		m.set_shader_parameter("wear", WEAR)
 		m.set_shader_parameter("detail", level_of_detail)
 		m.set_shader_parameter("albedo_tex", from.albedo_texture)

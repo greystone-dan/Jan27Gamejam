@@ -32,7 +32,10 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Daniel's big idea: the robot is on a cord. First version in the demo: a chain-like cord runs from a winch at the base to the backpack, catches on cover, slows you and pulls tight. When you die, the winch drags the wreck home along the same route and you go back out, with the room as you left it.
 - Browser version: touch controls for phones (two sticks and buttons), no more striped floor shadows, and the web link now rebuilds whenever a new demo version is released.
 - The cord is now a black power cable you work with: reel yourself in, lock it tight to trip enemies, shake it to knock them off. Some enemies chew it, which dims the lamp and hurts.
-- You can throw a hooked line by flicking the mouse: winch across gaps, pull enemies in, drag a battery. Four cable puzzle rooms (posts, battery, sockets, the gap), and each one cleared adds 3 m of cable.
+- You can throw a hooked line by flicking the mouse: winch across gaps, pull enemies in, drag a battery. Cable puzzle rooms (posts, battery, sockets, the gap), and each one cleared adds 3 m of cable.
+- A launcher on the cable: fire the line, grab an enemy or a barrel, hold it as a shield, throw it. Pulleys wind out bridges and lift gates, in a fifth room. A gate can't close on your cable.
+- Cable whip (V), Daniel's idea: a sword-length loop of cable, three-blow combo, or hold to whirl. It knocks shots back. Everything you throw or swing now comes off the same cable, so it uses up your slack.
+- Simple graphics option (L): flat surfaces and plain light, no shadows, fog or glow, for slower computers and the browser.
 - Idea for later, from Daniel: cleared sectors become fast travel, riding the cable like a zip line.
 - Next: see how the cord and the flesh enemies play.
 - Still to do: pick the game idea.

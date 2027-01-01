@@ -416,6 +416,9 @@ func _land(game: Node, dir: Vector2) -> void:
 		game.hurt_player(float(T.v.clump_hit), dir)
 
 # Knocked off its stride.
+# In the robot's grip, or flying through the air.
+var grabbed := false
+
 func trip() -> void:
 	stagger = maxf(stagger, 1.1)
 	if type == "brute":
@@ -475,6 +478,8 @@ func think(delta: float, game: Node) -> void:
 		flesh.flash = 0.35 if lit else 0.0
 		flesh.move(0.0 if game.still else delta, position, vel, state)
 
+	if grabbed:
+		return
 	if born > 0.0:
 		born -= delta
 		var k := clampf(1.0 - born / 0.6, 0.05, 1.0)

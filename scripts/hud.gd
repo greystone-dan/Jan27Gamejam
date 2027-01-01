@@ -6,7 +6,7 @@ const CYAN := Color(0.4, 1.0, 0.92)
 const AMBER := Color(1.0, 0.72, 0.25)
 const WHITE := Color(0.85, 0.88, 0.88)
 const GREY := Color(0.55, 0.65, 0.66)
-const SWITCHES := [["still", "Freeze enemies  (H)"], ["slow", "Slow motion  (V)"], ["god", "Cannot die  (G)"], ["endless_ammo", "Endless ammo"], ["waves_on", "Enemy waves"], ["cord_on", "Power cable"], ["robot", "Old robot body"]]
+const SWITCHES := [["still", "Freeze enemies  (H)"], ["slow", "Slow motion  (J)"], ["god", "Cannot die  (G)"], ["endless_ammo", "Endless ammo"], ["waves_on", "Enemy waves"], ["cord_on", "Power cable"], ["robot", "Old robot body"], ["simple", "Simple graphics  (L)"]]
 
 var game: Node
 var draw: Control
@@ -63,10 +63,10 @@ func _build_title() -> void:
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
 	_text(box, "cover shooter sandbox      you run on a power cable: watch your slack", 30, Color(0.6, 0.7, 0.72))
 	if DisplayServer.is_touchscreen_available():
-		_text(box, "Left thumb moves      Right thumb aims, push past the orange ring to fire\nCOVER, DASH, RELOAD, SWAP and DUCK are buttons      AIM comes up out of cover\nREEL IN and LOCK work the cable      Hold THROW, flick your thumb and let go to throw the line, then hold REEL IN\nMENU opens the sandbox panel", 34, Color(0.88, 0.9, 0.9))
+		_text(box, "Left thumb moves      Right thumb aims, push past the orange ring to fire\nCOVER, DASH, RELOAD, SWAP and DUCK are buttons      AIM comes up out of cover\nREEL IN and LOCK work the cable      Hold THROW, flick your thumb and let go to throw the line, then hold REEL IN\nGRAB fires the line, and again throws what it caught\nMENU opens the sandbox panel", 34, Color(0.88, 0.9, 0.9))
 		_text(box, "Tap to connect", 44, Color(1.0, 0.72, 0.25))
 		return
-	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      C crouch\nIn cover, fire without aiming to shoot blind\nCable: hold X to reel yourself in, hold Z to lock it tight and trip enemies, F to plug into a socket\nLine: hold middle mouse or Alt, flick and let go to throw it, then hold X to winch in. Flick while holding Z to shake the cable\nSpace take cover (hold a direction to jump to the next)      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      N next cable room      3 to 0 place an enemy at the crosshair      B place cover      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, B crouch, D-pad lean, LB dash, Y swap, X reload\nGamepad cable: D-pad down to reel in, press left stick to lock, D-pad up to plug in, hold right stick and flick to throw", 30, Color(0.88, 0.9, 0.9))
+	_text(box, "WASD move      Mouse aim      Left button fire      Right button aim      Q and E lean      C crouch\nIn cover, fire without aiming to shoot blind\nCable: hold X to reel yourself in, hold Z to lock it tight and trip enemies, F to plug into a socket\nWhip: V swings a loop of cable, three blows in a row, and the third reaches further. Hold V to whirl it round you. It knocks shots back\nLauncher: F fires the line where you aim. It grabs enemies and barrels (F again to throw them) and pulls you to hooks\nLine: hold middle mouse or Alt, flick and let go to throw it, then hold X to winch in. Flick while holding Z to shake the cable\nSpace take cover (hold a direction to jump to the next)      Shift dash      1, 2 or wheel swap gun      R reload\nTab or T sandbox panel with sliders      L simple graphics, if it runs slowly      N next cable room      3 to 0 place an enemy at the crosshair      B place cover      Esc pause\nGamepad: sticks to move and aim, RT fire, LT aim, A cover, B crouch, D-pad lean, LB dash, Y swap, X reload\nGamepad cable: D-pad down to reel in, press left stick to lock, D-pad up to launch, throw or plug in, hold right stick and flick to throw, RB whip", 30, Color(0.88, 0.9, 0.9))
 	_text(box, "Click or press A to connect", 40, Color(1.0, 0.72, 0.25))
 
 func _build_panel() -> void:
@@ -201,7 +201,7 @@ func _sandbox_page(parent: Node) -> Control:
 	for row in SWITCHES:
 		switches[row[0]] = _button(flips, row[1], func() -> void: game.toggle(row[0]), true)
 	_text(page, "Cable rooms (N for the next one)", 18, GREY)
-	var rooms := _grid(page, 5)
+	var rooms := _grid(page, 6)
 	for name in game.Puzzle.ORDER:
 		_button(rooms, game.Puzzle.ROOMS[name].name, func() -> void: game.go_to_room(name))
 	_text(page, "Clean up", 18, GREY)
@@ -386,7 +386,7 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 	if goal != "":
 		if z.total() > 0:
 			goal += "     %d / %d" % [z.live(), z.total()]
-		if z.pad.live and z.total() > 0:
+		if z.pad.live and z.total() > 0 and z.pulleys.is_empty():
 			goal = "The lift has power. Stand on it to go on"
 		draw.draw_string(font, Vector2(left, 128), goal, HORIZONTAL_ALIGNMENT_CENTER, room, 24, WHITE)
 	if z.near_socket.size() and game.cord_on:
@@ -394,8 +394,11 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 	if z.pad.size() and z.pad.p.distance_to(game.player.pos2) < 5.0:
 		_label(font, z.pad.p, 1.0, ("CABLE ROOMS" if z.which == "arena" else "LIFT") if z.pad.live else "LIFT   NO POWER", CYAN if z.pad.live else AMBER)
 	for r in z.rings:
-		if r.p.distance_to(game.player.pos2) < float(T.v.throw_reach) and game.hook.state in ["off", "ready"]:
+		if r.p.distance_to(game.player.pos2) < float(T.v.launch_reach) and game.hook.state in ["off", "ready"]:
 			_label(font, r.p, 2.3, "HOOK", Color(0.55, 0.85, 1.0))
+	for q in z.pulleys:
+		if q.p.distance_to(game.player.pos2) < float(T.v.launch_reach) and game.hook.state in ["off", "ready"] and not (q.live and q.kind == "bridge"):
+			_label(font, q.p, 3.5, "PULLEY", Color(0.55, 0.85, 1.0))
 	for b in z.blocks:
 		if not b.held and b.p.distance_to(game.player.pos2) < 4.5 and z._corners_on(b).size():
 			_label(font, b.p, 1.8, "REEL IN TO DRAG" if game.touch.active else "HOLD X TO DRAG", AMBER)

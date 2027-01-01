@@ -24,6 +24,8 @@ var room: Node3D
 var layout := "arena"
 var extra: Array = []
 var gaps: Array = []
+# Solid ground across a gap, once it is pulled out.
+var bridges: Array = []
 var flickers: Array = []
 var time := 0.0
 
@@ -216,6 +218,9 @@ func _process(delta: float) -> void:
 
 # Push a circle out of walls and the arena edge.
 func gap_at(p: Vector2) -> bool:
+	for r: Rect2 in bridges:
+		if r.has_point(p):
+			return false
 	for g: Rect2 in gaps:
 		if g.has_point(p):
 			return true

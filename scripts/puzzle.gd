@@ -5,11 +5,13 @@ extends Node3D
 #  plate:  goes live when a block sits on it, and holds it there
 #  socket: plug in here to start the cable afresh; a dead robot is hauled to the last one used
 #  ring:   a hook point on a pole; throw the line at it and winch yourself over
+#  pulley: hook its handle and reel in: pulls a bridge across, or lifts a gate that sinks again
+#          when you stop. A gate cannot close on the cable, so once you are through it stays open.
 #  pad:    takes you to the next room once everything in this one is live
 const B := preload("res://scripts/build.gd")
 const S := preload("res://scripts/surface.gd")
 const T := preload("res://scripts/tune.gd")
-const ORDER := ["arena", "posts", "battery", "sockets", "gap"]
+const ORDER := ["arena", "posts", "battery", "sockets", "gap", "pulleys"]
 const LIVE := Color(0.25, 1.0, 0.75)
 const DEAD := Color(1.0, 0.16, 0.05)
 const WARM := Color(1.0, 0.6, 0.2)
@@ -40,7 +42,16 @@ const ROOMS := {
 		"gaps": [Rect2(-20, -4, 40, 4), Rect2(-20, 4, 40, 4)], "posts": [Vector2(-10, 2)],
 		"rings": [Vector2(0, 1.2), Vector2(-3, 9.2)], "pad": Vector2(13, 11),
 		"covers": [["concrete", Vector2(5, 2), Vector2(0.7, 2.5)], ["metal", Vector2(4.5, 10.5), Vector2(0.7, 3.0)]],
-		"foes": [["drone", Vector2(8, 2)], ["gunner", Vector2(12, 9)], ["drone", Vector2(-12, 11)]]}}
+		"foes": [["drone", Vector2(8, 2)], ["gunner", Vector2(12, 9)], ["drone", Vector2(-12, 11)]]},
+	"pulleys": {
+		"name": "5. Pulleys", "goal": "Hook a pulley handle, then hold X to wind it. The gate sinks when you let go, so be quick", "cable": 46.0,
+		"gaps": [Rect2(-20, -5, 40, 3.6)],
+		"bulkheads": [Rect2(-19, 4, 21, 0.6), Rect2(5, 4, 14, 0.6)],
+		"pulleys": [{"p": Vector2(-7, -7), "kind": "bridge", "r": Rect2(2.2, -5, 2.6, 3.6), "up": 1.8},
+			{"p": Vector2(-7.5, 1.5), "kind": "gate", "r": Rect2(2, 4, 3, 0.6), "up": 1.5, "down": 2.4}],
+		"pad": Vector2(-12, 10),
+		"covers": [["metal", Vector2(9, 1), Vector2(0.7, 3.0)], ["concrete", Vector2(-3, 8), Vector2(0.7, 2.5)], ["concrete", Vector2(6, 9), Vector2(2.5, 0.7)]],
+		"foes": [["barrel", Vector2(1, -8)], ["barrel", Vector2(7, 2.6)], ["stump", Vector2(12, 1)], ["gunner", Vector2(-9, 11)], ["stump", Vector2(-6, 10)], ["stump", Vector2(0, 11)]]}}
 
 var game: Node
 var level: Node3D
@@ -51,6 +62,7 @@ var blocks: Array = []
 var plates: Array = []
 var sockets: Array = []
 var rings: Array = []
+var pulleys: Array = []
 var pad := {}
 var near_socket := {}
 var towing := 0.0
@@ -114,12 +126,133 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 		loop.outer_radius = 0.29
 		B.node(n, loop, tape, Vector3(0, 1.72, 0), Vector3(PI / 2, 0.6, 0))
 		rings.append(_lit({"n": n, "p": at}, n, Vector3(0, 1.72, 0), 0.07, Color(0.4, 0.85, 1.0)))
+	for d: Dictionary in info.get("pulleys", []):
+		pulleys.append(_build_pulley(d, steel, black, tape))
 	if info.has("pad"):
 		var n := _spot(info.pad)
 		B.tube(n, 1.25, 1.35, 0.1, black, Vector3(0, 0.05, 0), Vector3.ZERO, 8)
 		B.tube(n, 1.05, 1.05, 0.12, steel, Vector3(0, 0.06, 0), Vector3.ZERO, 8)
 		pad = _lit({"n": n, "p": info.pad, "live": false, "k": 0.0}, n, Vector3(0, 0.1, 0), 0.34)
 	_recolour()
+
+# A gantry with a wheel: the handle hangs on one side, a weight on the other.
+func _build_pulley(d: Dictionary, steel: Material, black: Material, tape: Material) -> Dictionary:
+	var n := _spot(d.p)
+	var q := d.duplicate()
+	q.merge({"n": n, "k": 0.0, "pull": 0.0, "live": false, "out": Vector2.ZERO})
+	for x in [-0.75, 0.75]:
+		B.box(n, Vector3(0.14, 2.9, 0.14), steel, Vector3(x, 1.45, -0.5))
+		B.box(n, Vector3(0.3, 0.1, 0.9), black, Vector3(x, 0.05, -0.5))
+	B.box(n, Vector3(1.8, 0.2, 0.2), black, Vector3(0, 2.9, -0.5))
+	q.wheel = Node3D.new()
+	q.wheel.position = Vector3(0, 2.55, -0.3)
+	n.add_child(q.wheel)
+	B.tube(q.wheel, 0.34, 0.34, 0.1, steel, Vector3.ZERO, Vector3(0, 0, PI / 2))
+	for i in 3:
+		B.box(q.wheel, Vector3(0.12, 0.6, 0.07), tape, Vector3.ZERO, Vector3(i * PI / 3.0, 0, 0))
+	q.weight = Node3D.new()
+	n.add_child(q.weight)
+	B.box(q.weight, Vector3(0.6, 0.55, 0.3), steel, Vector3(0, 0.3, -0.62))
+	B.box(q.weight, Vector3(0.62, 0.1, 0.32), tape, Vector3(0, 0.3, -0.62))
+	q.rope = B.tube(n, 0.025, 0.025, 1.0, black)
+	q.rope2 = B.tube(n, 0.025, 0.025, 1.0, black)
+	q.grip = Node3D.new()
+	n.add_child(q.grip)
+	var loop := TorusMesh.new()
+	loop.inner_radius = 0.16
+	loop.outer_radius = 0.24
+	B.node(q.grip, loop, tape, Vector3.ZERO, Vector3(PI / 2, 0.6, 0))
+	_lit(q, n, Vector3(0, 3.1, -0.5), 0.12)
+	var r: Rect2 = d.r
+	var c := r.get_center()
+	q.door = Node3D.new()
+	q.door.position = Vector3(c.x, 0, c.y)
+	add_child(q.door)
+	if d.kind == "gate":
+		q.i = _solid(r)
+		q.slab = Node3D.new()
+		q.door.add_child(q.slab)
+		B.box(q.slab, Vector3(r.size.x, 2.1, r.size.y * 0.6), S.worn("gate", Color(0.3, 0.3, 0.31), 0.7, 0.45, {"rust": 0.7, "scale": 1.4}), Vector3(0, 1.05, 0))
+		for y in [0.15, 1.95]:
+			B.box(q.slab, Vector3(r.size.x, 0.25, r.size.y * 0.7), tape, Vector3(0, y, 0))
+		for x in [-1.0, 1.0]:
+			B.box(q.door, Vector3(0.35, 4.2, r.size.y * 1.3), black, Vector3(x * (r.size.x / 2.0 + 0.1), 2.1, 0))
+	else:
+		q.slab = Node3D.new()
+		q.door.add_child(q.slab)
+		B.box(q.slab, Vector3(r.size.x, 0.16, r.size.y + 0.3), S.worn("bridge", Color(0.3, 0.3, 0.3), 0.6, 0.5, {"rust": 0.6, "scale": 1.5}), Vector3(0, -0.1, 0))
+		for x in [-1.0, 1.0]:
+			B.box(q.slab, Vector3(0.16, 0.1, r.size.y + 0.3), tape, Vector3(x * (r.size.x / 2.0 - 0.08), 0.0, 0))
+	_pose(q)
+	return q
+
+# Where the handle is: it comes toward whoever is pulling it.
+func handle(q: Dictionary) -> Vector3:
+	return q.n.position + Vector3(q.out.x * q.k, 1.45, q.out.y * q.k)
+
+func wind(q: Dictionary, delta: float) -> void:
+	if q.pull <= 0.0 and q.k < 0.05:
+		q.out = (game.player.pos2 - q.p).normalized() * 1.3
+	q.pull = 0.12
+	if q.k < 1.0:
+		q.k = minf(1.0, q.k + delta / q.up)
+		game.sfx.play("click", -9.0, 0.5 + q.k * 0.3, 0.05, 80)
+		game.trauma = maxf(game.trauma, 0.12)
+		if q.k >= 1.0:
+			game.sfx.play("clank", 1.0, 0.5)
+			game.camera_kick(Vector2.ZERO, 0.3)
+
+func _run_pulley(q: Dictionary, delta: float) -> void:
+	q.pull = maxf(0.0, q.pull - delta)
+	if q.kind == "bridge":
+		if q.k >= 1.0 and not q.live:
+			q.live = true
+			level.bridges.append(q.r.grow_individual(0.0, 0.2, 0.0, 0.2))
+			game.hud.say("BRIDGE LOCKED", 1.5)
+		elif q.pull <= 0.0 and not q.live:
+			q.k = maxf(0.0, q.k - delta / 4.0)
+	else:
+		if q.k >= 0.95:
+			q.live = true
+		if q.pull <= 0.0 and q.k > 0.0 and not (q.k < 0.8 and _jammed(q.r)):
+			q.k = maxf(0.0, q.k - delta / q.down)
+			if q.k <= 0.0:
+				game.sfx.play("clank", 0.0, 0.4)
+				game.camera_kick(Vector2.ZERO, 0.2)
+		level.walls[q.i] = level.GONE if q.k > 0.6 or (q.k > 0.0 and level.walls[q.i] == level.GONE and _jammed(q.r)) else q.r
+	_pose(q)
+
+# The cable, or anyone under it, holds a gate up.
+func _jammed(r: Rect2) -> bool:
+	var g := r.grow(0.5)
+	if g.has_point(game.player.pos2) or game.enemies.any(func(e: Node) -> bool: return g.has_point(e.pos2)):
+		return true
+	for leg in game.cord.legs():
+		for i in 21:
+			if r.has_point(leg[0].lerp(leg[1], i / 20.0)):
+				return true
+		if Geometry2D.segment_intersects_segment(leg[0], leg[1], Vector2(r.position.x, r.get_center().y), Vector2(r.end.x, r.get_center().y)) != null:
+			return true
+	return false
+
+func _pose(q: Dictionary) -> void:
+	var k: float = q.k
+	if q.kind == "gate":
+		q.slab.position.y = k * 2.0
+	else:
+		q.slab.position = Vector3(0, -0.22 if k < 1.0 else 0.0, (1.0 - k) * (q.r.size.y + 0.3))
+	q.weight.position.y = k * 1.5
+	q.wheel.rotation.x = k * 9.0
+	var at: Vector3 = handle(q) - q.n.position
+	q.grip.position = at
+	_stretch(q.rope, Vector3(0, 2.6, 0.02), at)
+	_stretch(q.rope2, Vector3(0, 2.6, -0.62), Vector3(0, 0.55 + k * 1.5, -0.62))
+
+func _stretch(n: Node3D, a: Vector3, b: Vector3) -> void:
+	var d := b - a
+	var up := d.normalized()
+	var x := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+	n.transform = Transform3D(Basis(x, d, x.cross(up)), (a + b) / 2.0)
 
 func _spot(at: Vector2) -> Node3D:
 	var n := Node3D.new()
@@ -146,7 +279,7 @@ func _colour(d: Dictionary, c: Color, power := 1.0) -> void:
 	d.l.light_energy = 1.4 * power
 
 func _recolour() -> void:
-	for d in posts + plates:
+	for d in posts + plates + pulleys:
 		_colour(d, LIVE if d.live else DEAD)
 	if pad.size():
 		_colour(pad, LIVE if pad.live else DEAD, 1.6 if pad.live else 0.6)
@@ -158,10 +291,10 @@ func cable() -> float:
 	return float(info.get("cable", 0.0))
 
 func live() -> int:
-	return (posts + plates).filter(func(d: Dictionary) -> bool: return d.live).size()
+	return (posts + plates + pulleys).filter(func(d: Dictionary) -> bool: return d.live).size()
 
 func total() -> int:
-	return posts.size() + plates.size()
+	return posts.size() + plates.size() + pulleys.size()
 
 func step(delta: float) -> void:
 	var p: Vector2 = game.player.pos2
@@ -178,6 +311,8 @@ func step(delta: float) -> void:
 				_colour(b, LIVE)
 				game.sfx.play("clank", 0.0, 0.5)
 				game.camera_kick(Vector2.ZERO, 0.3)
+	for q in pulleys:
+		_run_pulley(q, delta)
 	var now := live()
 	if now > before:
 		game.sfx.play("spawn", -5.0, 1.5)

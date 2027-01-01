@@ -275,7 +275,11 @@ func control(delta: float, input: Dictionary) -> void:
 	# After the line lets go, the button has to be pressed again before it reels the cable.
 	if not input.get("reel", false):
 		reel_spent = false
-	reeling = input.get("reel", false) and not reel_spent and (line_used or (game.cord_on and cable.used() > 1.2)) and not travel.has("hauled")
+	if input.get("launch", false):
+		line.launch()
+	line.whip(input.get("whip", false), input.get("whip_held", false), delta)
+	line_used = line.state == "stuck" or line.state == "out"
+	reeling = ((input.get("reel", false) and not reel_spent) or (line.auto and line.state == "stuck")) and (line_used or (game.cord_on and cable.used() > 1.2)) and not travel.has("hauled")
 	cable.brace(game.cord_on and input.get("brace", false) and not reeling)
 	if cable.braced and flick.length() > 1.6:
 		cable.shake(flick)
@@ -322,7 +326,7 @@ func control(delta: float, input: Dictionary) -> void:
 	elif cover >= 0:
 		_move_in_cover(delta, move)
 	else:
-		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming else 1.0)) * game.cord.pace() * (float(T.v.brace_pace) if cable.braced else 1.0)
+		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming else 1.0)) * game.cord.pace() * (float(T.v.brace_pace) if cable.braced else 1.0) * (float(T.v.carry_pace) if line.state == "held" else 1.0)
 		vel = vel.move_toward(move.limit_length(1.0) * pace, delta * float(T.v.accel if move.length() > 0.1 else T.v.brake))
 		_auto_cover(delta, move)
 	vel = game.cord.soften(vel)
@@ -366,7 +370,7 @@ func control(delta: float, input: Dictionary) -> void:
 		hp = maxf(minf(hp, 5.0), hp - float(T.v.cord_bite) * delta)
 
 	# Torso follows the aim; legs follow the movement.
-	torso.rotation.y = atan2(-aim.x, -aim.y)
+	torso.rotation.y = atan2(-aim.x, -aim.y) - (clampf(line._angle(), -1.4, 1.4) * 0.45 if line.state == "swing" and not line.whirl else 0.0)
 	if vel.length() > 0.5:
 		hips.rotation.y = lerp_angle(hips.rotation.y, atan2(-vel.x, -vel.y), minf(1.0, delta * 14.0))
 		var before := step

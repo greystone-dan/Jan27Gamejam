@@ -73,6 +73,9 @@ var spool := 0.0
 var cleared := {}
 var mouse_moved := Vector2.ZERO
 var mouse_speed := Vector2.ZERO
+# Flat surfaces, plain lights, no shadows, fog or glow. Remembered between runs.
+var simple := false
+var fill_light: DirectionalLight3D
 var stick_was := Vector2.ZERO
 var hook: Node3D
 var slow_time := 0.0
@@ -94,6 +97,10 @@ func _ready() -> void:
 	tracer_mesh.size = Vector3(0.014, 0.014, 1.0)
 	tracer_mat = B.unshaded(Color(4.5, 3.2, 1.7), true)
 	bolt_mat = B.unshaded(Color(5.0, 0.7, 0.35), true)
+	var saved := ConfigFile.new()
+	if saved.load("user://graphics.cfg") == OK:
+		simple = saved.get_value("graphics", "simple", false)
+	Surface.simplify(simple)
 	_environment()
 	touch = Touch.new()
 	touch.game = self
@@ -146,14 +153,35 @@ func _environment() -> void:
 	fill.light_energy = 0.035
 	fill.rotation = Vector3(-1.0, 0.6, 0.0)
 	add_child(fill)
+	fill_light = fill
+
+func apply_graphics() -> void:
+	Surface.simplify(simple)
+	var full := not simple
+	var desktop := RenderingServer.get_current_rendering_method() != "gl_compatibility"
+	env.glow_enabled = full
+	env.ssao_enabled = full and desktop
+	env.ssr_enabled = full and desktop
+	env.volumetric_fog_enabled = full and desktop
+	env.fog_enabled = full and not desktop
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if full else Environment.REFLECTION_SOURCE_DISABLED
+	get_viewport().msaa_3d = ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d") if full else Viewport.MSAA_DISABLED
+	for f in level.fogs:
+		f.visible = full
+	for l in world.find_children("*", "Light3D", true, false):
+		if not l.has_meta("shadow"):
+			l.set_meta("shadow", l.shadow_enabled)
+		l.shadow_enabled = full and l.get_meta("shadow")
+	fill_light.light_energy = 0.035 if full else 0.45
+	apply_look()
 
 # Settings that are not read every frame. Called when a slider moves.
 func apply_look() -> void:
-	env.ambient_light_energy = T.v.ambient
+	env.ambient_light_energy = float(T.v.ambient) + (0.55 if simple else 0.0)
 	Surface.detail(float(T.v.detail))
 	env.tonemap_exposure = T.v.exposure
 	env.glow_intensity = T.v.glow
-	if env.volumetric_fog_enabled:
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
 		env.volumetric_fog_density = T.v.fog
 	else:
 		env.fog_density = float(T.v.fog) * 1.14
@@ -221,7 +249,7 @@ func _start() -> void:
 	hud = Hud.new()
 	hud.game = self
 	add_child(hud)
-	apply_look()
+	apply_graphics()
 	for foe in Puzzle.ROOMS[room_name].get("foes", []):
 		_spawn(foe[0], foe[1])
 	if room_name != "arena":
@@ -335,6 +363,12 @@ func toggle(what: String) -> void:
 		set_waves(not waves_on)
 	else:
 		set(what, not get(what))
+	if what == "simple":
+		apply_graphics()
+		var saved := ConfigFile.new()
+		saved.set_value("graphics", "simple", simple)
+		saved.save("user://graphics.cfg")
+		hud.say("SIMPLE GRAPHICS" if simple else "FULL GRAPHICS", 1.2)
 	if what == "cord_on":
 		cord.reset(player.pos2)
 	if what == "robot":
@@ -419,6 +453,12 @@ func spawn_at(type: String, at: Vector2) -> void:
 # ---------------- input ----------------
 
 # The two buttons at the top of a touch screen.
+func use_line() -> void:
+	if puzzle.near_socket.size() and cord_on and hook.state != "held":
+		puzzle.plug()
+	else:
+		pressed["launch"] = true
+
 func touch_button(what: String) -> void:
 	if what == "menu":
 		panel_open = not panel_open
@@ -442,6 +482,8 @@ func _input(event: InputEvent) -> void:
 	var click: bool = event is InputEventMouseButton and event.pressed
 	var pad: int = event.button_index if event is InputEventJoypadButton and event.pressed else -1
 
+	if key == KEY_L:
+		toggle("simple")
 	if mode == "title":
 		if click and event.device == InputEvent.DEVICE_ID_EMULATION:
 			touch.active = true
@@ -482,12 +524,14 @@ func _input(event: InputEvent) -> void:
 		elif key == KEY_BACKSPACE:
 			clear_all()
 		elif key == KEY_F or pad == JOY_BUTTON_DPAD_UP:
-			puzzle.plug()
+			use_line()
 		elif key == KEY_N:
 			next_room()
 		elif key == KEY_H:
 			toggle("still")
 		elif key == KEY_V:
+			pressed["whip"] = true
+		elif key == KEY_J:
 			toggle("slow")
 		elif key == KEY_G:
 			toggle("god")
@@ -495,6 +539,10 @@ func _input(event: InputEvent) -> void:
 		pressed["swap"] = true
 	if key == KEY_1 and player.gun != 0 or key == KEY_2 and player.gun != 1:
 		pressed["swap"] = true
+	if mode == "play" and click and event.button_index == MOUSE_BUTTON_XBUTTON1:
+		use_line()
+	if pad == JOY_BUTTON_RIGHT_SHOULDER:
+		pressed["whip"] = true
 	if key == KEY_R or pad == JOY_BUTTON_X:
 		pressed["reload"] = true
 	if key == KEY_SHIFT or pad == JOY_BUTTON_LEFT_SHOULDER:
@@ -528,7 +576,7 @@ func _read_input() -> Dictionary:
 			pad_aim = _assist(right.normalized().rotated(-_turn()))
 		aim = pad_aim
 		peek = Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.35
-		fire = Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.35 or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER)
+		fire = Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.35
 	else:
 		var mouse := get_viewport().get_mouse_position()
 		var from := camera.project_ray_origin(mouse)
@@ -565,7 +613,7 @@ func _read_input() -> Dictionary:
 		flick = touch.flick
 	flick = flick.rotated(-_turn()).limit_length(8.0)
 	var throwing: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) or Input.is_physical_key_pressed(KEY_ALT) or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_STICK) or touch.held("throw")
-	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "reel": Input.is_physical_key_pressed(KEY_X) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or touch.held("brace"), "throw": throwing, "flick": flick}
+	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "whip_held": Input.is_physical_key_pressed(KEY_V) or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER), "reel": Input.is_physical_key_pressed(KEY_X) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or touch.held("brace"), "throw": throwing, "flick": flick}
 
 # A gentle pull toward enemies close to where the right stick points.
 func _assist(dir: Vector2) -> Vector2:
@@ -866,6 +914,14 @@ func _move_grenades(delta: float) -> void:
 
 func hurt_player(amount: float, dir: Vector2) -> void:
 	if player.invuln > 0.0 or mode != "play":
+		return
+	if hook.shields(dir):
+		var held: Node = hook.what.e
+		sfx.play("clank", -3.0, 0.9)
+		camera_kick(dir * 0.2, 0.2)
+		player.invuln = 0.1
+		if held.damage(amount, dir, 0.0):
+			_kill(held, dir)
 		return
 	if not god:
 		player.hp -= amount * float(T.v.enemy_damage)
