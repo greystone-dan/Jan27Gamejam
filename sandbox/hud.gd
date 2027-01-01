@@ -14,7 +14,7 @@ var _message := ""
 var _message_left := 0.0
 var _press_mouse := Vector2.ZERO
 
-# Slingshot aim: hold the right button, pull back, let go.
+# Slingshot aim: press the mouse wheel, pull back, let go. Same button as the demo.
 const FULL_PULL := 240.0 # screen pixels for the longest throw
 var slinging := false
 var _sling_from := Vector2.ZERO
@@ -199,7 +199,7 @@ func _draw() -> void:
 	elif helping:
 		var lines := (["Left side: drag to walk", "Right side: drag to aim, let go to throw",
 			"Tap again: let go of what you hold"] if touch else
-			["WASD: walk. 1 2 3: pick tool", "RIGHT mouse: pull back and let go to throw the loop", "Hold left mouse, let go to throw", "Click again: let go. R: reset", "Q: throw style. E: rope feel"])
+			["WASD: walk. 1 2 3: pick tool", "Press the WHEEL, pull back, let go: throw the loop", "Hold left mouse, let go to throw", "Click again: let go. R: reset", "Q: throw style. E: rope feel"])
 		lines += ["Holding a dummy: drag to swing it, let go to fling", "CLUB: tap = heavy swing, hold = overhead slam", "CLUB + REEL: a hit snares", "Circle a dummy to tie it",
 			"REEL with cable round the battery drags it"]
 		draw_rect(Rect2(12, 196, 420, 14 + lines.size() * 26), Color(0, 0, 0, 0.6))
@@ -221,7 +221,7 @@ func _input(e: InputEvent) -> void:
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			touch = false
 			_pointer(-1, e.position, e.pressed)
-		elif e.button_index == MOUSE_BUTTON_RIGHT:
+		elif e.button_index == MOUSE_BUTTON_MIDDLE:
 			touch = false
 			if e.pressed:
 				_sling_start(e.position)
