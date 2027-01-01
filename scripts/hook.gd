@@ -638,6 +638,8 @@ func _along() -> float:
 		at = c
 	return sum + at.distance_to(Vector2(_mark.global_position.x, _mark.global_position.z))
 
+var _lean := 0.0
+
 # The line while the winch stands still: it pays out as far as it goes, and then it holds. Something
 # light comes along behind you. Returns your speed with that taken off.
 func hold_back(vel: Vector2, delta: float) -> Vector2:
@@ -664,7 +666,15 @@ func hold_back(vel: Vector2, delta: float) -> Vector2:
 	var away: Vector2 = (p.pos2 - (bends[0] if bends.size() else mark)).normalized()
 	var out := vel.dot(away)
 	if length >= most and out > 0.0:
+		# Keep leaning on it and the loop slips off, so it never ties you down.
+		_lean += delta
+		if _lean > 0.3 and not held:
+			drop()
+			game.sfx.play("click", -4.0, 0.7)
+			return vel
 		vel -= away * (out + minf(over, 0.5) * 6.0)
+	else:
+		_lean = 0.0
 	return vel
 
 func _shift(e: Node, to: Vector2) -> void:
