@@ -177,6 +177,7 @@ func set_armor(on: bool, which := "") -> void:
 # Swap the built-in pack for another model, drawn in the pack's own space (+Z towards the chest).
 func wear(pack: Node3D) -> void:
 	_show("PackShell", false)
+	_show("MiniWinch", false)
 	var peg := BoneAttachment3D.new()
 	peg.bone_name = "Pack"
 	skel.add_child(peg)
