@@ -30,15 +30,30 @@ void fragment() {
 	float dirt = clamp((1.0 - m.b) * 1.1 + smoothstep(0.5, 0.8, big) * 0.35, 0.0, 1.0) * clean;
 	float rusty = smoothstep(0.55, 0.72, big * 0.55 + fine * 0.3 + (1.0 - m.b) * 0.35) * rust * clean * (rubber ? 0.1 : 1.0) * (1.0 - chip);
 	vec3 color = colors[slot].rgb * (0.78 + 0.4 * fine);
+	// The forearm's covers are painted like the body's plates: pale, with sharp dark flecks.
+	bool pale = slot == 4 || slot == 8 || slot == 9;
+	float ink = 0.0;
+	if (pale) {
+		color = colors[12].rgb * (slot == 4 ? 0.85 : 1.0) * (0.84 + 0.3 * big);
+		ink = smoothstep(0.0, 0.03, big * 0.5 + fine * 0.5 - 0.66 + m.g * 0.12);
+		chip = 0.0;
+		rusty *= 0.1;
+		dirt *= 0.15;
+	}
 	color = mix(color, rubber ? vec3(0.07) : vec3(0.40, 0.385, 0.36), chip);
 	color *= 1.0 + smoothstep(0.62, 0.7, streak) * 0.35 * clean;
 	color = mix(color, vec3(0.022, 0.019, 0.015), dirt * 0.75);
 	color = mix(color, mix(vec3(0.13, 0.045, 0.018), vec3(0.27, 0.115, 0.045), fine), rusty);
+	color = mix(color, vec3(0.016, 0.015, 0.014), ink * 0.9);
 	ALBEDO = color * mix(0.45, 1.0, m.r);
 	AO = m.r;
 	AO_LIGHT_AFFECT = 0.35;
 	METALLIC = mix(metal_rough[slot].x, rubber ? 0.0 : 0.92, chip) * (1.0 - dirt * 0.5) * (1.0 - rusty * 0.8);
 	ROUGHNESS = clamp(mix(mix(metal_rough[slot].y + (fine - 0.5) * 0.3, 0.36, chip * (rubber ? 0.0 : 1.0)), 0.88, max(dirt * 0.7, rusty)), 0.08, 1.0);
+	if (pale) {
+		METALLIC = 0.0;
+		ROUGHNESS = 0.82;
+	}
 	EMISSION = hurt;
 	if (slot == 6) { EMISSION += colors[6].rgb * 1.2 * power; }
 	if (slot >= 12 && slot <= 14) {

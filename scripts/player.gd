@@ -96,6 +96,8 @@ func _ready() -> void:
 	torch.light_specular = 0.5
 	torch.spot_angle = 32.0
 	torch.shadow_enabled = true
+	# It sits just behind his head, so it would burn his brow white. It lights everything but him.
+	torch.light_cull_mask = 0xFFFFF & ~2
 	B.browser_shadows(torch)
 	torso.add_child(torch)
 	var line := BoxMesh.new()
@@ -118,6 +120,9 @@ func dress(light: bool) -> void:
 	body = Robot.make(light, not light)
 	arm = Arm.on(body, light)
 	body.show_plug(true)
+	for m in body.skel.find_children("*", "MeshInstance3D", true, false):
+		if m.get_parent() == body.skel:
+			m.layers = 2
 	# A faint edge so you can find yourself in the dark. The PC renderer glows, so it needs less.
 	body.mat.set_shader_parameter("edge", 0.75 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0.22)
 	add_child(body)
