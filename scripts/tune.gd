@@ -275,6 +275,25 @@ const GROUPS := [
 		["coil_cost", 0.14, "What each shot drains from the coil", 0.0, 0.6, 0.01],
 		["coil_refill", 0.45, "Coil recharge a second", 0.05, 3.0, 0.05],
 	]],
+	# The robot factory's concrete and colour. The Look page has the lamps and fog.
+	["Style", [
+		["style_concrete", 1.0, "Concrete rooms (next restart)", 0.0, 1.0, 1.0],
+		["style_tone", 1.0, "Concrete light or dark", 0.4, 1.8, 0.05],
+		["style_warm", -0.25, "Concrete cold to sandy", -1.0, 1.0, 0.05],
+		["style_grime", 1.0, "Grime", 0.0, 1.6, 0.05],
+		["style_wet", 0.65, "Wet floor and runs", 0.0, 1.5, 0.05],
+		["style_cracks", 0.9, "Cracks", 0.0, 1.8, 0.05],
+		["style_streaks", 0.85, "Water stains down walls", 0.0, 1.6, 0.05],
+		["style_forms", 1.0, "Pour lines and tie holes", 0.0, 1.5, 0.05],
+		["style_bumps", 0.7, "Surface roughness", 0.0, 2.5, 0.05],
+		["style_contrast", 1.12, "Contrast", 0.8, 1.5, 0.01],
+		["style_colour", 0.9, "Colour strength", 0.0, 1.5, 0.05],
+		["style_shadow_hue", 0.55, "Colour of the shadows (hue)", 0.0, 1.0, 0.01],
+		["style_shadow_tint", 0.35, "How much the shadows are coloured", 0.0, 1.0, 0.05],
+		["style_skylight", 0.16, "Daylight through the broken roof", 0.0, 1.0, 0.01],
+		["style_lamp_warm", 0.3, "Lamps cold to orange", -1.0, 1.0, 0.05],
+		["style_haze_warm", 0.0, "Haze cold to dusty", -1.0, 1.0, 0.05],
+	]],
 	["Look", [
 		["ambient", 0.12, "Background light", 0.0, 2.0, 0.05],
 		["exposure", 1.1, "Brightness", 0.5, 2.5, 0.05],
@@ -380,6 +399,24 @@ static func boom_look(name: String) -> void:
 			d[key] = BOOMS[name].get(key, defaults[key])
 	use(d)
 
+# Whole looks for the factory. Each sets the Style page and a few lamp and fog settings;
+# what it leaves out goes back to its starting value.
+const STYLE_ALSO := ["ambient", "exposure", "lamps", "fog", "ground_fog", "glow", "edges", "torch"]
+const STYLES := {
+	"Cold works": {},
+	"Sodium shift": {"style_warm": 0.15, "style_tone": 0.85, "style_lamp_warm": 0.95, "style_haze_warm": 0.7, "style_shadow_hue": 0.62, "style_shadow_tint": 0.5, "style_colour": 1.0, "fog": 0.034, "glow": 1.1},
+	"Flooded": {"style_wet": 1.5, "style_tone": 0.75, "style_warm": -0.6, "style_streaks": 1.4, "style_shadow_hue": 0.47, "style_shadow_tint": 0.55, "style_lamp_warm": -0.2, "ground_fog": 0.3, "ambient": 0.14, "style_skylight": 0.12},
+	"Dust and ash": {"style_wet": 0.0, "style_tone": 1.15, "style_warm": 0.35, "style_grime": 0.7, "style_colour": 0.55, "style_haze_warm": 0.5, "style_shadow_tint": 0.15, "style_contrast": 1.04, "fog": 0.042, "ambient": 0.22, "style_skylight": 0.35},
+	"Black and rust": {"style_tone": 0.6, "style_grime": 1.5, "style_cracks": 1.4, "style_contrast": 1.28, "style_colour": 0.75, "style_lamp_warm": 0.55, "ambient": 0.07, "style_skylight": 0.07, "exposure": 1.2, "edges": 1.0, "torch": 20.0},
+}
+
+static func style_look(name: String) -> void:
+	var d := v.duplicate()
+	for key in defaults:
+		if (key.begins_with("style_") and key != "style_concrete") or key in STYLE_ALSO:
+			d[key] = STYLES[name].get(key, defaults[key])
+	use(d)
+
 # A look for the electric club, by its number in volt.gd. Everything else stays as it is.
 static func volt_look(n: int) -> void:
 	var d := v.duplicate()
@@ -394,7 +431,7 @@ static func use_preset(name: String) -> void:
 	for row in GROUPS[-1][1]:
 		d[row[0]] = v[row[0]]
 	for key in v:
-		if key.begins_with("volt_") or key.begins_with("boom_") or key.begins_with("air_"):
+		if key.begins_with("volt_") or key.begins_with("boom_") or key.begins_with("air_") or key.begins_with("style_"):
 			d[key] = v[key]
 	use(d)
 
