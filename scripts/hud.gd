@@ -81,8 +81,8 @@ const SECTIONS := [
 	["PLAY", ["Spawn", "Guns", "Recoil", "Move", "Cable", "Aim + lean", "Cover"]],
 	["ELECTRIC CLUB", ["Electric", "Current", "Arcs", "Sparks"]],
 	["WORLD", ["Enemies", "Robots", "Materials"]],
-	["EFFECTS", ["Explosions", "Smoke + fire", "Grenades"]],
-	["PICTURE", ["Look"]]]
+	["EFFECTS", ["Explosions", "Blast parts", "Smoke + fire", "Grenades"]],
+	["PICTURE", ["Look", "Style"]]]
 
 func _build_panel() -> void:
 	panel = PanelContainer.new()
@@ -712,10 +712,14 @@ func _sign(at: Vector2, high: float, text: String, tone: Color) -> void:
 func _what_for(h: Node, got: Dictionary) -> String:
 	match got.kind:
 		"foe":
+			if got.e.has_method("topple"):
+				return "BREAK ITS ARMOR FIRST" if got.e.get("stage") == 1 else "BRING IT DOWN"
 			var heavy: float = h.weight(got.e)
 			return "PULL IT IN" if heavy < 3.0 else ("PULL YOU IN" if heavy > 1000.0 else "PULL TOGETHER")
 		"block":
 			return "DRAG IT"
+		"loose":
+			return "YANK IT"
 		"pulley":
 			return "WIND IT"
 	return "PULL YOU IN"
@@ -864,7 +868,7 @@ func _paint_goal(font: Font, at: Vector2) -> void:
 	if at == Vector2.INF or at.distance_to(game.player.pos2) < 1.6:
 		return
 	var spot: Vector2 = game.camera.unproject_position(Vector3(at.x, 0.1, at.y))
-	var edge := Rect2(Vector2(90, 170), draw.size - Vector2(180, 290))
+	var edge := Rect2(Vector2(90, 262), draw.size - Vector2(180, 382))  # clear of the hint at the top
 	var tone := Color(CYAN, 0.65 + 0.35 * sin(Time.get_ticks_msec() * 0.006))
 	if edge.has_point(spot):
 		spot.y -= 46.0 + 6.0 * sin(Time.get_ticks_msec() * 0.006)

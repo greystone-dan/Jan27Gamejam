@@ -3,6 +3,7 @@
 // Lights the smoke: the room's lamps, dimmed by the smoke in the way, and the fire's own glow.
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 #include "grid.glslinc"
+#include "bricks.glslinc"
 layout(set = 0, binding = 1) uniform sampler3D matter;
 layout(set = 0, binding = 2) uniform sampler3D glow;
 layout(set = 0, binding = 3) uniform sampler3D solid;
@@ -12,7 +13,7 @@ float thick(vec3 p) {
 	return m.x + m.w * 0.6;
 }
 void main() {
-	ivec3 c = ivec3(gl_GlobalInvocationID);
+	ivec3 c = brick() * 4 + ivec3(gl_LocalInvocationID);
 	vec3 p = cell_at(c);
 	// Smoke overhead: dark undersides, and the shadow it throws on the floor.
 	float over = 0.0;
@@ -21,7 +22,10 @@ void main() {
 	}
 	float open = exp(-over * H * look.x * 0.5);
 	vec3 sum = ambient.rgb * (0.25 + 0.75 * open);
-	for (int i = 0; i < dims.w; i++) {
+	// The lamps only matter in smoke and right beside it.
+	vec3 e = vec3(0.5, -0.5, 0.0) * H;
+	bool clean = thick(p + e.xxx) + thick(p + e.xyy) + thick(p + e.yxy) + thick(p + e.yyx) < 0.002;
+	for (int i = 0; i < (clean ? 0 : dims.w); i++) {
 		vec3 to = lamps[i].at.xyz - p;
 		float far = length(to);
 		float reach = lamps[i].at.w;

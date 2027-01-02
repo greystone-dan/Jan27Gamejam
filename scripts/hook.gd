@@ -68,6 +68,8 @@ var _lock_pull := Vector2.ZERO
 var _carry_on := false
 var _sway := Vector2.ZERO        # how what he holds is moving
 var blocked := false             # the throw as aimed would hit a wall first
+const YANK := 10.0               # how fast a loose thing of 10 kg comes in
+const HURL := 15.0               # and how hard it leaves, swung past you
 const MINE := 5.0                # your weight; a scrapper is 1.6 and a loader 4.5
 const GRIP := 175.0              # what your feet hold against the winch
 const MOST := 450.0              # all the winch has
@@ -85,9 +87,20 @@ func _ready() -> void:
 func feel() -> Dictionary:
 	return FEELS[clampi(int(T.v.throw_feel) - 1, 0, FEELS.size() - 1)]
 
+# A ring, a winder or a battery stands still and has nothing to brace against: the throw at one is
+# quicker off the arm and quicker through the air than a blow aimed at a robot.
+func quick() -> Dictionary:
+	var got := what if state in ["out", "stuck"] else caught_by_spot
+	if not got.get("kind", "") in ["ring", "pulley", "block"]:
+		return feel()
+	var f := feel().duplicate()
+	f.wind = float(f.wind) * 0.55
+	f.time = float(f.time) * 0.75
+	return f
+
 # Seconds in the air for a throw this long. It is thrown hard enough to get there, and no harder.
 func flight(far: float) -> float:
-	return (0.36 + 0.045 * far) * float(feel().time) * 20.0 / float(T.v.throw_speed)
+	return (0.36 + 0.045 * far) * float(quick().time) * 20.0 / float(T.v.throw_speed)
 
 # How far above the straight line it is, a share u of the way: what gravity makes of that time.
 func lift(far: float, u: float) -> float:
@@ -431,7 +444,7 @@ func _help() -> void:
 		var off := absf(along - far)
 		if along < 0.5 or aside > (0.45 + 0.14 * along) * ease_ or off > 3.2 * ease_:
 			continue
-		var score := aside * 1.6 + off * 0.5 - (0.5 if _same(c, _lock) else 0.0)
+		var score := aside * 1.6 + off * 0.5 - (0.5 if _same(c, _lock) else 0.0) + (0.7 if c.kind == "loose" else 0.0) # a switch or a robot comes before a crate
 		if score < least:
 			least = score
 			best = c
@@ -448,7 +461,7 @@ func _help() -> void:
 func _same(a: Dictionary, b: Dictionary) -> bool:
 	if b.is_empty() or a.kind != b.kind:
 		return false
-	for k in ["e", "b", "q"]:
+	for k in ["e", "b", "q", "body"]:
 		if a.has(k):
 			return is_same(a[k], b[k])
 	return a.p == b.p
@@ -461,6 +474,8 @@ func _nearest(at: Vector2, from: Vector2) -> Dictionary:
 		var far: float = c.p.distance_to(at) - c.r
 		if c.kind == "foe" and c.p.distance_to(from) < 0.9:
 			continue
+		if c.kind == "loose":
+			far += 0.4 # a switch or a robot comes before a crate
 		if caught_by_spot.get("p", Vector2.INF) == c.p:
 			far -= 0.25 # so it does not flicker between two
 		if far < best and _tall_ray(from, c.p, _skip(c.p)) >= 1.0:
@@ -504,7 +519,7 @@ func _throw() -> void:
 	if not what.is_empty():
 		_follow_mark()
 		at = _mark.global_position
-	arm().feel = feel()
+	arm().feel = quick()
 	arm().let_go(at, null)
 	arm().catch_r = what.get("size", 0.13)
 	game.sfx.play("cord", -9.0, 0.7)
@@ -646,6 +661,13 @@ func _holds() -> Array:
 	for e in game.enemies:
 		if not e.dead and not e.grabbed:
 			found.append(_as_hold(e))
+	# Loose things lying about, but not rubble that is about to fade.
+	var props: Variant = game.get("props")
+	if props:
+		for body in props.live():
+			if body.life >= 900.0:
+				var r: float = body.get_meta("r", body.r)
+				found.append({"kind": "loose", "p": Vector2(body.global_position.x, body.global_position.z), "r": r, "size": clampf(r, 0.16, 0.5), "body": body})
 	return found
 
 # The best thing to catch near this direction.
@@ -659,7 +681,7 @@ func _target(dir: Vector2) -> Dictionary:
 		var off := absf(dir.angle_to(to))
 		if to.length() > reach_now() + 0.3 or to.length() < 1.0 or off > (0.5 if c.kind in ["ring", "pulley"] else 0.3) + c.r / to.length():
 			continue
-		var s: float = off * 12.0 + point.distance_to(c.p) * 0.35 - (2.0 if c.kind in ["ring", "pulley"] else 0.0)
+		var s: float = off * 12.0 + point.distance_to(c.p) * 0.35 - (2.0 if c.kind in ["ring", "pulley"] else 0.0) + (2.0 if c.kind == "loose" else 0.0)
 		if s < score and _tall_ray(from, c.p, _skip(c.p)) >= 1.0:
 			score = s
 			best = c
@@ -702,7 +724,8 @@ func _bite() -> void:
 	elif what.kind == "ring":
 		game.sfx.play("cord", -4.0, 1.3)
 	if state == "stuck" and not _goes() and not (what.kind == "pulley" and what.q.kind in ["lever", "crank"]):
-		game.hud.say("CAUGHT   HOLD THROW TO WIND IN" if game.touch.active else "CAUGHT   HOLD E TO WIND IN", 0.9)
+		var verb := "YANK IT" if what.kind == "loose" else "WIND IN"
+		game.hud.say("CAUGHT   HOLD %s TO %s" % ["THROW" if game.touch.active else "E", verb], 0.9)
 
 # How hard it is to move. Barrels and practice targets have their own numbers for being shot at.
 func weight(e: Node) -> float:
@@ -714,6 +737,9 @@ func _hold_point() -> Vector3:
 			if is_instance_valid(what.e) and not what.e.dead:
 				return Vector3(what.e.pos2.x, 0.8, what.e.pos2.y)
 			return _mark.global_position
+		"loose":
+			if is_instance_valid(what.body):
+				return what.body.global_position
 		"pulley":
 			return game.puzzle.handle(what.q)
 		"block":
@@ -743,7 +769,7 @@ func _taut() -> void:
 			what.e.push = -dir * 6.0 / weight(what.e)
 
 func _keep_hold() -> void:
-	if what.kind == "foe" and (not is_instance_valid(what.e) or what.e.dead):
+	if what.kind == "foe" and (not is_instance_valid(what.e) or what.e.dead) or what.kind == "loose" and not is_instance_valid(what.body):
 		drop()
 		return
 	_route()
@@ -840,6 +866,8 @@ func winch(delta: float) -> Vector2:
 	var at := _hold_point()
 	var mark := Vector2(at.x, at.z)
 	var dir: Vector2 = ((bends[0] if bends.size() else mark) - p.pos2).normalized()
+	if what.kind == "loose":
+		return _yank(delta)
 	if what.kind == "pulley":
 		game.puzzle.wind(what.q, delta)
 		var done: bool = (what.q.kind == "bridge" and what.q.live) or (what.q.kind == "crank" and what.q.k >= 1.0) \
@@ -1015,6 +1043,26 @@ func _haul_in(e: Node, by: Vector2, delta: float) -> void:
 		if e.dead or not is_instance_valid(e):
 			drop()
 			return
+
+# Something loose comes to you, and if you are still holding on when it arrives it swings past
+# and away to where you aim. Let go on the way and it carries on by itself.
+func _yank(delta: float) -> Vector2:
+	var p: Node3D = game.player
+	if not is_instance_valid(what.body):
+		drop()
+		return game.player.vel
+	var body: RigidBody3D = what.body
+	var at := Vector2(body.global_position.x, body.global_position.z)
+	if at.distance_to(p.pos2) < 1.3 + float(what.r):
+		var way := Vector3(p.aim.x, 0.16, p.aim.y).normalized()
+		drop()
+		p.reel_spent = true
+		body.knock(way, HURL)
+		game.sfx.play("dash", -2.0, 0.8)
+		game.camera_kick(Vector2(way.x, way.z) * 0.3, 0.2)
+	else:
+		game.props.pull(body, Vector3(p.pos2.x, 0.8, p.pos2.y), YANK * clampf(sqrt(10.0 / body.mass), 0.6, 1.4))
+	return p.vel.move_toward(Vector2.ZERO, delta * 110.0)
 
 # Held down with something on the loop: wind in.
 func winding() -> bool:

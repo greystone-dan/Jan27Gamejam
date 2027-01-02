@@ -27,6 +27,8 @@ const HOME := Vector2(-2, -11.4)
 const Surface := preload("res://scripts/surface.gd")
 const Vhs := preload("res://scripts/vhs.gd")
 const Style := preload("res://scripts/style.gd")
+const Looks := preload("res://scripts/looks.gd")
+const WayLight := preload("res://scripts/way_light.gd")
 const Props := preload("res://scripts/props.gd")
 const Coil := preload("res://scripts/coil.gd")
 const Nades := preload("res://scripts/nades.gd")
@@ -133,7 +135,7 @@ var slow_time := 0.0
 var held_by_panel := false
 const SLOW_SPEED := 0.25
 # Number keys 3 to 9 and then 0, in order.
-const SPAWNS := [["gunner", "Gunner"], ["scrapper", "Scrapper"], ["drone", "Drone"], ["loader", "Loader"], ["dummy", "Dummy"], ["mover", "Mover"], ["barrel", "Barrel"], ["assembler", "Assembler"]]
+const SPAWNS := [["gunner", "Gunner"], ["scrapper", "Scrapper"], ["drone", "Drone"], ["loader", "Loader"], ["dummy", "Dummy"], ["mover", "Mover"], ["barrel", "Barrel"], ["assembler", "Assembler"], ["boss", "The Foreman"]]
 # People, where this build has them.
 const PEOPLE := [["raider", "Raider"], ["trooper", "Trooper"], ["brute", "Brute"]]
 
@@ -247,6 +249,9 @@ func apply_graphics() -> void:
 	Machine.simplify(plain, world)
 	player.dress(simple)
 	B.lamps_off = plain
+	# The last level, and its bare room, may still be waiting to be freed.
+	if is_instance_valid(bare) and bare.get_parent() != level:
+		bare = null
 	if plain and not is_instance_valid(bare):
 		bare = Bare.new()
 		level.add_child(bare)
@@ -298,6 +303,7 @@ func apply_look() -> void:
 	Style.apply(env, level)
 	if graphics == 0:
 		fill_light.light_energy = T.v.style_skylight
+		fill_light.light_color = Looks.colour("haze", Color(0.55, 0.65, 0.9))
 	Surface.detail(float(T.v.detail))
 	env.tonemap_exposure = T.v.exposure
 	env.glow_intensity = T.v.glow
@@ -313,10 +319,15 @@ func apply_look() -> void:
 	hud.screen.set_shader_parameter("edges", T.v.edges)
 	# The liminal look wants flat, sickly light and a haze, not deep black.
 	var washed: bool = vhs.repaints_room()
-	env.ambient_light_color = Color(0.62, 0.56, 0.32) if washed else Color(0.2, 0.36, 0.42)
+	env.ambient_light_color = Color(0.62, 0.56, 0.32) if washed else Looks.colour("amb", Color(0.2, 0.36, 0.42))
 	env.ambient_light_energy += 0.5 if washed else 0.0
+	# A level with a look of its own gets a bit more in the shadows, so its colour reads.
+	env.ambient_light_energy *= Looks.num("lift", 1.0)
+	# The plain renderer has no lit haze to fill the dark, so its shadows get more light.
+	if graphics == 0 and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		env.ambient_light_energy += 0.3
 	env.volumetric_fog_albedo = Color(0.75, 0.7, 0.45) if washed else Style.haze(Color(0.62, 0.68, 0.7))
-	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Style.haze(Color(0.05, 0.07, 0.1))
+	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Style.haze(Color(0.62, 0.68, 0.7)) * 0.11  # plain fog glows by itself, so it has to be dark
 
 func _start() -> void:
 	if world:
@@ -348,7 +359,8 @@ func _start() -> void:
 	level.fx = fx
 	level.layout = room_name
 	level.HALF = Puzzle.data(room_name).get("half", Vector2(19.0, 14.0))
-	level.mood = Puzzle.data(room_name).get("mood", {})
+	Looks.choose(room_name)
+	level.mood = Looks.mood(Puzzle.data(room_name).get("mood", {}))
 	level.gaps = Puzzle.data(room_name).get("gaps", [])
 	level.extra = Puzzle.data(room_name).get("covers", [])
 	level.floors = Puzzle.data(room_name).get("floors", [])
@@ -402,6 +414,10 @@ func _start() -> void:
 	camera.position = _cam_offset()
 	camera.current = true
 	_wind()
+	Looks.dress(level)
+	var way := WayLight.new()
+	way.game = self
+	world.add_child(way)
 	hud = Hud.new()
 	hud.game = self
 	add_child(hud)
@@ -1331,7 +1347,12 @@ func _hit_enemy(e: Node, b: Dictionary, limb: int, at: Vector3) -> void:
 			_freeze(12)
 		return
 	# The club hits through here too, and it is no pellet.
-	fx.impact(at, -d3, not b.get("pellet", false))
+	# Sparks leave by the side of the body that was hit, not always straight back at him.
+	var out: Vector2 = (Vector2(at.x, at.z) - e.pos2).normalized()
+	if out.dot(dir) > -0.15:
+		out = -dir
+	out = (dir.bounce(out) + out).normalized()
+	fx.impact(at, Vector3(out.x, 0.12, out.y), not b.get("pellet", false))
 	if not e.practice() and e.type != "barrel":
 		fx.oil(at, d3, 4, 7.0, 0.6)
 	sfx.play("clank", -11.0, 1.0, 0.15, 45)
@@ -1448,7 +1469,9 @@ func _front(w: Dictionary, was: float, now: float) -> void:
 			s.spin += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * hard * 2.0
 	var far: float = player.pos2.distance_to(centre)
 	if far > was and far <= now:
-		camera_kick((player.pos2 - centre).normalized() * fx.force(w, Vector3(player.pos2.x, 1.0, player.pos2.y)) * 0.02, 0.0)
+		var felt: float = fx.force(w, Vector3(player.pos2.x, 1.0, player.pos2.y))
+		camera_kick((player.pos2 - centre).normalized() * felt * 0.02, 0.0)
+		sfx.deafen(felt / 9.0)
 	if cord_on and cord and cord.cable:
 		var p: PackedVector3Array = cord.cable.p
 		for i in range(2, p.size() - 2):
@@ -1665,8 +1688,10 @@ func _cam_offset() -> Vector3:
 
 var fight: Node
 var _fight_view := 0.0
+var _big_view := 0.0
 var _lock_lead := Vector2.ZERO
 var _close_work := 0.0
+var _near_view := 0.0
 func _camera(delta: float, real: float) -> void:
 	kick_vel += (-kick * 220.0 - kick_vel * 22.0) * real
 	kick += kick_vel * real
@@ -1709,8 +1734,19 @@ func _camera(delta: float, real: float) -> void:
 		lead = _lock_lead
 	else:
 		_lock_lead = lead
-	_fight_view = lerpf(_fight_view, (-6.5 if fight.finishing() else 0.0) + (3.5 if fight.crowded() and not fight.finishing() else 0.0) * float(T.v.crowd_view), minf(1.0, real * 4.0))
-	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom) + _fight_view
+	_fight_view = lerpf(_fight_view, (-6.5 if fight.finishing() else 0.0) + (3.5 if fight.around(9.0) > 2 and not fight.finishing() else 0.0) * float(T.v.crowd_view), minf(1.0, real * 4.0))
+	# Trading blows brings it in a little, unless there are many of them.
+	_near_view = lerpf(_near_view, 1.0 if club.busy() and fight.around(9.0) <= 2 and not fight.finishing() and fight.around(4.5) > 0 else 0.0, minf(1.0, real * (3.5 if club.busy() else 1.0)))
+	# The Foreman is twice anyone's size: step back, and look a little his way, to get him all in.
+	var big: Node = null
+	for e in enemies:
+		if e.type == "loader" and e.has_method("topple") and not e.dead and e.pos2.distance_to(player.pos2) < 16.0:
+			big = e
+	_big_view = lerpf(_big_view, 1.0 if big and mode == "play" else 0.0, minf(1.0, real * 1.6))
+	if big and not throwing:
+		# His head is well above his feet, so look past him up the screen.
+		lead = lead.lerp((big.pos2 - player.pos2) * 0.45 + Vector2(0, -1.3).rotated(-_turn()), 0.7 * _big_view).limit_length(4.6)
+	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom) + _fight_view - _near_view * float(T.v.club_view) * (1.0 - _big_view) + 8.0 * _big_view
 	camera.h_offset = lerpf(camera.h_offset, -3.4 * float(T.v.cam_zoom) if hud.panel.visible else 0.0, minf(1.0, real * 8.0))
 	if throwing:
 		lead = ((hook.spot - player.pos2) * 0.45).limit_length(4.6 * float(T.v.cam_zoom))
@@ -1726,7 +1762,7 @@ func _camera(delta: float, real: float) -> void:
 # ---------------- waves ----------------
 
 func _spawn(type: String, at: Vector2) -> Node:
-	var e := Enemy.new()
+	var e: Node3D = load("res://scripts/boss.gd").new() if type == "boss" else Enemy.new()
 	e.game = self
 	world.add_child(e)
 	e.setup(type, at)

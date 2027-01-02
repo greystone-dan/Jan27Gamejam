@@ -9,7 +9,11 @@ void vertex() {
 	VERTEX.xy *= 0.25 + 0.75 * along;
 }
 void fragment() {
-	float point = smoothstep(0.86, 1.0, along);
-	ALBEDO = (mix(tint, vec3(1.0, 0.93, 0.8), point) * (0.7 * along * along * along + 4.5 * point)) * bright;
-	ALPHA = clamp(along * 1.4, 0.0, 1.0);
+	// A round seen end on is smaller than a pixel, and there the value runs far outside 0 to 1.
+	// Or is no number at all, which the glow would turn into a white ball.
+	if (!(along > -9.0 && along < 9.0)) discard;
+	float k = clamp(along, 0.0, 1.0);
+	float point = smoothstep(0.86, 1.0, k);
+	ALBEDO = (mix(tint, vec3(1.0, 0.93, 0.8), point) * (0.7 * k * k * k + 4.5 * point)) * bright;
+	ALPHA = clamp(k * 1.4, 0.0, 1.0);
 }

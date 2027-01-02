@@ -13,7 +13,11 @@ uniform float streaks = 0.8;
 uniform float bumps = 1.0;
 uniform float forms = 1.0;     // seams and tie holes where the boards stood
 uniform float shade = 1.0;     // this piece lighter or darker than the rest
-uniform float floor_slab = 0.0;
+// What sets one level apart from the next.
+uniform vec3 cast_colour = vec3(1.0);
+uniform float dust_over = 0.0;
+uniform float burn = 0.0;
+uniform float rust_over = 0.0;
 varying vec3 spot;
 varying vec3 face;
 
@@ -82,6 +86,17 @@ void fragment() {
 	// Dust settles on the tops of things standing off the floor.
 	float dust = up * smoothstep(0.15, 0.4, spot.y) * (0.4 + m.r * 0.6);
 	color = mix(color, color * 1.25 + 0.015, dust * 0.6);
+
+	color *= cast_colour;
+	// Drifts of pale dust, black scorch, or rust bleeding over everything.
+	float patchy = big.r * 0.6 + m.r * 0.4;
+	float drift = up * smoothstep(0.45, 0.72, patchy) * dust_over;
+	color = mix(color, vec3(0.36, 0.3, 0.21) * (0.7 + m.g * 0.6), drift * 0.75);
+	r = mix(r, 1.0, drift);
+	float scorch = smoothstep(0.5, 0.7, texture(mask, uy * 0.37 + 0.7).r * 0.75 + m.r * 0.25) * burn;
+	color = mix(color, vec3(0.012, 0.01, 0.009), scorch * 0.9);
+	float rusted = smoothstep(0.52, 0.74, texture(mask, uy * 0.3 + 0.15).r * 0.6 * w.y + big.g * (0.4 + 0.6 * (1.0 - w.y)) + m.r * 0.15) * rust_over;
+	color = mix(color, vec3(0.2, 0.072, 0.022) * (0.6 + m.g * 0.8), rusted * 0.85);
 
 	// Standing water on the floor.
 	float pool = up * (1.0 - smoothstep(0.05, 0.2, abs(spot.y))) * smoothstep(0.6, 0.68, big.a * 0.25 + 0.75 * (texture(mask, spot.xz * 0.047 + 0.6).r)) * clamp(wet, 0.0, 1.5);
