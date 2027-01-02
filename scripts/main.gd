@@ -13,6 +13,7 @@ const Fx := preload("res://scripts/fx.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const Cover := preload("res://scripts/cover.gd")
 const Hud := preload("res://scripts/hud.gd")
+const Records := preload("res://scripts/records.gd")
 const Touch := preload("res://scripts/touch.gd")
 
 
@@ -579,6 +580,9 @@ func clear_room() -> void:
 	if room_name in Puzzle.Levels.ORDER and not bot.is_valid():
 		tally = {"id": room_name, "name": name, "time": room_clock, "kills": kills, "run": hud.best_hits, "pulled": pulled_back,
 			"cable": int(T.v.cord_prize) if won else 0}
+	# Saved before the next room is built, so the menus there know about it.
+	if not tally.is_empty():
+		tally.was = Records.finish(tally.id, tally.time)
 	next_room()
 	if not tally.is_empty():
 		tally.next = room_name if room_name != "arena" else ""
