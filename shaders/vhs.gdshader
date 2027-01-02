@@ -39,6 +39,8 @@ void fragment() {
 	float shake = (hash(vec2(row, frame)) - 0.5) * 1.6 + sin(uv.y * 9.0 + TIME * 2.3) * sin(uv.y * 23.0 - TIME * 3.7) * 1.4;
 	float at = fract(0.15 - TIME * 0.07);
 	float band = smoothstep(0.045, 0.0, abs(uv.y - at)) * tracking;
+	// It stays off the top strip, where the hint and the bars have to be read.
+	band *= smoothstep(0.15, 0.22, uv.y);
 	shake += band * (hash(vec2(row * 3.0, frame)) - 0.35) * 28.0;
 	// The bottom few lines tear where the tape heads switch.
 	float torn = smoothstep(0.982, 1.0, uv.y) * min(wobble, 1.0);

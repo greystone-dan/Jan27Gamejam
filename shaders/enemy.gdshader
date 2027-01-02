@@ -16,6 +16,57 @@ uniform float edge = 1.0;
 uniform vec3 rim : source_color = vec3(0.72, 0.34, 0.27);
 uniform vec3 hurt : source_color = vec3(0.0);
 
+// Where it has been shot: a place on the part and when, and which way the shot went with how hard.
+// Less than nothing is a groove from a shot that skipped off.
+uniform float now = 0.0;
+instance uniform vec4 hit0 = vec4(0.0);
+instance uniform vec4 hit1 = vec4(0.0);
+instance uniform vec4 hit2 = vec4(0.0);
+instance uniform vec4 hit3 = vec4(0.0);
+instance uniform vec4 hit4 = vec4(0.0);
+instance uniform vec4 way0 = vec4(0.0);
+instance uniform vec4 way1 = vec4(0.0);
+instance uniform vec4 way2 = vec4(0.0);
+instance uniform vec4 way3 = vec4(0.0);
+instance uniform vec4 way4 = vec4(0.0);
+varying vec3 local;
+varying vec3 facing;
+varying flat mat3 turned;
+
+void vertex() {
+	local = VERTEX;
+	facing = NORMAL;
+	turned = mat3(MODELVIEW_MATRIX);
+}
+
+// Adds one mark. mark: hole, bare metal, scorch, heat. dent: how the surface tips, in the part's own space.
+void shot(vec4 hit, vec4 way, float ragged, inout vec4 mark, inout vec3 dent) {
+	float hard = abs(way.w);
+	if (hard < 0.01) {
+		return;
+	}
+	vec3 off = local - hit.xyz;
+	off -= way.xyz * dot(off, way.xyz);
+	float side = smoothstep(0.05, 0.35, -dot(facing, way.xyz));
+	vec3 flat_ = off;
+	if (way.w < 0.0) {
+		// A groove is long and thin.
+		vec3 along = normalize(cross(way.xyz, vec3(0.0, 1.0, 0.0)) + vec3(1e-4));
+		flat_ = off - along * dot(off, along) * 0.8;
+	}
+	float d = length(flat_) / (0.055 * hard);
+	d += (ragged - 0.5) * 0.9;
+	float age = max(now - hit.w, 0.0);
+	float heat = exp(-age * 1.1);
+	mark.x = max(mark.x, smoothstep(0.72, 0.5, d) * side * step(0.0, way.w));
+	mark.y = max(mark.y, smoothstep(1.35, 0.9, d) * side);
+	mark.z = max(mark.z, smoothstep(3.2, 0.9, d) * side);
+	// The lip glows longest. It starts white and is out in a few seconds.
+	float ring = exp(-pow((d - 0.75) * 2.0, 2.0));
+	mark.w = max(mark.w, side * (ring * heat * 1.9 + smoothstep(2.4, 0.3, d) * exp(-age * 5.0) * 1.3));
+	dent += normalize(flat_ + vec3(1e-5)) * smoothstep(0.1, 0.7, d) * smoothstep(1.7, 0.8, d) * side;
+}
+
 // Grime laid on from three sides, by where the surface sits on the body itself.
 vec3 three(vec3 p, vec3 w, float s, float tall) {
 	vec3 k = vec3(s, s * tall, s);
@@ -76,11 +127,29 @@ void fragment() {
 	float det = dot(dx, r1);
 	vec3 slope = sign(det) * (dFdx(here) * r1 + dFdy(here) * r2);
 	NORMAL = normalize(abs(det) * NORMAL - slope * dents * soft);
+	// Shot marks: a dark hole with a bright torn lip, scorched paint round it, and heat that fades.
+	vec4 mark = vec4(0.0);
+	vec3 dent = vec3(0.0);
+	shot(hit0, way0, fine, mark, dent);
+	shot(hit1, way1, fine, mark, dent);
+	shot(hit2, way2, fine, mark, dent);
+	shot(hit3, way3, fine, mark, dent);
+	shot(hit4, way4, fine, mark, dent);
+	color = mix(color, color * 0.22, mark.z * 0.75);
+	color = mix(color, vec3(0.5, 0.48, 0.45), mark.y);
+	color = mix(color, vec3(0.004), mark.x);
+	metal = mix(metal, 1.0, mark.y);
+	rough = mix(rough, 0.3, mark.y);
+	rusty *= 1.0 - mark.z;
+	dirt *= 1.0 - mark.y;
+	NORMAL = normalize(NORMAL + turned * dent * 0.9);
+	float h = mark.w * (1.0 - mark.x * 0.6);
+	vec3 hot = vec3(smoothstep(0.0, 0.5, h), smoothstep(0.25, 1.4, h) * 0.5, smoothstep(0.9, 1.9, h) * 0.35) * h * 5.0;
 	ALBEDO = slot == 6 ? vec3(0.0) : color;
 	METALLIC = metal * (1.0 - dirt * 0.5) * (1.0 - clamp(rusty, 0.0, 1.0) * 0.8);
 	ROUGHNESS = clamp(mix(mix(rough, 0.85, dirt * 0.6), 0.9, clamp(rusty, 0.0, 1.0)), 0.12, 1.0);
 	AO = open;
 	AO_LIGHT_AFFECT = 0.45;
-	EMISSION = (slot == 6 ? colors[6].rgb * 1.1 * power : vec3(0.0)) + hurt
+	EMISSION = (slot == 6 ? colors[6].rgb * 1.1 * power : vec3(0.0)) + hurt + hot
 		+ edge * open * (rim * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0) + ALBEDO * 0.7);
 }

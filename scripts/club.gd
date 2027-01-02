@@ -82,6 +82,9 @@ func _ready() -> void:
 	volt = preload("res://scripts/volt.gd").new()
 	get_parent().add_child.call_deferred(volt)
 
+# Whether the last blow that landed was a heavy one.
+var was_heavy := false
+
 func busy() -> bool:
 	return combo.move != ""
 
@@ -502,8 +505,8 @@ func lay(arm: Node3D, delta: float) -> PackedVector3Array:
 		if off > 0.4 * far and off < 3.1:
 			trail = dir.slerp(trail, 0.4 * far / off)
 		var at: Vector3 = arm.stiff(i)
-		if off > 0.001 and off < 3.1:
-			at = hand + Quaternion(dir, trail) * (at - hand)
+		if off > 0.001 and off < 3.0:
+			at = hand + Quaternion(dir.normalized(), trail.normalized()) * (at - hand)
 		# It lies on whatever it comes down on.
 		at.y = maxf(at.y, game.level.top_at(Vector2(at.x, at.z)) + T.CABLE)
 		p[i] = at
@@ -603,6 +606,7 @@ func _club(e: Node, way: Vector2, at: Vector3) -> void:
 	var fight: Node = game.fight
 	var ender: bool = m.has("ender")
 	var heavy: bool = ender or ev.kind in ["slam", "launch", "ram", "spin"] or charge > 0.5 or float(ev.dmg) >= 40.0
+	was_heavy = heavy
 	if T.v.volt_power > 0.0:
 		volt.burst(at, Vector3(way.x, 0.2, way.y), 1.5 if heavy else 1.0)
 		var skin: Array = []

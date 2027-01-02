@@ -30,6 +30,8 @@ func _ready() -> void:
 	sounds["splinter"] = _make(0.32, 1.0, 15.0, 0.45, 360.0, 110.0, 0.7, 20.0, 2.0)
 	sounds["glass_tick"] = _make(0.12, 0.4, 60.0, 0.95, 3900.0, 3300.0, 0.5, 40.0, 1.0)
 	sounds["glass"] = _shatter()
+	sounds["zap"] = _make(0.38, 0.85, 9.0, 0.85, 1900.0, 110.0, 0.5, 9.0, 1.9)
+	sounds["thump"] = _make(0.24, 0.5, 24.0, 0.18, 210.0, 52.0, 1.0, 15.0, 2.0)
 	sounds["ping"] = _make(0.4, 0.12, 60.0, 0.9, 2900.0, 1250.0, 0.4, 9.0, 1.0)
 	# Gunshots are layered: a sharp crack, a body, a low thump and a tail off the walls.
 	for i in 3:

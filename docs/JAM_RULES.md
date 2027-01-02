@@ -31,10 +31,10 @@ Tick a box only when it has been checked, not when it is planned.
 
 ## 1. Eligibility (Daniel, do first)
 
-- [x] Discord account created before Dec 1, 2026, 12:00 AM Central (`/verify` passed, Jan 1, 2027)
+- [ ] Discord account created before Dec 1, 2026, 12:00 AM Central (`/verify` in the jam server checks it)
 - [ ] 18 or older, and of legal age where you live
 - [ ] Local law allows entering and receiving prizes
-- [x] Joined the jam Discord through the official site
+- [ ] Joined the jam Discord through the official site
 - [ ] Twitch linked
 - [ ] itch.io account ready to link (not needed for Spawn)
 - [ ] Any teammates meet the same rules, with the prize split agreed in writing
@@ -111,6 +111,7 @@ Any edit or new build needs another scan and review, so submit early. Leave the 
 ## AI tool log
 
 | Tool | Used for | First used |
+|---|---|---|
 | Claude | Rules research, planning, project setup, code, code-made sound effects and 3D models, the music tool, and music written or edited in it at Daniel's request | Jan 1, 2027 |
 
 ## Asset and code log
@@ -126,9 +127,9 @@ Log everything we didn't make ourselves, in the same commit that adds it: art, a
 | Item | Type | Author | Source link | License | Used in | Changes made | Added | Credit text needed |
 |---|---|---|---|---|---|---|---|---|
 | Godot Engine 4.8 | Engine | Godot Engine contributors | https://godotengine.org | MIT | Whole game | None | Jan 1, 2027 | Yes, include the Godot license text with the game |
-| Universal Animation Library (Standard, free) | 3D mannequin and 46 animations | Quaternius | https://quaternius.com/packs/universalanimationlibrary.html (downloaded from https://opengameart.org/content/universal-animation-library) | CC0 1.0 | assets/animations/universal_animation_library, not used in the game yet | None, only the Godot GLB and license file kept | Jan 1, 2027 | No |
 | Blender 5.3 (Python module) | Modelling tool | Blender Foundation | https://pypi.org/project/bpy/ | GPL (the tool only; what it makes is ours) | tools/rope_arm and tools/enemies, to build the rope arm and enemy robot models | None, not shipped with the game | Jan 1, 2027 | No |
-| VSCO 2 Community Edition (selected notes) | Orchestra, piano, organ and drum recordings | Versilian Studios; organ by Simon Dalzell (Ivy Audio) | https://github.com/sgossner/VSCO-2-CE | CC0 1.0 | tools/composer/samples (the music tool; in the game only through music exported from it) | Trimmed, level-matched, looped, converted to mp3 | Jan 1, 2027 | No (credit encouraged) |
-| VexFlow 4.2.5 | Sheet music library | Mohit Muthanna Cheppudira and contributors | https://www.vexflow.com | MIT (license beside the file) | tools/composer/vendor, music tool only | None | Jan 1, 2027 | No, not shipped with the game |
 | Universal Animation Library (Standard, free) | 3D mannequin and 46 animations | Quaternius | https://quaternius.com/packs/universalanimationlibrary.html (downloaded from https://opengameart.org/content/universal-animation-library) | CC0 1.0 | assets/animations/universal_animation_library, not used in the game now (it was the player's body until the robot model), kept for later | None, only the Godot GLB and license file kept | Jan 1, 2027 | No |
 | Modular SciFi MegaKit (Standard, free) | 3D walls, floors, props and their textures | Quaternius | https://quaternius.com (downloaded from https://opengameart.org/content/modular-sci-fi-megakit) | CC0 1.0 | assets/environment/modular_scifi_megakit, the room | Only the pieces we use kept, moved into one folder; darkened and aged by our own shader in the game | Jan 1, 2027 | No |
+| MakeHuman base body, shape targets, game rig weights and face masks (from the MPFB2 repository) | 3D human mesh and data | MakeHuman community | https://github.com/makehumancommunity/mpfb2 | CC0 1.0 (asset data; the add-on's code is not used) | assets/humans/*.glb, the human enemies | Reshaped, re-posed to the animation skeleton, painted; clothes, wounds and guns built on it by our scripts | Jan 1, 2027 | No |
+| Universal Animation Library (Standard), second copy | 46 animations | Quaternius | https://quaternius.com/packs/universalanimationlibrary.html | CC0 1.0 | assets/humans/anims.glb | Retargeted to the enemies when loaded | Jan 1, 2027 | No |
+| VSCO 2 Community Edition (string and drum notes) | Orchestra recordings | Versilian Studios | https://github.com/sgossner/VSCO-2-CE | CC0 1.0 | Inside assets/music/bad_signal_*.ogg, our own track, made with our music tool | Sequenced, mixed and glitched by us | Jan 2, 2027 | No (credit encouraged) |

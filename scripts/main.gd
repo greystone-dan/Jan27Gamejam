@@ -2,6 +2,10 @@ extends Node
 # Runs the sandbox: world, camera, bullets, spawning, optional waves and input.
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
+const Music := preload("res://scripts/music.gd")
+const Gore := preload("res://scripts/gore.gd")
+const Repair := preload("res://scripts/repair.gd")
+const Tips := preload("res://scripts/tips.gd")
 const Level := preload("res://scripts/level.gd")
 const Player := preload("res://scripts/player.gd")
 const Enemy := preload("res://scripts/enemy.gd")
@@ -22,6 +26,8 @@ const Hook := preload("res://scripts/hook.gd")
 const HOME := Vector2(-2, -11.4)
 const Surface := preload("res://scripts/surface.gd")
 const Vhs := preload("res://scripts/vhs.gd")
+const Coil := preload("res://scripts/coil.gd")
+const Nades := preload("res://scripts/nades.gd")
 
 var world: Node3D
 var level: Node3D
@@ -55,6 +61,12 @@ var pressed := {}
 var bot: Callable
 var env: Environment
 var vhs: CanvasLayer
+var surround: WorldEnvironment
+# The simulated air, the coil's shield and his grenades. air stays null where the graphics card cannot run it.
+var air: Node3D
+var coil: Node3D
+var nades: Node3D
+var plasmas: Array = []
 
 # Sandbox switches, set from the panel or the keyboard.
 var still := false
@@ -105,7 +117,12 @@ var cable_spent := false
 # After a throw you go on facing that way until the mouse moves again.
 var aim_kept := Vector2.ZERO
 var aim_moved := 0.0
+var room_clock := 0.0
 var hook: Node3D
+var repairs: Node3D
+var _gore: Node3D
+# What he has been told and has used, kept from room to room.
+var tips := Tips.new()
 var club: Node3D
 var slow_time := 0.0
 # A press that began on the panel never fires the gun.
@@ -113,23 +130,33 @@ var held_by_panel := false
 const SLOW_SPEED := 0.25
 # Number keys 3 to 9 and then 0, in order.
 const SPAWNS := [["gunner", "Gunner"], ["scrapper", "Scrapper"], ["drone", "Drone"], ["loader", "Loader"], ["dummy", "Dummy"], ["mover", "Mover"], ["barrel", "Barrel"], ["assembler", "Assembler"]]
+# People, where this build has them.
+const PEOPLE := [["raider", "Raider"], ["trooper", "Trooper"], ["brute", "Brute"]]
 
 var tracer_mesh: BoxMesh
 var tracer_mat: StandardMaterial3D
 var bolt_mat: StandardMaterial3D
 
 func _ready() -> void:
+	tips.game = self
 	T.restore()
 	sfx = Sfx.new()
 	add_child(sfx)
+	var tune := Music.new()
+	tune.game = self
+	add_child(tune)
 	tracer_mesh = BoxMesh.new()
 	tracer_mesh.size = Vector3(0.014, 0.014, 1.0)
 	tracer_mat = B.unshaded(Color(4.5, 3.2, 1.7), true)
 	bolt_mat = B.unshaded(Color(5.0, 0.7, 0.35), true)
+	tracer_mat.render_priority = 26
+	bolt_mat.render_priority = 26
 	var saved := ConfigFile.new()
 	graphics = 2 if OS.has_feature("web") else 0
 	if saved.load("user://graphics.cfg") == OK:
 		graphics = saved.get_value("graphics", "level", graphics)
+		# One step better than last time, in case something else was slowing the computer down.
+		eased = clampi(int(saved.get_value("graphics", "eased", 0)) - 1, 0, EASE.size())
 	simple = graphics > 0
 	Surface.simplify(simple, graphics == 2)
 	B.lamps_off = graphics == 2
@@ -140,6 +167,9 @@ func _ready() -> void:
 	vhs = Vhs.new()
 	add_child(vhs)
 	_start()
+	# "Explosion lab.bat" starts the game straight in the lab.
+	if "lab" in OS.get_cmdline_user_args():
+		start_lab.call_deferred()
 
 func _environment() -> void:
 	var e := Environment.new()
@@ -177,6 +207,7 @@ func _environment() -> void:
 		e.volumetric_fog_ambient_inject = 0.25
 	var w := WorldEnvironment.new()
 	w.environment = e
+	surround = w
 	e.adjustment_enabled = true
 	e.adjustment_contrast = 1.08
 	e.adjustment_saturation = 0.95
@@ -221,13 +252,17 @@ func apply_graphics() -> void:
 	env.fog_enabled = full and not desktop
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if full else Environment.REFLECTION_SOURCE_DISABLED
 	get_viewport().msaa_3d = ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d") if full else Viewport.MSAA_DISABLED
+	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	_wind()
 	for f in level.fogs:
 		f.visible = full
 	for l in world.find_children("*", "Light3D", true, false):
+		if l.has_meta("fire"):
+			continue
 		if not l.has_meta("shadow"):
 			l.set_meta("shadow", l.shadow_enabled)
 		l.shadow_enabled = full and l.get_meta("shadow")
-		if l != player.torch and not fx.is_ancestor_of(l):
+		if l != player.torch and not fx.is_ancestor_of(l) and not (is_instance_valid(air) and air.is_ancestor_of(l)):
 			if not l.has_meta("lit"):
 				l.set_meta("lit", l.visible)
 			l.visible = l.get_meta("lit") and not plain
@@ -235,6 +270,8 @@ func apply_graphics() -> void:
 	fill_light.light_energy = 0.035 if full else (1.5 if plain else 0.45)
 	fill_light.light_color = Color(0.9, 0.9, 0.95) if plain else Color(0.55, 0.65, 0.9)
 	apply_look()
+	if not plain:
+		_ease()
 
 # Settings that are not read every frame. Called when a slider moves.
 func apply_look() -> void:
@@ -271,6 +308,7 @@ func _start() -> void:
 	bullets.clear()
 	bolts.clear()
 	grenades.clear()
+	plasmas.clear()
 	grenade_wait = 6.0
 	queue.clear()
 	wave = 0
@@ -308,6 +346,15 @@ func _start() -> void:
 	club = Club.new()
 	club.game = self
 	world.add_child(club)
+	coil = Coil.new()
+	coil.game = self
+	world.add_child(coil)
+	repairs = Repair.new()
+	repairs.game = self
+	world.add_child(repairs)
+	nades = Nades.new()
+	nades.game = self
+	world.add_child(nades)
 	cord = Cord.new()
 	cord.game = self
 	cord.socket = level.room.BASE
@@ -317,11 +364,13 @@ func _start() -> void:
 	cord.reset(HOME)
 	look = HOME
 	pulled_back = 0
+	room_clock = 0.0
 	camera = Camera3D.new()
 	camera.fov = 38.0
 	world.add_child(camera)
 	camera.position = _cam_offset()
 	camera.current = true
+	_wind()
 	hud = Hud.new()
 	hud.game = self
 	add_child(hud)
@@ -336,6 +385,112 @@ func _start() -> void:
 	_spawn("dummy", Vector2(2.0, -3.2))
 	_spawn("dummy", Vector2(7.5, -3.0))
 	_spawn("mover", Vector2(1.5, -8.0))
+
+# Whether this machine can simulate smoke. The browser version of the engine lacks what wind.gd is built
+# on and cannot even read the script, so nothing may preload it.
+static func can_simulate() -> bool:
+	return RenderingServer.has_method("get_rendering_device") and RenderingServer.get_current_rendering_method() == "forward_plus" \
+		and RenderingServer.call("get_rendering_device") != null
+
+# Turns the simulated air on or off to suit the graphics level.
+func _wind() -> void:
+	var wanted: bool = graphics == 0 and can_simulate()
+	if is_instance_valid(air) and not air.is_queued_for_deletion() and air.get_parent() == world:
+		if not wanted:
+			air.queue_free()
+			air = null
+			fx.air = null
+		return
+	air = null
+	if wanted:
+		air = load("res://scripts/wind.gd").new()
+		air.quality = int(T.v.air_quality)
+		world.add_child(air)
+		air.setup(camera, surround)
+		air.movers = _stirring
+	fx.air = air
+
+# What shoves the air about: everyone on their feet, and how fast they are going.
+func _stirring() -> Array:
+	air.still = []
+	for i in level.walls.size():
+		var w: Rect2 = level.walls[i]
+		if w.position.x < 500.0:
+			var high := 1.15 if level.low[i] else 3.4
+			air.still.append([Vector3(w.get_center().x, high * 0.5, w.get_center().y), Vector3(w.size.x * 0.5, high * 0.5, w.size.y * 0.5), 0.0])
+	for side in [-1.0, 1.0]:
+		air.still.append([Vector3(side * (Level.HALF.x + 0.5), 2.0, 0), Vector3(0.5, 2.0, Level.HALF.y + 1.0), 0.0])
+		air.still.append([Vector3(0, 2.0, side * (Level.HALF.y + 0.5)), Vector3(Level.HALF.x + 1.0, 2.0, 0.5), 0.0])
+	var out := []
+	for who in [player] + enemies:
+		var at := Vector3(who.pos2.x, 0.0, who.pos2.y)
+		var was: Vector3 = who.get_meta("stood", at)
+		var now: float = air.clock
+		var gap: float = maxf(0.008, now - float(who.get_meta("stood_at", now - 1.0)))
+		who.set_meta("stood", at)
+		who.set_meta("stood_at", now)
+		out.append([at, 0.34, 1.6, ((at - was) / gap).limit_length(14.0)])
+	return out
+
+# ---------------- explosion lab ----------------
+
+var lab_repeat := false
+var lab_robots := true
+var lab_kind := "blast"
+var lab_wait := 0.0
+
+# An empty, harmless arena with the sliders open and a blast going off again and again.
+func start_lab() -> void:
+	if can_simulate() and graphics != 0:
+		graphics = 0
+		simple = false
+		apply_graphics()
+	start_at("arena")
+	clear_all()
+	set_waves(false)
+	still = true
+	god = true
+	endless_ammo = true
+	lab_repeat = true
+	lab_wait = 0.8
+	panel_open = true
+	hud.panel.visible = true
+	hud.open_page("Explosions")
+	_cursor()
+	hud.say("EXPLOSION LAB", 2.0)
+
+# Up the screen from him and a little to the right, clear of the panel, wherever he walks.
+func _lab_spot() -> Vector2:
+	var at: Vector2 = player.pos2 + Vector2(3.4, -0.6).rotated(-_turn())
+	return at.clamp(-Level.HALF + Vector2(2, 2), Level.HALF - Vector2(2, 2))
+
+func lab_blast(kind: String) -> void:
+	if mode != "play":
+		return
+	lab_kind = kind
+	lab_wait = 3.2
+	var at := _lab_spot()
+	if lab_robots or kind == "robot":
+		var near := enemies.filter(func(e: Node) -> bool: return not e.dead and e.pos2.distance_to(at) < 3.5)
+		for i in range(near.size(), 1 if kind == "robot" else 3):
+			var e := _spawn(["gunner", "scrapper", "gunner"][i], at + Vector2.from_angle(i * TAU / 3.0 + 0.6) * (0.3 if kind == "robot" else 1.7))
+			e.born = 0.0
+	match kind:
+		"blast":
+			_blast(Vector3(at.x, 0.4, at.y), float(T.v.nade_size), float(T.v.nade_hurt), 0.0)
+		"plasma":
+			plasma_blast(Vector3(at.x, 0.4, at.y), float(T.v.plasma_size))
+		"robot":
+			for e in enemies.duplicate():
+				if not e.dead and e.pos2.distance_to(at) < 2.0:
+					_kill(e, Vector2.from_angle(randf() * TAU))
+
+func _lab(delta: float) -> void:
+	if lab_repeat:
+		lab_wait -= delta
+		if lab_wait <= 0.0:
+			lab_blast(lab_kind)
+			level.mend()
 
 func connect_link() -> void:
 	mode = "play"
@@ -365,16 +520,19 @@ func clear_room() -> void:
 	cleared[room_name] = true
 	if won:
 		spool += float(T.v.cord_prize)
+	var how := "%d:%02d     %d KILLS     %s" % [int(room_clock) / 60, int(room_clock) % 60, kills,
+		"NEVER PULLED BACK" if pulled_back == 0 else "PULLED BACK %d TIME%s" % [pulled_back, "" if pulled_back == 1 else "S"]]
+	var name: String = Puzzle.data(room_name).name.to_upper()
 	next_room()
-	if won and T.v.cord_prize > 0.0:
-		hud.say("ROOM CLEARED   +%d M OF CABLE" % int(T.v.cord_prize), 3.0)
+	if room_name != "arena":
+		hud.say("%s CLEARED\n%s%s" % [name, how, "\n+%d M OF CABLE" % int(T.v.cord_prize) if won and T.v.cord_prize > 0.0 else ""], 4.5)
 
 func next_room() -> void:
 	var was := room_name
 	var i: int = Puzzle.ORDER.find(room_name) + 1
 	if was == Puzzle.Levels.ORDER[-1]:
 		go_to_room("arena")
-		hud.say("THAT IS THE DEMO. THANKS FOR PLAYING", 7.0)
+		hud.say("THAT IS THE DEMO\nTHANKS FOR PLAYING", 7.0)
 		return
 	go_to_room(Puzzle.ORDER[i % Puzzle.ORDER.size()])
 	if i == Puzzle.ORDER.size():
@@ -426,6 +584,14 @@ func arc_from(from: Node, hurt: float) -> void:
 		if next.damage(hurt, way, 3.0):
 			_kill(next, way)
 
+# Made when the first person turns up.
+func gore() -> Node3D:
+	if not is_instance_valid(_gore) or _gore.get_parent() != world:
+		_gore = Gore.new()
+		_gore.game = self
+		world.add_child(_gore)
+	return _gore
+
 # ---------------- sandbox ----------------
 
 func rebuild() -> void:
@@ -474,11 +640,10 @@ func toggle(what: String) -> void:
 		set(what, not get(what))
 	if what == "simple":
 		graphics = (graphics + 1) % 3
+		eased = 0
 		simple = graphics > 0
 		apply_graphics()
-		var saved := ConfigFile.new()
-		saved.set_value("graphics", "level", graphics)
-		saved.save("user://graphics.cfg")
+		_save_graphics()
 		hud.say(["FULL GRAPHICS", "SIMPLE GRAPHICS", "BARE GRAPHICS"][graphics], 1.2)
 	if what == "cord_on":
 		cord.reset(player.pos2)
@@ -561,6 +726,31 @@ func spawn_at(type: String, at: Vector2) -> void:
 
 # ---------------- input ----------------
 
+func next_tape() -> void:
+	vhs.next()
+	apply_look()
+
+func set_paused(on: bool) -> void:
+	mode = "paused" if on else "play"
+	# Keys pressed in the menu do nothing in the room.
+	pressed.clear()
+	hud.menu.open(on)
+	_cursor()
+
+func restart_level() -> void:
+	var waves := waves_on
+	go_to_room(room_name)
+	if waves:
+		set_waves(true)
+
+func to_title() -> void:
+	set_waves(false)
+	panel_open = false
+	room_name = "arena"
+	_start()
+	mode = "title"
+	_cursor()
+
 # The two buttons at the top of a touch screen.
 func use_line() -> void:
 	if puzzle.near_socket.size() and cord_on and hook.state != "held":
@@ -588,12 +778,12 @@ func touch_button(what: String) -> void:
 		panel_open = not panel_open
 		hud.panel.visible = panel_open
 		if mode == "paused":
-			mode = "play"
+			set_paused(false)
 		touch.release()
 	elif what == "camera":
 		set_view()
 	elif what == "pause" and mode != "dead":
-		mode = "paused" if mode == "play" else "play"
+		set_paused(mode == "play")
 		touch.release()
 
 # The game holds still while you set the camera with its sliders.
@@ -601,6 +791,7 @@ func set_view() -> void:
 	if mode == "view":
 		mode = "play"
 	elif mode == "play" or mode == "paused":
+		hud.menu.open(false)
 		mode = "view"
 		panel_open = false
 		hud.panel.visible = false
@@ -625,8 +816,11 @@ func _input(event: InputEvent) -> void:
 	if key == KEY_Y:
 		next_feel()
 	if key == KEY_P:
-		vhs.next()
-		apply_look()
+		next_tape()
+	if hud.menu.page.visible:
+		if key == KEY_ESCAPE or pad in [JOY_BUTTON_B, JOY_BUTTON_START]:
+			hud.menu.close_page()
+		return
 	if mode == "title":
 		if click and event.device == InputEvent.DEVICE_ID_EMULATION:
 			touch.active = true
@@ -636,6 +830,8 @@ func _input(event: InputEvent) -> void:
 			start_at(Puzzle.Levels.ORDER[key - KEY_1])
 		elif pad == JOY_BUTTON_B or key == KEY_0:
 			start_at("arena")
+		elif key == KEY_5 and can_simulate():
+			start_lab()
 		return
 	if key == KEY_O or mode == "view" and (key in [KEY_ESCAPE, KEY_TAB, KEY_T] or pad in [JOY_BUTTON_B, JOY_BUTTON_START, JOY_BUTTON_BACK]):
 		set_view()
@@ -661,9 +857,9 @@ func _input(event: InputEvent) -> void:
 			hurry = true
 		return
 	if key == KEY_ESCAPE or pad == JOY_BUTTON_START:
-		mode = "paused" if mode == "play" else "play"
-	elif mode == "paused" and click:
-		mode = "play"
+		set_paused(mode == "play")
+	if mode == "paused":
+		return
 	if mode == "play":
 		if key >= KEY_3 and key <= KEY_9:
 			spawn_at_cursor(SPAWNS[key - KEY_3][0])
@@ -681,8 +877,6 @@ func _input(event: InputEvent) -> void:
 			next_room()
 		elif key == KEY_H:
 			toggle("still")
-		elif key == KEY_V:
-			pressed["whip"] = true
 		elif key == KEY_E:
 			use_line()
 		elif key == KEY_J:
@@ -692,7 +886,7 @@ func _input(event: InputEvent) -> void:
 		elif key == KEY_G:
 			cord.power()
 	var rolled: bool = click and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]
-	if mode == "play" and key == KEY_X:
+	if mode == "play" and (key == KEY_X or pad == JOY_BUTTON_LEFT_STICK):
 		fight.toggle()
 	if mode == "play" and rolled and Fight.foe(fight.target):
 		# Locked on, the wheel goes round the targets.
@@ -707,7 +901,7 @@ func _input(event: InputEvent) -> void:
 		pressed["whip"] = true
 	if mode == "play" and key == KEY_Q:
 		pressed["drop"] = true
-	if pad == JOY_BUTTON_RIGHT_SHOULDER:
+	if pad == JOY_BUTTON_RIGHT_SHOULDER and Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) <= 0.35:
 		pressed["whip"] = true
 	if key == KEY_R or pad == JOY_BUTTON_X:
 		pressed["reload"] = true
@@ -771,10 +965,9 @@ func _read_input() -> Dictionary:
 	if leaning and move.x != 0.0 and not using_pad:
 		lean = signf(move.x)
 		move.x = 0.0
-	if Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_LEFT):
-		lean -= 1.0
-	if Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT):
-		lean += 1.0
+	# On a gamepad, the club button blocks while you aim.
+	var pad_club := Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER)
+	var pad_block := pad_club and Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.35
 	if touch.active:
 		move = touch.move
 		pad_aim = _assist(touch.aim.rotated(-_turn()))
@@ -854,7 +1047,7 @@ func _read_input() -> Dictionary:
 			if aim_moved > 20.0:
 				aim_kept = Vector2.ZERO
 	pulling_back = throwing
-	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "jump": pressed.has("jump"), "low": pressed.has("low"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "drag": _melee_drag(), "block": Input.is_physical_key_pressed(KEY_F) or touch.held("block"), "whip_held": Input.is_physical_key_pressed(KEY_V) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not held_by_panel and not touch.active or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER) or touch.held("whip"), "reel": Input.is_physical_key_pressed(KEY_Q) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or touch.held("brace"), "throw": throwing, "pull": pull, "far": far, "drop": pressed.has("drop"), "flick": flick}
+	return {"nade": Input.is_physical_key_pressed(KEY_V) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT), "lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "jump": pressed.has("jump"), "low": pressed.has("low"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "drag": _melee_drag(), "block": Input.is_physical_key_pressed(KEY_F) or pad_block or touch.held("block"), "whip_held": Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not held_by_panel and not touch.active or pad_club and not pad_block or touch.held("whip"), "reel": Input.is_physical_key_pressed(KEY_Q) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_LEFT) or touch.held("brace"), "throw": throwing, "pull": pull, "far": far, "drop": pressed.has("drop"), "flick": flick}
 
 # A gentle pull toward enemies close to where the right stick points.
 func _assist(dir: Vector2) -> Vector2:
@@ -904,7 +1097,7 @@ func _fly(b: Dictionary, delta: float, skip: Array, find: Callable) -> Dictionar
 		if not body.is_empty() and (wall.is_empty() or body.t <= wall.t):
 			b.p = from.lerp(to, body.t)
 			b.gone += from.distance_to(b.p)
-			return {"who": body.who, "at": b.p, "limb": body.get("limb", -1)}
+			return {"who": body.who, "at": b.p, "limb": body.get("limb", -1), "off": body.get("off", b.p), "wide": body.get("wide", 1.0)}
 		if wall.is_empty():
 			b.p = to
 			b.gone += left
@@ -969,7 +1162,12 @@ func _move_bullets(delta: float) -> void:
 	for i in range(bullets.size() - 1, -1, -1):
 		var b: Dictionary = bullets[i]
 		b.life -= delta
-		var hit := _fly(b, delta, b.skip + open, _enemy_between)
+		var was: Vector2 = b.p
+		var hit := _fly(b, delta, b.skip + open, _enemy_between.bind(b.get("spare")))
+		if b.p.distance_to(was) < 4.0:
+			fx.wake(Vector3(was.x, Player.GUN_Y, was.y), Vector3(b.p.x, Player.GUN_Y, b.p.y), 0.16 if b.pellet else 0.22)
+		if hit.has("who") and _glance(hit, b):
+			hit = {}
 		var end: Vector2 = b.p
 		var n: MeshInstance3D = b.n
 		var length := minf(b.gone, 0.5 if b.pellet else float(T.v.tracer_length))
@@ -993,23 +1191,24 @@ func _seen(b: Dictionary, gone: float) -> Vector3:
 	var at: Vector2 = b.p - b.d * (b.gone - gone)
 	return Vector3(at.x, Player.GUN_Y, at.y) + b.off * (1.0 - smoothstep(b.ahead, b.ahead + 7.0, gone))
 
-func _enemy_between(from: Vector2, to: Vector2) -> Dictionary:
+# skipped is someone the shot has just glanced off.
+func _enemy_between(from: Vector2, to: Vector2, skipped: Variant = null) -> Dictionary:
 	var best := {}
 	for e in enemies:
-		if e.born > 0.2:
+		if e.born > 0.2 or is_same(e, skipped):
 			continue
 		var close := Geometry2D.get_closest_point_to_segment(e.pos2, from, to)
 		if close.distance_to(e.pos2) < e.radius + 0.12:
 			var t := from.distance_to(close) / maxf(from.distance_to(to), 0.001)
 			if best.is_empty() or t < best.t:
-				best = {"t": t, "who": e}
+				best = {"t": t, "who": e, "off": e.pos2, "wide": e.radius + 0.12}
 		if e.rig:
 			for part in e.rig.targets(e.pos2):
 				var pair := Geometry2D.get_closest_points_between_segments(from, to, part[0], part[1])
 				if pair[0].distance_to(pair[1]) < part[2] + 0.06:
 					var t := from.distance_to(pair[0]) / maxf(from.distance_to(to), 0.001)
 					if best.is_empty() or t < best.t:
-						best = {"t": t, "who": e, "limb": part[3]}
+						best = {"t": t, "who": e, "limb": part[3], "off": pair[1], "wide": part[2] + 0.06}
 	return best
 
 func _player_between(from: Vector2, to: Vector2) -> Dictionary:
@@ -1018,15 +1217,57 @@ func _player_between(from: Vector2, to: Vector2) -> Dictionary:
 		return {"t": from.distance_to(close) / maxf(from.distance_to(to), 0.001), "who": player}
 	return {}
 
+# A shot that only catches the edge of a robot skips off its armour, leaves a groove and flies on.
+func _glance(hit: Dictionary, b: Dictionary) -> bool:
+	var e: Node = hit.who
+	if e.type in ["barrel", "dummy", "mover"] or e.who != "" or float(T.v.armor) <= 0.0:
+		return false
+	var off: Vector2 = b.p - hit.off
+	var edge := absf(off.cross(b.d)) / maxf(0.05, hit.wide)
+	if edge < 1.0 - 0.34 * float(T.v.armor):
+		return false
+	var n: Vector2 = (off - b.d * off.dot(b.d)).normalized()
+	if n == Vector2.ZERO:
+		return false
+	var at := Vector3(b.p.x, Player.GUN_Y, b.p.y) + Vector3(n.x, 0, n.y) * 0.02
+	var d: Vector2 = b.d
+	# The further out it caught, the less it turns.
+	b.d = (d + n * lerpf(1.0, 0.25, clampf((edge - 0.5) * 2.0, 0.0, 1.0)) * randf_range(0.7, 1.2)).normalized()
+	b.p += n * 0.12
+	b.off = Vector3.ZERO
+	b.gone = 0.0
+	b.ahead = 0.0
+	b["spare"] = e
+	b.n.rotation.y = atan2(-b.d.x, -b.d.y)
+	if e.rig:
+		at = e.rig.scar(at, Vector3(d.x, 0, d.y), 0.8, true, Vector3(-n.x, 0, -n.y))
+	fx.glance(at, Vector3(n.x, 0.0, n.y), Vector3(b.d.x, 0, b.d.y), not b.pellet)
+	sfx.play("ping", -6.0, 1.0, 0.25, 35)
+	hud.hit_mark = 0.05
+	if e.damage(b.dmg * 0.35, d, b.f * 0.4 * float(T.v.knockback)):
+		_kill(e, d)
+	b.dmg *= 0.6
+	return true
+
 func _hit_enemy(e: Node, b: Dictionary, limb: int, at: Vector3) -> void:
 	var dir: Vector2 = b.d
 	var d3 := Vector3(dir.x, 0, dir.y)
 	var died: bool = e.damage(b.dmg, dir, b.f * float(T.v.knockback))
-	fx.spray(at, -d3, Color(1.0, 0.85, 0.5), 7, 13.0, 0.7, 0.2)
+	if e.rig:
+		at = e.rig.scar(at, d3, 0.7 if b.get("pellet", false) else 1.0, false)
+	if e.who != "":
+		sfx.play("thump", -5.0, 1.5, 0.15, 45)
+		hud.hit_mark = 0.08
+		if died:
+			_kill(e, dir)
+		else:
+			_freeze(12)
+		return
+	# The club hits through here too, and it is no pellet.
+	fx.impact(at, -d3, not b.get("pellet", false))
 	if not e.practice() and e.type != "barrel":
 		fx.oil(at, d3, 4, 7.0, 0.6)
 	sfx.play("clank", -11.0, 1.0, 0.15, 45)
-	fx.flash(at - d3 * 0.2, Color(1.0, 0.8, 0.6, 0.7), 0.24, 0.05)
 	sfx.play("hit", -7.0, 1.0, 0.12, 30)
 	hud.hit_mark = 0.08
 	if e.rig and not died:
@@ -1061,25 +1302,27 @@ func _kill(e: Node, dir: Vector2) -> void:
 		_blast(at, 3.6, 90.0, 20.0)
 		return
 	kills += 1
+	repairs.drop(type, e.pos2)
 	hud.kill_mark = 0.16
+	if e.who != "":
+		sfx.play("thump", 1.0, 0.8, 0.1, 30)
+		sfx.play("crumble", -6.0, 1.7, 0.1, 40)
+		_freeze(70)
+		camera_kick(dir * 0.15, 0.2)
+		return
 	match type:
 		"drone", "gunner":
-			fx.smoke(at, 1.4, 1.6)
 			fx.gibs(at, d3, Color(0.35, 0.37, 0.42), 14)
-			fx.spray(at, Vector3.UP, Color(1.0, 0.7, 0.25), 26, 13.0, 1.4, 0.4)
-			fx.flash(at, Color(1.0, 0.6, 0.25), 2.6, 0.18)
-			fx.light(at, Color(1.0, 0.55, 0.2), 4.0, 8.0, 0.25)
+			fx.pop(at, 1.25)
 			fx.mark(at, Color(0.02, 0.02, 0.02, 0.7), 1.8)
 			sfx.play("boom", -7.0, 1.7, 0.1, 40)
 			_freeze(45)
 			camera_kick(dir * 0.1, 0.18)
 		"scrapper":
 			at.y = 0.6
-			fx.smoke(at, 1.2, 1.4)
 			fx.gibs(at, d3, Color(0.25, 0.25, 0.26), 12)
 			fx.oil(at, d3, 20, 8.0, 1.0)
-			fx.spray(at, Vector3.UP, Color(1.0, 0.7, 0.25), 24, 12.0, 1.4, 0.4)
-			fx.light(at, Color(1.0, 0.55, 0.2), 4.0, 7.0, 0.2)
+			fx.pop(at, 1.0)
 			fx.mark(at, Color(0.01, 0.01, 0.012, 0.85), 2.0)
 			sfx.play("wrench", 0.0, 0.8, 0.1, 30)
 			sfx.play("boom", -10.0, 1.9, 0.1, 40)
@@ -1110,6 +1353,36 @@ func _blast(at: Vector3, radius: float, dmg: float, player_dmg: float) -> void:
 	if player_dmg > 0.0 and to_p.length() < radius:
 		hurt_player(player_dmg, to_p.normalized())
 
+# The coil's charge: robots are dragged in, then lightning jumps between them. It does not hurt him.
+func plasma_blast(at: Vector3, radius: float) -> void:
+	var centre := Vector2(at.x, at.z)
+	var near := enemies.filter(func(e: Node) -> bool: return not e.dead and e.pos2.distance_to(centre) < radius + e.radius)
+	for e in near:
+		e.push += (centre - e.pos2).limit_length(1.0) * 9.0 * float(T.v.plasma_pull) / e.mass
+	fx.plasma(at, radius * 0.72, coil.tint, near.map(func(e: Node) -> Vector3: return Vector3(e.pos2.x, 0.9, e.pos2.y)))
+	plasmas.append({"at": centre, "t": 0.14, "radius": radius})
+
+func _move_plasmas(delta: float) -> void:
+	for i in range(plasmas.size() - 1, -1, -1):
+		var c: Dictionary = plasmas[i]
+		c.t -= delta
+		if c.t > 0.0:
+			continue
+		plasmas.remove_at(i)
+		camera_kick(Vector2.ZERO, 0.5)
+		_freeze(60)
+		for e in enemies.duplicate():
+			if not e.dead and e.pos2.distance_to(c.at) < c.radius + e.radius:
+				var way: Vector2 = (e.pos2 - c.at).normalized()
+				fx.arc(Vector3(c.at.x, 0.6, c.at.y) + Vector3(way.x, 0, way.y) * 0.5, Vector3(e.pos2.x, 0.9, e.pos2.y), 0.14, 0.03, true)
+				if e.type == "barrel":
+					_kill(e, way)
+					continue
+				e.trip()
+				arc_from(e, float(T.v.plasma_hurt) * 0.3)
+				if not e.dead and e.damage(float(T.v.plasma_hurt), way, 9.0):
+					_kill(e, way)
+
 func enemy_shot(from: Vector2, dir: Vector2, skip: Array = []) -> void:
 	var n := B.node(world, tracer_mesh, bolt_mat, Vector3(from.x, Player.GUN_Y, from.y))
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1124,9 +1397,23 @@ func _move_bolts(delta: float) -> void:
 	for i in range(bolts.size() - 1, -1, -1):
 		var b: Dictionary = bolts[i]
 		b.life -= delta
+		var held: bool = coil.bend(b, delta)
+		b.n.rotation.y = atan2(-b.d.x, -b.d.y)
+		if b.has("free"):
+			# It belongs to him now.
+			bullet(b.p, b.d, 85.0 if b.snap else 50.0, 26.0 if b.snap else 9.0, 4.0, 0.8, false)
+			bullets[-1].n.material_override = coil._bolt
+			b.n.queue_free()
+			bolts.remove_at(i)
+			continue
+		if held:
+			b.n.position = Vector3(b.p.x, Player.GUN_Y, b.p.y)
+			continue
+		var was: Vector2 = b.p
 		var over: Array = [] if player.crouched else level.near_cover(player.pos2)
 		var hit := _fly(b, delta, b.skip + over, _player_between)
 		b.n.position = Vector3(b.p.x, Player.GUN_Y, b.p.y)
+		fx.wake(Vector3(was.x, Player.GUN_Y, was.y), b.n.position, 0.2)
 		if hit.has("who"):
 			hurt_player(b.dmg, b.d)
 			if club.parried == Engine.get_process_frames():
@@ -1169,6 +1456,19 @@ func _move_grenades(delta: float) -> void:
 		g.n.position = Vector3(p.x, 0.2 + maxf(0.0, sin(minf(1.0, k * 1.4) * PI)) * 3.2, p.y)
 		g.ring.scale = Vector3(1, 0.1, 1) * (1.0 + 0.04 * sin(g.t * 40.0))
 		g.ring.scale.y = 0.1
+		if coil.up() and k * 1.4 > 0.5 and g.n.position.y < 2.0:
+			var to: Vector2 = p - player.pos2
+			if to.length() < coil.reach() + 0.5 and coil.face.dot(to) > 0.0:
+				# The field slings it back the way it came.
+				var back: Vector2 = (g.from - player.pos2).limit_length(13.0) / 0.7
+				nades.launch(g.n.position, Vector3(back.x, 4.5, back.y), false, 0.85)
+				fx.spray(g.n.position, Vector3(to.x, 0.5, to.y).normalized(), coil.tint, 30, 9.0, 1.0, 0.4)
+				fx.arc(g.n.position, coil.global_position, 0.12, 0.03)
+				sfx.play("zap", 0.0, 1.0)
+				g.n.queue_free()
+				g.ring.queue_free()
+				grenades.remove_at(i)
+				continue
 		if g.t >= 1.0:
 			g.n.queue_free()
 			g.ring.queue_free()
@@ -1282,6 +1582,8 @@ func _camera(delta: float, real: float) -> void:
 		lead = look - player.pos2
 	if mode == "view":
 		lead = Vector2.ZERO
+	if lab_repeat:
+		lead = (_lab_spot() - player.pos2) * 0.75
 	# Aiming looks further down the barrel and closes in a little.
 	lead *= 1.0 + player.aim_blend * float(T.v.aim_look)
 	# However close the camera is, you stay well inside the picture.
@@ -1310,6 +1612,7 @@ func _camera(delta: float, real: float) -> void:
 
 func _spawn(type: String, at: Vector2) -> Node:
 	var e := Enemy.new()
+	e.game = self
 	world.add_child(e)
 	e.setup(type, at)
 	enemies.append(e)
@@ -1318,13 +1621,22 @@ func _spawn(type: String, at: Vector2) -> Node:
 func _next_wave() -> void:
 	wave += 1
 	queue.clear()
-	for i in 2 + wave:
+	# Every fourth wave is people, where this build has them.
+	if wave % 4 == 0 and Enemy.Person.here():
+		for i in 1 + wave / 4:
+			queue.append_array(["raider", "trooper"])
+		for i in wave / 4:
+			queue.append("brute")
+		queue.shuffle()
+		hud.say("WAVE %d\nPEOPLE" % wave)
+		return
+	for i in mini(wave, 7):
 		queue.append("gunner")
-	for i in wave:
+	for i in wave + 1:
 		queue.append("scrapper")
 	for i in wave - 1:
 		queue.append("drone")
-	for i in (wave - 1) / 2 + (1 if wave == 2 else 0):
+	for i in (wave - 1) / 2:
 		queue.append("loader")
 	queue.shuffle()
 	hud.say("WAVE %d" % wave)
@@ -1377,15 +1689,78 @@ func _separate() -> void:
 				a.pos2 -= fix * (1.0 - share)
 				b.pos2 += fix * share
 
-# If the picture runs slow for a few seconds, draw it a little smaller and scale it up.
+# What goes when the picture runs slow, cheapest to lose first. The smoke steps itself down before this.
+# One step at a time, each given a few seconds to help.
+const EASE := ["ssr", "scale", "msaa", "scale", "ssao", "scale", "shadows"]
+var eased := 0
+
 func _keep_smooth(real: float) -> void:
-	slow_time = slow_time + real if Engine.get_frames_per_second() < 48.0 else 0.0
+	slow_time = slow_time + real if Engine.get_frames_per_second() < 52.0 else maxf(0.0, slow_time - real * 2.0)
+	if slow_time < 4.0:
+		return
+	slow_time = 0.0
+	if graphics == 2:
+		get_viewport().scaling_3d_scale = maxf(0.35, get_viewport().scaling_3d_scale - 0.13)
+	elif eased < EASE.size():
+		eased += 1
+		_ease()
+		_save_graphics()
+
+# Puts the current steps in place. Called again after anything that sets the graphics up afresh.
+func _ease() -> void:
 	var view := get_viewport()
-	if slow_time > 4.0 and view.scaling_3d_scale > 0.6:
-		slow_time = 0.0
-		view.scaling_3d_scale -= 0.13
-		if RenderingServer.get_current_rendering_method() == "forward_plus":
-			view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+	var small := 1.0
+	for what in EASE.slice(0, eased):
+		match what:
+			"ssr":
+				env.ssr_enabled = false
+			"ssao":
+				env.ssao_enabled = false
+			"msaa":
+				view.msaa_3d = Viewport.MSAA_DISABLED
+				view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+			"scale":
+				small -= 0.13
+			"shadows":
+				# The lamp on his head keeps its shadows, the room's lights lose theirs.
+				for l in world.find_children("*", "Light3D", true, false):
+					if l != player.torch:
+						l.shadow_enabled = false
+	view.scaling_3d_scale = small
+	if small < 1.0 and RenderingServer.get_current_rendering_method() == "forward_plus":
+		view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+
+# A line every twenty seconds on how fast it ran, in builds/speed.log beside the project (never in git),
+# so the speed on a real graphics card can be read later. Only when run from the project folder.
+var _speed_for := 0.0
+var _speed_frames := 0
+var _speed_worst := 0.0
+
+func _log_speed(real: float) -> void:
+	_speed_for += real
+	_speed_frames += 1
+	_speed_worst = maxf(_speed_worst, real)
+	if _speed_for < 20.0:
+		return
+	var path := ProjectSettings.globalize_path("res://builds")
+	if OS.has_feature("editor") and not OS.has_feature("web"):
+		DirAccess.make_dir_recursive_absolute(path)
+		var file := path + "/speed.log"
+		var f := FileAccess.open(file, FileAccess.READ_WRITE if FileAccess.file_exists(file) else FileAccess.WRITE)
+		if f and f.get_length() < 200000:
+			f.seek_end()
+			f.store_line("%s  %s  %s  %.0f fps  longest frame %.0f ms  graphics %d  steps down %d  scale %.2f  enemies %d" % [
+				Time.get_datetime_string_from_system(), RenderingServer.get_video_adapter_name(), room_name,
+				_speed_frames / _speed_for, _speed_worst * 1000.0, graphics, eased, get_viewport().scaling_3d_scale, enemies.size()])
+	_speed_for = 0.0
+	_speed_frames = 0
+	_speed_worst = 0.0
+
+func _save_graphics() -> void:
+	var saved := ConfigFile.new()
+	saved.set_value("graphics", "level", graphics)
+	saved.set_value("graphics", "eased", eased)
+	saved.save("user://graphics.cfg")
 
 func _process(delta: float) -> void:
 	var real := minf(0.05, delta / maxf(Engine.time_scale, 0.001))
@@ -1399,6 +1774,7 @@ func _process(delta: float) -> void:
 			fight.step(delta)
 			fight.steer(input)
 			player.control(delta, input)
+			nades.control(input.get("nade", false), player.aim, input.get("far", 7.0), delta)
 			if waves_on:
 				_waves(delta)
 		elif cord.haul(delta, hurry):
@@ -1416,6 +1792,8 @@ func _process(delta: float) -> void:
 			puzzle.step(delta)
 			if world != here:
 				return
+			tips.step(delta)
+			room_clock += delta
 		cord.draw(delta, player.plug())
 		hook.draw()
 		club.draw()
@@ -1426,9 +1804,16 @@ func _process(delta: float) -> void:
 		_separate()
 		scraps = scraps.filter(func(s: Variant) -> bool: return is_instance_valid(s) and not s.is_queued_for_deletion())
 		_move_bullets(delta)
+		coil.step(delta)
 		_move_bolts(delta)
 		_move_grenades(delta)
+		nades.step(delta)
+		repairs.step(delta)
+		_move_plasmas(delta)
+		_lab(delta)
 		grenade_wait -= delta
+		Machine.tick(delta)
 	_camera(delta, real)
 	if not bot.is_valid() and mode == "play" and get_window().has_focus():
 		_keep_smooth(real)
+		_log_speed(delta / maxf(Engine.time_scale, 0.001))

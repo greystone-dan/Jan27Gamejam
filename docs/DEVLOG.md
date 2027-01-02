@@ -9,9 +9,25 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Enemies find their way round cover now. Before, gunners often stood pushing against a corner, for up to 50 seconds.
+- Levels 5 to 7 reviewed picture by picture: lamps on the switches, plug-in points on the way, clearer hints, Level 6 eased. The tape noise now stays off the hint line.
+- Dying no longer leaves you facing a shut door with the wrong hint: doors you have been through stay open, and the hint goes back a step when it has to. Tested with a death at every step of all seven levels.
+- Level 6, The crossing: a drawn-back bridge on a lever, and a ferry. Level 7, The long way round: a door that only opens for a long run of cable. The start screen now lists all seven in order.
+- Level 5, Night shift: a spring door on a crank, a fence with an eye to shoot, and a lift that wants weight on its button.
+- Waves start gentler, and every fourth wave is people (PC). Clearing a level shows your time, kills and times pulled back.
+- Music: Bad Signal, cut into a quiet loop and a heavy one that comes up in a fight. Music slider in the pause menu.
+- Human enemies are in the PC sandbox (Tab, Spawn): raider, trooper and brute. They use cover, shoot, charge, bleed, and come apart to the club, blasts and shots. Not in the browser build, to keep it small, and not in the levels yet.
+- Cleaner start screen, a full controls page (with gamepad), and a pause menu: resume, restart, graphics, tape look, volume, back to the start.
+- Moves are taught by a short hint the first time they would help. Wrecked robots drop repair cells when you are hurt.
+- Slow graphics cards: reflections, sharpness, edge smoothing and shadows now step down one at a time until the game runs smoothly.
+- Our own fire and smoke: one small simulated wind runs on the graphics card, and blasts, bullets and the shield all push it. No two explosions are alike, smoke flows round cover, and sparks ride the blast. All written from scratch. PC full graphics only; the browser keeps the simple effects.
+- New to fight with: grenades (V, hold for plasma), a plasma coil shield on block that sends well-timed shots back, ricochets off armor, and bullet holes that glow and cool.
+- Explosion lab on the start screen: a blast that repeats while you move the sliders, with six ready-made looks.
 - Melee is now a proper fight: X locks on (the wheel changes target), he steps in to strike whoever you picked, and only two robots attack at a time while the rest circle. Two strings, moving cuts, air hits, parry and dodge answers, stun with three finishers, bodies that bowl others over, a guard that can break, and an overload blast for when you are surrounded.
 - New robot hero, picked by Daniel: a faceted helmet with one huge eye, and big uneven armor plates (heavy left side, bare right side with one big shin guard). Same skeleton, so every move still works.
 - Lighter robot hero that looks the same: 68k triangles instead of 163k, and 21k in simple graphics. A whole frame of the arena drops from 289k to 167k triangles.
+- Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
+- Level 4: once the lift is up, the winch lets out more cable, so a cable wound round the cover in the fight can't strand you.
 
 ## Jan 1, 2027 (day 1 of 28)
 

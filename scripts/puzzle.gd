@@ -16,8 +16,9 @@ const B := preload("res://scripts/build.gd")
 const S := preload("res://scripts/surface.gd")
 const T := preload("res://scripts/tune.gd")
 const Levels := preload("res://scripts/levels.gd")
+const Works := preload("res://scripts/works.gd")
 # The sandbox, the levels, then the practice rooms.
-const ORDER := ["arena", "wake", "drop", "dark", "hold", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
+const ORDER := ["arena", "wake", "drop", "dark", "hold", "shift", "crossing", "round", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
 const LIVE := Color(0.25, 1.0, 0.75)
 const DEAD := Color(1.0, 0.16, 0.05)
 const WARM := Color(1.0, 0.6, 0.2)
@@ -90,6 +91,8 @@ var was_done := false
 # How far you are through a level's steps, and the robots this step sent.
 var stage := -1
 var brood: Array = []
+# Switches and what they work, in levels that have "items".
+var works: Node3D
 
 func build(name: String, of: Node3D, game_: Node) -> void:
 	which = name
@@ -104,6 +107,14 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 	for r: Rect2 in info.get("bulkheads", []):
 		_solid(r)
 		var c := r.get_center()
+		if r.size.y > r.size.x:
+			# One running the other way.
+			B.box(self, Vector3(r.size.x * 0.7, 2.2, r.size.y), S.worn("bulkhead", Color(0.24, 0.25, 0.26), 0.6, 0.5, {"rust": 0.6, "scale": 1.2}), Vector3(c.x, 1.1, c.y))
+			B.box(self, Vector3(r.size.x, 0.22, r.size.y), steel, Vector3(c.x, 2.25, c.y))
+			B.box(self, Vector3(r.size.x, 0.3, r.size.y), black, Vector3(c.x, 0.15, c.y))
+			for i in int(r.size.y / 2.5):
+				B.box(self, Vector3(r.size.x, 2.2, 0.2), steel, Vector3(c.x, 1.1, r.position.y + 1.2 + i * 2.5))
+			continue
 		B.box(self, Vector3(r.size.x, 2.2, r.size.y * 0.7), S.worn("bulkhead", Color(0.24, 0.25, 0.26), 0.6, 0.5, {"rust": 0.6, "scale": 1.2}), Vector3(c.x, 1.1, c.y))
 		B.box(self, Vector3(r.size.x, 0.22, r.size.y), steel, Vector3(c.x, 2.25, c.y))
 		B.box(self, Vector3(r.size.x, 0.3, r.size.y), black, Vector3(c.x, 0.15, c.y))
@@ -160,6 +171,10 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 		B.tube(n, 1.25, 1.35, 0.1, black, Vector3(0, 0.05, 0), Vector3.ZERO, 8)
 		B.tube(n, 1.05, 1.05, 0.12, steel, Vector3(0, 0.06, 0), Vector3.ZERO, 8)
 		pad = _lit({"n": n, "p": info.pad, "live": false, "k": 0.0}, n, Vector3(0, 0.1, 0), 0.34)
+	if info.has("items"):
+		works = Works.new()
+		add_child(works)
+		works.build(self)
 	_recolour()
 
 # Two stubs and a bar with horns, bolted to a plate.
@@ -307,6 +322,9 @@ func handle(q: Dictionary) -> Vector3:
 	return q.n.position + Vector3(q.out.x * q.k, 1.45, q.out.y * q.k)
 
 func wind(q: Dictionary, delta: float) -> void:
+	if q.kind in ["lever", "crank"]:
+		works.wind(q, delta)
+		return
 	if q.pull <= 0.0 and q.k < 0.05:
 		q.out = (game.player.pos2 - q.p).normalized() * 1.3
 	q.pull = 0.12
@@ -319,6 +337,9 @@ func wind(q: Dictionary, delta: float) -> void:
 			game.camera_kick(Vector2.ZERO, 0.3)
 
 func _run_pulley(q: Dictionary, delta: float) -> void:
+	if q.kind in ["lever", "crank"]:
+		works.run_winder(q, delta)
+		return
 	q.pull = maxf(0.0, q.pull - delta)
 	if q.kind == "bridge":
 		if q.k >= 1.0 and not q.live:
@@ -423,6 +444,8 @@ func _run_steps() -> void:
 		done = cleats[s.fast].fast
 	elif s.has("live"):
 		done = live() >= int(s.live)
+	elif s.has("on"):
+		done = works.on_colour.get(int(s.on), false)
 	if done:
 		game.sfx.play("spawn", -5.0, 1.5)
 		game.player.hp = minf(100.0, game.player.hp + 25.0)
@@ -430,6 +453,9 @@ func _run_steps() -> void:
 
 func _begin(n: int) -> void:
 	stage = n
+	# A door you have been through stays open, so dying later does not shut you out.
+	if works and n > 1 and steps()[n - 1].has("near") and steps()[n - 2].has("on"):
+		works.keep(int(steps()[n - 2].on))
 	brood = []
 	for foe in steps()[n].get("foes", []):
 		var at: Vector2 = foe[1]
@@ -447,11 +473,23 @@ func _begin(n: int) -> void:
 func left_alive() -> Array:
 	return brood.filter(func(e: Variant) -> bool: return is_instance_valid(e) and not e.dead)
 
+# The step to show. When the way has shut again before you got through, that is how to open it.
+func shown() -> Dictionary:
+	var s: Dictionary = steps()[stage]
+	if works and stage > 0 and s.has("near") and steps()[stage - 1].has("on") and works.shut(int(steps()[stage - 1].on)):
+		return steps()[stage - 1]
+	# Dying takes the cable off its cleat.
+	if stage > 0 and s.has("live") and steps()[stage - 1].has("fast") and not cleats[steps()[stage - 1].fast].fast:
+		return steps()[stage - 1]
+	return s
+
 # Where to go next, or INF.
 func goal_at() -> Vector2:
 	if steps().is_empty() or stage < 0:
 		return Vector2.INF
-	var s: Dictionary = steps()[stage]
+	var s := shown()
+	if s.has("at"):
+		return s.at
 	if s.has("near"):
 		return s.near
 	if s.has("plug"):
@@ -470,12 +508,23 @@ func goal_at() -> Vector2:
 	return Vector2.INF
 
 func cable() -> float:
-	return float(info.get("cable", 0.0))
+	var out := float(info.get("cable", 0.0))
+	# A step can let more out, so a cable wound round everything in a fight never strands you.
+	if out > 0.0 and info.has("steps") and stage >= 0 and stage < steps().size():
+		out += float(steps()[stage].get("more", 0.0))
+	if out > 0.0 and works:
+		out += works.extra
+	return out
 
 func live() -> int:
+	# In a level of switches, the floor wiring shows what is on instead of a count.
+	if info.has("items"):
+		return 0
 	return (posts + plates + pulleys + _counted()).filter(func(d: Dictionary) -> bool: return d.live).size()
 
 func total() -> int:
+	if info.has("items"):
+		return 0
 	return posts.size() + plates.size() + pulleys.size() + _counted().size()
 
 # Some cleats are only there to play with.
@@ -487,6 +536,8 @@ func step(delta: float) -> void:
 	var before := live()
 	towing = maxf(0.0, towing - delta)
 	_run_steps()
+	if works:
+		works.step(delta)
 	for d in posts:
 		d.live = game.cord_on and game.cord.corners.any(func(c: Vector2) -> bool: return c.distance_to(d.p) < 0.75)
 	for d in plates:
@@ -586,6 +637,8 @@ func tow(delta: float) -> bool:
 
 # Pulled straight along by the thrown line.
 func drag(b: Dictionary, by: Vector2) -> void:
+	if b.held:
+		return
 	var moved := Vector2.ZERO
 	for axis in [Vector2(by.x, 0), Vector2(0, by.y)]:
 		if _free(b, moved + axis):
