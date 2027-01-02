@@ -199,7 +199,8 @@ func _dress() -> void:
 		if C.KINDS.has(d[0]):
 			C.piece(d[0], self, Vector3(at.x, 0, at.y), d[2], d[4] if d.size() > 4 else {})
 		else:
-			S.piece(self, d[0], Vector3(at.x, 0, at.y), d[2])
+			# The vent's face is at its own zero: a little proud of the floor, or the two flicker.
+			S.piece(self, d[0], Vector3(at.x, 0.04 if d[0] == "Prop_Vent_Big" else 0.0, at.y), d[2])
 		var size: Vector2 = d[3] if d.size() > 3 else Vector2.ZERO
 		if size != Vector2.ZERO:
 			_solid(at, size)

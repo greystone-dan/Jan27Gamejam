@@ -311,7 +311,7 @@ func _adopt(s: Node3D) -> void:
 	if parts >= int(float(T.v.loose_parts) * (0.4 if game.graphics == 2 else 1.0)):
 		return
 	# A box round it, lying along its length.
-	var along := Basis(Quaternion(Vector3.UP, s.axis.normalized())) if absf(s.axis.y) < 0.999 else Basis.IDENTITY
+	var along := Basis(Quaternion(Vector3.UP, s.axis.normalized())) if absf(s.axis.y) < 0.999 and s.axis.length_squared() > 0.0001 else Basis.IDENTITY
 	var into := s.global_transform.affine_inverse()
 	var box := AABB()
 	var first := true
