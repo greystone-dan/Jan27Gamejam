@@ -4,7 +4,7 @@ One simulated cable (C++, `src/cable_sim.cpp`) that both holds the robot and is 
 
 - `main.gd`: the room, controls, winches and the throw. `cable_arm.gd`: poses the robot's rope arm and draws the cable it is given. `sound.gd`: what it sounds like. `moves.gd`: the club, the rope gun and its tips. `mouse.gd`: turns the two buttons and the wheel into orders. `ui.gd`: pointer, aim line, picker and prompts.
 - `scripts/`, `shaders/` and `assets/` are copies from the demo (commit c98e134). Change them there, not here.
-- The robot without armour (`assets/robot/bare.glb`) the belt hooks and chest ring (`assets/arm/clips.glb`) are copies from `cliplab/`.
+- The robot in armour, without the gun (`assets/robot/plated.glb`, built by `tools/clips/plates.py`), the belt hooks and chest ring (`assets/arm/clips.glb`) are copies from `cliplab/`.
 - Each cable's links are solved together (a tridiagonal system), so a pull reaches the far end at once and it does not stretch.
 - Rebuild the library after changing the C++: `GODOT_CPP=/path/to/godot-cpp cablelab/build.sh` (needs scons, mingw-w64, Emscripten 4.0.11). The results in `bin/` are committed. Built with godot-cpp 23828eff, `api_version=4.8`.
 - The browser export needs `extensions_support=true` and the `web_dlink_nothreads` templates. No special server headers.

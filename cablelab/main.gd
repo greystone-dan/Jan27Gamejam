@@ -1184,6 +1184,7 @@ func _after(delta: float, walk: Vector2) -> void:
 	arm.base_out = sim.get_length(main_c)
 	arm.base_tension = lerpf(arm.base_tension, smoothstep(30.0, 600.0, sim.tension_at(main_c, false)), 1.0 - exp(-delta * 8.0))
 	arm.loop_len = loop_len
+	arm.in_pack = (float(tune.pack) - _clipped_out() - loop_len) / float(tune.pack)
 	arm.clipped = clips.size()
 	arm.grab = _grab
 	arm.opening = move_toward(arm.opening, 1.0 if state == "clip" else 0.0, delta * 8.0)

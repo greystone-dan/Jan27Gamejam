@@ -155,6 +155,13 @@ func rest_hand() -> Transform3D:
 func clamp_at() -> Vector3:
 	return skel.global_transform * (_D * CLAMP) if _ready_ else robot.winch().origin
 
+# What the back reel shows wound on it. The reel as built takes three full layers and no more: past that the
+# cable would run off its side. So the pack is drawn to fit, however many metres are in it.
+const FULL_REEL := 13.9
+var in_pack := 1.0               # how much of the pack is still on the reel, 0 to 1
+func store() -> float:
+	return FULL_REEL * clampf(in_pack, 0.0, 1.0)
+
 func _act(dt: float) -> void:
 	back = 26.0
 	out = clampf(loop_len, CARRY, back - 0.5)
