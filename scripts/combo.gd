@@ -153,7 +153,7 @@ static var MOVES := {
 		[0.57, "out", {"hip": Vector3(0.0, 0.36, 1.03), "lean": 0.74, "nod": -0.4, "hand": Vector3(0.04, -0.5, 0.52), "gunarm": Vector2(-0.8, 0.35)}],
 		[0.78, "io", {"hip": Vector3(0.0, 0.43, 1.02), "lean": 0.6, "nod": -0.2, "hand": Vector3(0.08, -0.46, 0.54), "gunarm": Vector2(-0.7, 0.4), "gun": Vector2(-0.2, -1.0)}]]},
 
-	"heavy": {"name": "Wrecking blow (hold)", "kind": "slam", "dmg": 60.0, "shove": 13.0, "hit": [0.4, 0.56], "slam": 0.53, "hold": 0.34, "cancel": 0.78, "end": 1.2,
+	"heavy": {"name": "Wrecking blow", "kind": "slam", "dmg": 60.0, "shove": 13.0, "hit": [0.4, 0.56], "slam": 0.53, "hold": 0.34, "cancel": 0.78, "end": 1.2,
 		"next": {"l": "l1", "h": "heavy"}, "keys": [
 		[0.34, "io", {"hip": Vector3(0.12, 0.52, -0.16), "hip_turn": 0.85, "chest_turn": 1.15, "lean": 0.1, "roll": -0.1, "footR": Vector3(0.34, 0.0, -0.36), "footL": Vector3(0.24, 0.0, 0.34),
 			"hand": Vector3(0.36, 0.06, -0.36), "elbow": Vector3(1.0, -0.3, -0.2), "club": Vector2(2.85, 0.3), "gunarm": Vector2(-1.6, -0.05), "gun": Vector2(0.25, 0.0)}],
@@ -170,7 +170,7 @@ static var MOVES := {
 		[0.26, "in", {"hip": Vector3(0.0, 0.54, 0.72), "lean": 0.62, "footL": Vector3(0.24, 0.0, 1.04), "footR": Vector3(0.28, 0.12, 0.42), "adv": 0.72}],
 		[0.42, "out", {"hip": Vector3(0.0, 0.52, 1.26), "lean": 0.52, "footR": Vector3(0.3, 0.0, 0.92), "footL": Vector3(0.24, 0.0, 1.5), "adv": 1.24}]]},
 
-	"whirl": {"name": "Whirlwind (hold)", "kind": "spin", "dmg": 28.0, "shove": 9.0, "hit": [0.17, 0.6], "loop": [0.14, 0.52], "cancel": 0.68, "end": 1.1,
+	"whirl": {"name": "Whirlwind", "kind": "spin", "dmg": 28.0, "shove": 9.0, "hit": [0.17, 0.6], "loop": [0.14, 0.52], "cancel": 0.68, "end": 1.1,
 		"next": {"l": "l1", "h": "heavy"}, "keys": [
 		[0.14, "out", {"hip": Vector3(0.04, 0.52, 0.0), "hip_turn": 0.6, "chest_turn": 0.9, "lean": 0.18, "roll": 0.0, "footR": Vector3(0.32, 0.0, -0.1), "footL": Vector3(0.26, 0.0, 0.26),
 			"hand": Vector3(0.62, -0.18, -0.12), "elbow": Vector3(0.3, -1.0, -0.3), "club": Vector2(2.1, 0.08), "gunarm": Vector2(-1.4, -0.3), "gun": Vector2(0.9, 0.0)}],

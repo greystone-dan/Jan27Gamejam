@@ -308,7 +308,7 @@ func pick_finisher(e: Node3D) -> String:
 # The killing blow.
 func final_blow(way: Vector2) -> void:
 	var e := victim
-	slow = 0.45
+	slow = 0.2
 	game._freeze(200)
 	game.camera_kick(way * 0.6, 0.6)
 	charge(0.15)
@@ -345,7 +345,7 @@ func final_blow(way: Vector2) -> void:
 # Everything he has saved up, into the floor.
 func discharge(at: Vector2) -> void:
 	overload = 0.0
-	slow = 0.3
+	slow = 0.14
 	game._freeze(180)
 	game.camera_kick(Vector2.ZERO, 1.0)
 	var spot := Vector3(at.x, 0.3, at.y)
@@ -438,8 +438,8 @@ func paint(draw: Control, font: Font) -> void:
 				var d := Vector2.from_angle(_spin * 5.0 + i * TAU / 3.0)
 				draw.draw_circle(top + Vector2(d.x * 30.0, d.y * 10.0 - 12.0), 5.0, Color(0.7, 0.9, 1.0))
 			if near:
-				draw.draw_string_outline(font, Vector2(top.x - 120, top.y - 34), "CLICK TO FINISH", HORIZONTAL_ALIGNMENT_CENTER, 240, 24, 8, Color(0, 0, 0, 0.8))
-				draw.draw_string(font, Vector2(top.x - 120, top.y - 34), "CLICK TO FINISH", HORIZONTAL_ALIGNMENT_CENTER, 240, 24, Color.WHITE)
+				draw.draw_string_outline(font, Vector2(top.x - 160, top.y - 36), "CLICK TO FINISH", HORIZONTAL_ALIGNMENT_CENTER, 320, 30, 8, Color(0, 0, 0, 0.8))
+				draw.draw_string(font, Vector2(top.x - 160, top.y - 36), "CLICK TO FINISH", HORIZONTAL_ALIGNMENT_CENTER, 320, 30, Color.WHITE)
 	if foe(target):
 		var wide: float = target.radius + 0.35
 		for i in 4:

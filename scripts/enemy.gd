@@ -283,7 +283,7 @@ func _practice(delta: float, game: Node) -> void:
 			strafe = -strafe
 		else:
 			home = ahead
-	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
+	push = push.lerp(Vector2.ZERO, minf(1.0, delta * (4.5 if hurled > 0.0 else 9.0)))
 	knocked = knocked.lerp(Vector2.ZERO, minf(1.0, delta * 5.0)) + push * delta
 	pos2 = game.level.resolve(home + knocked, radius)
 	position.y = height
@@ -299,7 +299,7 @@ func _reel(delta: float, game: Node) -> void:
 	state = "move"
 	vel = Vector2.ZERO
 	stagger = maxf(stagger, 0.3)
-	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
+	push = push.lerp(Vector2.ZERO, minf(1.0, delta * (4.5 if hurled > 0.0 else 9.0)))
 	pos2 = game.level.resolve(pos2 + push * delta, radius)
 	var sway := Vector2(sin(time * 5.0), cos(time * 3.7)) * 0.16
 	rotation.x = -flinch.y + sway.y
@@ -533,7 +533,7 @@ func _lie(delta: float, game: Node) -> void:
 	if rig:
 		rig.downed = k if down > 0.0 else 0.0
 	vel = vel.lerp(Vector2.ZERO, minf(1.0, delta * (3.0 if gone < 0.26 else 10.0)))
-	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
+	push = push.lerp(Vector2.ZERO, minf(1.0, delta * (4.5 if hurled > 0.0 else 9.0)))
 	var was := pos2
 	pos2 = game.level.resolve(pos2 + (vel + push) * delta, radius)
 	if game.level.gap_at(pos2):
@@ -665,13 +665,6 @@ func think(delta: float, game: Node) -> void:
 	var tip := (-flinch).rotated(rotation.y)
 	rotation.x = -tip.y
 	rotation.z = tip.x
-	if game.still:
-		# Frozen from the sandbox panel: still gets shoved about, does nothing.
-		push = push.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
-		pos2 = game.level.resolve(pos2 + push * delta, radius)
-		position.y = height
-		return
-
 	wary -= delta
 	shocked -= delta
 	if alt > 0.0 or rise > 0.0:
@@ -682,6 +675,12 @@ func think(delta: float, game: Node) -> void:
 		return
 	if stun > 0.0:
 		_reel(delta, game)
+		return
+	if game.still:
+		# Frozen from the sandbox panel: still gets shoved about, does nothing.
+		push = push.lerp(Vector2.ZERO, minf(1.0, delta * (4.5 if hurled > 0.0 else 9.0)))
+		pos2 = game.level.resolve(pos2 + push * delta, radius)
+		position.y = height
 		return
 	var to: Vector2 = game.player.pos2 - pos2
 	var dist := to.length()
@@ -798,7 +797,7 @@ func think(delta: float, game: Node) -> void:
 	if state == "aim" or state == "coil" or state == "build":
 		vel = vel.lerp(Vector2.ZERO, minf(1.0, delta * 10.0))
 
-	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
+	push = push.lerp(Vector2.ZERO, minf(1.0, delta * (4.5 if hurled > 0.0 else 9.0)))
 	if type == "assembler":
 		pos2 = home
 		return

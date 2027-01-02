@@ -1257,6 +1257,7 @@ func _cam_offset() -> Vector3:
 
 var fight: Node
 var _fight_view := 0.0
+var _lock_lead := Vector2.ZERO
 func _camera(delta: float, real: float) -> void:
 	kick_vel += (-kick * 220.0 - kick_vel * 22.0) * real
 	kick += kick_vel * real
@@ -1287,7 +1288,10 @@ func _camera(delta: float, real: float) -> void:
 	lead = (lead * float(T.v.cam_zoom)).limit_length(3.4 * float(T.v.cam_zoom))
 	# Locked on, you see both of you. A crowd backs the camera off, a finisher brings it in.
 	if Fight.foe(fight.target) and mode == "play" and not throwing:
-		lead = ((fight.target.pos2 - player.pos2) * 0.5).limit_length(3.8 * float(T.v.cam_zoom))
+		_lock_lead = _lock_lead.lerp(((fight.target.pos2 - player.pos2) * 0.45).limit_length(3.6 * float(T.v.cam_zoom)), minf(1.0, real * 4.0))
+		lead = _lock_lead
+	else:
+		_lock_lead = lead
 	_fight_view = lerpf(_fight_view, (-6.5 if fight.finishing() else 0.0) + (3.5 if fight.crowded() and not fight.finishing() else 0.0) * float(T.v.crowd_view), minf(1.0, real * 4.0))
 	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom) + _fight_view
 	camera.h_offset = lerpf(camera.h_offset, -3.4 * float(T.v.cam_zoom) if hud.panel.visible else 0.0, minf(1.0, real * 8.0))

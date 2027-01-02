@@ -595,7 +595,7 @@ func _slam(at: Vector2, way: Vector2) -> void:
 	game.level.smash(at, 0.7, ["glass", "wood", "concrete", "pillar"], 90.0 * (1.0 + charge), (at - game.player.pos2).normalized())
 	for e in game.enemies.duplicate():
 		if not e.dead and not e in struck and not e.grabbed and e.pos2.distance_to(at) < e.radius + wide and not game.level._tall_between(at, e.pos2, -1):
-			_club(e, (e.pos2 - at).normalized() if e.pos2.distance_to(at) > 0.05 else way, Vector3(e.pos2.x, 0.8, e.pos2.y))
+			_club(e, ((e.pos2 - at).normalized() + (e.pos2 - game.player.pos2).normalized() * 1.3).normalized() if e.pos2.distance_to(at) > 0.05 else way, Vector3(e.pos2.x, 0.8, e.pos2.y))
 
 func _club(e: Node, way: Vector2, at: Vector3) -> void:
 	struck.append(e)
