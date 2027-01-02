@@ -57,16 +57,21 @@ func stir(a: Vector3, b: Vector3, v: Vector3, wide: float, cut: float) -> void:
 	var run := b - a
 	var len2 := maxf(run.length_squared(), 0.0001)
 	var side := Vector3(-v.z, 0.0, v.x) / fast
+	var mid := (a + b) * 0.5
+	var reach := wide + run.length() * 0.5 + 2.2
+	reach *= reach
 	for i in range(list.size() - 1, -1, -1):
 		var p := list[i]
 		var at: Vector3 = p.p
+		if at.distance_squared_to(mid) > reach:
+			continue
 		var off := at - (a + run * clampf((at - a).dot(run) / len2, 0.0, 1.0))
 		var big: float = p.wide
 		var near := 1.0 - off.length() / (wide + big * 0.8)
 		if near <= 0.0:
 			continue
 		var which := 1.0 if off.dot(side) > 0.0 else -1.0
-		p.v = (p.v as Vector3).lerp(v * 0.75 + side * which * fast * 0.22, minf(1.0, near * 0.55))
+		p.v = (p.v as Vector3).lerp((v * 0.75).limit_length(5.0) + side * which * minf(fast, 9.0) * 0.22, minf(1.0, near * 0.55))
 		# The side away from the sweep hangs back, so it rolls.
 		p.spin = clampf(p.spin + which * fast * near * 0.04, -1.8, 1.8)
 		p.curl = clampf(p.curl + which * fast * near * 0.016, -1.1, 1.1)

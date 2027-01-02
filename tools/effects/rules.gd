@@ -200,6 +200,28 @@ func _process(_d: float) -> bool:
 				_say(seen.dull > 0.2 and game.sfx.dull == 0.0, "a close blast dulls his hearing (%.2f) and it comes back" % seen.dull)
 				_next()
 		8:
+			# Smoke hangs where the swing passes and behind him, out of its reach.
+			if not seen.has("a"):
+				seen.a = true
+				game.fx.puffs.list.clear()
+				for i in 12:
+					var far := Vector3(1.3, 1.0, 0.0) if i < 6 else Vector3(-5.0, 1.0, 0.0)
+					game.fx.puffs.add(Vector3(p.pos2.x, 0.0, p.pos2.y) + far + Vector3(0, 0, i % 6 * 0.3 - 0.75), Vector3.ZERO, 1.0, 20.0, Color(0.5, 0.5, 0.5, 0.5), 1.0, 0.0, 1.0, 0.0)
+				seen.was = game.fx.puffs.list.map(func(q: Dictionary) -> Vector3: return q.p)
+				seen.cards = game.fx.puffs.list.duplicate()
+			if k > 0.2 and k < 0.24:
+				inp = {"whip": true}
+			if k > 1.5:
+				var near := 0.0
+				var away := 0.0
+				for i in 12:
+					var moved: float = (seen.cards[i].p as Vector3).distance_to(seen.was[i])
+					if i < 6: near = maxf(near, moved)
+					else: away = maxf(away, moved)
+				_say(near > 0.25, "a swing drags the smoke it passes through (%.2f m)" % near)
+				_say(away < near * 0.3, "and leaves smoke out of its reach alone (%.2f m)" % away)
+				_next()
+		9:
 			if k > 2.0:
 				print("RULES ", "PASS" if bad == 0 else "FAILED")
 				quit(1 if bad else 0)
