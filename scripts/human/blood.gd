@@ -77,7 +77,7 @@ void fragment() {
 	drop.radial_segments = 6
 	drop.rings = 3
 	var wet := StandardMaterial3D.new()
-	wet.albedo_color = Color(0.2, 0.004, 0.003)
+	wet.albedo_color = Color(0.12, 0.002, 0.002)
 	wet.roughness = 0.08 + (1.0 - shine) * 0.4
 	wet.emission_enabled = true
 	wet.emission = Color(0.14, 0.002, 0.0) * self_lit
@@ -213,11 +213,11 @@ func spray(at: Vector3, direction: Vector3, amount: float) -> void:
 	var speed := randf_range(2.0, 3.6)
 	for i in int(amount * 9.0):
 		var v := way * (speed + randf_range(-0.25, 0.25)) + Vector3(randfn(0, 0.12), randfn(0.35, 0.12), randfn(0, 0.12))
-		_drops.append([at + v * randf() * 0.05, v, randf_range(0.007, 0.015)])
+		_drops.append([at + v * randf() * 0.05, v, randf_range(0.005, 0.01)])
 	# and the scatter round it
 	for i in int(amount * 11.0):
 		var v := way * randf_range(0.4, 4.2) + Vector3(randfn(0, 0.9), randfn(0.5, 0.9), randfn(0, 0.9))
-		_drops.append([at, v, randf_range(0.003, 0.012) * (2.0 if randf() < 0.05 else 1.0)])
+		_drops.append([at, v, randf_range(0.0025, 0.009) * (2.0 if randf() < 0.05 else 1.0)])
 	while _drops.size() > DROPS:
 		_drops.pop_front()
 	if amount >= 0.9:
@@ -364,7 +364,7 @@ func _fly(delta: float) -> void:
 		var size: float = d[2]
 		var v: Vector3 = d[1]
 		var speed := v.length()
-		if size > 0.0105 and randf() < 0.7:
+		if size > 0.0085 and randf() < 0.7:
 			if speed > 2.2 and randf() < 0.75:
 				streak(hit[0], size * randf_range(4.0, 8.0), hit[1], v)
 			else:

@@ -239,6 +239,52 @@ func raw_end(a: Dictionary, loop: PackedVector3Array, c: Dictionary, outward: Ve
 			_gut(a, from, outward, 26 if outward.y < 0.0 else 12, radius, col, rng)
 
 
+## The inside of a hole: a bowl of torn meat sunk from its rim, ribs bared across it.
+func crater(loop: PackedVector3Array, middle: Vector3, radius: float, seed_value: int) -> Dictionary:
+	var a := {"v": PackedVector3Array(), "c": PackedColorArray(), "uv": PackedVector2Array(), "uv2": PackedVector2Array(), "i": PackedInt32Array()}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var count := 28
+	var rim := _even(loop, count)
+	var mid := Vector3.ZERO
+	for p in rim:
+		mid += p / count
+	var inward := Vector3(-middle.x * 0.3, 0, -signf(middle.z)).normalized()
+	var deep := mid + inward * radius * 0.75
+	var rings := [[1.0, 0.0, "4a0a06", SKIN], [0.9, 0.2, "b08030", FLESH], [0.8, 0.45, "4a0504", FLESH], [0.62, 0.75, "8a100a", FLESH],
+		[0.4, 0.9, "2a0202", FLESH], [0.2, 1.05, "6a0a08", FLESH], [0.01, 1.0, "120000", FLESH]]
+	for k in rings.size():
+		var ring: Array = rings[k]
+		var col := Color(ring[2]).srgb_to_linear()
+		for i in count:
+			var p := deep.lerp(mid, 1.0 - ring[1]) if k else rim[i]
+			p += (rim[i] - mid) * (ring[0] if k else 0.0)
+			if k:
+				p += inward * (vnoise(p * 55.0 + Vector3.ONE * seed_value) - 0.5) * 0.045
+			_add(a, p, col * (1.0 + (vnoise(p * 120.0) - 0.5) * 1.2), ring[3])
+		if k > 0:
+			for i in count:
+				var x: int = (k - 1) * count + i
+				var y: int = (k - 1) * count + (i + 1) % count
+				a.i.append_array([x, y, y + count, x, y + count, x + count])
+	# ribs snapped across the opening
+	for r in 3:
+		var y := (r - 1) * radius * 0.48 + rng.randf_range(-0.008, 0.008)
+		var from := mid + Vector3(-radius * 0.9, y - 0.012, 0) + inward * radius * 0.32
+		var to := mid + Vector3(radius * 0.9, y + 0.012, 0) + inward * radius * 0.32
+		var broken := rng.randf_range(0.25, 0.75)
+		for side in [[from, from.lerp(to, broken - 0.1)], [to, from.lerp(to, broken + 0.14)]]:
+			var bend: Vector3 = (side[0] as Vector3).lerp(side[1], 0.5) - inward * 0.022
+			_tube(a, PackedVector3Array([side[0], bend, side[1]]), PackedFloat32Array([0.011, 0.01, 0.006]),
+				Color("d8c9a0").srgb_to_linear(), BONE, 8)
+	for s in 18:
+		var i := rng.randi_range(0, count - 1)
+		var col := Color(["70100c", "4a0604", "9a2a20"][rng.randi_range(0, 2)]).srgb_to_linear()
+		_strand(a, mid.lerp(rim[i], rng.randf_range(0.6, 0.95)) + inward * 0.01, Vector3(0, -0.7, 0) - inward * 0.5,
+			rng.randf_range(0.03, 0.14), rng.randf_range(0.004, 0.011), col, rng)
+	return a
+
+
 static func _add(a: Dictionary, p: Vector3, col: Color, kind: float) -> void:
 	a.v.append(p)
 	a.c.append(col)
