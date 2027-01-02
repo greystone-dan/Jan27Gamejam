@@ -3,7 +3,7 @@ const T := preload("res://scripts/tune.gd")
 # Whatever moves through smoke takes some of it along: the swung cable cuts a channel and drags curls after it,
 # the thrown loop bores through, and robots, wreckage and loose things trail it behind them.
 # Costs nothing unless there is smoke about. main.gd calls step() once a frame.
-const MOST := 16          # shoves a frame, the cable's first
+const MOST := 16          # shoves a frame, the cable's first; half as many where smoke is only cards
 # Along the cable from his hand to the far end of the loop: the near part moves too little to matter.
 const ALONG := [0.3, 0.48, 0.64, 0.8, 0.96]
 
@@ -12,6 +12,7 @@ var _cable := PackedVector3Array()    # where those points were
 var _loop: Variant = null
 var _stood := {}                      # where each robot was
 var _count := 0
+var _most := MOST
 # Gusts let go behind a fast pass: each rolls on by itself for a moment, and that is what billows.
 var _gusts: Array[Dictionary] = []
 
@@ -25,6 +26,7 @@ func step(delta: float) -> void:
 		_gusts.clear()
 		return
 	_count = 0
+	_most = MOST if fx.air else MOST / 2
 	_swing(fx, delta, much)
 	_throw(fx, delta, much)
 	_bodies(fx, delta, much)
@@ -89,7 +91,7 @@ func _bodies(fx: Node3D, delta: float, much: float) -> void:
 		var at := who.global_position
 		at.y = 0.75 + (maxf(0.0, at.y - float(who.height)) if who != game.player else at.y)
 		stood[who] = at
-		if not _stood.has(who) or _count >= MOST:
+		if not _stood.has(who) or _count >= _most:
 			continue
 		var v: Vector3 = (at - _stood[who]) / delta
 		var fast := v.length()
@@ -105,7 +107,7 @@ func _bodies(fx: Node3D, delta: float, much: float) -> void:
 
 func _things(fx: Node3D, much: float) -> void:
 	for n: Node in game.get_tree().get_nodes_in_group("loose"):
-		if _count >= MOST:
+		if _count >= _most:
 			return
 		if n is RigidBody3D and not n.sleeping:
 			var v: Vector3 = n.linear_velocity
