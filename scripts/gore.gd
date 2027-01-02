@@ -18,7 +18,7 @@ func _ready() -> void:
 	blood.scale_bits = 1.7
 	blood.lift = 0.014
 	blood.shine = 0.25
-	blood.self_lit = 1.4
+	blood.self_lit = 2.3
 	add_child(blood)
 	for i in 3:
 		var lamp := OmniLight3D.new()
@@ -162,6 +162,16 @@ func _physics_process(delta: float) -> void:
 func spray(at: Vector3, direction: Vector3, amount: float) -> void:
 	blood.spray(at, direction, amount)
 
+# A blow that does not kill still draws blood: a spurt off the far side, drips under them, and from
+# something as heavy as the club, bits.
+func struck(at: Vector3, way: Vector3, amount: float) -> void:
+	var out := Vector3(way.x, 0, way.z).normalized()
+	blood.spray(at + out * 0.18, out + Vector3.UP * 0.45, clampf(amount / 9.0, 1.0, 4.0))
+	var floor_ := Vector3(at.x, 0.0, at.z) + out * randf_range(0.5, 1.1)
+	splat(floor_, clampf(amount / 60.0, 0.2, 0.55), 0.15)
+	if amount >= 14.0:
+		blood.chunks(at + out * 0.15, out + Vector3.UP * 0.5, clampi(int(amount / 8.0), 2, 6), 2.4)
+
 # A killing shot goes out the back: a fan of it thrown across the floor behind.
 func through(at: Vector3, way: Vector3) -> void:
 	way = Vector3(way.x, 0, way.z).normalized()
@@ -171,7 +181,7 @@ func through(at: Vector3, way: Vector3) -> void:
 	var from := Vector3(at.x, 0.0, at.z)
 	for i in 4:
 		var far := 0.5 + i * 0.5
-		splat(from + way * far + side * randfn(0, 0.12 + 0.06 * i), randf_range(0.75, 1.0) - i * 0.13, 0.12)
+		splat(from + way * far + side * randfn(0, 0.12 + 0.06 * i), randf_range(0.55, 0.75) - i * 0.08, 0.12)
 	for i in 14:
 		var far := randf_range(0.4, 3.0)
 		var p := from + way * far + side * randfn(0, 0.14 * far)
