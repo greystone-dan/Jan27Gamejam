@@ -21,13 +21,17 @@ const Guide := preload("res://scripts/guide.gd")
 const C := preload("res://scripts/concrete.gd")
 const Weld := preload("res://scripts/weld.gd")
 const Cover := preload("res://scripts/cover.gd")
-# The sandbox, the levels, then the practice rooms.
-const ORDER := ["arena", "wake", "drop", "dark", "hold", "shift", "crossing", "round", "factory", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
+const Lab := preload("res://scripts/lab.gd")
+# The sandbox (the test lab, lab.gd), the levels, then the practice rooms. "arena" is the old
+# sandbox: it stays behind the title screen and under the explosion lab.
+const ORDER := ["lab", "wake", "drop", "dark", "hold", "shift", "crossing", "round", "factory", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
 const LIVE := Color(0.25, 1.0, 0.75)
 const DEAD := Color(1.0, 0.16, 0.05)
 const WARM := Color(1.0, 0.6, 0.2)
 
 static func data(name: String) -> Dictionary:
+	if name == "lab":
+		return Lab.room()
 	return ROOMS[name] if ROOMS.has(name) else Levels.ROOMS[name]
 
 const ROOMS := {
@@ -674,6 +678,10 @@ func step(delta: float) -> void:
 
 # A lever, crank or cleat he is standing beside can be worked by hand, with one press.
 func _by_hand(p: Vector2) -> Dictionary:
+	if is_instance_valid(game.lab):
+		var console: Dictionary = game.lab.beside(p)
+		if console.size():
+			return console
 	for q in pulleys:
 		if q.kind in ["lever", "crank"] and q.p.distance_to(p) < 1.9 and not (q.kind == "crank" and q.live):
 			return {"p": q.p, "use": "winder", "o": q, "label": "PULL" if q.kind == "lever" else "WIND"}
@@ -732,7 +740,13 @@ func _push_blocks(delta: float) -> void:
 		return
 
 func plug() -> void:
-	if near_socket.is_empty() or not game.cord_on:
+	if near_socket.is_empty() or (not game.cord_on and near_socket.get("use", "") != "station"):
+		return
+	if near_socket.get("use", "") == "station":
+		# Put off a moment: one of them builds the whole room again.
+		near_socket.o.run.call_deferred()
+		game.sfx.play("click", -2.0, 1.1)
+		near_socket = {}
 		return
 	if near_socket.has("use"):
 		var o: Dictionary = near_socket.o

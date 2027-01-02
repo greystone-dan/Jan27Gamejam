@@ -144,7 +144,7 @@ func _physics_process(delta: float) -> void:
 			if not h.limp.on[h.limp.names.find(part)]:
 				continue
 			var at: Vector3 = h.limp.at(part)
-			var was: Variant = h.get_meta(part, null)
+			var was: Variant = h.get_meta(part) if h.has_meta(part) else null
 			h.set_meta(part, at)
 			if was == null:
 				continue

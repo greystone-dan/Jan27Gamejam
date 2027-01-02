@@ -272,7 +272,17 @@ func stop() -> void:
 	_throws.clear()
 	_until = -1.0
 	_bits_until = -1.0
+	_glow_until = -1.0
+	_lamps.clear()
+	_heard = PackedFloat32Array()
+	air.throws.clear()
+	air.sources.clear()
+	air.step_now = false
+	air.awake = false
 	air.wipe = true
+	air.sweep = true
+	_sheet.visible = false
+	_mmi.visible = false
 
 # What it costs, for the lab page: thousandths of a second on the graphics card.
 func report() -> String:

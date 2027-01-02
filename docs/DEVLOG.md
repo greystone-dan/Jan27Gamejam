@@ -6,10 +6,14 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 - Six new concrete pieces: breached wall, arch, ribbed pillar, slab stack, tank teeth and parapet.
 - Concrete pillars, free-standing walls, barriers and blocks now break: chunks come away, the break shows lumps and bent steel, and a walk-over stump is left. Dividing walls and the outer shell stay standing.
+- Changing levels crashed a real graphics card. The smoke simulation now lasts through every level, and graphics settings are put in place once per level instead of all the way up and down again.
+- The sandbox is now one big test lab: a puzzle yard with a door per mechanic, a gun range with marked distances, a fight pit with a console for every enemy, a scrap yard to wreck, and an asset yard that shows every concrete piece plus anything dropped into `lab/shelf/`. Walk to a console and press E; Tab jumps between zones.
+- Fixed a crash when a robot vanished while a throw was aimed at it, grenades stuck inside walls, and errors when a level restarts in mid-blow. Found by a test player that mashes random buttons.
 - Dividing walls in Levels 1 to 7 are now poured concrete instead of dark steel. Fewer black corners in Levels 1, 3, 4 and 7, calmer floor stains, and the browser's full graphics is no longer near black.
 - A soft pool of light goes with the player so he never sinks into the dark, the instruction box steps aside when he is under it, and gunners with no clear shot come looking for you.
 - Explosions, polish round: smoke has light and shape instead of being a black wall, clears in about 2.5 seconds, and thins out in front of the player. Glass bursts into shards that stay on the floor, wood throws splinters, concrete blows its dust outward, and the scattergun leaves smoke.
 - Speed: browser sparks, shards and splinters are flown by the graphics card, a small hitch every 0.4 s while smoke is about is gone, and a room full of smoke costs about 40% less to draw.
+- In a melee a lamp follows the fighters and lights only them, so people in dark clothes no longer vanish while the room stays dark (slider "Light on the one you fight"). Locking on picks real enemies before practice dummies.
 - Loose objects behave more like what they are made of: drums ring and roll, dragged metal screeches and throws sparks, concrete lands in dust, and crates flung into a wall break. They come to rest sooner and then cost nothing.
 - The Foreman wakes up when you get close, charges down a marked lane (a wall or a tight cable stops it), glows and sheds parts as it fails, and no longer blows up on a level restart. Badly hurt robots spit sparks.
 - Level 8 now ends on a boss, the Foreman: break its armor off with heavy blows, loop or trip it with the cable to bring it down, and hit the core. It calls two scrappers at half strength.

@@ -334,6 +334,15 @@ func _sandbox_page(parent: Node) -> Control:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 8)
 	parent.add_child(page)
+	_caption(page, "TEST LAB: GO TO")
+	var zones := _grid(page, 3)
+	for i in game.Lab.ZONES.size():
+		_button(zones, game.Lab.ZONES[i][0], func() -> void: game.lab_go(i))
+	_button(page, "Reset the lab (targets, puzzles, cover, loose things)", func() -> void:
+		if game.room_name == "lab":
+			game.lab_reset()
+		else:
+			game.lab_go(0))
 	_caption(page, "CLICK TO ADD NEARBY, OR PRESS ITS KEY TO PUT IT AT THE CROSSHAIR")
 	var spawns := _grid(page, 3)
 	for i in game.SPAWNS.size():
@@ -892,7 +901,7 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 	_paint_goal(font, z.goal_at())
 	if _hands_full > 0.0:
 		return
-	if z.near_socket.size() and game.cord_on:
+	if z.near_socket.size() and (game.cord_on or z.near_socket.get("use", "") == "station"):
 		_label(z.near_socket.p, 1.2, _key("E", "LB"), str(z.near_socket.get("label", "PLUG IN")), CYAN)
 	if z.pad.size() and z.pad.p.distance_to(game.player.pos2) < 5.0:
 		_label(z.pad.p, 1.0, "", ("CABLE ROOMS" if z.which == "arena" else "LIFT") if z.pad.live else "LIFT   NO POWER", CYAN if z.pad.live else AMBER)

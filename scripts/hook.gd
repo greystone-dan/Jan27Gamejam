@@ -37,7 +37,15 @@ var length := 0.0
 var pull := Vector2.ZERO
 var power := 0.0
 var spot := Vector2.ZERO
-var caught_by_spot := {}
+# What the ring is on. Cleared by itself once that thing has gone, as the robot may be deleted between the
+# aiming and the drawing, and asking a deleted robot anything stops the whole game.
+var caught_by_spot := {}:
+	get:
+		for k in ["e", "body"]:
+			if caught_by_spot.has(k) and not is_instance_valid(caught_by_spot[k]):
+				caught_by_spot = {}
+				break
+		return caught_by_spot
 # Things you have thrown: {"e", "v", "t"}
 var flung: Array = []
 const LIGHT := ["scrapper", "gunner", "drone", "dummy", "mover", "barrel"]

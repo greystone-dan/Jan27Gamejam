@@ -1,6 +1,7 @@
 extends Node
 # The referee of a melee: who he is locked on to, whose turn it is to attack, who is stunned,
 # how long the run of hits is, and how full the overload and the guard are. club.gd does the swinging.
+const B := preload("res://scripts/build.gd")
 const UI := preload("res://scripts/ui.gd")
 const T := preload("res://scripts/tune.gd")
 const SEE := 15.0
@@ -30,6 +31,8 @@ var _turns := {}   # who may attack, and for how long that holds
 var _rest := 0.0   # a breath between one attack and the next
 var _next_fin := 0
 var _spin := 0.0
+var _key: OmniLight3D
+var _key_folk: OmniLight3D
 
 static func ok(e: Variant) -> bool:
 	return is_instance_valid(e) and not e.dead and not e.is_queued_for_deletion()
@@ -39,6 +42,7 @@ static func foe(e: Variant) -> bool:
 
 func step(delta: float) -> void:
 	_shudder()
+	_show(delta)
 	if Time.get_ticks_msec() >= game.freeze_until:
 		_rock(delta)
 	_spin += delta
@@ -70,6 +74,50 @@ func step(delta: float) -> void:
 		if e.hurled > 0.0:
 			_bowl(e, delta)
 
+# A lamp on him and whoever he is fighting, from the camera's side, so that they never vanish into the
+# dark. It shines on fighters alone: the floor and walls keep their shadows.
+# People wear near black, so they have a stronger one of their own.
+const FIGHTERS := 1 << 18
+const FOLK := 1 << 17
+func _show(delta: float) -> void:
+	if not is_instance_valid(_key):
+		_key = B.lamp(game.world, Color(1.0, 0.9, 0.78), 0.0, 5.5, Vector3.ZERO)
+		_key.light_cull_mask = FIGHTERS
+		_key.omni_attenuation = 0.8
+		_key_folk = B.lamp(_key, Color(1.0, 0.9, 0.78), 0.0, 5.5, Vector3.ZERO)
+		_key_folk.light_cull_mask = FOLK
+		_key_folk.omni_attenuation = 0.8
+		for l: OmniLight3D in [_key, _key_folk]:
+			l.light_volumetric_fog_energy = 0.0
+	var who: Node3D = target if foe(target) else (_nearest(4.5) if game.club.combo.move != "" else null)
+	var want := 0.0
+	if who:
+		want = float(T.v.fight_light)
+		_tag(game.player)
+		for e in game.enemies:
+			if ok(e) and e.pos2.distance_to(game.player.pos2) < 7.0:
+				_tag(e)
+		var mid: Vector2 = game.player.pos2 + (who.pos2 - game.player.pos2).limit_length(4.0) * 0.5
+		var at := Vector3(mid.x, 1.0, mid.y)
+		at += (game.camera.global_position - at).normalized() * 2.8
+		_key.position = at if _key.light_energy < 0.05 else _key.position.lerp(at, 1.0 - exp(-delta * 9.0))
+	_key.light_energy = lerpf(_key.light_energy, want, 1.0 - exp(-delta * 6.0))
+	_key_folk.light_energy = _key.light_energy * 9.0
+	_key.visible = _key.light_energy > 0.02 and not B.lamps_off
+
+func _tag(who: Node3D) -> void:
+	if who.has_meta("fighter"):
+		return
+	who.set_meta("fighter", true)
+	_mark_as(who, FIGHTERS)
+	if who != game.player and who.who != "" and is_instance_valid(who.rig.h):
+		# A person's body lives beside the blood, not under them.
+		_mark_as(who.rig.h, FOLK)
+
+func _mark_as(top: Node, layer: int) -> void:
+	for m: GeometryInstance3D in top.find_children("*", "GeometryInstance3D", true, false):
+		m.layers |= layer
+
 func gone(e: Node3D) -> void:
 	if target == e:
 		target = null
@@ -93,7 +141,7 @@ func toggle() -> void:
 		var to: Vector2 = e.pos2 - game.player.pos2
 		if to.length() > SEE:
 			continue
-		var score := absf(game.player.aim.angle_to(to)) * 2.5 + to.length() * 0.5
+		var score := absf(game.player.aim.angle_to(to)) * 2.5 + to.length() * 0.5 + (100.0 if e.practice() else 0.0)
 		if score < best:
 			best = score
 			target = e
@@ -108,10 +156,11 @@ func cycle(way: int) -> void:
 	if not foe(target):
 		return
 	var here: float = (target.pos2 - game.player.pos2).angle()
+	var real := around(SEE) > 0
 	var best := INF
 	var found := target
 	for e in game.enemies:
-		if e == target or not foe(e) or e.pos2.distance_to(game.player.pos2) > SEE or not _seen(e):
+		if e == target or not foe(e) or e.pos2.distance_to(game.player.pos2) > SEE or not _seen(e) or (real and e.practice()):
 			continue
 		var far := wrapf(((e.pos2 - game.player.pos2).angle() - here) * way, 0.0, TAU)
 		if far < best:
@@ -124,11 +173,17 @@ func cycle(way: int) -> void:
 func _seen(e: Node3D) -> bool:
 	return game.level.ray(game.player.pos2, e.pos2) > 0.99 or e.pos2.distance_to(game.player.pos2) < 3.0
 
+# A practice dummy only if there is nobody real.
 func _nearest(within: float) -> Node3D:
 	var found: Node3D = null
+	var best := INF
 	for e in game.enemies:
-		if foe(e) and e.pos2.distance_to(game.player.pos2) < within and _seen(e):
-			within = e.pos2.distance_to(game.player.pos2)
+		if not foe(e):
+			continue
+		var far: float = e.pos2.distance_to(game.player.pos2)
+		var score := far + (100.0 if e.practice() else 0.0)
+		if far < within and score < best and _seen(e):
+			best = score
 			found = e
 	return found
 
