@@ -202,6 +202,20 @@ func struck(at: Vector3, way: Vector3, amount: float) -> void:
 	if amount >= 14.0:
 		blood.chunks(at + out * 0.15, out + Vector3.UP * 0.5, clampi(int(amount / 8.0), 2, 6), 2.4)
 
+# Blown apart: a ring of it thrown out over the floor from where they stood.
+func blown(at: Vector3) -> void:
+	var from := Vector3(at.x, 0.0, at.z)
+	blood.chunks(at, Vector3.UP, 14, 4.5)
+	splat(from, 1.1, 0.2)
+	for i in 22:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 22.0 + randf_range(-0.2, 0.2))
+		var p := from + way * randf_range(0.7, 2.4)
+		if not game.level.gap_at(Vector2(p.x, p.z)):
+			blood.streak(p, randf_range(0.08, 0.2), Vector3.UP, way * 6.0)
+			if i % 4 == 0:
+				splat(p + way * 0.25, randf_range(0.25, 0.5), 0.15)
+	_light(Vector3(at.x, 1.2, at.z))
+
 # A killing shot goes out the back: a fan of it thrown across the floor behind.
 func through(at: Vector3, way: Vector3) -> void:
 	way = Vector3(way.x, 0, way.z).normalized()
