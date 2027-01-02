@@ -25,7 +25,7 @@ func _ready() -> void:
 		var lamp := OmniLight3D.new()
 		lamp.light_color = Color(1.0, 0.78, 0.66)
 		lamp.light_energy = 0.0
-		lamp.omni_range = 3.2
+		lamp.omni_range = 3.8
 		lamp.light_volumetric_fog_energy = 0.0
 		lamp.visible = false
 		add_child(lamp)
@@ -99,11 +99,11 @@ func _pool_now(id: int) -> void:
 	if h and h.is_inside_tree():
 		var at: Vector3 = h.skeleton.global_transform * h._pose(h.bone("hips")).origin
 		if at.y < 1.0 and at.y > -0.5:
-			_light(Vector3(at.x, 1.2, at.z))
+			_light(Vector3(at.x, 2.3, at.z))
 			blood.pool(Vector3(at.x, 0.0, at.z), 1.25, 5.0)
 
 func lamp(at: Vector3) -> void:
-	_light(Vector3(at.x, 1.2, at.z))
+	_light(Vector3(at.x, 2.3, at.z))
 
 # It comes up softly, holds while there is something to see, and dies away.
 func _light(at: Vector3) -> void:
@@ -115,7 +115,7 @@ func _light(at: Vector3) -> void:
 	lamp.light_energy = 0.0
 	lamp.visible = true
 	var fade := lamp.create_tween()
-	fade.tween_property(lamp, "light_energy", 5.0, 0.4)
+	fade.tween_property(lamp, "light_energy", 1.8, 0.4)
 	fade.tween_interval(5.0)
 	fade.tween_property(lamp, "light_energy", 0.0, 4.0)
 	fade.tween_callback(lamp.hide)
@@ -214,7 +214,7 @@ func blown(at: Vector3) -> void:
 			blood.streak(p, randf_range(0.08, 0.2), Vector3.UP, way * 6.0)
 			if i % 4 == 0:
 				splat(p + way * 0.25, randf_range(0.25, 0.5), 0.15)
-	_light(Vector3(at.x, 1.2, at.z))
+	_light(Vector3(at.x, 2.3, at.z))
 
 # A killing shot goes out the back: a fan of it thrown across the floor behind.
 func through(at: Vector3, way: Vector3) -> void:
