@@ -676,7 +676,7 @@ func _paint_banner(left: float, room: float) -> void:
 		wide = maxf(wide, UI.wide_of(lines[i], 30))
 	wide = minf(wide + 120.0, room - 40.0)
 	var high := 104.0 + (lines.size() - 1) * 44.0 + (8.0 if lines.size() > 1 else 0.0)
-	var r := Rect2(left + (room - wide) / 2.0, draw.size.y * 0.25, wide, high)
+	var r := Rect2(left + (room - wide) / 2.0, draw.size.y * 0.22, wide, high)
 	draw.draw_rect(r, Color(UI.PANEL, 0.8 * a))
 	draw.draw_rect(Rect2(r.position, Vector2(wide, 3)), Color(AMBER, a))
 	draw.draw_rect(Rect2(r.position + Vector2(0, high - 3), Vector2(wide, 3)), Color(AMBER, a))
@@ -750,7 +750,7 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 		_paint_task(goal, count, left, room)
 	_paint_goal(font, z.goal_at())
 	if z.near_socket.size() and game.cord_on:
-		_label(font, z.near_socket.p, 1.2, "PLUG IN" if game.touch.active else "E   PLUG IN", CYAN)
+		_label(font, z.near_socket.p, 1.2, z.near_socket.get("label", "PLUG IN") if game.touch.active else "E   " + str(z.near_socket.get("label", "PLUG IN")), CYAN)
 	if z.pad.size() and z.pad.p.distance_to(game.player.pos2) < 5.0:
 		_label(font, z.pad.p, 1.0, ("CABLE ROOMS" if z.which == "arena" else "LIFT") if z.pad.live else "LIFT   NO POWER", CYAN if z.pad.live else AMBER)
 	for r in z.rings:

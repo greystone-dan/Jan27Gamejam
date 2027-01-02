@@ -4,6 +4,7 @@ extends Node3D
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
 const S := preload("res://scripts/surface.gd")
+const Weld := preload("res://scripts/weld.gd")
 
 # hp:     damage one section takes before it goes
 # length: how long a section is
@@ -33,6 +34,8 @@ var sections: Array = []
 # Indexes into the level's list of rectangles, one for each unbroken run.
 var pieces: Array[int] = []
 var fx: Node3D
+# While it is whole it is drawn as a few joined meshes, and its blocks are hidden.
+var whole: Array[MeshInstance3D] = []
 
 static func _shared(name: String, make: Callable) -> Variant:
 	if not shared.has(name):
@@ -72,6 +75,16 @@ func build() -> void:
 		# The rail is left behind when the panes go.
 		var rail: Material = _shared("rail", func() -> Material: return S.worn("rail", Color(0.12, 0.12, 0.12), 0.8, 0.4, {"scale": 1.5}))
 		B.box(self, Vector3(span() + 0.1, 0.1, 0.24), rail, Vector3(0, 0.05, 0))
+	whole = Weld.under(self, [], true)
+
+func _loosen() -> void:
+	for n in whole:
+		n.queue_free()
+	whole.clear()
+	for s in sections:
+		for p in s.parts:
+			if is_instance_valid(p):
+				p.visible = true
 
 # Broken stone and sawn wood have hard edges, unlike the rounded metal.
 static func _slab(dims: Vector3) -> BoxMesh:
@@ -211,6 +224,9 @@ func blast(centre: Vector2, radius: float, damage: float) -> bool:
 
 func _wear(s: Dictionary, damage: float, dir: Vector2) -> bool:
 	s.worn += damage / (float(data.hp) * maxf(float(T.v["tough_" + kind]), 0.01))
+	# The first block goes at a quarter worn.
+	if s.worn > 0.25 and whole.size():
+		_loosen()
 	var where: Vector3 = s.node.global_position
 	var d3 := Vector3(dir.x, 0, dir.y)
 	if s.worn >= 1.0:
