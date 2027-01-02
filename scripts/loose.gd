@@ -12,6 +12,12 @@ var _was := Vector3.ZERO
 var _quiet := 0.0
 var _squeezed := 0.0
 
+# Lying still it costs nothing: no script runs until something wakes it.
+func _ready() -> void:
+	sleeping_state_changed.connect(func() -> void:
+		props.stir()
+		set_physics_process(not sleeping or life < 900.0))
+
 # Thrown away from a point, a bit upwards. `speed` is for something of 10 kg.
 func shove(from: Vector3, speed: float) -> void:
 	var to := global_position - from
@@ -32,6 +38,8 @@ func knock(way: Vector3, speed: float, off := Vector3.INF) -> void:
 	if speed > 5.0:
 		hot = 1.2
 		struck = []
+		if not self in props._hot:
+			props._hot.append(self)
 
 func _physics_process(delta: float) -> void:
 	life -= delta
