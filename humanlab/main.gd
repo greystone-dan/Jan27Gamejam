@@ -358,7 +358,7 @@ func _aim() -> void:
 
 func _help() -> void:
 	var l := Label.new()
-	l.text = "DRAG across a body: slice it     Q: swing the electric club     F: steel arm, HARD     T: tear in half\nClick: shoot (third hit takes the part off)     G: burst the head\n1 2 3: look at one     0: all     A: animation     R: reset     Right-drag: turn     Wheel: zoom"
+	l.text = "DRAG across a body: slice it     Q: swing the electric club     F: steel arm, HARD     T: tear in half\nClick: shoot (third hit takes the part off)     G: burst the head     B: blow a hole\n1 2 3: look at one     0: all     A: animation     R: reset     Right-drag: turn     Wheel: zoom"
 	l.position = Vector2(16, 12)
 	l.add_theme_font_size_override("font_size", 15)
 	var layer := CanvasLayer.new()
@@ -404,6 +404,12 @@ func _unhandled_input(e: InputEvent) -> void:
 						swing_club(u[1], randf_range(-0.6, 0.6))
 					else:
 						smash(u[0], u[1], 2.0 if e.keycode == KEY_F else 3.0)
+			KEY_B:
+				var u := _under(get_viewport().get_mouse_position())
+				if u.is_empty():
+					u = _closest(get_viewport().get_mouse_position())
+				if u.size():
+					u[0].blow_out(u[1], randf_range(0.095, 0.125))
 			KEY_X:
 				for h in humans:
 					h.sever("waist", Vector3(randf_range(-1, 1), 1.0, -1.5))
@@ -537,6 +543,18 @@ func _stills(out: String) -> void:
 	_look(Vector3(0, 0.4, -0.3), 0.25, 0.7, 4.4)
 	await _wait(3)
 	await _save(out + "/sliced-after.png")
+	# holes blown through
+	_reset()
+	await _wait(8)
+	humans[0].blow_out(humans[0].global_position + Vector3(0.03, 1.22, 0.12), 0.11)
+	humans[1].blow_out(humans[1].global_position + Vector3(-0.02, 1.05, 0.12), 0.11)
+	humans[2].blow_out(humans[2].global_position + Vector3(0.02, 1.4, 0.14), 0.125)
+	_look(Vector3(0, 1.1, 0), 0.15, 0.08, 3.4)
+	await _wait(8)
+	await _save(out + "/holes.png")
+	_look(humans[0].position + Vector3(0, 1.2, 0), 0.35, 0.05, 1.4)
+	await _wait(60)
+	await _save(out + "/hole-close.png")
 	# the steel arm
 	_reset()
 	await _wait(5)
