@@ -117,6 +117,16 @@ jobs:
           ~/godot/godot --headless --path armlab --export-release Web "$PWD/builds/web/ropearm/index.html"
           test -s builds/web/ropearm/index.pck
 
+      # The human enemy lab (dismemberable humans), from main, at /humans/.
+      - name: Export the human enemy lab
+        continue-on-error: true
+        run: |
+          git checkout "$GITHUB_SHA" -- humanlab
+          mkdir -p builds/web/humans
+          ~/godot/godot --headless --path humanlab --import
+          ~/godot/godot --headless --path humanlab --export-release Web "$PWD/builds/web/humans/index.html"
+          test -s builds/web/humans/index.pck
+
       # The music tool, from main, at /composer/ (plain files, nothing to build).
       - name: Copy the music tool
         continue-on-error: true

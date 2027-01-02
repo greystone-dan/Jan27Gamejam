@@ -5,6 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 1, 2027 (day 1 of 28)
 
+- Made three human enemies (raider, gunner, brute), clothed and armed, that lose limbs, heads and halves, with blood that soaks in where they are hit. Test room in `humanlab/`, also at `/humans/` beside the browser build. Not in the game yet.
 - Wrote five dark background loop demos in the music tool (Basement Hum, Cable Drag, Rusted Music Box, Dead Network Choir, Something Follows). Daniel to pick by ear. Then five versions of Cable Drag with bass, drums and light glitches. Daniel picked Machine Walk; made five variations of it, then five heavier, glitchier takes on Corrupted, then baked much louder tape slips, stutters and distortion into those five. Daniel found that too much like effects laid on top, so redid them by glitching the parts themselves at their own volume. Daniel liked number 3 (Bad Signal); built it into a full song that escalates, with glitches on the beat.
 - Built a music tool for the soundtrack (`tools/composer`): step sequencer, piano roll, song timeline, mixer and effects, sheet music, recorded orchestra and drums, synths, and loop and stem export. It is at https://claude.ai/artifact/Jdrdj7ef9Wq1o1nTPALmLX, where Claude can see and edit the song, and at `/composer/` beside the browser build.
 - Added `tools/check.sh` (catches errors Godot reports as success) and `tools/shot.sh` (plays with scripted input and saves screenshots).
