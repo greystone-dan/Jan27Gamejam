@@ -719,7 +719,7 @@ func _what_for(h: Node, got: Dictionary) -> String:
 		"block":
 			return "DRAG IT"
 		"loose":
-			return "YANK IT"
+			return "DROP IT" if h._hung(got) else "YANK IT"
 		"pulley":
 			return "WIND IT"
 	return "PULL YOU IN"
