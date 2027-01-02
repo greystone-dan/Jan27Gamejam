@@ -5,6 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- The rooms are poured concrete now, with our own textures and pieces, caged wall lamps and a Style page (Tab) with five ready-made looks.
 - Explosions rebuilt around impact: a shock wave that bends the picture, sweeps dust along the floor, staggers robots and throws loose things, and cover that shelters from it. Hardly any fire now: a hard white blink, then sparks, grit, smoke and flying concrete that stays on the floor, with scorch marks and cracks. New sliders and six new looks in the Explosion lab.
 - Bullets leave thin tracers instead of glowing beams, and knock dust and chips off concrete.
 - Robots fight back: warned attack strings for each type and build, blocking, hopping out of swings, a break-out when you keep hitting them, and up to three attacking at once (new Tab sliders).
