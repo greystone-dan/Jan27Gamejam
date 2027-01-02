@@ -168,8 +168,9 @@ func strike(a: Vector2, b: Vector2, skip: Array) -> Dictionary:
 	var best := {}
 	var d := b - a
 	var t := 2.0
+	var box := Rect2(a, Vector2.ZERO).expand(b).grow(0.001)
 	for i in walls.size():
-		if skip.has(i):
+		if not box.intersects(walls[i]) or skip.has(i):
 			continue
 		var k := _slab(a, d, walls[i])
 		if k <= 1.0 and k < t:
@@ -314,9 +315,10 @@ func _inside(p: Vector2, r: float, flying: bool) -> bool:
 func ray(a: Vector2, b: Vector2, skip: Array = []) -> float:
 	var best := 2.0
 	var d := b - a
+	var box := Rect2(a, Vector2.ZERO).expand(b).grow(0.001)
 	for i in walls.size():
-		# You can see, and shoot, through glass.
-		if not skip.has(i) and not is_glass(i):
+		# You can see, and shoot, through glass. Most walls are nowhere near, so that comes first.
+		if box.intersects(walls[i]) and not skip.has(i) and not is_glass(i):
 			best = minf(best, _slab(a, d, walls[i]))
 	if absf(b.x) > HALF.x and absf(d.x) > 0.0001:
 		best = minf(best, (signf(d.x) * HALF.x - a.x) / d.x)
@@ -372,7 +374,8 @@ func best_spot(from: Vector2, toward: Vector2, strict: bool, threats: Array, r: 
 	var best := {}
 	var best_score := INF
 	for i in walls.size():
-		if i == skip or is_glass(i) or walls[i] == GONE:
+		var w := walls[i]
+		if from.distance_to(from.clamp(w.position, w.end)) > reach + r + 0.5 or i == skip or is_glass(i) or w == GONE:
 			continue
 		for face in faces(i, r):
 			var p: Vector2 = Geometry2D.get_closest_point_to_segment(from + toward * 1.5, face.a, face.b)
@@ -401,8 +404,9 @@ func best_spot(from: Vector2, toward: Vector2, strict: bool, threats: Array, r: 
 	return best
 
 func _tall_between(a: Vector2, b: Vector2, skip: int) -> bool:
+	var box := Rect2(a, Vector2.ZERO).expand(b).grow(0.001)
 	for i in walls.size():
-		if i != skip and not low[i] and _slab(a, b - a, walls[i]) <= 1.0:
+		if i != skip and not low[i] and box.intersects(walls[i]) and _slab(a, b - a, walls[i]) <= 1.0:
 			return true
 	return false
 

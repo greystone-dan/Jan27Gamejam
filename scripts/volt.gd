@@ -248,14 +248,14 @@ func _lights(p: PackedVector3Array, run: float, dt: float) -> void:
 		_lamps[i].visible = p.size() > 0 and run > 0.02 and v.light > 0.0
 		if p.size():
 			var at := p[p.size() / 2] if i == 0 else p[p.size() / 5].lerp(p[p.size() * 4 / 5], 0.5)
-			_lamps[i].position = at + (_eye - at).normalized() * 0.15 + Vector3.UP * 0.1
+			_lamps[i].position = at + (_eye - at).normalized() * 0.15 + Vector3.UP * 0.55
 			_lamps[i].light_color = color(i == 1).lerp(Color.WHITE, 0.15)
 			_lamps[i].light_energy = float(v.light) * run * _flick * (1.0 if i == 0 else 0.5)
 			_lamps[i].omni_range = v.light_far
 	_flash_left = maxf(0.0, _flash_left - dt)
 	_flash.visible = _flash_left > 0.0
 	_flash.light_color = color().lerp(Color.WHITE, 0.5)
-	_flash.light_energy = 9.0 * float(v.hit_flash) * pow(_flash_left / 0.18, 2.0)
+	_flash.light_energy = 4.0 * float(v.hit_flash) * pow(_flash_left / 0.18, 2.0)
 	_flash.omni_range = float(v.light_far) * 1.6
 	if cable:
 		var c := color()
@@ -450,7 +450,8 @@ func burst(at: Vector3, way := Vector3.UP, size := 1.0) -> void:
 		var to := at + Vector3(randf() - 0.5, randf() - 0.35, randf() - 0.5).normalized() * randf_range(0.3, 0.8) * size
 		var life := randf_range(0.08, 0.28)
 		_hits.append([_bolt(at, to, Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.25, 0.12), color(randf() < 0.5), 1.8 * float(v.hit_flash), life, life])
-	_flash.position = at - way.normalized() * 0.2 + Vector3.UP * 0.2
+	# Held well above, so it lights the room and not one white spot on the floor.
+	_flash.position = at - way.normalized() * 0.3 + Vector3.UP * 0.9
 	_flash_left = 0.18
 
 # ---------------- motion blur and the trail ----------------
