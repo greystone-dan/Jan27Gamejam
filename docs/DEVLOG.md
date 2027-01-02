@@ -202,3 +202,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 ## 2027-01-02
 - Our own concrete kit for the robot factory (textures and pieces built by script), with a Style page and five ready-made looks in the Tab panel.
 - Each level now has its own light, colour and wear, broken scenery round it, and a pale gold beam on the next thing to do. Floor stripes that looked like the cable are gone.
+- Our own doors and home hub pieces, built by script (`scripts/hubkit.gd`, `shaders/plant_paint.gdshader`): blast door, shutter, drop gate, crank door, cage gate, hatch, freight lift, call post, winch station, upgrade console, repair bay, breaker board and five lamps. Awaiting review; not in any level yet.
