@@ -23,6 +23,7 @@ func _initialize() -> void:
 			arg[k[0]] = k[1]
 	stops = Array(arg.at.split(",", false)).map(func(s: String) -> int: return int(s))
 	DirAccess.make_dir_recursive_absolute(arg.out)
+	Engine.set_meta("film", true)
 	seed(int(arg.seed))
 	wait = float(arg.get("hold", "0"))
 	game = load("res://scenes/main.tscn").instantiate()

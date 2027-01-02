@@ -251,12 +251,12 @@ var lowered := false
 var _slow := 0.0
 func _keep_up(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, 0.001)
-	if OS.has_feature("movie") or quality == 0:
+	# A film renders slower than it plays, which says nothing about the machine.
+	if Engine.has_meta("film") or quality == 0:
 		return
-	_slow += real if smoky() and Engine.get_frames_per_second() < 50.0 else -real * 0.1
-	_slow = maxf(_slow, 0.0)
-	# The change clears the air, so it waits until nothing is burning, unless it has become a slide show.
-	if _slow > 1.5 and (not smoky() or Engine.get_frames_per_second() < 20.0):
+	_slow = maxf(0.0, _slow + (real if smoky() and Engine.get_frames_per_second() < 50.0 else -real * 0.1))
+	# The change clears the air, so it waits until nothing is burning, unless the fight never lets up.
+	if _slow > 1.5 and not smoky() or _slow > 8.0:
 		_slow = 0.0
 		lowered = true
 		set_quality(quality - 1)
