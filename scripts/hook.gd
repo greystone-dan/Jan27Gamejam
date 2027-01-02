@@ -675,7 +675,7 @@ func _bite() -> void:
 	state = "stuck"
 	auto = false
 	_cinch = float(feel().latch) + float(feel().brace)
-	if what.kind == "pulley" and what.q.kind in ["lever", "crank"]:
+	if what.kind != "foe":
 		# Nothing to set your feet against: it closes and starts at once.
 		_cinch = minf(_cinch, float(feel().brace) + 0.12)
 	_pulls = 0.0
