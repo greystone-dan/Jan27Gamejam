@@ -4,6 +4,7 @@
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "grid.glslinc"
 #include "colors.glslinc"
+#include "bricks.glslinc"
 layout(set = 0, binding = 1) uniform sampler3D matter;
 layout(set = 0, binding = 2) uniform sampler3D aux;
 layout(set = 0, binding = 3) uniform sampler3D lit;
@@ -12,6 +13,7 @@ layout(set = 0, binding = 5) uniform sampler3D vel;
 layout(set = 0, binding = 6) uniform sampler2D depth;
 layout(set = 0, binding = 7, rgba16f) uniform restrict writeonly image2D picture;
 layout(set = 0, binding = 8, rg16f) uniform restrict writeonly image2D picture_depth;
+layout(set = 0, binding = 10) uniform sampler3D busy;
 
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
@@ -38,11 +40,28 @@ void main() {
 	vec4 volt = vec4(0.0);      // where along the ray the charge is, and how much
 	float deep = 0.0;
 	if (t1 > t0) {
-		float gap = clamp((t1 - t0) / 30.0, H * 0.75, H * 2.2);
+		// Measured to the far side of the box, not to what stands in the smoke: otherwise the rays either side of a
+		// hidden edge step differently and the edge shows through.
+		float gap = clamp((min(min(hi.x, hi.y), hi.z) - t0) / 30.0, H * 0.75, H * 2.2);
 		float start = fract(52.9829189 * fract(dot(vec2(px) + 5.588238 * mod(clock.z, 8.0), vec2(0.06711056, 0.00583715))));
 		float t = t0 + gap * start;
-		for (int i = 0; i < 64 && t < t1; i++) {
+		// Straight to the first bricks with something to see in them, and past the empty ones between.
+		float wide = H * 4.0;
+		a = (origin.xyz + vec3(seen_low.xyz) * wide - eye.xyz) * inv;
+		b = (origin.xyz + vec3(seen_high.xyz + 1) * wide - eye.xyz) * inv;
+		lo = min(a, b), hi = max(a, b);
+		t += gap * max(0.0, ceil((max(max(lo.x, lo.y), lo.z) - t) / gap));
+		t1 = seen_high.x < seen_low.x ? t0 : min(t1, min(min(hi.x, hi.y), hi.z));
+		ivec3 last = dims.xyz / 4 - 1;
+		vec4 was = vec4(0.0);       // how far the last bit had come, and where it was
+		for (int i = 0; i < 72 && t < t1; i++) {
 			vec3 p = eye.xyz + ray * t;
+			ivec3 k = clamp(ivec3((p - origin.xyz) / wide), ivec3(0), last);
+			if (texelFetch(busy, k, 0).y < 0.5) {
+				vec3 edge = (origin.xyz + (vec3(k) + step(0.0, ray)) * wide - eye.xyz) * inv;
+				t += gap * max(1.0, ceil((min(min(edge.x, edge.y), edge.z) - t) / gap));
+				continue;
+			}
 			vec3 uvw = (p - origin.xyz) / size;
 			// Between two steps of the air, slide it along the way it was going.
 			if (ahead.w > 0.0) uvw -= textureLod(vel, uvw, 0.0).xyz * ahead.w / size;
@@ -57,6 +76,11 @@ void main() {
 			vec3 q = p + x.xyz;
 			vec4 n1 = textureLod(noise, q * 0.42, 0.0);
 			vec4 n2 = textureLod(noise, q * 1.35 + 0.37, 0.0);
+			// Where the air has been wrung out, neighbours come from far apart and the detail would turn to stripes.
+			float wrung = was.w > 0.0 ? length(x.xyz - was.xyz) / max(t - was.w, H) : 0.0;
+			was = vec4(x.xyz, t);
+			n2 = mix(n2, vec4(0.5), smoothstep(0.5, 1.8, wrung));
+			n1 = mix(n1, vec4(0.5), 0.85 * smoothstep(1.4, 4.0, wrung));
 			// The simulated cells are coarse and their blobs too smooth. Look a little to one side, by the
 			// same noise, and every edge breaks up into curls.
 			vec3 bent = uvw + (vec3(n1.r, n2.r, n1.a) - 0.5) * look.y * vec3(1.1, 0.8, 1.1) / size;

@@ -44,6 +44,7 @@ var _moved := Vector3i.ZERO
 var _left := 0.0
 var _smoked := false
 var _until := -1.0
+var _glow_until := -1.0
 var _bits_until := -1.0
 var _next_bit := 0
 var _frame_no := 0
@@ -166,6 +167,8 @@ func puff(a: Vector3, b: Vector3, radius: float, add: Vector4, more := {}) -> vo
 		add.x, add.y, add.z, add.w, more.get("ions", 0.0), more.get("swell", 0.0), more.get("swirl", 0.0), rng.randf() * 7.0]).to_byte_array())
 	s.append_array(PackedInt32Array([groups.x, groups.y, groups.z]).to_byte_array())
 	_sources.append(s)
+	if add.y > 0.0 or add.z > 0.0 or more.get("ions", 0.0) > 0.0:
+		_glow_until = clock + 4.0
 	if add != Vector4.ZERO or more.get("ions", 0.0) > 0.0:
 		_until = maxf(_until, clock + LINGER)
 
@@ -196,7 +199,7 @@ func _advance() -> Array[PackedByteArray]:
 			_fronts.remove_at(i)
 	return out
 
-# Sparks. `more` may hold: wind (how much the air carries them), size, vel (added to all), bounce, radius.
+# Sparks. A spread below 0 throws them out flat all round `dir`, like a splash. `more` may hold: wind (how much the air carries them), size, vel (added to all), bounce, radius.
 func sparks(at: Vector3, dir: Vector3, count: int, speed: float, spread: float, life: float, heat := 1.3, tint := Color(1, 1, 1), more := {}) -> void:
 	count = mini(roundi(count * float(T.v.sparks)) * 3, 4096)
 	if count <= 0 or _throws.size() > 90:
@@ -273,8 +276,8 @@ func report() -> String:
 	for k in c:
 		sum += c[k]
 	var l: Dictionary = LEVELS[quality]
-	return "Smoke and sparks cost %.1f ms a frame on this card (moving air %.1f, sparks %.1f, drawing %.1f). %d FPS, quality %d%s" % [
-		sum, c.get("moved", 0.0), c.get("sparks", 0.0), c.get("drawn", 0.0), Engine.get_frames_per_second(), quality, ", lowered to keep up" if lowered else ""]
+	return "Smoke and sparks cost %.1f ms a frame on this card (moving air %.1f, sparks %.1f, drawing %.1f), %d%% of the room in use. %d FPS, quality %d%s" % [
+		sum, c.get("moved", 0.0), c.get("sparks", 0.0), c.get("drawn", 0.0), roundi(air.share * 100.0), Engine.get_frames_per_second(), quality, ", lowered to keep up" if lowered else ""]
 
 # Steps down a level when the card cannot keep up while there is smoke about. Never by itself back up.
 var lowered := false
@@ -316,10 +319,14 @@ func _process(delta: float) -> void:
 	_sheet.visible = ready and smoking
 	_mmi.visible = ready and flying
 	var rate: float = LEVELS[quality].rate
+	# With smoke all over the room, the pressure is worked out a little less finely.
+	air.passes = roundi(lerpf(LEVELS[quality].passes, 6.0, smoothstep(0.4, 0.75, air.share)))
+	air.spread_out = Engine.get_frames_per_second() > rate * 1.2 and not Engine.has_meta("film")
 	_left += delta
 	air.since = 0.0
 	if (smoking or flying) and _left >= 1.0 / rate - 0.002:
 		air.step_now = true
+		air.glows = clock < _glow_until
 		air.shapes = _solids()
 		air.sources = _sources
 		_sources = []
@@ -448,7 +455,7 @@ func _send(dt: float, delta: float) -> void:
 		var n: Light3D = l[1]
 		# Held down when strong, or a torch turns every puff of dust into a white wall.
 		var glare := n.light_energy * n.light_volumetric_fog_energy
-		var c := n.light_color * (glare / (1.0 + glare * 0.16))
+		var c := n.light_color * minf(2.4, glare / (1.0 + glare * 0.16))
 		var way := into.basis * -n.global_basis.z if n is SpotLight3D else Vector3.ZERO
 		f.append_array([l[2].x, l[2].y, l[2].z, l[3], c.r, c.g, c.b, 1.0, way.x, way.y, way.z, cos(deg_to_rad(n.spot_angle)) if n is SpotLight3D else -2.0])
 	b.append_array(f.to_byte_array())

@@ -15,6 +15,7 @@ const Machine := preload("res://scripts/machine.gd")
 const B := preload("res://scripts/build.gd")
 const Person := preload("res://scripts/person.gd")
 const Brawl := preload("res://scripts/robot_fight.gd")
+const Tells := preload("res://scripts/tells.gd")
 
 const STATS := {
 	"gunner": {"hp": 60.0, "r": 0.48, "speed": 4.6, "mass": 1.4, "y": 0.9},
@@ -99,6 +100,14 @@ var patience := 0.0
 var read_move := ""
 var read_at := 0.0
 var fan: MeshInstance3D
+# The wedge of light that shows where it looks, and the lamp it carries: white when something is coming.
+var beam: MeshInstance3D
+var glint: OmniLight3D
+# How hard its blows land and how long it takes to throw them (the boss hits softer for its size and shows it longer).
+var might := 1.0
+var ponder := 1.0
+var glint_was := 0.0
+var hot_shown := false
 
 var pos2: Vector2:
 	get:
@@ -165,11 +174,13 @@ func _build_rig() -> void:
 	body.add_child(rig)
 	rig.position.y = 0.0 if type == "drone" else -height
 	rig.build(type, eye_mat)
-	if type == "gunner" or type == "loader":
-		# A red glow that marks it out in the dark, even ducked.
-		B.lamp(body, Color(1.0, 0.15, 0.1), 0.9, 2.6, Vector3(0, 1.0, 0))
-	elif type == "scrapper":
-		B.lamp(body, Color(1.0, 0.15, 0.08), 0.7, 2.2, Vector3(0, 1.1, 0))
+	if Tells.TONES.has(type):
+		# A glow in its own colour that marks it out in the dark, even ducked.
+		glint = B.lamp(body, Tells.TONES[type], 0.6 if type != "drone" else 0.4, 2.6, Vector3(0, 1.0 if type != "drone" else 0.0, 0))
+		glint_was = glint.light_energy
+		beam = Tells.make()
+		beam.material_override = Tells.look(type, false)
+		add_child(beam)
 
 # Pick free cover that faces the player from a useful distance.
 func _find_cover(game: Node) -> void:
@@ -206,7 +217,7 @@ func _find_cover(game: Node) -> void:
 func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 	var want := Vector2.ZERO
 	crouched = false
-	if cover >= 0:
+	if cover >= 0 and state != "cook":
 		var level: Node = game.level
 		var lost: bool = not level.shelters(cover, spot if state == "move" else pos2, radius + 0.7)
 		if lost or rattled > 14.0:
@@ -225,7 +236,7 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 					# Nothing free: stand and fight.
 					if cooldown <= 0.0 and dist < 14.0:
 						state = "peek"
-						timer = float(T.v.enemy_warn)
+						timer = _warn()
 					return dir if dist > 9.0 else Vector2.ZERO
 			if pos2.distance_to(spot) < 0.35 or timer <= 0.0:
 				state = "hide"
@@ -240,10 +251,33 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 				cover = -1
 				_find_cover(game)
 				state = "move"
+				# Nowhere better to go than here, and he can see it: shoot, don't dither.
+				if (cover < 0 or spot.distance_to(pos2) < 0.8) and dist < 14.0 and cooldown <= 0.0:
+					state = "peek"
+					timer = _warn()
+			elif _gun() == "gun_scatter" and dist > 7.0:
+				# No use from here: it breaks cover to get close.
+				cover = -1
+				state = "move"
+				timer = 0.0
+				return game.level.steer(pos2, game.player.pos2, radius)
 			elif timer <= 0.0:
 				if game.player.hidden_time > 3.5 and game.grenade_wait <= 0.0 and dist < 15.0:
-					game.throw_grenade(pos2)
-					timer = 1.2
+					# Arm back and lit up before it goes, so you can see who and move.
+					game.grenade_wait = float(T.v.enemy_grenade)
+					game.sfx.play("click", -2.0, 0.6)
+					game.hud.say("GRENADE", 0.9)
+					crouched = false
+					state = "cook"
+					timer = 0.8
+					return want
+				# Sat behind cover too long: it gets up and comes round the side of you.
+				if game.player.hidden_time > 2.5 and randf() < 0.25:
+					flanker = true
+					avoid = cover
+					cover = -1
+					_find_cover(game)
+					state = "move"
 					return want
 				# No more than two fire at once, so the others can be answered.
 				var firing := 0
@@ -254,13 +288,20 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 					timer = 0.3
 					return want
 				state = "peek"
-				timer = float(T.v.enemy_warn)
-				game.sfx.play("click", -8.0, 1.8)
+				timer = _warn()
+				game.sfx.play("click", -8.0, 1.8 if _gun() != "gun_cannon" else 0.7)
+		"cook":
+			eye_mat.emission_energy_multiplier = 3.0 + 9.0 * float(int(timer * 12.0) % 2)
+			if timer <= 0.0:
+				game.throw_grenade(pos2)
+				eye_mat.emission_energy_multiplier = 3.0
+				state = "hide"
+				timer = 1.2
 		"peek":
-			eye_mat.emission_energy_multiplier = 3.0 + (1.0 - timer / float(T.v.enemy_warn)) * 7.7
+			eye_mat.emission_energy_multiplier = 3.0 + (1.0 - timer / _warn()) * 7.7
 			if timer <= 0.0:
 				state = "fire"
-				burst = int(T.v.enemy_burst)
+				burst = int(T.v.enemy_burst) if _gun() == "gun" or who != "" else 1
 				timer = 0.0
 		"fire":
 			if timer <= 0.0:
@@ -271,7 +312,7 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 					var ahead: Vector2 = game.player.pos2 + game.player.vel * (dist / float(T.v.enemy_bullet)) * 0.8
 					var at_you := (ahead - pos2).normalized()
 					rig.kick()
-					game.enemy_shot(pos2 + at_you * 0.7, at_you.rotated(deg_to_rad(float(T.v.enemy_miss)) * randf_range(-1.0, 1.0)), game.level.near_cover(pos2))
+					_shoot(game, at_you)
 				else:
 					eye_mat.emission_energy_multiplier = 3.0
 					cooldown = randf_range(1.0, 2.0)
@@ -373,10 +414,46 @@ func _butt(game: Node, dir: Vector2, dist: float) -> bool:
 		return true
 	return false
 
+# Where it is looking, and a flash of white before it acts.
+func _shine() -> void:
+	if not beam:
+		return
+	beam.visible = born <= 0.0 and down <= 0.0 and stun <= 0.0 and alt <= 0.0 and not grabbed
+	var hot: bool = state in Tells.ABOUT_TO
+	if hot != hot_shown:
+		hot_shown = hot
+		beam.material_override = Tells.look(type, hot)
+		glint.light_color = Tells.HOT if hot else Tells.TONES[type]
+		glint.light_energy = glint_was * (2.6 if hot else 1.0)
+	var facing: float = rig.yaw if type == "scrapper" else rotation.y
+	var long := radius + (2.6 if hot else 1.9)
+	beam.global_transform = Transform3D(Basis(Vector3.UP, facing) * Basis.from_scale(Vector3(long, 1.0, long)), Vector3(position.x, 0.07, position.z))
+
+# A heavy blow: light ones are thrown further, and now and then something comes off.
+func _jarred(dir: Vector2) -> void:
+	push += dir * 4.0 / mass
+	if hp > 0.0 and who == "" and rig and game and randf() < 0.4 and rig.tear(dir, game.world):
+		var at := position + Vector3(0, 1.1 if type != "scrapper" else 0.6, 0)
+		game.fx.spray(at, Vector3(dir.x, 0.7, dir.y), Color(1.0, 0.8, 0.45), 30, 12.0, 1.1, 0.4)
+		game.fx.oil(at, Vector3(dir.x, 0.3, dir.y), 10, 7.0, 0.8)
+		game.sfx.play("wrench", 0.0, 0.8, 0.1)
+
+# Flung across the room, it goes through the crates and drums on the way.
+func _plough() -> void:
+	var way := push.normalized()
+	var at := Vector3(pos2.x, 0.5, pos2.y)
+	for b in game.props.live():
+		if b.global_position.distance_to(at) < radius + b.r + 0.3:
+			b.knock(Vector3(way.x, 0.35, way.y).normalized(), push.length() * 0.8)
+			game.props.hurt(b, 70.0, Vector3(way.x, 0.2, way.y))
+
 # What the body does over and above standing: the wind up, the blow, the guard.
 func _pose_rig() -> void:
 	var k := 0.0
 	var pose := ""
+	if state == "cook":
+		rig.pose("right", -ease(clampf(1.0 - timer / 0.8, 0.0, 1.0), 0.5), state)
+		return
 	if state in ["tell", "swing", "recover"] and act != "":
 		pose = Brawl.MOVES[act].pose
 		var along := clampf(1.0 - timer / maxf(0.01, act_whole), 0.0, 1.0)
@@ -389,6 +466,39 @@ func _pose_rig() -> void:
 		pose = "hop"
 		k = 1.0
 	rig.pose(pose, k, state)
+
+func _gun() -> String:
+	return rig.made.get("gun", "gun") if rig and who == "" else "gun"
+
+func _warn() -> float:
+	return float(T.v.enemy_warn) * {"gun_cannon": 1.8, "gun_scatter": 1.2}.get(_gun(), 1.0)
+
+func _shoot(game: Node, at_you: Vector2) -> void:
+	var from := pos2 + at_you * 0.7
+	var skip: Array = game.level.near_cover(pos2)
+	match _gun():
+		"gun_scatter":
+			# A fan of pellets: nasty close in, and wide of you further off.
+			for i in 5:
+				game.enemy_shot(from, at_you.rotated(deg_to_rad(9.0 * (i - 2))), skip)
+				var b: Dictionary = game.bolts[-1]
+				b.dmg = 11.0
+				b.full = 11.0
+				b.life = 0.55
+				b.n.scale = Vector3(0.55, 0.55, 0.5)
+		"gun_cannon":
+			game.enemy_shot(from, at_you, skip)
+			var b: Dictionary = game.bolts[-1]
+			b.dmg = 20.0
+			b.full = 20.0
+			b.s *= 0.65
+			b.life = 3.0
+			b.n.scale = Vector3(2.2, 2.2, 1.4)
+			push -= at_you * 5.0 / mass
+			game.sfx.play("boom", -10.0, 1.3)
+			game.camera_kick(Vector2.ZERO, 0.15)
+		_:
+			game.enemy_shot(from, at_you.rotated(deg_to_rad(float(T.v.enemy_miss)) * randf_range(-1.0, 1.0)), skip)
 
 # A red strip on the floor shows where the blow will land.
 func _warn_line(game: Node, show: bool, at := Vector2.ZERO) -> void:
@@ -491,6 +601,8 @@ var hurled := 0.0
 var bowled := []
 
 func trip() -> void:
+	if state == "cook":
+		state = "move"
 	if Brawl.busy(self):
 		Brawl.stop(self, 0.9)
 	stagger = maxf(stagger, 1.1)
@@ -673,6 +785,8 @@ func damage(amount: float, dir: Vector2, force: float) -> bool:
 	hp -= amount / (1.0 if type == "barrel" else float(T.v.enemy_health))
 	if amount > 4.0:
 		pressure += 1.0
+	if amount >= 25.0 and type in ["gunner", "scrapper", "loader", "drone"]:
+		_jarred(dir)
 	hit_flash = 0.07
 	push += dir * force / mass
 	if rig:
@@ -687,6 +801,10 @@ func blocks(way: Vector2, move: Dictionary, charge: float) -> bool:
 
 func think(delta: float, game: Node) -> void:
 	time += delta
+	if rig and who == "":
+		_shine()
+	if hurled > 0.0 and push.length() > 4.0:
+		_plough()
 	hit_flash -= delta
 	var lit := hit_flash > 0.0
 	if lit != was_lit:
@@ -769,7 +887,11 @@ func think(delta: float, game: Node) -> void:
 					want = -dir + side * 0.6
 				else:
 					want = side * 0.75
-				if cooldown <= 0.0 and sees and dist < 13.0:
+				if rig.made.get("frame", "") == "quad":
+					# No gun: it hangs close and dives.
+					if sees and dist > 4.0:
+						want = dir + side * 0.5
+				elif cooldown <= 0.0 and sees and dist < 13.0:
 					state = "aim"
 					timer = 0.45
 			else:
@@ -780,7 +902,8 @@ func think(delta: float, game: Node) -> void:
 					strafe = -strafe
 					eye_mat.emission_energy_multiplier = 3.0
 					rig.kick()
-					game.enemy_shot(pos2 + dir * 0.7, dir)
+					for a in ([-0.22, 0.0, 0.22] if rig.made.get("frame", "") == "halo" else [0.0]):
+						game.enemy_shot(pos2 + dir * 0.7, dir.rotated(a))
 		"scrapper":
 			# Scuttles in bursts, and is slower with every limb it loses.
 			var pull := 0.35 + 1.3 * maxf(0.0, sin(time * 5.0))
@@ -823,7 +946,10 @@ func think(delta: float, game: Node) -> void:
 			if dist < radius + 0.55 and not game.player.above() and (state == "lunge" or (not Brawl.mine(self) and stagger <= 0.0 and not wait)):
 				game.hurt_player(float(T.v.scrapper_hit), dir)
 		"assembler":
-			_assembler(delta, game, dir, dist)
+			if state == "move" and dist < radius + 1.7 and cooldown <= 0.0 and Brawl.mine(self):
+				Brawl.start(self, game, "reap", dir)
+			else:
+				_assembler(delta, game, dir, dist)
 		"loader":
 			if state == "move":
 				want = game.level.steer(pos2, game.player.pos2, radius)

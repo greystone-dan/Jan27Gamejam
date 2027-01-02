@@ -291,7 +291,6 @@ func _go(to: String) -> void:
 		mark = e
 		heading = (e.pos2 - game.player.pos2).normalized()
 		game.player.invuln = maxf(game.player.invuln, float(combo.MOVES[pick].cancel) + 0.25)
-		game.fight.close = 1.0
 	else:
 		_begin(to)
 
@@ -371,7 +370,17 @@ func guard(amount: float, dir: Vector2) -> bool:
 	game.fx.spray(at, Vector3(face.x, 0.4, face.y), Color(1.0, 0.85, 0.5), 22 if parry else 10, 11.0, 0.7, 0.25)
 	game.fx.light(at, Color(1.0, 0.8, 0.55), 4.0 if parry else 2.0, 4.0, 0.09)
 	game.sfx.play("clank", 0.0, 1.3 if parry else 0.8)
+	if T.v.volt_power > 0.0:
+		volt.burst(at, Vector3(face.x, 0.5, face.y), 1.6 if parry else 0.8)
+	# His heels dig in.
+	var heels := Vector3(who.pos2.x, 0.1, who.pos2.y)
+	for i in 2:
+		game.fx.smoke(heels + Vector3(-face.x * 0.3 + randf() * 0.5 - 0.25, 0.0, -face.y * 0.3 + randf() * 0.5 - 0.25), 0.7, 0.7, Color(0.42, 0.41, 0.39, 0.3))
 	if parry:
+		game.fx.spray(at, Vector3(0, 1, 0), Color(1.0, 0.92, 0.75), 26, 13.0, 1.5, 0.35)
+		game.fx.flash(at, Color(0.8, 0.92, 1.0), 1.5, 0.09)
+		game.fx.wave(Vector3(at.x, 0.3, at.z), 2.6, 3.0, 0.5)
+		game.camera_kick(face * 0.35, 0.35)
 		who.invuln = 0.5
 		counter = 1.2
 		_answer = "riposte"
@@ -388,12 +397,20 @@ func guard(amount: float, dir: Vector2) -> bool:
 			if not e.dead and to.length() < 2.6 + e.radius and face.dot(to.normalized()) > 0.2:
 				e.trip()
 				e.flinch = to.normalized() * 0.55
-				e.push += to.normalized() * 7.0 / e.mass
+				e.push += to.normalized() * 9.0 / e.mass
+				# The blow goes back up its arm: it reels, wide open.
+				game.fight.rock(e, to.normalized(), 1.0 if _parry_left else -1.0, 1.9)
+				game.fight.rattle(e)
 				game.fight.daze(e, 0.45)
 		return true
 	who.invuln = 0.35
 	who.push += dir * 3.5
 	game.camera_kick(dir * 0.25, 0.25)
+	game._freeze(55)
+	for e in game.enemies:
+		var to: Vector2 = e.pos2 - who.pos2
+		if not e.dead and to.length() < 2.2 + e.radius and face.dot(to.normalized()) > 0.5:
+			game.fight.rock(e, to.normalized(), 0.0, 0.5)
 	if not game.fight.wear_guard(amount):
 		game.hud.say("GUARD BROKEN", 0.9)
 		game.sfx.play("clank", 0.0, 0.4)
@@ -641,6 +658,18 @@ func _hurt() -> float:
 # Whatever the moving cable touches gets hit, once a blow.
 func _hit() -> void:
 	var mine: Vector2 = game.player.pos2
+	# A finisher is already won: its blows land even if the cable only brushes past.
+	var victim: Node3D = game.fight.victim
+	if game.fight.finishing() and is_instance_valid(victim) and not victim.dead and not victim in struck:
+		var m: Dictionary = combo.MOVES[combo.move]
+		var since := float(m.hit[0])
+		for b in m.get("beats", []):
+			if combo.t >= float(b):
+				since = float(b)
+		if combo.t >= since + 0.06 and victim.pos2.distance_to(mine) < reach() + victim.radius + 0.6:
+			var to: Vector2 = (victim.pos2 - mine).normalized()
+			var side: Vector2 = victim.pos2 - to * victim.radius
+			_club(victim, to, Vector3(side.x, 1.0, side.y))
 	for e in game.enemies.duplicate():
 		if e.dead or e.grabbed or e in struck or e.pos2.distance_to(mine) > reach() + e.radius + 1.0:
 			continue
@@ -751,9 +780,19 @@ func _club(e: Node, way: Vector2, at: Vector3) -> void:
 			elif m.has("sweeps") or (ender and ev.kind == "slam"):
 				e.fall(way, 1.5)
 			if heavy and not m.has("pop") and ev.kind != "slam":
-				e.hurled = 0.5
+				e.hurled = 0.6
 				e.bowled = []
+				# A full swing takes them off their feet.
+				if e.alt <= 0.0 and e.mass < 4.0 and not e.practice() and float(ev.dmg) >= 40.0:
+					e.fall(way, 1.25)
+		elif m.has("pop"):
+			# Up he goes, to come down just as the club comes round again.
+			e.toss(float(m.pop))
+		fight.rattle(e)
 	e.flinch = way * (0.55 if heavy else 0.38)
+	if not e.dead:
+		var going := Vector2(v[N / 2].x, v[N / 2].z)
+		fight.rock(e, way, signf(-going.cross(way)), 1.35 if heavy else 1.0)
 	game.fx.spray(at, Vector3(way.x, 0.4, way.y), Color(1.0, 0.8, 0.45), 16, 13.0, 0.6, 0.25)
 	game.fx.light(at + Vector3.UP * 0.6, Color(1.0, 0.75, 0.45), 2.2, 5.0, 0.07)
 	game.sfx.play("clank", 0.0, 0.6, 0.1)

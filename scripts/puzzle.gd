@@ -17,6 +17,9 @@ const S := preload("res://scripts/surface.gd")
 const T := preload("res://scripts/tune.gd")
 const Levels := preload("res://scripts/levels.gd")
 const Works := preload("res://scripts/works.gd")
+const Guide := preload("res://scripts/guide.gd")
+const C := preload("res://scripts/concrete.gd")
+const Weld := preload("res://scripts/weld.gd")
 # The sandbox, the levels, then the practice rooms.
 const ORDER := ["arena", "wake", "drop", "dark", "hold", "shift", "crossing", "round", "factory", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
 const LIVE := Color(0.25, 1.0, 0.75)
@@ -78,6 +81,8 @@ var which := "arena"
 var info: Dictionary
 var posts: Array = []
 var blocks: Array = []
+# A pool of light over wherever the step wants you next, so the way on is lit in a dark room.
+var beacon: OmniLight3D
 var plates: Array = []
 var sockets: Array = []
 var rings: Array = []
@@ -88,6 +93,9 @@ var pad := {}
 var near_socket := {}
 # Places in "mends" whose repair cell has been put out.
 var _mended := {}
+var _loosed := false
+# Pieces of the concrete kit you can shoot and shove things over; the rest stop everything.
+const WAIST := ["barrier", "block", "steps", "ramp", "rubble", "pipe", "conveyor", "plinth", "wall_broken"]
 var towing := 0.0
 var was_done := false
 # How far you are through a level's steps, and the robots this step sent.
@@ -106,6 +114,7 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 	var tape := S.worn("post_tape", Color(0.6, 0.36, 0.05), 0.0, 0.75, {"grime": 0.8, "scuffs": 1.0, "scale": 2.5})
 	# The winch at the base is the first socket.
 	sockets.append({"p": level.room.BASE, "home": game.home_at, "base": true})
+	_scenery(info.get("concrete", []))
 	for r: Rect2 in info.get("bulkheads", []):
 		_solid(r)
 		var c := r.get_center()
@@ -140,6 +149,8 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 	for at: Vector2 in info.get("blocks", []):
 		var half := Vector2(0.75, 0.75)
 		var i := _solid(Rect2(at - half, half * 2.0), true)
+		# Walking into it means shoving it, never taking cover behind it.
+		level.shoved[i] = true
 		var n := _spot(at)
 		B.box(n, Vector3(1.5, 1.0, 1.5), steel, Vector3(0, 0.55, 0))
 		B.box(n, Vector3(1.56, 0.16, 1.56), black, Vector3(0, 0.12, 0))
@@ -177,7 +188,25 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 		works = Works.new()
 		add_child(works)
 		works.build(self)
+	# A level with floors of its own is big enough to get lost in.
+	if info.has("floors"):
+		var guide := Guide.new()
+		add_child(guide)
+		guide.build(self)
 	_recolour()
+
+# "concrete": [kind, where, turn, options] from the kit (concrete.gd), each as solid as it looks.
+func _scenery(list: Array) -> void:
+	if list.is_empty():
+		return
+	var holder := Node3D.new()
+	add_child(holder)
+	for d: Array in list:
+		var at: Vector2 = d[1]
+		var n := C.piece(d[0], holder, Vector3(at.x, 0, at.y), d[2] if d.size() > 2 else 0.0, d[3] if d.size() > 3 else {})
+		for r: Rect2 in C.rects(n):
+			_solid(r, d[0] in WAIST)
+	Weld.under(holder)
 
 # Two stubs and a bar with horns, bolted to a plate.
 func _build_cleat(at: Vector2, steel: Material, black: Material, tape: Material) -> Dictionary:
@@ -574,6 +603,13 @@ func step(delta: float) -> void:
 	if now != before or Engine.get_process_frames() % 15 == 0:
 		_recolour()
 	_push_blocks(delta)
+	_light_goal(delta)
+	# "loose": things the level puts where they can be used, on top of what lies about by chance.
+	if not _loosed and game.props:
+		_loosed = true
+		for d: Array in info.get("loose", []):
+			var size: Variant = game.props.KINDS[d[0]].size
+			game.props.add(d[0], Vector3(d[1].x, size.y * 0.5 + 0.01, d[1].y), Basis(Vector3.UP, d[1].x * 7.0))
 	# Repair cells left lying in side rooms: put out as he comes up to them, once each.
 	for at: Vector2 in info.get("mends", []):
 		if not _mended.has(at) and game.player.hp < 100.0 and at.distance_to(p) < 3.5:
@@ -600,6 +636,27 @@ func _by_hand(p: Vector2) -> Dictionary:
 			return {"p": d.p, "use": "cleat", "o": d, "label": "TIE THE CABLE"}
 	return {}
 
+func _light_goal(delta: float) -> void:
+	if not beacon:
+		beacon = OmniLight3D.new()
+		beacon.light_color = Color(0.75, 0.92, 1.0)
+		beacon.omni_range = 6.5
+		beacon.omni_attenuation = 1.2
+		beacon.light_energy = 0.0
+		add_child(beacon)
+	var at := goal_at()
+	var want := 0.0
+	if at != Vector2.INF:
+		var to := Vector3(at.x, 3.2, at.y)
+		# A new goal fades up where it is instead of sliding across the room.
+		if beacon.position.distance_to(to) > 2.5 and beacon.light_energy > 0.05:
+			want = 0.0
+		else:
+			beacon.position = to
+			want = 1.5
+	beacon.light_energy = move_toward(beacon.light_energy, want, delta * 7.0)
+	beacon.visible = beacon.light_energy > 0.01
+
 # Walk into a loose battery and it slides.
 func _push_blocks(delta: float) -> void:
 	var p: Vector2 = game.player.pos2
@@ -611,7 +668,7 @@ func _push_blocks(delta: float) -> void:
 			continue
 		var r: Rect2 = level.walls[b.i]
 		var to := p.clamp(r.position, r.end) - p
-		if to.length() > 0.55 or to.length() < 0.001 or v.normalized().dot(to.normalized()) < 0.5:
+		if to.length() > 0.6 or to.length() < 0.001 or v.normalized().dot(to.normalized()) < 0.5:
 			continue
 		# Along whichever way he is leaning on it most.
 		var way := Vector2(signf(to.x), 0) if absf(to.x) > absf(to.y) else Vector2(0, signf(to.y))

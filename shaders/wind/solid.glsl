@@ -11,12 +11,28 @@ struct Shape {
 layout(set = 0, binding = 1, std430) restrict readonly buffer Shapes { Shape shapes[]; };
 layout(set = 0, binding = 2, rgba16f) uniform restrict writeonly image3D solid_out;
 
+shared int near[96];
+shared int many;
+
 void main() {
 	ivec3 c = ivec3(gl_GlobalInvocationID);
 	vec3 p = cell_at(c);
 	vec4 r = vec4(0.0);
-	int count = int(shift.w);
-	for (int i = 0; i < count; i++) {
+	// The first cell of each brick finds out which shapes come near it at all. Mostly none do.
+	if (gl_LocalInvocationIndex == 0u) {
+		vec3 mid = p + 1.5 * H;
+		many = 0;
+		int count = int(shift.w);
+		for (int i = 0; i < count; i++) {
+			vec3 h = shapes[i].half_size.xyz;
+			float wide = shapes[i].half_size.w > 0.5 ? h.x : length(h.xz);
+			vec3 gap = abs(mid - shapes[i].at.xyz) - vec3(wide, h.y, wide);
+			if (all(lessThan(gap, vec3(2.6 * H)))) near[many++] = i;
+		}
+	}
+	barrier();
+	for (int j = 0; j < many; j++) {
+		int i = near[j];
 		vec3 d = p - shapes[i].at.xyz;
 		vec3 h = shapes[i].half_size.xyz;
 		bool hit;

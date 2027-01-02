@@ -45,6 +45,8 @@ const KINDS := {
 static var _mats := {}
 static var _meshes := {}
 static var style := {}
+# Lumps as ordinary meshes, so that scenery can be joined up with everything else.
+static var solid_strew := false
 
 # ---------------- materials ----------------
 
@@ -84,13 +86,13 @@ static func restyle(values: Dictionary) -> void:
 		for k: String in values:
 			_apply(m, k, values[k])
 
-static func _apply(m: ShaderMaterial, key: String, value: float) -> void:
+static func _apply(m: ShaderMaterial, key: String, value: Variant) -> void:
 	if key == "tone":
 		var shade: float = m.get_meta("shade", 1.0)
-		var c := TINT * (value * shade)
+		var c := TINT * (float(value) * shade)
 		m.set_shader_parameter("tint", Color(c.r, c.g, c.b))
 	elif key == "forms":
-		m.set_shader_parameter("forms", value * float(m.get_meta("forms", 1.0)))
+		m.set_shader_parameter("forms", float(value) * float(m.get_meta("forms", 1.0)))
 	else:
 		m.set_shader_parameter(key, value)
 
@@ -242,6 +244,11 @@ static func strew(parent: Node, at: Vector3, spread: float, count: int, size: fl
 		var big := size * rng.randf_range(0.35, 1.0) * (1.25 - far * 0.7)
 		var turned := Basis.from_euler(Vector3(rng.randf_range(-0.5, 0.5), rng.randf() * TAU, rng.randf_range(-0.5, 0.5))).scaled(Vector3.ONE * big)
 		spots[i % 3].append(Transform3D(turned, at + Vector3(off.x, big * 0.22, off.y)))
+	if solid_strew:
+		for k in 3:
+			for t: Transform3D in spots[k]:
+				_node(parent, lump(k), m if m else mat(0.92)).transform = t
+		return
 	for k in 3:
 		if spots[k].is_empty():
 			continue

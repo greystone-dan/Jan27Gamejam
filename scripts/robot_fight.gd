@@ -28,6 +28,9 @@ const MOVES := {
 	"pound": {"tell": 0.85, "swing": 0.16, "rec": 1.0, "reach": 2.5, "wide": PI, "dmg": 24.0, "lunge": 2.0, "push": 12.0, "pose": "over", "low": true},
 	"shove": {"tell": 0.42, "swing": 0.16, "rec": 0.55, "reach": 1.3, "wide": PI, "dmg": 9.0, "lunge": 0.0, "push": 16.0, "pose": "over", "low": true},
 
+	"reap": {"tell": 0.75, "swing": 0.4, "rec": 0.9, "reach": 1.9, "wide": PI, "dmg": 16.0, "lunge": 0.0, "push": 14.0, "pose": "spin", "low": true},
+	"flail": {"tell": 0.75, "swing": 0.42, "rec": 0.95, "reach": 2.5, "wide": PI, "dmg": 16.0, "lunge": 2.0, "push": 10.0, "pose": "right", "low": true},
+
 	"dive": {"tell": 0.5, "swing": 0.34, "rec": 0.6, "reach": 0.5, "wide": 1.4, "dmg": 12.0, "lunge": 14.0, "pose": "dive"},
 }
 
@@ -41,14 +44,14 @@ static func busy(e: Node) -> bool:
 	return e.state in STATES
 
 static func mine(e: Node) -> bool:
-	return e.who == "" and e.type in ["gunner", "loader", "scrapper", "drone"] and hardness() > 0.0
+	return e.who == "" and e.type in ["gunner", "loader", "scrapper", "drone", "assembler"] and hardness() > 0.0
 
 static func start(e: Node, game: Node, name: String, dir: Vector2) -> void:
 	e.state = "tell"
 	e.act = name
 	e.act_hit = false
 	e.act_dir = dir
-	e.timer = float(MOVES[name].tell) / clampf(0.6 + hardness() * 0.4, 0.5, 1.4)
+	e.timer = float(MOVES[name].tell) / clampf(0.6 + hardness() * 0.4, 0.5, 1.4) * e.ponder
 	e.act_whole = e.timer
 	e.crouched = false
 	if e.type == "gunner":
@@ -79,6 +82,9 @@ static func _opener(e: Node, dist: float) -> String:
 					return "slam" if randf() < 0.55 else "slash"
 				return "slash"
 		"loader":
+			# A ball on a chain swings right round; forks throw you.
+			if gap < 2.6 and e.rig.made.get("arm", "") == "ball" and randf() < 0.5:
+				return "flail"
 			if gap < 2.4:
 				return "pound" if randf() < 0.35 or gap < 0.6 else "swipe"
 	return ""
@@ -106,7 +112,8 @@ static func step(e: Node, delta: float, game: Node, dir: Vector2, dist: float, s
 	if e.cooldown > 0.0 or e.stagger > 0.0 or not sees or p.above():
 		return false
 	if e.type == "drone":
-		if dist < 7.5 and randf() < delta * 0.35 * hardness():
+		var saw: bool = e.rig.made.get("frame", "") == "quad"
+		if dist < 7.5 and randf() < delta * (1.3 if saw else 0.3) * hardness():
 			start(e, game, "dive", dir)
 			return true
 		return false
@@ -137,6 +144,12 @@ static func _read_swing(e: Node, game: Node, dir: Vector2, dist: float) -> bool:
 	var roll := randf() / maxf(0.01, float(T.v.foe_guard) * hardness())
 	var blocks: float = {"gunner": 0.2, "loader": 0.3, "scrapper": 0.0}.get(e.type, 0.0)
 	var hops: float = {"gunner": 0.18, "loader": 0.0, "scrapper": 0.28, "drone": 0.45}.get(e.type, 0.0)
+	# One with a shield uses it; one on tracks cannot jump.
+	if e.type == "gunner":
+		if e.rig.made.get("back", "") == "shield":
+			blocks = 0.45
+		if e.rig.made.get("legs", "") == "track":
+			hops = 0.0
 	if roll < blocks:
 		e.state = "guard"
 		e.act = "guard"
@@ -204,9 +217,12 @@ static func _run(e: Node, delta: float, game: Node, dir: Vector2, dist: float) -
 					e.act_hit = true
 					var way := to.normalized()
 					var before: float = game.player.hp
-					game.hurt_player(float(m.dmg), way)
+					game.hurt_player(float(m.dmg) * e.might, way)
 					if game.player.hp < before:
-						game.player.push += way * float(m.get("push", 0.0))
+						var throw := float(m.get("push", 0.0))
+						if e.type == "loader" and e.rig.made.get("arm", "") == "fork":
+							throw += 10.0
+						game.player.push += way * throw
 			if e.timer <= 0.0:
 				e.state = "recover"
 				e.timer = float(m.rec)
