@@ -62,7 +62,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - New robot hero, picked by Daniel: a faceted helmet with one huge eye, and big uneven armor plates (heavy left side, bare right side with one big shin guard). Same skeleton, so every move still works.
 - Lighter robot hero that looks the same: 68k triangles instead of 163k, and 21k in simple graphics. A whole frame of the arena drops from 289k to 167k triangles.
 - Level 4: once the lift is up, the winch lets out more cable, so a cable wound round the cover in the fight can't strand you.
-- Menus and HUD, three rounds of review: best times and cleared levels are saved, Continue on the start screen, counting results, a shake setting, fades and ticks. Prompts now name the right button on a gamepad, and readouts no longer sit on each other or on the touch buttons.
+- Menus and HUD, three rounds of review: best times and cleared levels are saved, Continue on the start screen, counting results, a shake setting, fades and ticks. Prompts now name the right button on a gamepad, and readouts no longer sit on each other or on the touch buttons. Hook, plug and cover prompts hide during a fight.
 
 ## Jan 1, 2027 (day 1 of 28)
 

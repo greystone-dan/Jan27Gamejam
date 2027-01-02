@@ -40,6 +40,8 @@ var _hp_ghost := 1.0
 var _task := ""
 var banner_small := false
 var _task_new := 0.0
+# Seconds left before the prompts for things on the floor come back after a fight.
+var _hands_full := 0.0
 var best_hits := 0
 var switches := {}
 # Counts down to writing the settings file, so a drag saves once.
@@ -501,6 +503,11 @@ func _watch(delta: float) -> void:
 			fighting = true
 			break
 	var real := delta / maxf(Engine.time_scale, 0.01)
+	# Nothing to pick up or hook while he is swinging or a robot is on him.
+	if game.club.striking() or game.club.busy() or game.fight.around(4.0) > 0:
+		_hands_full = 1.0
+	else:
+		_hands_full -= delta
 	if not is_equal_approx(p.hp, _hp_was):
 		_hp_show = 3.0
 		_hp_was = p.hp
@@ -874,6 +881,8 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 			goal = "The lift has power. Stand on it to go on"
 		_paint_task(goal, count, left, room)
 	_paint_goal(font, z.goal_at())
+	if _hands_full > 0.0:
+		return
 	if z.near_socket.size() and game.cord_on:
 		_label(z.near_socket.p, 1.2, _key("E", "LB"), str(z.near_socket.get("label", "PLUG IN")), CYAN)
 	if z.pad.size() and z.pad.p.distance_to(game.player.pos2) < 5.0:
@@ -930,7 +939,7 @@ func _paint_damage(font: Font) -> void:
 func _paint_cover(font: Font, p: Node, cyan: Color) -> void:
 	var cam: Camera3D = game.camera
 	var red := Color(1.0, 0.3, 0.22)
-	if not p.offer.is_empty():
+	if not p.offer.is_empty() and _hands_full <= 0.0:
 		var spot: Vector2 = p.offer.p
 		var along := Vector2(absf(p.offer.n.y), absf(p.offer.n.x)) * 0.6
 		var tone := Color(cyan, 0.9) if p.offer.open == 0 else Color(1.0, 0.75, 0.25, 0.9)
