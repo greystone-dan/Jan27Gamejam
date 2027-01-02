@@ -77,6 +77,7 @@ var _turns := 0.0                # how often the strands go round each other, fi
 var _inp := {}
 var _power := 0.5                # how hard the slingshot was pulled, 0 to 1
 var _swing_next := false
+var _flung := false              # what the magnet holds has been flung, so the two strands came untwisted
 var _yank := 0.0
 var _ev := {"travel": 0.0}
 var _wind := 0.0
@@ -581,6 +582,7 @@ func _land(hit: Dictionary, r: bool) -> void:
 		else:
 			_stuck = {"at": at}
 		_yank = 0.0
+		_flung = false
 		_wind = 0.0
 		_go("stuck")
 		return
@@ -649,7 +651,9 @@ func _hold(r: bool, l_hit: bool, delta: float) -> void:
 	var fist: Vector3 = room.arm.fist()
 	var flat := Vector3(at.x - fist.x, 0, at.z - fist.z)
 	_way = _way.slerp((at - fist).normalized(), 1.0 - exp(-delta * 10.0)) if flat.length() > 0.5 else _way
-	_twist(TWIST * fist.distance_to(at))
+	# Twisted, a cable with slack in it pulls its ends together. Flung things need it to run free.
+	_flung = _flung or room._free > 0.0
+	_twist(move_toward(_turns, 0.0, delta * 20.0) if _flung else TWIST * fist.distance_to(at))
 	_pos = at
 	var x := _spun()
 	_tip_at = x
