@@ -77,7 +77,6 @@ var _long := false
 var _firm := 60.0
 var _dt := 0.016
 var _foe := -1                   # the one he last hit in this string of blows
-var _stop := 0.0               # his arm checks for a moment as a blow lands; the cable runs on round it
 var _reach := CLUB
 var _struck := {}
 var _before := PackedVector3Array()
@@ -192,7 +191,6 @@ func _mark_target() -> void:
 func reset() -> void:
 	mode = ""
 	combo.stop()
-	_stop = 0.0
 	_foe = -1
 	_stuck = {}
 	_w = 0.0
@@ -419,14 +417,17 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 		_then_for = 0.5
 	if not down:
 		_press_open = false
+	if hit or not down:
+		_mine = false
 	if room.in_one_hand < 0.55 and not combo.move.begins_with("dodge"):
 		_then_for = maxf(_then_for, 0.3)
 		_reach = minf(_reach, club)
 		room.loop_len = move_toward(room.loop_len, club, delta * 7.0)
 		return
-	if _then != "" and (not combo.busy() or combo.ready_for_more() or combo.move.begins_with("dodge") and combo.t > 0.16):
+	if _then != "" and (_may() or combo.move.begins_with("dodge") and combo.t > 0.16):
 		if _then_for > 0.0:
 			_begin(_then)
+			_mine = down
 		_then = ""
 	var slow := 1.0
 	# Still held: a drag picks a heavy blow, and holding still loads the long swing.
@@ -435,7 +436,7 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 		if drag.length() > 0.075:
 			_press_open = false
 			_heavy(drag)
-		elif _held_for > 0.24 and not _big and (not combo.busy() or combo.t < float(combo.MOVES[combo.move].get("hit", [0.0])[0])):
+		elif _held_for > 0.19 and not _big and (not combo.busy() or combo.t < float(combo.MOVES[combo.move].get("hit", [0.0])[0])):
 			_big_one()
 	if _long and combo.t <= 0.28:
 		_charge = minf(0.5, _charge + delta / 0.7) if down else maxf(_charge, 0.25)
@@ -450,10 +451,10 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 			room.snd.once("bite", -5.0, 1.5)
 			bang.sparks(room.arm.fist(), Vector3.UP, 0.8)
 			bang.flash(room.arm.fist(), Color(1.0, 0.6, 0.25), 3.0, 3.0, 0.3)
-	if _stop > 0.0:
-		_stop -= delta
-		slow *= 0.12
-	_ev = combo.step(delta * slow, false, false, down and (_long or combo.waiting))
+	# A tap comes straight down. Still pressed, he waits wound up until it is clear whether he is holding.
+	if _mine and _press_open and combo.busy() and _held_for < 0.2 and combo.MOVES[combo.move].has("hit"):
+		slow = minf(slow, maxf(0.0, (float(combo.MOVES[combo.move].hit[0]) - 0.03 - combo.t) / (delta * 1.9)))
+	_ev = combo.step(delta * slow * _pace(), false, false, down and (_long or combo.waiting))
 	if _ev.again:
 		_struck = {}
 	# The cable comes down a moment behind his hand.
@@ -488,10 +489,30 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 		_big = false
 		_foe = -1
 		_idle += delta
-		if _idle > 1.6:
+		if _idle > 4.0:
 			_away()
 	else:
 		_idle = 0.0
+
+# He winds up in a hurry, strikes at full speed, and once it has landed the next click can have him.
+func _pace() -> float:
+	if not combo.busy():
+		return 1.0
+	var m: Dictionary = combo.MOVES[combo.move]
+	if not m.has("hit"):
+		return 1.0
+	if combo.t < float(m.hit[0]) - 0.03:
+		return 1.0 if _juggle > 0.0 else 1.9
+	if combo.t < float(m.hit[1]):
+		return 1.2
+	return 1.9 if combo.t < float(m.cancel) else 1.25
+
+# The next blow may start: as soon as this one has landed and swung through.
+func _may() -> bool:
+	if not combo.busy() or combo.ready_for_more():
+		return true
+	var m: Dictionary = combo.MOVES[combo.move]
+	return not _struck.is_empty() and m.has("hit") and combo.t > float(m.hit[1]) + 0.02
 
 func _begin(to: String) -> void:
 	combo._start(to, _ev)
@@ -503,7 +524,7 @@ func _begin(to: String) -> void:
 	if blows.size() > 12:
 		blows.pop_front()
 	if combo.MOVES[to].has("hit"):
-		room.snd.once("throw", -14.0, 0.8 if combo.MOVES[to].kind in ["slam", "spin"] else 0.95)
+		room.snd.once("swish", -4.0, 0.8 if combo.MOVES[to].kind in ["slam", "spin"] else 0.95)
 
 # Further round, and the whole of him behind it.
 func _sweep(to: String) -> void:
@@ -569,7 +590,7 @@ func _heavy(drag: Vector2) -> void:
 # Space: a quick step out of the way, whichever way he is walking, or back.
 func _dodge(way: Vector2) -> void:
 	_dash = way.normalized() if way.length() > 0.2 else -(room.aim_dir as Vector2)
-	_dash_t = 0.22
+	_dash_t = 0.20
 	var turn: float = (room.aim_dir as Vector2).angle_to(_dash)
 	_begin("dodge_b" if absf(turn) > PI * 0.75 else "dodge_f" if absf(turn) < PI * 0.25 else "dodge_r" if turn > 0.0 else "dodge_l")
 	_then = ""
@@ -580,7 +601,9 @@ func _slam() -> void:
 	var line: PackedVector3Array = room.sim.points(room.loop_c)
 	var at := Vector3(line[35].x, 0.05, line[35].z)
 	var more := _charge if _big else 0.0
-	room._knock = 1.5 + 1.3 * more
+	room.stop(0.07 + 0.06 * more)
+	room.jolt(room.aim_dir, 0.6 + 0.4 * more)
+	room.snd.once("thump", 0.0, 0.7)
 	room.snd.once("boom", -7.0 + 6.0 * more, 1.2 - 0.4 * more)
 	bang.dust(at, 0.7, 14)
 	bang.sparks(at, Vector3.UP, 0.8 + 1.4 * more)
@@ -608,6 +631,7 @@ func _slam() -> void:
 		room.things.hurt(i, float(combo.MOVES[combo.move].dmg) * 0.9 * k, d.normalized(), Vector3(p.x, 0.5, p.z))
 
 var _slam_in := 0.0
+var _mine := false                # the press that started this blow is still down
 
 func lift() -> float:
 	return combo.lift() if mode == "club" else 0.0
@@ -1078,7 +1102,7 @@ func _spring(goal: Dictionary, quick: float, dt: float) -> void:
 # What he is swinging at: the nearest one in front within a couple of steps.
 func _prey() -> Vector2:
 	var best := Vector2.INF
-	var near := 3.6
+	var near := 4.0
 	for c in room.crates:
 		if c.has("small") or c.get("dead", 0.0) > 0.0:
 			continue
@@ -1092,7 +1116,7 @@ func _prey() -> Vector2:
 # How he moves while he fights: the swing carries him forward.
 func walk(wish: Vector2, delta: float) -> Vector2:
 	if _dash_t > 0.0:
-		return _dash * 9.5
+		return _dash * 14.0 * smoothstep(0.0, 0.07, _dash_t)
 	if mode == "club" and combo.busy():
 		var m: Dictionary = combo.MOVES[combo.move]
 		var ahead: Vector2 = room.aim_dir
@@ -1101,9 +1125,9 @@ func walk(wish: Vector2, delta: float) -> Vector2:
 			go += Vector2(-ahead.y, ahead.x) * float(m.slip) / 0.3
 		# And the last step to whatever is in front of him.
 		var to := _prey()
-		if to != Vector2.INF and m.has("hit") and combo.t > 0.1 and combo.t < float(m.hit[1]) and not _long and combo.move != "step_b":
+		if to != Vector2.INF and m.has("hit") and combo.t > 0.04 and combo.t < float(m.hit[1]) and not _long and combo.move != "step_b":
 			var far: float = (to - room.pos() as Vector2).length() - (1.05 if combo.move == "l2" else 1.35) - (club - CLUB) * 0.35
-			go = (to - room.pos() as Vector2).normalized() * clampf(far * 11.0, 0.0 if m.kind != "thrust" else -3.0, 7.0)
+			go = (to - room.pos() as Vector2).normalized() * clampf(far * 16.0, 0.0 if m.kind != "thrust" else -3.0, 13.0)
 		# A blow never carries him over the edge.
 		var here: Vector2 = room.pos()
 		if room.PIT.grow(0.15).has_point(here + go * 0.2) and not room.PIT.has_point(here):
@@ -1179,8 +1203,7 @@ func _hit(i: int, c: Dictionary, m: Dictionary, v: Vector3, at: Vector3, into: V
 	if m.has("pull"):
 		way = -into
 	var big: bool = _long or _big or _blow() >= 8.0
-	if _struck.is_empty():
-		_stop = 0.09 if big else 0.045
+	var first := _struck.is_empty()
 	_struck[i] = true
 	# One swing can hit several: he keeps to the one nearest the pointer.
 	if not c.has("small") and (_foe < 0 or not _struck.has(_foe) or _off(i) < _off(_foe)):
@@ -1199,7 +1222,11 @@ func _hit(i: int, c: Dictionary, m: Dictionary, v: Vector3, at: Vector3, into: V
 		room.things.trip(i, Vector2(way.x, way.z).normalized() * (-1.0 if m.has("sweeps") else 1.0))
 	if c.has("tip_v"):
 		c.tip_v += Vector2(way.x, way.z) * v.length() * 0.14
-	bang.sparks(at, -way + Vector3.UP * 0.4, 0.6 + 0.5 * float(big))
-	room._knock = 0.9 if not big else 1.3
-	room.snd.once("bite", -2.0, 0.75)
+	# Everything stops dead for a moment, and the picture jumps the way the blow went.
+	if first or big:
+		room.stop(0.11 if big else 0.055)
+	room.jolt(Vector2(way.x, way.z), 0.5 if big else 0.26)
+	bang.hit(at, way, big)
+	room.things.struck(i, Vector2(way.x, way.z), signf(Vector2(v.x, v.z).cross(Vector2(way.x, way.z))), big)
+	room.snd.hit(big)
 	room.things.hurt(i, float(m.dmg) * hard * (1.6 if _long else 1.0 + _charge if _big else 1.0) * (1.0 + 0.5 * combo.charge), way, at)

@@ -16,6 +16,7 @@ func _ready() -> void:
 			_level[n] = 0.0
 		var a := AudioStreamPlayer.new()
 		a.stream = s
+		a.max_polyphony = 3
 		add_child(a)
 		_p[n] = a
 	var b := AudioStreamPlayer.new()
@@ -31,6 +32,44 @@ func _ready() -> void:
 	add_child(h)
 	_p["buzz_loop"] = h
 	_level["buzz_loop"] = 0.0
+
+	# The blows: the older demo's recipes, steel on steel over a thump you feel. Numbers as in _make().
+	for it in [["clank", 0.20, 0.35, 34.0, 0.9, 1350.0, 1120.0, 0.55, 22.0, 1.3], ["thump", 0.24, 0.55, 24.0, 0.18, 210.0, 52.0, 1.0, 15.0, 2.2],
+			["crunch", 0.34, 1.0, 15.0, 0.4, 330.0, 90.0, 0.7, 17.0, 2.4], ["swish", 0.22, 0.9, 15.0, 0.16, 260.0, 90.0, 0.12, 12.0, 1.3], ["ring", 0.6, 0.06, 60.0, 0.9, 2350.0, 2290.0, 0.3, 8.0, 1.0]]:
+		var w := AudioStreamPlayer.new()
+		w.stream = _make(it[1], it[2], it[3], it[4], it[5], it[6], it[7], it[8], it[9])
+		w.max_polyphony = 4
+		add_child(w)
+		_p[it[0]] = w
+
+# A burst of noise through a low-pass, and a falling tone: length, noise, its decay, low-pass, tone from, to, level, decay, drive.
+func _make(length: float, noise: float, noise_decay: float, lowpass: float, f0: float, f1: float, tone: float, tone_decay: float, drive: float) -> AudioStreamWAV:
+	var rate := 22050
+	var n := int(length * rate)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var low := 0.0
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / rate
+		low += (randf_range(-1.0, 1.0) - low) * lowpass
+		phase += TAU * (f1 + (f0 - f1) * exp(-t * 7.0 / length)) / rate
+		var s := tanh((low * noise * exp(-t * noise_decay) + sin(phase) * tone * exp(-t * tone_decay)) * drive) * 0.75 * minf(1.0, float(n - i) / 200.0)
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.data = data
+	return w
+
+# A blow lands.
+func hit(big: bool) -> void:
+	once("clank", -3.0 if big else -5.0, 0.5 if big else 0.66)
+	once("thump", 2.0 if big else -3.0, 0.75 if big else 1.0)
+	once("bite", -6.0, 0.75)
+	if big:
+		once("crunch", -4.0, 0.9)
+		once("boom", -10.0, 1.7)
 
 # Current, also made here: a mains buzz with crackle in it.
 func _zap(long: float, loop: bool) -> AudioStreamWAV:

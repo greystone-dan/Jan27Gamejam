@@ -35,7 +35,7 @@ const GUARD := {
 # How much further than written the body goes. 1.0 plays the keys as they are.
 const BIG := 0.6
 # How fast the end of the club may travel while winding up, in metres a second.
-const QUICK := 24.0
+const QUICK := 42.0
 # A foot that has to move along the floor steps: this much of the distance, in height.
 const STEP := 0.3
 

@@ -85,6 +85,11 @@ func face_up(off: float, which := 2) -> Vector2:
 	return to
 
 func sane(what: String) -> void:
+	# He keeps the club out a few seconds after a fight.
+	for i in 320 * fps / 60:
+		if m.moves.mode == "" and i > 20: break
+		await process_frame
+	for i in 30: await process_frame
 	var line: PackedVector3Array = m.sim.points(m.loop_c)
 	var far := 0.0
 	for p in line:
@@ -114,7 +119,7 @@ func _play() -> void:
 		check("three swings land", m.moves.hits >= 3, "%d hits, end of the club %.0f m/s" % [m.moves.hits, quickest])
 		check("the blows push it back", m.sim.body_pos(3).distance_to(from) > 0.3, "%.2f m" % m.sim.body_pos(3).distance_to(from))
 		await act(to, 150)
-		sane("club")
+		await sane("club")
 	if begin("big"):
 		var to: Vector2 = await face_up(1.7)
 		var was: int = m.moves.hits
@@ -126,7 +131,7 @@ func _play() -> void:
 		tag = ""
 		check("let go, the big blow lands", m.moves.hits > was and m.sim.body_pos(3).distance_to(z) > 0.5, "%d hits, %.2f m" % [m.moves.hits - was, m.sim.body_pos(3).distance_to(z)])
 		await act(to, 200)
-		sane("big blow")
+		await sane("big blow")
 	for k in 3:
 		var what: String = m.moves.TIPS[k]
 		if not begin(what):
@@ -145,7 +150,7 @@ func _play() -> void:
 		check("%s hits" % what, m.moves.hits > was, "moved it %.2f m" % gone)
 		check("%s does its job" % what, gone < -1.5 if k == 1 else gone > 0.4, "")
 		await act(to, 120)
-		sane(what)
+		await sane(what)
 	if begin("post"):
 		m.moves.tip = 1
 		await walk(Vector2(-1.0, 0.6))
@@ -158,6 +163,6 @@ func _play() -> void:
 		tag = ""
 		check("the magnet pulls him over the drop", m.pos().x > 5.0, str(m.pos()))
 		await act(far, 120)
-		sane("post")
+		await sane("post")
 	print("fails ", fails)
 	quit(mini(fails, 1))

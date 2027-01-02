@@ -37,9 +37,9 @@ const CINCH := 0.24              # seconds to drop round it and close
 # What can be tuned from the panel (Tab).
 var tune := {"weight": 0.22, "stiffness": 0.25, "floor_grip": 10.0, "wrap_grip": 0.06, "walk": 3.6,
 	"throw_time": 1.0, "reel": 3.2, "length": 26.0, "heavy_from": 90.0, "pack": 30.0, "club_stiff": 60.0,
-	"look": 1.0, "cam_far": 4.9, "cam_up": 0.25, "cam_side": 0.85, "cam_fov": 58.0}
+	"look": 1.0, "cam_far": 4.4, "cam_up": 0.25, "cam_side": 0.85, "cam_fov": 58.0, "shake": 1.0}
 const RANGES := {"look": [0.2, 3.0, "Camera: mouse speed"], "cam_far": [2.4, 10.0, "Camera: how far back"], "cam_up": [-0.3, 1.5, "Camera: how high"],
-	"cam_side": [-1.2, 1.2, "Camera: over which shoulder"], "cam_fov": [40.0, 85.0, "Camera: field of view"], "weight": [0.06, 0.8, "Cable weight"], "stiffness": [0.0, 1.0, "Stiffness"], "floor_grip": [0.0, 20.0, "Floor drag"],
+	"cam_side": [-1.2, 1.2, "Camera: over which shoulder"], "cam_fov": [40.0, 85.0, "Camera: field of view"], "shake": [0.0, 2.0, "Camera: shake on hits"], "weight": [0.06, 0.8, "Cable weight"], "stiffness": [0.0, 1.0, "Stiffness"], "floor_grip": [0.0, 20.0, "Floor drag"],
 	"wrap_grip": [0.0, 0.4, "Grip on posts and corners"], "walk": [2.0, 6.0, "Walk speed"], "throw_time": [0.5, 2.0, "Throw: time in the air"],
 	"reel": [1.0, 7.0, "Winch speed"], "length": [8.0, 40.0, "Cable on the base winch (m)"],
 	"club_stiff": [5.0, 200.0, "Club: how little it sags"],
@@ -450,14 +450,21 @@ func _feel() -> void:
 func _input_now() -> Dictionary:
 	if bot != null:
 		if not bot.has("L"):
+			if _tapped:
+				bot = bot.duplicate()
+				bot["l"] = true
+				_tapped = false
 			return bot
 		# A test holding the mouse: L, R, M (the wheel pressed), wheel, and moved, in pixels this frame.
 		var b: Dictionary = bot.duplicate()
-		b.merge(mouse.read(b.L, b.R, b.get("M", false), b.get("wheel", 0), b.get("moved", Vector2.ZERO), b.aim, _dt), true)
+		b.merge(mouse.read(b.L or _tapped, b.R, b.get("M", false), b.get("wheel", 0), b.get("moved", Vector2.ZERO), b.aim, _dt), true)
 		if not b.has("tight"):
 			b["tight"] = mouse.winding
 		b["wheel"] = 0
 		bot["wheel"] = 0
+		b["dodge"] = b.get("dodge", false) or _hopped
+		_tapped = false
+		_hopped = false
 		return b
 	var move := Vector2(
 		float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)) - float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)),
@@ -465,9 +472,10 @@ func _input_now() -> Dictionary:
 	# Forward is the way he looks.
 	move = move.rotated(-look_yaw)
 	var have: bool = has_mouse()
-	var out: Dictionary = mouse.read(have and not _took and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT), have and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT),
+	var out: Dictionary = mouse.read(have and not _took and (_tapped or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)), have and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT),
 		have and Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE), _wheel, _moved, _looks_at(), _dt)
 	_wheel = 0
+	_tapped = false
 	_moved = Vector2.ZERO
 	out.merge({"move": move.limit_length(1.0), "q": Input.is_physical_key_pressed(KEY_Q), "z": Input.is_physical_key_pressed(KEY_Z), "spool": _spool_keys()})
 	# The keys for the loop still work beside the mouse.
@@ -489,6 +497,8 @@ var _took := false               # the click that took it again is not a swing
 func has_mouse() -> bool:
 	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
+var _hopped := false             # the same for Space
+var _tapped := false             # left went down since the last frame, however briefly
 func _unhandled_input(event: InputEvent) -> void:
 	if bot != null:
 		return
@@ -503,6 +513,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_free_mouse = false
 				_took = true
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			_tapped = true
 		elif event.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]:
 			var way := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
 			if event.ctrl_pressed or event.alt_pressed:
@@ -557,9 +569,20 @@ func pos() -> Vector2:
 # Every drawn frame, not 60 times a second, so it is as smooth as the screen it is on.
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
+	_keep_mouse()
+	if _still > 0.0:
+		# A blow has just landed: the world holds its breath, only the picture shakes.
+		_still -= delta
+		if bot != null:
+			_tapped = _tapped or bot.get("L", bot.get("l", false))
+			_hopped = _hopped or bot.get("dodge", false)
+		else:
+			_hopped = _hopped or Input.is_physical_key_pressed(KEY_SPACE)
+		things.shudder()
+		_shake(delta)
+		return
 	_clock += delta
 	_dt = delta
-	_keep_mouse()
 	var inp := _input_now()
 	aim_at = inp.aim
 	tight = inp.get("tight", 0.0)
@@ -605,7 +628,7 @@ func _process(delta: float) -> void:
 	sim.drive_body(me, walk)
 	# Hauling something loose, he digs his heels in.
 	# Over the drop his feet have nothing to push on.
-	sim.set_body_push(me, 260.0 if _sling.has("at") else 4.0 if PIT.grow(-0.15).has_point(here) else 110.0 if _hauls_crate() or moves.busy() else 40.0)
+	sim.set_body_push(me, 260.0 if _sling.has("at") else 4.0 if PIT.grow(-0.15).has_point(here) else 260.0 if moves._dash_t > 0.0 else 150.0 if moves.busy() else 110.0 if _hauls_crate() else 40.0 if inp.q else 75.0)
 	_base_winch(inp, delta)
 	_was_q = inp.q
 
@@ -626,6 +649,11 @@ func _process(delta: float) -> void:
 
 var _v_was := false
 var _pelt := 0.0                 # how much of a run he is at
+
+var _still := 0.0                # above 0, all of it stands still
+
+func stop(long: float) -> void:
+	_still = maxf(_still, long)
 
 # ---------------- run, trip, fall ----------------
 
@@ -928,7 +956,9 @@ func _face(here: Vector2, delta: float) -> void:
 	if to.distance_to(here) < 0.3:
 		return
 	var off := aim_dir.angle_to(to - here)
-	_turn = move_toward(_turn, clampf(off * 9.0, -7.0, 7.0), 60.0 * delta)
+	# Pulling out a new loop he goes round slower, or he would whip it about.
+	var most := 14.0 if _grab >= 1.0 else 6.0
+	_turn = move_toward(_turn, clampf(off * 20.0, -most, most), 200.0 * delta)
 	aim_dir = aim_dir.rotated(clampf(_turn * delta, -absf(off), absf(off))).normalized()
 
 func _base_winch(inp: Dictionary, delta: float) -> void:
@@ -1126,7 +1156,7 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 func _change_over(delta: float) -> void:
 	var was := in_one_hand
 	var can: bool = _grab >= 1.0 and _from_t >= 1.0 and not state in ["draw", "fly", "hooked", "clip", "lie", "home"]
-	in_one_hand = move_toward(in_one_hand, 1.0 if one_hand and can else 0.0, delta / (0.28 if moves.busy() else HAND_OVER))
+	in_one_hand = move_toward(in_one_hand, 1.0 if one_hand and can else 0.0, delta / (0.10 if moves.busy() else HAND_OVER))
 	arm.one = in_one_hand
 	if in_one_hand < 0.5:
 		if was >= 0.5:
@@ -1743,6 +1773,25 @@ var _view := 1
 var _eye := Vector3.INF          # what it looks past: his shoulders, eased
 var _back := 1.0                 # how much of the way back there is room for
 
+# A blow shoves the picture its way and it springs back, with a rattle on top.
+var _shove := Vector2.ZERO
+var _shove_v := Vector2.ZERO
+var _rattle := 0.0
+var _seat := Transform3D()       # where the camera is without it
+func jolt(way: Vector2, hard: float) -> void:
+	_shove_v += way.limit_length(1.0) * hard * 7.0
+	_rattle = minf(1.0, _rattle + hard)
+
+func _shake(delta: float) -> void:
+	_knock = move_toward(_knock, 0.0, delta * 5.0)
+	_shove_v += (-_shove * 260.0 - _shove_v * 20.0) * delta
+	_shove += _shove_v * delta
+	_rattle = maxf(0.0, _rattle - delta * 3.2)
+	var much := _rattle * _rattle * float(tune.shake)
+	cam.v_offset = -0.03 * _knock * _knock * sin(_knock * 9.0) + randf_range(-1, 1) * much * 0.05
+	cam.h_offset = randf_range(-1, 1) * much * 0.05
+	cam.global_transform = Transform3D(_seat.basis * Basis(Vector3.BACK, randf_range(-1, 1) * much * 0.022), _seat.origin + Vector3(_shove.x, 0, _shove.y) * float(tune.shake))
+
 func _camera(delta: float, here: Vector2) -> void:
 	if bot != null:
 		# A test gives the spot he looks at, and the camera follows that.
@@ -1764,8 +1813,8 @@ func _camera(delta: float, here: Vector2) -> void:
 	_back = lerpf(_back, maxf(most, 0.22), 1.0 - exp(-delta * (30.0 if most < _back else 4.0)))
 	cam.fov = float(tune.cam_fov) - 5.0 * mouse.pull * float(mouse.aiming) + 4.0 * _pelt
 	cam.global_transform = Transform3D(tilted, from + off * _back)
-	_knock = move_toward(_knock, 0.0, delta * 5.0)
-	cam.v_offset = -0.03 * _knock * _knock * sin(_knock * 9.0)
+	_seat = cam.global_transform
+	_shake(delta)
 	var lamp: SpotLight3D = get_node("Lamp")
 	var bulb: Vector3 = robot.lamp().origin
 	var d := Vector3(aim_dir.x, -0.28, aim_dir.y).normalized()
@@ -1825,7 +1874,7 @@ func _hud() -> void:
 				_save_look())
 
 # His camera settings are kept from one game to the next.
-const LOOKS := ["look", "cam_far", "cam_up", "cam_side", "cam_fov"]
+const LOOKS := ["look", "cam_far", "cam_up", "cam_side", "cam_fov", "shake"]
 func _save_look() -> void:
 	var f := ConfigFile.new()
 	for k in LOOKS:

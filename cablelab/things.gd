@@ -249,6 +249,61 @@ func hurt(i: int, much: float, way: Vector3, at: Vector3, shock := true) -> void
 	if c.hp <= 0.0:
 		_break(i, way, at)
 
+# Struck by the club: it rocks with the blow and lights up for an instant.
+func struck(i: int, way: Vector2, side: float, big: bool) -> void:
+	var c: Dictionary = room.crates[i]
+	if not c.has("hp"):
+		return
+	var hard := 1.5 if big else 1.0
+	c["rock"] = ((c.get("rock", Vector2.ZERO) as Vector2) * 0.3 + way * 0.26 * hard).limit_length(0.7)
+	c["rock_v"] = way * 4.5 * hard
+	c["twist_v"] = side * 6.0 * hard
+	c["lit"] = 0.03
+	_light(c, true)
+	if not _shaken.has(c):
+		_shaken.append(c)
+var _shaken: Array = []
+var _white: StandardMaterial3D
+
+func _light(c: Dictionary, on: bool) -> void:
+	if _white == null:
+		_white = StandardMaterial3D.new()
+		_white.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_white.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_white.albedo_color = Color(0.42, 0.32, 0.2)
+	for n in c.node.find_children("*", "MeshInstance3D", true, false):
+		n.material_overlay = _white if on else null
+
+# Everyone just struck shudders while time stands still.
+func shudder() -> void:
+	for c in _shaken:
+		if is_instance_valid(c.node):
+			c["shook"] = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * 0.05
+			c.node.position += c.shook - c.get("shook_was", Vector3.ZERO)
+			c["shook_was"] = c.shook
+
+func _settle(delta: float) -> void:
+	for c in _shaken.duplicate():
+		c["shook_was"] = Vector3.ZERO
+		c.lit -= delta
+		if c.lit <= 0.0 and c.lit > -1.0:
+			_light(c, false)
+			c.lit = -2.0
+		c.rock_v += (-c.rock * 150.0 - c.rock_v * 9.0) * delta
+		c.rock += c.rock_v * delta
+		c["twist_v"] += (-float(c.get("twist", 0.0)) * 110.0 - c.twist_v * 9.0) * delta
+		c["twist"] = float(c.get("twist", 0.0)) + c.twist_v * delta
+		if c.lit <= -2.0 and c.rock.length() < 0.02 and c.rock_v.length() < 0.15 and absf(c.twist_v) < 0.15:
+			c.rock = Vector2.ZERO
+			c.twist = 0.0
+			_shaken.erase(c)
+
+# The tilt of something that has been struck, for whoever places it.
+func rocked(c: Dictionary) -> Basis:
+	var r: Vector2 = c.get("rock", Vector2.ZERO)
+	var out := Basis(Vector3.UP, c.get("twist", 0.0))
+	return Basis(Vector3(r.y, 0, -r.x).normalized(), r.length()) * out if r.length() > 0.001 else out
+
 var words: Array = []            # numbers that float up, for ui.gd: [at, text, age, big]
 func _say(i: int, much: float) -> void:
 	room.crates[i]["seen"] = 3.0
@@ -364,6 +419,7 @@ var _lines := {}                 # where each cable was a step ago
 
 func step(delta: float) -> void:
 	_fall(delta)
+	_settle(delta)
 	_turn_to -= delta
 	for i in room.crates.size():
 		var c: Dictionary = room.crates[i]
@@ -501,7 +557,7 @@ func _runner(i: int, c: Dictionary, v: Vector3, stunned: bool, delta: float) -> 
 	var rig: Node3D = c.rig
 	rig.downed = k
 	var axis := Vector3(c.fall.y, 0, -c.fall.x)
-	c.node.basis = (Basis(axis.normalized(), 1.45 * k) if axis.length() > 0.1 else Basis()) * Basis(Vector3.UP, c.turn)
+	c.node.basis = (Basis(axis.normalized(), 1.45 * k) if axis.length() > 0.1 else Basis()) * rocked(c) * Basis(Vector3.UP, c.turn)
 	c.node.position.y += 0.22 * k
 	rig.move(delta, Vector3(p.x, 0, p.z), flat if not c.has("down") else Vector2.ZERO, state, c.turn, face)
 

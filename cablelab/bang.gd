@@ -76,6 +76,39 @@ func sparks(at: Vector3, way: Vector3, hard := 1.0) -> void:
 	b.size = Vector3(0.014, 0.13, 0.014)
 	flash(at, Color(1.0, 0.65, 0.3), 1.6 * hard, 2.5, 0.12)
 
+# A blow landing: a white star, a fan of hot streaks that goes on through them, and a light.
+func hit(at: Vector3, way: Vector3, big: bool) -> void:
+	var k := 1.5 if big else 1.0
+	var b := BoxMesh.new()
+	b.size = Vector3(0.018, 0.22, 0.018) * k
+	b.material = _paint(true, false)
+	var p := _bits(at, 30 if big else 18, 0.26, b)
+	p.direction = (way.normalized() + Vector3.UP * 0.25).normalized()
+	p.spread = 34.0
+	p.initial_velocity_min = 5.0
+	p.initial_velocity_max = 15.0 * k
+	p.gravity = Vector3(0, -9, 0)
+	p.damping_min = 8.0
+	p.damping_max = 16.0
+	p.scale_amount_min = 0.4
+	p.color_ramp = _fade([Color(4.0, 3.6, 2.6, 1), Color(3.0, 1.5, 0.35, 1), Color(0.9, 0.15, 0.0, 0)])
+	p.set_particle_flag(CPUParticles3D.PARTICLE_FLAG_ALIGN_Y_TO_VELOCITY, true)
+	for j in 2:
+		var q := QuadMesh.new()
+		q.size = Vector2(1.5 - 1.15 * j, 0.10 + 0.25 * j) * k
+		q.material = _paint(true)
+		q.material.no_depth_test = true
+		q.material.billboard_keep_scale = true
+		var s := _bits(at, 3 if j == 0 else 1, 0.11, q)
+		s.gravity = Vector3.ZERO
+		s.initial_velocity_max = 0.0
+		s.angle_min = -180.0
+		s.angle_max = 180.0
+		s.scale_amount_curve = _grow(1.0, 0.25)
+		s.color = Color(3.0, 2.6, 1.9)
+	sparks(at, -way + Vector3.UP * 0.5, 0.5 * k)
+	flash(at - way * 0.3 + Vector3.UP * 0.2, Color(1.0, 0.75, 0.45), 4.0 * k, 4.5, 0.13)
+
 func dust(at: Vector3, size := 0.5, count := 8, way := Vector3.ZERO) -> void:
 	var q := QuadMesh.new()
 	q.material = _paint(false)

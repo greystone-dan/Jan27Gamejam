@@ -88,7 +88,7 @@ func _play() -> void:
 		print("      ", got)
 		check("string %s: every blow lands" % st, got.all(func(g): return g[1]), "%.0f damage" % (9999.0 - m.crates[2].hp))
 		await keys(to, 190)
-		sane("string " + st)
+		await sane("string " + st)
 	for w in [["f", 0.0], ["b", PI], ["r", PI / 2], ["l", -PI / 2]]:
 		if not begin("step_" + w[0]):
 			continue
@@ -153,7 +153,7 @@ func _play() -> void:
 		tag = ""
 		check("a dodge, and the cut out of it", far > 1.0 and (m.moves.blows[-1] in ["phantom", "lunge"]), "%.1f m, %s" % [far, m.moves.blows])
 		await keys(to, 160)
-		sane("dodge")
+		await sane("dodge")
 	if begin("break"):
 		var to: Vector2 = await face_up(1.35)
 		tough(2, 120.0)
@@ -202,7 +202,7 @@ func _play() -> void:
 		tag = ""
 		check("thrown free, the %s hits" % w, m.crates[2].hp < 470.0, "%.0f damage, %.1f m high, loop %s" % [500.0 - m.crates[2].hp, high, m.state])
 		await keys(to, 120)
-		sane("throw " + w)
+		await sane("throw " + w)
 	if begin("volt"):
 		var to: Vector2 = await face_up(1.35)
 		tough(2, 999.0)
@@ -240,7 +240,7 @@ func _play() -> void:
 		await keys(to, 300, {"tight": 1.0})
 		check("and crushes it", m.things.broken == 1 and m.state != "hooked", m.state)
 		await keys(to, 100)
-		sane("tighten")
+		await sane("tighten")
 	if begin("trip"):
 		# His cable tight from the base, he runs sideways and it takes a runner's legs away.
 		await walk(Vector2(-5.6, 1.4))
@@ -315,7 +315,7 @@ func _play() -> void:
 		tag = ""
 		m.tune.length = 26.0
 		check("running out of cable puts him on his back", m.falls == 1 and not m.is_down(), "ran at %.1f m/s, fell %d" % [top, m.falls])
-		sane("fall")
+		await sane("fall")
 	if begin("shield"):
 		var him := Vector2(0.0, -0.4)
 		await walk(him)
