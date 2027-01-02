@@ -31,6 +31,7 @@ signal burst(at: Vector3, direction: Vector3, count: int, speed: float)   # meat
 const DIR := "res://human/"
 const Cuts := preload("res://human/cuts.gd")
 const Ragdoll := preload("res://human/ragdoll.gd")
+const Guts := preload("res://human/guts.gd")
 const MOST_CUTS := 8
 ## What a blade can meet: a bone from its joint to the next one, how thick, and which part it is.
 const CAPSULES := [["head", "", 0.11, Cuts.HEAD], ["neck", "head", 0.07, Cuts.HEAD],
@@ -64,6 +65,7 @@ var _tick := 0.0
 var _blade_rest := 0.0
 var limp: Ragdoll
 var _last_piece: Human
+var _near_cut := PackedInt32Array()   # vertices beside the cut being made
 var _flying: Array = []   # [body, velocity last step, rest before it can splat again]
 
 
@@ -82,7 +84,7 @@ func _build(who: String) -> void:
 	info = _read_extras(who)
 	_math.setup(info)
 	material = ShaderMaterial.new()
-	material.shader = load(DIR + "human.gdshader")
+	material.shader = load("res://human/human.gdshader")
 	_wounds.resize(16)
 	material.set_shader_parameter("wounds", _wounds)
 	material.set_shader_parameter("limits", _math.limits())
@@ -116,7 +118,7 @@ func _read_core() -> void:
 		if n.begins_with("seg_") or n.begins_with("gib_"):
 			var all: PackedVector3Array = (parts[n] as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 			var some := PackedVector3Array()
-			for i in range(0, all.size(), 7):
+			for i in range(0, all.size(), 29):
 				some.append(all[i])
 			samples[n] = some
 	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
@@ -355,14 +357,17 @@ func _apply(c: Dictionary, push: Vector3) -> Human:
 		return null
 	var core: Dictionary = _cores[who_]
 	var loops := _math.outlines(c, core.v, core.i, core.tri, cuts)
+	if loops.size() > 3:  # a cut through the head crosses eyes, mouth and teeth too
+		loops.sort_custom(func(x, y): return x.size() > y.size())
+		loops.resize(3)
 	var far := c.duplicate()
 	var near := c.duplicate()
 	near.far = -1
 	var theirs := cuts + [far]
 	var index := cuts.size()
-	var where := _bounds(theirs)
-	if where.size == Vector3.ZERO or loops.is_empty():
+	if loops.is_empty() or not _any_left(theirs):
 		return null
+	_near_cut = PackedInt32Array()
 
 	# what comes away is a second body, limp, with only the far side showing
 	var ends := _raw_ends(c, loops, -(c.n as Vector3), index + 101)
@@ -370,7 +375,7 @@ func _apply(c: Dictionary, push: Vector3) -> Human:
 
 	cuts.append(near)
 	_heat.append(1.6 if c.burnt else 0.0)
-	var stump := _raw_ends(c, loops, c.n, index + 1)
+	var stump := _mirrored(ends, c, index)
 	if not stump.is_empty():
 		_add_cap(stump, index)
 	_push_cuts(material, cuts, -1)
@@ -397,12 +402,25 @@ func _apply(c: Dictionary, push: Vector3) -> Human:
 	var thick: float = 1.0 if c.scope == Cuts.TRUNK else 0.4
 	burst.emit(world, out + push.normalized() * 0.5, int((10 if c.burnt else 34) * thick), 2.0 if c.burnt else 3.5)
 	bled.emit(world, (out + push.normalized() * 0.5 + Vector3.UP * 0.4).normalized(), 2.0 if c.burnt else 4.0)
+	if c.scope == Cuts.TRUNK and mid.y < _math.leg.y + 0.45 and mid.y > _math.leg.y - 0.05 and piece:
+		_spill(piece, mid)
 	var to_bone := skeleton.get_bone_global_rest(bone_at).affine_inverse()
 	_spurts.append([bone_at, to_bone * mid, to_bone.basis * (c.n as Vector3), 1.8 if c.burnt else 3.5])
 	# arms can go; the head, a leg or the trunk cannot
 	if c.scope != Cuts.ARM_L and c.scope != Cuts.ARM_R:
 		die(push * 0.4)
 	return piece
+
+
+## The middle has been opened: what was inside joins the halves, then trails from them.
+func _spill(piece: Human, mid: Vector3) -> void:
+	var up := _math.kept(cuts, Vector3(0, _math.neck.y, _math.neck.z))  # did this body keep the chest?
+	var top: Human = self if up else piece
+	var bottom: Human = piece if up else self
+	var guts := Guts.new()
+	get_parent().add_child(guts)
+	var inside := mid + Vector3(0, 0, 0.02)
+	guts.spill([top, _named("spine.001"), inside + Vector3(0, 0.04, 0)], [bottom, _named("hips"), inside - Vector3(0, 0.05, 0)])
 
 
 ## A copy of this body as it is posed now, showing only what these cuts leave, and limp.
@@ -500,6 +518,18 @@ func _cap_shows(arrays: Dictionary, list: Array) -> bool:
 	return false
 
 
+## Whether these cuts leave anything worth drawing.
+func _any_left(list: Array) -> bool:
+	var v: PackedVector3Array = _cores[who_].v
+	var count := 0
+	for i in range(0, v.size(), 23):
+		if _math.kept(list, v[i]):
+			count += 1
+			if count > 2:
+				return true
+	return false
+
+
 ## Where the part that these cuts leave is now, as a box in the skeleton's space.
 func _bounds(list: Array) -> AABB:
 	var core: Dictionary = _cores[who_]
@@ -528,32 +558,77 @@ func _raw_ends(c: Dictionary, loops: Array, outward: Vector3, seed_value: int) -
 	# the whole wound moves with the skin round its edge
 	var core: Dictionary = _cores[who_]
 	var per: int = core.per
-	var rim := []
+	var at := PackedVector3Array()
+	var from := PackedInt32Array()
 	var v: PackedVector3Array = core.v
 	for loop: PackedVector3Array in loops:
 		for j in range(0, loop.size(), maxi(1, loop.size() / 10)):
 			var best := 0
 			var far := INF
-			for i in v.size():
+			for i in _near_cut:
 				var d := v[i].distance_squared_to(loop[j])
 				if d < far:
 					far = d
 					best = i
-			rim.append([loop[j], best])
+			at.append(loop[j])
+			from.append(best)
+	var points: PackedVector3Array = a.v
+	var skin_b: PackedInt32Array = core.b
+	var skin_w: PackedFloat32Array = core.w
 	var bones := PackedInt32Array()
 	var weights := PackedFloat32Array()
-	for p: Vector3 in a.v:
-		var best: Array = rim[0]
-		for r in rim:
-			if p.distance_squared_to(r[0]) < p.distance_squared_to(best[0]):
+	bones.resize(points.size() * per)
+	weights.resize(points.size() * per)
+	var slot := 0
+	for i in points.size():
+		var p := points[i]
+		var best := 0
+		var far := p.distance_squared_to(at[0])
+		for r in range(1, at.size()):
+			var d := p.distance_squared_to(at[r])
+			if d < far:
+				far = d
 				best = r
+		var start := from[best] * per
 		for k in per:
-			bones.append(core.b[best[1] * per + k])
-			weights.append(core.w[best[1] * per + k])
+			bones[slot] = skin_b[start + k]
+			weights[slot] = skin_w[start + k]
+			slot += 1
 	a.b = bones
 	a.w = weights
 	a.n = _normals(a.v, a.i)
 	return a
+
+
+## The other face of the same wound: the raw end flipped across the cut, so it is only worked out once.
+func _mirrored(a: Dictionary, c: Dictionary, index: int) -> Dictionary:
+	if a.is_empty() or a.v.is_empty():
+		return {}
+	var out := a.duplicate()
+	var n: Vector3 = c.n
+	var d: float = c.d
+	var v: PackedVector3Array = a.v.duplicate()
+	var normals: PackedVector3Array = a.n.duplicate()
+	var uv: PackedVector2Array = a.uv.duplicate()
+	var uv2: PackedVector2Array = a.uv2.duplicate()
+	var turned: PackedInt32Array = a.i.duplicate()
+	for i in v.size():
+		v[i] -= n * (2.0 * (n.dot(v[i]) - d))
+		normals[i] -= n * (2.0 * n.dot(normals[i]))
+		uv[i] = Vector2(v[i].x, v[i].y)
+		uv2[i] = Vector2(v[i].z, uv2[i].y)
+	for t in range(0, turned.size(), 3):
+		var swap := turned[t + 1]
+		turned[t + 1] = turned[t + 2]
+		turned[t + 2] = swap
+	out.v = v
+	out.n = normals
+	out.uv = uv
+	out.uv2 = uv2
+	out.i = turned
+	out.cut = index
+	out.side = -1
+	return out
 
 
 static func _normals(v: PackedVector3Array, index: PackedInt32Array) -> PackedVector3Array:
@@ -664,6 +739,10 @@ func burst_head(push := Vector3.ZERO) -> void:
 			continue
 		var side := Vector3(1 if n == "gib_left" else (-1 if n == "gib_right" else 0), 1.2, -1.0 if n == "gib_back" else 0.2)
 		var mesh: ArrayMesh = (parts[n] as MeshInstance3D).bake_mesh_from_current_skeleton_pose()
+		if mesh == null:
+			continue
+		if mesh == null:
+			return   # no renderer, as in a test
 		_piece([[mesh, mat, parts[n].transform]], push * 0.5 + global_basis * side * 1.6,
 			parts[n].transform * mesh.get_aabb())
 	head_burst = true
@@ -786,6 +865,8 @@ func _squash() -> void:
 func drop_gun(push := Vector3.ZERO) -> void:
 	if parts.gun.visible:
 		var mesh: ArrayMesh = (parts.gun as MeshInstance3D).bake_mesh_from_current_skeleton_pose()
+		if mesh == null:
+			return   # no renderer, as in a test
 		_piece([[mesh, material.duplicate(), parts.gun.transform]], push + Vector3.UP, parts.gun.transform * mesh.get_aabb())
 		_hide("gun")
 
