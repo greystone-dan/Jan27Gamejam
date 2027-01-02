@@ -1,5 +1,5 @@
 extends "res://tests/run.gd"
-# Films one scene: -- shots=/folder scene=wrap|crate|cross|weight|turn   (needs a display and --fixed-fps 60)
+# Films one scene: -- shots=/folder scene=wrap|crate|cross|weight|clips|turn   (needs a display and --fixed-fps 60)
 var scene := "wrap"
 var n := 0
 var rolling := false
@@ -64,6 +64,20 @@ func _play() -> void:
 			for q in [Vector2(-5, 0.4), Vector2(-2.3, 0.2), Vector2(-2.3, -2.0), Vector2(-4.6, -2.0), Vector2(-4.6, 0.6), Vector2(1.2, 1.4)]:
 				await walk(q)
 				print(q, " lean %.2f roll %.2f load %.0f speed %.1f strain %.0f" % [m.robot._tip.x, m.robot._roll.x, m._load, m._vel.length(), m._strain])
+		"clips":
+			await walk(Vector2(-4.2, 1.4))
+			await walk(Vector2(-3.9, 3.4))
+			var c: Vector3 = m.sim.body_pos(1)
+			roll()
+			await catch_(Vector2(c.x, c.z))
+			await clip_()
+			await walk(Vector2(-3.6, -0.2), 300)
+			await walk(Vector2(1.2, 1.4), 400)
+			var far: Vector2 = m.posts[4].p
+			await catch_(far)
+			await run(idle(far, Vector2.ZERO, true), 260)
+			await clip_()
+			await run(idle(far), 40)
 		"turn":
 			await walk(Vector2(-5.5, 1.0))
 			roll()

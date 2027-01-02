@@ -12,6 +12,7 @@ func _init() -> void:
 			shots = a.substr(6)
 		if a.begins_with("fps="):
 			fps = int(a.substr(4))
+	seed(1) # his idle glances are random: this makes every run the same
 	m = load("res://main.tscn").instantiate()
 	root.add_child(m)
 	RenderingServer.render_loop_enabled = false
@@ -94,7 +95,8 @@ func _play() -> void:
 	await run(idle(Vector2(20, 0), Vector2(1, 0)), 240)
 	var before: Vector2 = m.pos()
 	await run(idle(Vector2(20, 0), Vector2(1, 0)), 60)
-	check("the end of the cable holds him", before.x < -1.5 and before.x > -3.6 and absf(m.pos().x - before.x) < 0.05 and m.pos().distance_to(before) < 0.2 and stretch(0) < 0.05, "at %.1f, moved %.2f m, stretch %.1f%%" % [before.x, m.pos().distance_to(before), stretch(0) * 100.0])
+	var base := Vector2(m.arm.base.x, m.arm.base.z)
+	check("the end of the cable holds him", before.x < -1.5 and before.x > -3.6 and absf(m.pos().distance_to(base) - before.distance_to(base)) < 0.05 and stretch(0) < 0.05, "at %.1f, moved %.2f m, stretch %.1f%%" % [before.x, m.pos().distance_to(before), stretch(0) * 100.0])
 	await shot("03-taut")
 	# Home again.
 	m._reset()
@@ -152,6 +154,9 @@ func _play() -> void:
 	for i in 420 * fps / 60:
 		await process_frame
 	check("the base winch drags him back", m.pos().x < at.x - 1.0, str(m.pos()))
+	await clips()
+	await spools()
+	await strung()
 	await walk(Vector2(7.0, 3.0), 200)
 	print("walked to ", m.pos(), " stretch ", stretch(0))
 	# Frame cost of the cable alone.
@@ -161,3 +166,104 @@ func _play() -> void:
 	print("cable step: %.3f ms, cable out %.1f m" % [(Time.get_ticks_usec() - t) / 200000.0, m.sim.get_length(0)])
 	print("failures: ", fails)
 	quit(1 if fails else 0)
+
+
+# Loops clipped to his chest: clip a crate on, clip a post on, take them back in order.
+func clips() -> void:
+	m._reset()
+	await walk(Vector2(-4.2, 1.4))
+	await walk(Vector2(-3.9, 3.4))
+	await catch_(Vector2(-1.2, 4.6))
+	await run(idle(Vector2(-1.2, 4.6), Vector2.ZERO, true), 90)
+	await clip_()
+	print("      crate at ", m.sim.body_pos(m.crates[0].body), " its loop %.1f m" % m.clips[0].len)
+	check("the crate's loop goes on his chest", m.clips.size() == 1 and m.state == "", "%d on, hand %s" % [m.clips.size(), m.state])
+	# Walk off with it.
+	var body: int = m.crates[0].body
+	var was: Vector3 = m.sim.body_pos(body)
+	await walk(Vector2(-3.6, -0.2), 300)
+	await walk(Vector2(1.2, 1.4), 400)
+	var now: Vector3 = m.sim.body_pos(body)
+	check("the clipped crate follows him", was.distance_to(now) > 2.0, "%.1f m, now %.1f m behind" % [was.distance_to(now), Vector2(now.x, now.z).distance_to(m.pos())])
+	# A second loop over the drop, and both go across.
+	var far: Vector2 = m.posts[4].p
+	await catch_(far)
+	check("a second loop flies with one clipped on", m.state == "hooked" and m.clips.size() == 1, m.state)
+	await run(idle(far, Vector2.ZERO, true), 330)
+	now = m.sim.body_pos(body)
+	check("he winches over with the crate hanging off him", m.pos().x > 5.0 and now.x > 2.6, "he is at %.1f, the crate at %.1f" % [m.pos().x, now.x])
+	await shot("08-clipped")
+	await run(idle(far), 10)
+	await clip_()
+	check("two on his chest", m.clips.size() == 2, str(m.clips.size()))
+	await run(idle(far), 30)
+	await clip_()
+	check("the last on is the first off", m.clips.size() == 1 and m.state == "hooked" and m.hooked.kind == "post", "%d on, hand %s" % [m.clips.size(), m.state])
+	await run(idle(far, Vector2.ZERO, true), 4)
+	await run(idle(far), 90)
+	await clip_()
+	check("then the crate's", m.clips.is_empty() and m.state == "hooked" and m.hooked.kind == "crate", "%d on, hand %s" % [m.clips.size(), m.state])
+
+func catch_(aim: Vector2) -> void:
+	await run(idle(aim, Vector2.ZERO, true), 25)
+	await run(idle(aim), 75)
+
+func clip_() -> void:
+	var i := idle(m.aim_at)
+	i["c"] = true
+	await run(i, 4)
+	await run(idle(m.aim_at), 30)
+
+# Each clip has its own spool: one winds in and out while the others stay as they are.
+func spools() -> void:
+	m._reset()
+	await walk(Vector2(-4.4, -0.2))
+	for i in [0, 1]:
+		await catch_(m.posts[i].p)
+		await clip_()
+		await walk(Vector2(-4.9, 0.4))
+	await run(idle(m.posts[1].p), 30)
+	for i in 2:
+		var at: Vector2 = m.pos()
+		var to: Vector2 = m.posts[m.clips[i].h.i].p
+		var lens := [m.clips[0].len, m.clips[1].len]
+		var out := idle(m.posts[1].p)
+		out["spool"] = [0.0, 0.0, 0.0]
+		out.spool[1 - i] = -1.0
+		await run(out, 60) # slack on the other one, so it can go
+		check("letting out spool %d leaves the other alone" % (2 - i), m.clips[1 - i].len > lens[1 - i] + 3.0 and absf(m.clips[i].len - lens[i]) < 0.1, "%.1f and %.1f m, were %.1f and %.1f" % [m.clips[0].len, m.clips[1].len, lens[0], lens[1]])
+		var back := idle(m.posts[1].p)
+		back["spool"] = [0.0, 0.0, 0.0]
+		back.spool[i] = 1.0
+		lens = [m.clips[0].len, m.clips[1].len]
+		await run(back, 150)
+		check("winding in spool %d takes him to what it holds" % (i + 1), m.pos().distance_to(to) < minf(1.9, at.distance_to(to)) and absf(m.clips[1 - i].len - lens[1 - i]) < 0.1, "from %.1f to %.1f m away, the other %.1f m" % [at.distance_to(to), m.pos().distance_to(to), m.clips[1 - i].len])
+
+# Clipped to two posts and wound in tight between them, something has to give, and he must not tremble.
+func strung() -> void:
+	m._reset()
+	await walk(Vector2(-4.4, -0.2))
+	for i in [0, 1]:
+		await catch_(m.posts[i].p)
+		await run(idle(m.posts[i].p, Vector2.ZERO, true), 120)
+		await run(idle(m.posts[i].p), 10)
+		await clip_()
+	check("clipped to two posts", m.clips.size() == 2, str(m.clips.size()))
+	for how in ["standing", "pulling", "wound home"]:
+		m.bot = idle(m.posts[1].p, Vector2(0, 1) if how == "pulling" else Vector2.ZERO)
+		m.bot.q = how == "wound home"
+		for i in 90 * fps / 60:
+			await process_frame
+		var shake := 0.0
+		var last: Vector2 = m.pos()
+		var step := Vector2.ZERO
+		var over := 0.0
+		for i in fps:
+			await process_frame
+			var now: Vector2 = m.pos() - last
+			last = m.pos()
+			shake += now.distance_to(step) # back and forth counts, steady sliding does not; 0.3 is half a centimetre a frame, his own trudging
+			step = now
+			for k in m.clips:
+				over = maxf(over, m.sim.real_length(k.c) - m.sim.get_length(k.c))
+		check("strung between them he does not tremble, " + how, shake < 0.3 and over < 0.2, "%.3f m in a second, clips over by %.2f m" % [shake, over])

@@ -2,6 +2,10 @@ extends "res://scripts/rope_arm.gd"
 # The robot's rope arm, showing the one cable. Nothing here decides where cable goes: the points
 # come from the simulation (main.gd), and this only poses the arm and draws them.
 
+# Taking the loop to the clip on his chest.
+const CLIP := {"hip": Vector3(0.0, 0.66, -0.02), "hip_turn": 0.0, "chest_turn": -0.15, "lean": 0.12, "roll": 0.0, "nod": 0.35,
+	"footR": Vector3(0.26, 0.0, -0.16), "footL": Vector3(0.22, 0.0, 0.26), "hand": Vector3(0.2, -0.12, 0.42), "elbow": Vector3(1.0, -0.5, -0.2),
+	"club": Vector2(0.0, 0.3), "gunarm": Vector2(-0.2, 0.15), "gun": Vector2(-0.2, 0.0), "spin": 0.0, "adv": 0.0, "lift": 0.0}
 var mode := ""                   # "", "draw", "fly", "hooked", "lie", "home"
 var hauling := false
 var strands := PackedVector3Array()   # the thrown loop, fist to fist, in the world; empty when in hand
@@ -39,6 +43,9 @@ func _act(dt: float) -> void:
 		"hooked":
 			_toward(BRACE, 10.0, dt)
 			pull = 1.0 if hauling else 0.55
+		"clip":
+			_toward(CLIP, 16.0, dt)
+			pull = 0.5
 		"home", "lie":
 			_toward(SHOW, 9.0, dt)
 			pull = 0.3

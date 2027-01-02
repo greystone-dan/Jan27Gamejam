@@ -2,6 +2,7 @@ extends SceneTree
 # Random play, looking for the cable breaking: godot --headless --path cablelab --fixed-fps 60 -s tests/fuzz.gd -- seed=1 secs=120
 var m: Node3D
 func _init() -> void:
+	seed(1) # his idle glances are random: this makes every run the same
 	m = load("res://main.tscn").instantiate()
 	root.add_child(m)
 	_play.call_deferred()
@@ -14,12 +15,14 @@ func _play() -> void:
 		if a.begins_with("secs="): secs = int(a.substr(5))
 		if a.begins_with("fps="): fps = int(a.substr(4))
 	var per := 60.0 / fps
-	var inp := {"move": Vector2.ZERO, "aim": Vector2.ZERO, "e": false, "q": false, "z": false}
+	var inp := {"move": Vector2.ZERO, "aim": Vector2.ZERO, "e": false, "q": false, "z": false, "c": false}
 	var worst := [0.0, 0.0]
 	var long := [0, 0]
 	var states := {}
 	var crossed := 0
 	var bad := 0
+	var clipped := 0
+	var over := [0.0, 0]
 	for f in secs * fps:
 		if rng.randf() < 0.03 * per:
 			inp.move = Vector2.from_angle(rng.randf() * TAU) if rng.randf() < 0.8 else Vector2.ZERO
@@ -28,7 +31,10 @@ func _play() -> void:
 		if rng.randf() < 0.04 * per: inp.e = not inp.e
 		if rng.randf() < 0.008 * per: inp.q = rng.randf() < 0.3
 		if rng.randf() < 0.008 * per: inp.z = rng.randf() < 0.3
+		if rng.randf() < 0.02 * per: inp["spool"] = [float(rng.randi_range(-1, 1)), float(rng.randi_range(-1, 1)), 0.0]
+		inp.c = rng.randf() < 0.02 * per
 		m.bot = inp
+		clipped = maxi(clipped, m.clips.size())
 		await process_frame
 		states[m.state] = states.get(m.state, 0) + 1
 		var p: Vector2 = m.pos()
@@ -37,12 +43,17 @@ func _play() -> void:
 			if bad < 4: print("  out of the room at ", p, " state ", m.state)
 		for c in [0, 1]:
 			if c == 1 and not m.state in ["hooked", "lie", "home"]: continue
-			var s: float = m.sim.real_length(c) - m.sim.get_length(c)
+			var ch: int = m.loop_c if c == 1 else 0
+			var s: float = m.sim.real_length(ch) - m.sim.get_length(ch)
 			if s > worst[c]: worst[c] = s
 			if s > 0.35:
 				long[c] += 1
-				if long[c] % 20 == 1: print("  cable %d over by %.1f in %s at %s, f %d, len %.1f, q %s z %s" % [c, s, m.state, p, f, m.sim.get_length(c), inp.q, inp.z])
+				if OS.get_cmdline_user_args().has("why"): print("    f%d %s len %.2f real %.2f me %s holds %s ends %s clips %d base %.1f T %.0f / %.0f" % [f, m.state, m.sim.get_length(ch), s + m.sim.get_length(ch), p.snapped(Vector2.ONE * 0.01), m.hooked, [inp.e, inp.q], m.clips.size(), m.sim.get_length(0), m.sim.tension_at(ch, false), m.sim.tension_at(0, true)])
+				if long[c] % 20 == 1: print("  cable %d over by %.1f in %s at %s, f %d, len %.1f, q %s z %s" % [c, s, m.state, p, f, m.sim.get_length(ch), inp.q, inp.z])
+		for k in m.clips:
+			var o: float = m.sim.real_length(k.c) - m.sim.get_length(k.c)
+			over = [maxf(over[0], o), over[1] + int(o > 0.35)]
 		if p.x > 5.3: crossed += 1
-		if OS.get_cmdline_user_args().has("trace") and m.state != "" and f < 130: print(f, " ", m.state, " len %.2f real %.2f head %s T %.0f %.0f" % [m.sim.get_length(1), m.sim.real_length(1), m._head, m.sim.tension_at(1, false), m.sim.tension_at(1, true)])
-	print("seed %d: worst overstretch %.2f m / %.2f m, frames over 0.35 m: %s, out of room %d, across %d, %s" % [rng.seed, worst[0], worst[1], long, bad, crossed, states])
+		if OS.get_cmdline_user_args().has("trace") and m.state != "" and f < 130: print(f, " ", m.state, " len %.2f real %.2f head %s T %.0f %.0f" % [m.sim.get_length(m.loop_c), m.sim.real_length(m.loop_c), m._head, m.sim.tension_at(m.loop_c, false), m.sim.tension_at(m.loop_c, true)])
+	print("seed %d: worst overstretch %.2f m / %.2f m, frames over 0.35 m: %s, out of room %d, across %d, most clipped %d, clips over %s, %s" % [rng.seed, worst[0], worst[1], long, bad, crossed, clipped, over, states])
 	quit()
