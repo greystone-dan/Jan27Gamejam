@@ -236,7 +236,7 @@ const ROOMS := {
 		"gaps": [Rect2(19.5, -7, 19, 4)],
 		"gates": [{"r": Rect2(-30, -15, 5, 1), "step": 6}, {"r": Rect2(-32, 13, 5, 1), "step": 6},
 			{"r": Rect2(26, 8, 5, 1), "step": 11}, {"r": Rect2(-3, 8, 6, 1), "step": 11}],
-		"cleats": [Vector2(8, -24), Vector2(-33, -9), Vector2(32, -11)],
+		"cleats": [Vector2(8, -24), Vector2(-33, -9), Vector2(32, -11), Vector2(-6, 17.5), Vector2(6, 17.5)],
 		# The doorway of every hall has a socket wide enough that walking through plugs you in.
 		"sockets": [Vector2(0, -11), Vector2(-18.5, 0), Vector2(15, 0), Vector2(0, 12)], "snap": 3.0, "pad": Vector2(0, 24), "light": true, "board": Vector2(-8.4, -6.4),
 		"mends": [Vector2(25, -24), Vector2(29, -24), Vector2(-30, 21), Vector2(-26, 21), Vector2(26, 21), Vector2(31, 19)],
@@ -274,7 +274,7 @@ const ROOMS := {
 			{"say": "Clear the casting floor", "kill": true, "more": 10.0, "foes": [["scrapper", Vector2(22, -12)], ["scrapper", Vector2(36, -12)], ["drone", Vector2(27, -12)]]},
 			{"say": "Breaker three", "fast": 2, "more": 14.0},
 			{"say": "All three are live. The dock door is open: south of home", "near": Vector2(0, 18), "r": 3.0, "more": 20.0},
-			{"say": "The loader has the lift. Take it off them", "kill": true, "more": 20.0, "foes": [["loader", Vector2(6, 25)], ["scrapper", Vector2(-11, 18)], ["gunner", Vector2(11, 26)]]},
+			{"say": "The Foreman has the lift. Take it apart", "kill": true, "more": 20.0, "foes": [["boss", Vector2(1, 24)]]},
 			{"say": "The lift has power", "pad": true, "more": 24.0}],
 		"mood": {"pit": Color(1.0, 0.3, 0.05), "mains": [1.0, 1.0, 1.0, 1.1, 1.1, 1.1, 1.1, 1.2, 1.2, 1.2, 1.2, 1.2, 1.35, 1.35, 1.35],
 			"signs": [["ASSEMBLY", Vector2(0, -4.6), Vector2.UP], ["STORES", Vector2(-6.8, 0.4), Vector2.LEFT], ["FOUNDRY", Vector2(5.6, 0.4), Vector2.RIGHT],

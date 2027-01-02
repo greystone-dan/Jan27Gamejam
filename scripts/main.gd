@@ -135,7 +135,7 @@ var slow_time := 0.0
 var held_by_panel := false
 const SLOW_SPEED := 0.25
 # Number keys 3 to 9 and then 0, in order.
-const SPAWNS := [["gunner", "Gunner"], ["scrapper", "Scrapper"], ["drone", "Drone"], ["loader", "Loader"], ["dummy", "Dummy"], ["mover", "Mover"], ["barrel", "Barrel"], ["assembler", "Assembler"]]
+const SPAWNS := [["gunner", "Gunner"], ["scrapper", "Scrapper"], ["drone", "Drone"], ["loader", "Loader"], ["dummy", "Dummy"], ["mover", "Mover"], ["barrel", "Barrel"], ["assembler", "Assembler"], ["boss", "The Foreman"]]
 # People, where this build has them.
 const PEOPLE := [["raider", "Raider"], ["trooper", "Trooper"], ["brute", "Brute"]]
 
@@ -1749,7 +1749,7 @@ func _camera(delta: float, real: float) -> void:
 # ---------------- waves ----------------
 
 func _spawn(type: String, at: Vector2) -> Node:
-	var e := Enemy.new()
+	var e: Node3D = load("res://scripts/boss.gd").new() if type == "boss" else Enemy.new()
 	e.game = self
 	world.add_child(e)
 	e.setup(type, at)

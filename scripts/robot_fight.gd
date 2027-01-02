@@ -51,7 +51,7 @@ static func start(e: Node, game: Node, name: String, dir: Vector2) -> void:
 	e.act = name
 	e.act_hit = false
 	e.act_dir = dir
-	e.timer = float(MOVES[name].tell) / clampf(0.6 + hardness() * 0.4, 0.5, 1.4)
+	e.timer = float(MOVES[name].tell) / clampf(0.6 + hardness() * 0.4, 0.5, 1.4) * e.ponder
 	e.act_whole = e.timer
 	e.crouched = false
 	if e.type == "gunner":
@@ -217,7 +217,7 @@ static func _run(e: Node, delta: float, game: Node, dir: Vector2, dist: float) -
 					e.act_hit = true
 					var way := to.normalized()
 					var before: float = game.player.hp
-					game.hurt_player(float(m.dmg), way)
+					game.hurt_player(float(m.dmg) * e.might, way)
 					if game.player.hp < before:
 						var throw := float(m.get("push", 0.0))
 						if e.type == "loader" and e.rig.made.get("arm", "") == "fork":
