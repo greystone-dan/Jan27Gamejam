@@ -57,6 +57,7 @@ var waves: Array = []
 var view: CanvasLayer
 var puffs: Puffs                 # smoke for when there is no simulated air
 var shards: Shards               # broken glass and splinters
+var rubble: Node3D               # broken concrete that falls; the level sets it
 var on_front := Callable()
 # The level, for its walls, low cover and gaps.
 var ground: Node
@@ -394,6 +395,10 @@ func impact(at: Vector3, back: Vector3, heavy := true) -> void:
 # A round going into concrete, brick or earth: a hard little jet of ground-up stone straight back at the
 # shooter, a slower puff that hangs, chips, and only a few sparks.
 func chip(at: Vector3, back: Vector3, color: Color, heavy := true) -> void:
+	# Now and then a shot knocks a real bit off the face.
+	if rubble and heavy and randf() < 0.3:
+		var out := back.normalized()
+		rubble.shatter(Transform3D(Basis.from_euler(Vector3(randf(), randf(), randf()) * TAU), at + out * 0.14), Vector3(0.22, 0.17, 0.2), 3, out * 2.5, 1.2)
 	var n := back.normalized()
 	if air:
 		var dust := 1.0 if heavy else 0.5
@@ -408,6 +413,40 @@ func chip(at: Vector3, back: Vector3, color: Color, heavy := true) -> void:
 		var d := (n + Vector3(randf_range(-0.8, 0.8), randf_range(-0.2, 1.0), randf_range(-0.8, 0.8))).normalized()
 		var big := randf()
 		_add(rocks, at + n * 0.05, d * randf_range(2.0, 8.0), 6.0, 0.12 + 0.55 * big * big, color * randf_range(0.6, 1.1), 20.0, 0.6, randf_range(0.7, 1.5))
+
+# Concrete coming down: a hard burst of grit, thick dust that boils out and rolls along the floor,
+# and a haze that hangs where it stood. `size` is about how wide the broken thing was, `much` how thick.
+# Many breaks at once share what dust there is, so a fight never turns into a white wall.
+var _dusted := 0.0
+var _dusted_at := 0
+
+func concrete_dust(at: Vector3, way: Vector3, size: float, much := 1.0) -> void:
+	much *= float(T.v.get("crush_dust", 1.0))
+	if much <= 0.0:
+		return
+	var now := Time.get_ticks_msec()
+	_dusted *= exp(-(now - _dusted_at) / 900.0)
+	_dusted_at = now
+	var fresh := much
+	much /= 1.0 + maxf(0.0, _dusted - 2.5) * 0.25
+	_dusted += fresh
+	size = clampf(size, 0.3, 3.0)
+	var floor_at := Vector3(at.x, 0.18, at.z)
+	if air:
+		for i in roundi(2 + size * 2.0):
+			var d := (way * 0.7 + Vector3(randf_range(-1, 1), randf_range(-0.3, 0.8), randf_range(-1, 1))).normalized()
+			air.puff(at + d * 0.08, at + d * randf_range(0.3, 0.4 + size * 0.5), randf_range(0.2, 0.26 + size * 0.14), Vector4(0, 0, 0, randf_range(1.5, 2.4) * much),
+				{"vel": d * randf_range(2.5, 6.5), "mix": 0.8, "rag": 1.0, "swirl": 2.0})
+		air.puff(floor_at, floor_at + way * 0.4, 0.28 + size * 0.2, Vector4(0, 0, 0, 1.7 * much), {"vel": way * 2.0, "out": 3.0 + size, "mix": 0.55, "rag": 1.0})
+		air.puff(floor_at + Vector3.UP * 0.3, at + Vector3.UP * 0.4, 0.3 + size * 0.22, Vector4(0, 0, 0, 0.75 * much), {"mix": 0.15, "out": 0.6, "rag": 0.9})
+		return
+	for i in roundi(3 + size * 3.0):
+		var d := Vector3(randf_range(-1, 1), randf_range(-0.1, 0.7), randf_range(-1, 1))
+		puffs.add(at + d * size * 0.25, way * randf_range(0.5, 2.5) + d * randf_range(0.8, 2.4), randf_range(0.6, 0.8 + size * 0.5), randf_range(1.4, 3.2),
+			Color(0.5, 0.47, 0.42, 0.5 * much) * Color(1, 1, 1, randf_range(0.7, 1.1)), 2.4, 0.0, 3.2, 0.12)
+	for i in 8:
+		var d := Vector2.from_angle(i * TAU / 8.0 + randf_range(-0.2, 0.2))
+		puffs.add(floor_at, Vector3(d.x, 0.05, d.y) * randf_range(2.0, 4.0), 0.5 + size * 0.25, randf_range(1.0, 1.9), Color(0.47, 0.44, 0.39, 0.38 * much), 2.6, 0.0, 3.6, 0.05)
 
 # A piece of wall giving way: dust blown out along `way`, and more that rolls off along the floor.
 func crumble(at: Vector3, way: Vector3) -> void:

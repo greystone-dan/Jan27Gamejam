@@ -20,6 +20,7 @@ const Works := preload("res://scripts/works.gd")
 const Guide := preload("res://scripts/guide.gd")
 const C := preload("res://scripts/concrete.gd")
 const Weld := preload("res://scripts/weld.gd")
+const Stone := preload("res://scripts/stone.gd")
 const Cover := preload("res://scripts/cover.gd")
 const Lab := preload("res://scripts/lab.gd")
 # The sandbox (the test lab, lab.gd), the levels, then the practice rooms. "arena" is the old
@@ -230,7 +231,7 @@ func _scenery(list: Array) -> void:
 	for d: Array in list:
 		var at: Vector2 = d[1]
 		var turn: float = d[2] if d.size() > 2 else 0.0
-		if Cover.breaks(d[0], turn):
+		if Stone.takes(d[0]):
 			level.add_stone(d[0], at, turn, d[3] if d.size() > 3 else {})
 			continue
 		var n := C.piece(d[0], holder, Vector3(at.x, 0, at.y), d[2] if d.size() > 2 else 0.0, d[3] if d.size() > 3 else {})

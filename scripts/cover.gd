@@ -357,16 +357,19 @@ func _wear(s: Dictionary, damage: float, dir: Vector2) -> bool:
 		_loosen()
 	var where: Vector3 = s.node.global_position
 	var d3 := Vector3(dir.x, 0, dir.y)
+	# How violent: a single shot is nothing, a blast or a slam throws it.
+	var hard := clampf(damage / 250.0, 0.0, 1.0)
 	if s.worn >= 1.0:
-		_break(s, where, d3)
+		_break(s, where, d3, hard)
 		return true
 	match kind:
 		"concrete", "pillar":
 			# Lose blocks from the top as it wears.
 			while s.stage < 3 and s.worn > float(s.stage + 1) / 4.0:
 				var part: Node3D = s.parts[s.stage]
-				fx.debris(part.global_position, d3, data.debris, 9, 4.5, 1.5)
-				fx.smoke(part.global_position, 1.0, 1.3, Color(0.4, 0.39, 0.37, 0.35))
+				var size := _crush(part, d3 * (2.0 + hard * 3.0))
+				fx.debris(part.global_position, d3, data.debris, 5, 4.5, 0.9)
+				fx.concrete_dust(part.global_position, d3, size, 0.75)
 				fx.sfx.play("crumble", -8.0, 1.3, 0.1, 60)
 				_drop_marks(s, part.position.y - 0.25)
 				part.queue_free()
@@ -388,30 +391,30 @@ func _wear(s: Dictionary, damage: float, dir: Vector2) -> bool:
 				s.node.rotation.x = 0.1 * (-1.0 if randf() < 0.5 else 1.0)
 	return false
 
-func _break(s: Dictionary, where: Vector3, d3: Vector3) -> void:
+func _break(s: Dictionary, where: Vector3, d3: Vector3, hard := 0.5) -> void:
 	s.gone = true
 	s.node.rotation = Vector3.ZERO
 	if s.has("torn") and is_instance_valid(s.torn):
 		s.torn.queue_free()
+	var stone := kind == "concrete" or kind == "pillar"
 	for p in s.parts:
-		if is_instance_valid(p):
+		if is_instance_valid(p) and not p.is_queued_for_deletion():
+			if stone:
+				_crush(p, d3 * (1.5 + hard * 4.5))
 			p.queue_free()
 	_drop_marks(s)
 	var mid := where + Vector3.UP * 0.6
 	get_tree().call_group("props", "crumble", kind, where, d3, span() / sections.size())
 	match kind:
 		"concrete", "pillar":
-			fx.debris(mid, d3, data.debris, 26, 6.0, 2.0)
+			fx.debris(mid, d3, data.debris, 12, 6.0, 1.2)
 			fx.crumble(mid, d3)
+			var wide_ := maxf(span() / sections.size(), thick())
+			fx.concrete_dust(mid + Vector3.UP * (0.5 if kind == "pillar" else 0.0), d3, wide_ * (1.7 if kind == "pillar" else 1.1), 1.0 + hard * 0.5)
 			if form != "":
 				_stump(s, span() / sections.size(), s.node.global_basis.inverse() * d3)
-				fx.smoke(mid + Vector3.UP * 0.5, 1.6, 2.0, Color(0.42, 0.4, 0.37, 0.45))
-			# Rubble, too low to hide behind.
-			var m: Material = Concrete.mat(1.0, 0.0)
-			if form != "":
-				Concrete.strew(s.node, Vector3.ZERO, 0.85, 12, 0.34, randi())
-			for i in 4:
-				B.box(s.node, Vector3.ONE * (0.16 + 0.06 * (i % 3)), m, Vector3(randf_range(-0.3, 0.3), 0.07, randf_range(-0.5, 0.5)), Vector3(randf() * 3, randf() * 3, randf() * 3))
+			# What stays where it stood, too low to hide behind.
+			Concrete.strew(s.node, Vector3.ZERO, 0.7, 10, 0.26, randi())
 		"wood":
 			fx.debris(mid, d3, data.debris, 7, 6.5, 1.1, 5.0)
 			fx.shards.splinters(mid, d3, int(38 * float(T.v.debris)), data.debris, 6.5)
@@ -426,6 +429,25 @@ func _break(s: Dictionary, where: Vector3, d3: Vector3) -> void:
 			fx.debris(mid, d3, data.debris, 16, 8.0, 1.8, 1.8)
 			fx.impact(mid, Vector3.UP)
 	fx.sfx.play(data.breaks, -3.0 if kind != "metal" else -8.0, 1.0, 0.12, 45)
+
+# Breaks one of its parts into real pieces that fall. Returns about how wide the part was.
+func _crush(part: Node3D, push: Vector3) -> float:
+	var found := _bounds(part, Transform3D.IDENTITY, AABB())
+	if found.size == Vector3.ZERO:
+		return 0.5
+	var size := found.size
+	var many := 4 + roundi(size.x * size.y * size.z * 26.0)
+	fx.rubble.shatter(part.global_transform * Transform3D(Basis(), found.get_center()), size, mini(many, 16), push, 1.6 + push.length() * 0.3)
+	return maxf(size.x, size.z)
+
+static func _bounds(n: Node, at: Transform3D, box: AABB) -> AABB:
+	if n is MeshInstance3D and n.mesh:
+		var own: AABB = at * n.mesh.get_aabb()
+		box = own if box.size == Vector3.ZERO else box.merge(own)
+	for c in n.get_children():
+		if c is Node3D:
+			box = _bounds(c, at * c.transform, box)
+	return box
 
 # A star of cracks on glass. Holes in everything else are drawn by fx.gd.
 func _mark(s: Dictionary, p: Vector2, normal: Vector2) -> void:

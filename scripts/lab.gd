@@ -292,6 +292,12 @@ func _gallery() -> void:
 func _make_solid(n: Node3D, at: Vector2, name_: String) -> void:
 	if name_ in ["slab", "slab cracked", "beam"]:
 		return
+	# The concrete pieces break: let the level put up its own, and drop the one on show.
+	var piece := name_.replace(" ", "_")
+	if game.level.Stone.takes(piece) and n.has_meta("size"):
+		n.queue_free()
+		game.level.add_stone(piece, at, 0.0, {}, Rect2(at - CELL * 0.45, CELL * 0.9))
+		return
 	var rects: Array = []
 	if n.has_meta("size"):
 		rects = C.rects(n)

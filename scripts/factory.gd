@@ -8,6 +8,7 @@ const S := preload("res://scripts/surface.gd")
 const Weld := preload("res://scripts/weld.gd")
 const C := preload("res://scripts/concrete.gd")
 const TILE := 4.0
+const Stone := preload("res://scripts/stone.gd")
 const Cover := preload("res://scripts/cover.gd")
 # How far from the middle of the picture a lamp still burns.
 const FAR := 27.0
@@ -200,7 +201,7 @@ func _dress() -> void:
 		# Loose cables on the floor read as the player's own.
 		if String(d[0]).begins_with("Prop_Cable"):
 			continue
-		if Cover.breaks(d[0], d[2]):
+		if Stone.takes(d[0]):
 			stone.append([d[0], at, d[2], d[4] if d.size() > 4 else {}])
 			continue
 		if C.KINDS.has(d[0]):
