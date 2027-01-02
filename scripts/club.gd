@@ -502,8 +502,8 @@ func lay(arm: Node3D, delta: float) -> PackedVector3Array:
 		if off > 0.4 * far and off < 3.1:
 			trail = dir.slerp(trail, 0.4 * far / off)
 		var at: Vector3 = arm.stiff(i)
-		if off > 0.001 and off < 3.1:
-			at = hand + Quaternion(dir, trail) * (at - hand)
+		if off > 0.001 and off < 3.0:
+			at = hand + Quaternion(dir.normalized(), trail.normalized()) * (at - hand)
 		# It lies on whatever it comes down on.
 		at.y = maxf(at.y, game.level.top_at(Vector2(at.x, at.z)) + T.CABLE)
 		p[i] = at
