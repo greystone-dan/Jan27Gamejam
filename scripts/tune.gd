@@ -239,7 +239,7 @@ const GROUPS := [
 	]],
 	["Explosions", [
 		["boom_size", 1.0, "Size of every explosion", 0.3, 2.5, 0.05],
-		["boom_ring", 1.0, "Shock wave you see", 0.0, 3.0, 0.1],
+		["boom_ring", 1.25, "Shock wave you see", 0.0, 3.0, 0.1],
 		["boom_wave", 1.0, "Shock wave that throws things", 0.0, 3.0, 0.1],
 		["boom_sparks", 1.0, "Sparks", 0.0, 4.0, 0.1],
 		["boom_smoke", 1.0, "Smoke thrown out", 0.0, 3.0, 0.1],
