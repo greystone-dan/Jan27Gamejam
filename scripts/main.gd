@@ -574,7 +574,7 @@ func clear_room() -> void:
 	# A level ends on its own screen, with the next one built behind it. Bots play straight on.
 	var tally := {}
 	if room_name in Puzzle.Levels.ORDER and not bot.is_valid():
-		tally = {"name": name, "time": room_clock, "kills": kills, "run": hud.best_hits, "pulled": pulled_back,
+		tally = {"id": room_name, "name": name, "time": room_clock, "kills": kills, "run": hud.best_hits, "pulled": pulled_back,
 			"cable": int(T.v.cord_prize) if won else 0}
 	next_room()
 	if not tally.is_empty():
@@ -1651,9 +1651,70 @@ func _home() -> void:
 	sfx.play("clank", 0.0, 0.5)
 	respawn()
 
-# Over the edge. The cable catches you, and the winch brings you home.
+# Over the edge. The cable catches you: it costs some hull, and the winch sets you back where you stood.
+# With too little hull left, it brings you home instead.
+const FALL_COST := 20.0
+const DANGLE := 1.15
+var dangle := 0.0
+var _fell_at := Vector2.ZERO
+var _firm := Vector2.INF
+var _firm_in: Node
+
+# The last ground that will still be there: not a bridge or a ferry, and not the very edge.
+func _firm_ground() -> void:
+	if _firm_in != level:
+		_firm_in = level
+		_firm = Vector2.INF
+		dangle = 0.0
+	var p: Vector2 = player.pos2
+	if player.air or player.reeling or player.hop > 0.0 or player.position.y > 0.1 or dangle > 0.0:
+		return
+	for d in [Vector2.ZERO, Vector2(0.5, 0), Vector2(-0.5, 0), Vector2(0, 0.5), Vector2(0, -0.5)]:
+		if level.gap_at(p + d):
+			return
+	for b: Rect2 in level.bridges:
+		if b.has_point(p):
+			return
+	_firm = p
+
+# Hanging there, then up and over. True while it goes on.
+func dangling(delta: float) -> bool:
+	if dangle <= 0.0:
+		return false
+	dangle -= delta
+	var k := 1.0 - clampf(dangle / DANGLE, 0.0, 1.0)
+	# Down on a stretching cable, a moment's hang, and a swing back to the edge.
+	var back := smoothstep(0.42, 0.95, k)
+	player.pos2 = cord.hold(_fell_at.lerp(_firm, back), Vector2.ZERO)
+	player.position = Vector3(player.pos2.x, lerpf(-1.9 * sin(minf(1.0, k / 0.3) * PI * 0.5), 0.0, smoothstep(0.38, 0.72, k)) + 0.5 * sin(back * PI), player.pos2.y)
+	player.vel = Vector2.ZERO
+	player.push = Vector2.ZERO
+	player.invuln = 0.7
+	player.reeling = true # drawn tight while it holds his weight
+	player.limp(delta)
+	if dangle <= 0.0:
+		player.reeling = false
+		player.rise()
+		sfx.play("clank", -6.0, 0.6)
+		fx.smoke(player.position + Vector3.UP * 0.1, 0.8, 0.5)
+		camera_kick(Vector2.ZERO, 0.15)
+	return true
+
 func fall_in() -> void:
-	if mode != "play":
+	if mode != "play" or dangle > 0.0:
+		return
+	if cord_on and _firm_in == level and _firm != Vector2.INF and (god or player.hp > FALL_COST):
+		dangle = DANGLE
+		_fell_at = player.pos2
+		if not god:
+			player.hp -= FALL_COST
+		player.fall()
+		hud.hurt = 0.6
+		hud.say("THE CABLE CAUGHT YOU", 1.0)
+		sfx.play("hurt", -5.0, 0.8)
+		sfx.play("dash", 0.0, 0.5)
+		cord.strain = 1.0
+		camera_kick(Vector2(0, 0.2), 0.35)
 		return
 	mode = "dead"
 	player.hp = 0.0
@@ -1923,7 +1984,9 @@ func _process(delta: float) -> void:
 			var input: Dictionary = bot.call() if bot.is_valid() else _read_input()
 			fight.step(delta)
 			fight.steer(input)
-			player.control(delta, input)
+			if not dangling(delta):
+				player.control(delta, input)
+				_firm_ground()
 			nades.control(input.get("nade", false), player.aim, input.get("far", 7.0), delta)
 			if waves_on:
 				_waves(delta)
