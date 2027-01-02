@@ -324,7 +324,7 @@ func apply_look() -> void:
 	# A level with a look of its own gets a bit more in the shadows, so its colour reads.
 	env.ambient_light_energy *= Looks.num("lift", 1.0)
 	env.volumetric_fog_albedo = Color(0.75, 0.7, 0.45) if washed else Style.haze(Color(0.62, 0.68, 0.7))
-	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Style.haze(Color(0.05, 0.07, 0.1))
+	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Style.haze(Color(0.62, 0.68, 0.7)) * 0.11  # plain fog glows by itself, so it has to be dark
 
 func _start() -> void:
 	if world:
