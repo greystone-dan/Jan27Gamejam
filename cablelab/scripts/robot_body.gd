@@ -126,6 +126,7 @@ var _ready_to_go := false
 var _last_root := Vector3.ZERO
 var _feet: Array = []
 var _hand_goal := Transform3D()
+var hand_room := Callable()      # given where his right hand would be and the time step, where it can be
 var _rope: MultiMesh
 var _rope_node: MultiMeshInstance3D
 
@@ -413,6 +414,12 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 			s.y = global_position.y
 			_feet[i].at = (_feet[i].at as Vector3).lerp(s, rig_w)
 			_feet[i].q = 1.0
+	if hand_room.is_valid() and not fallen:
+		# His arm stops at a wall: the elbow gives.
+		var g := _at("Grip")
+		var ok: Vector3 = hand_room.call(g.origin, dt)
+		if ok.distance_squared_to(g.origin) > 0.000001:
+			_grab(skel.global_transform.affine_inverse() * Transform3D(g.basis, ok), 1.0, _ruf(rig.elbow) if rig_w > 0.5 else Vector3(-0.9, -0.5, -0.7))
 	else:
 		_move("UpperArmR", _rest("UpperArmR"))
 	_bend(Basis(_quat("Chest")))

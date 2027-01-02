@@ -82,11 +82,12 @@ struct Chain {
 	bool winch = false;   // length changes by adding and dropping points at the start
 	bool active = true;
 	bool ghost = false;   // passes through everything but the floor
+	bool through = false; // no longer a ghost, but still part way through a wall or post
 	bool gentle = false;  // things tied to it are braced and do not feel it
 	double thick = 1.0;   // how many times the usual drag slows it
 	double slip = 0.0;    // above 0, the winch's brake gives at this pull (newtons), up to slip_to metres out
 	double slip_to = 0.0;
-	double fast = 0.0;    // its own top speed, m/s. 0 is the usual: not much more than what moves it
+	double fast = 0.0;    // its own top speed, m/s, though never less than the hand that moves it. 0 is the usual: not much more than that hand
 	double stiff = -1.0;  // its own bending stiffness, N m^2. Below 0 is the room's
 	int pair_from = 0, pair_to = 0;  // folded double: points i and n-1-i for these i stay side by side
 	double pair_gap = 0.08, pair_hold = 0.0;
@@ -95,6 +96,7 @@ struct Chain {
 	std::vector<Hit> hits;
 	V air;                // the drag slows it to this speed, not to a stop: a loop carried by someone hangs with them
 	double held = 0.0;    // how fast the quickest held point moves, m/s
+	double hand = 0.0;    // the same, for a cable with a top speed of its own
 	double rest_of(int i) const { return winch ? (i == 0 ? first : seg) : rest / double(pt.size() - 1); }
 };
 
@@ -181,7 +183,12 @@ public:
 	void set_body_solid(int b, double top, double low) { bodies[b].top = top; bodies[b].low = low; }
 	void set_body_torso(int b, double low, double top, double radius) { bodies[b].low = low; bodies[b].top = top; bodies[b].torso = radius; bodies[b].own = true; }
 	void set_active(int c, bool on) { chains[c].active = on; }
-	void set_ghost(int c, bool on) { chains[c].ghost = on; }
+	// Made solid again part way through a wall, a cable would be thrown out of it to both sides. It goes
+	// on through walls and posts until it is clear of them.
+	void set_ghost(int c, bool on) {
+		if (chains[c].ghost && !on) chains[c].through = true;
+		chains[c].ghost = on;
+	}
 	void set_thick(int c, double times) { chains[c].thick = times; }
 	void set_air(int c, const Vector3 &v) { chains[c].air = V(v); }
 	void set_fast(int c, double mps) { chains[c].fast = mps; }
@@ -257,6 +264,7 @@ public:
 		Chain &c = chains[i];
 		for (int k = 0; k < int(c.pt.size()) && k < line.size(); k++)
 			c.pt[k].p = c.pt[k].q = V(line[k]);
+		c.through = true;
 	}
 	int index(const Chain &c, int i) const { return i < 0 ? int(c.pt.size()) + i : i; }
 	void tie(int chain, int i, int body, const Vector3 &off) {
@@ -360,6 +368,8 @@ public:
 				if (p.body >= 0) c.held = std::max(c.held, ((p.to - p.off) * (1.0 / (h * many)) + (bodies[p.body].p - bodies[p.body].q) * (1.0 / h)).len());
 				else if (p.pin) c.held = std::max(c.held, (p.to - p.at).len() / (h * many));
 			}
+			if (c.through && !inside(c)) c.through = false;
+			c.hand = std::min(c.held, 70.0);
 			c.held = std::min(c.held, 20.0);
 		}
 		for (int s = 0; s < many; s++) {
@@ -432,7 +442,7 @@ private:
 		for (Chain &c : chains) {
 			if (!c.active) continue;
 			// Cable never coasts much faster than what is moving it: it is heavy, it does not crack about.
-			double limit = (c.fast > 0 ? c.fast : c.held * 1.2 + loose_speed) * h;
+			double limit = (c.fast > 0 ? std::max(c.fast, c.hand * 1.1) : c.held * 1.2 + loose_speed) * h;
 			double keep = std::exp(-drag * c.thick * h);
 			for (Point &p : c.pt) {
 				if (p.body >= 0 || p.pin) { p.q = p.p; continue; }
@@ -711,13 +721,27 @@ private:
 		}
 	}
 
+	// Whether any of a cable that nobody holds is inside a wall or a post.
+	bool inside(const Chain &c) const {
+		for (const Point &p : c.pt) {
+			if (p.pin || p.body >= 0) continue;
+			for (const Box &b : boxes)
+				if (b.on && p.p.y < b.top && p.p.x > b.x0 && p.p.x < b.x1 && p.p.z > b.z0 && p.p.z < b.z1) return true;
+			for (const Post &o : posts) {
+				double x = p.p.x - o.x, z = p.p.z - o.z;
+				if (o.on && p.p.y < o.top && x * x + z * z < o.r * o.r) return true;
+			}
+		}
+		return false;
+	}
+
 	// Which solids are near enough to a cable to matter this frame.
 	std::vector<Box> near_boxes_;
 	std::vector<Post> near_posts_;
 	void find_near(const Chain &c) {
 		near_boxes_.clear();
 		near_posts_.clear();
-		if (c.ghost) return;
+		if (c.ghost || c.through) return;
 		double x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
 		for (const Point &p : c.pt) {
 			x0 = std::min(x0, p.p.x); x1 = std::max(x1, p.p.x);
@@ -740,7 +764,7 @@ private:
 				p.p.y = RADIUS;
 				p.floor_touch = true;
 			} else if (p.p.y < -3.0) p.p.y = -3.0;
-			if (c.ghost) continue;
+			if (c.ghost || c.through) continue;
 			for (const Box &b : boxes) {
 				if (!b.on) continue;
 				V o = box_out(b, p.p, RADIUS);

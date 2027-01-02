@@ -20,6 +20,7 @@ const REACH := 8.0               # farthest throw
 const START := Vector2(-8.6, 0.0)
 const PIT := Rect2(2.2, -8.0, 2.8, 16.0)
 const BODY_Y := 0.5
+const FIST := 0.11                # his fist with the cable in it: this much room from a wall
 const OVER_POST := 1.72          # how high the loop comes in
 const OVER_CRATE := 0.92
 const DUMMIES := [Vector2(-5.6, -5.9), Vector2(-3.6, -6.6), Vector2(-1.4, -5.6)]
@@ -290,6 +291,7 @@ func _robot() -> void:
 	arm = Arm.on(robot)
 	arm.total = tune.length
 	arm.behind = true
+	robot.hand_room = _hand_room
 	winch = Winch.fit(arm, false, true)
 	winch.position = Vector3(-11.2, 0, 0)
 	winch.rotation.y = PI / 2.0
@@ -543,25 +545,45 @@ func _base_winch(inp: Dictionary, delta: float) -> void:
 
 # His fist may reach into a wall he stands against. The cable must not.
 func _clear(here: Vector2, fist: Vector3) -> Vector3:
-	# As far out as it can be, found by halving, so it slides along a wall instead of hopping.
-	var at := Vector2(fist.x, fist.z)
-	if not _inside(at, fist.y):
-		return fist
-	var near := 0.0
-	var far := 1.0
-	for k in 7:
-		var mid := (near + far) * 0.5
-		if _inside(here.lerp(at, mid), fist.y): far = mid
-		else: near = mid
-	at = here.lerp(at, near)
-	return Vector3(at.x, fist.y, at.y)
-
-func _inside(at: Vector2, y: float) -> bool:
+	# As far out as it can be before a wall, also where it would come out on the far side of one.
+	var from := Vector3(here.x, fist.y, here.y)
+	var most := 1.0
 	for i in boxes.size():
-		var b: Dictionary = boxes[i]
-		if b.top + R > y and not (i == door and door_node.position.y < 0.0) and (b.rect as Rect2).grow(0.08).has_point(at):
-			return true
-	return false
+		if not (i == door and door_node.position.y < 0.0):
+			most = minf(most, _enters(from, fist, boxes[i].rect, boxes[i].top, 0.08))
+	return from.lerp(fist, most)
+
+# His arms do not go through walls or posts: a fist on the far side of one would drag the cable
+# through it. This is how far out from his body a fist can go towards `to`.
+func _hand_room(to: Vector3, dt: float, left := 0) -> Vector3:
+	var from := Vector3(robot.position.x, robot.position.y + 1.35, robot.position.z)
+	var most := 1.0
+	for i in boxes.size():
+		if not (i == door and door_node.position.y < 0.0):
+			most = minf(most, _enters(from, to, boxes[i].rect, boxes[i].top, FIST))
+	for p in posts:
+		most = minf(most, _enters(from, to, Rect2(p.p - Vector2.ONE * p.r * 0.85, Vector2.ONE * p.r * 1.7), p.top, FIST))
+	_arm_out[left] = lerpf(_arm_out[left], most, 1.0 - exp(-dt * (90.0 if most < _arm_out[left] else 14.0)))
+	return from.lerp(to, _arm_out[left]) if _arm_out[left] < 0.999 else to
+var _arm_out := PackedFloat32Array([1.0, 1.0])   # right, left
+
+# How far along the way from one point to another it runs into a wall, 0 to 1. 1 is all the way.
+func _enters(from: Vector3, to: Vector3, rect: Rect2, top: float, room: float) -> float:
+	var r := rect.grow(room)
+	var way := to - from
+	var least := Vector3(r.position.x, -1.0, r.position.y)
+	var most := Vector3(r.end.x, top + room, r.end.y)
+	var first := 0.0
+	var last := 1.0
+	for k in 3:
+		if absf(way[k]) < 0.0001:
+			if from[k] < least[k] or from[k] > most[k]: return 1.0
+			continue
+		var a := (least[k] - from[k]) / way[k]
+		var b := (most[k] - from[k]) / way[k]
+		first = maxf(first, minf(a, b))
+		last = minf(last, maxf(a, b))
+	return first if first < last and first > 0.0 else 1.0
 
 # ---------------- the loop ----------------
 

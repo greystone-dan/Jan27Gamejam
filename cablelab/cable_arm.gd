@@ -323,6 +323,8 @@ func _left_arm(dt: float) -> void:
 		var by := hips.affine_inverse() * (_H * Vector3(FOLD + 0.085, 0.10, -0.03))
 		at = at.lerp(by, smoothstep(0.0, 0.36, one)) if one < 0.5 else by.lerp(slack_hand, smoothstep(0.5, 1.0, one))
 	var goal := hips * at
+	if robot.hand_room.is_valid():
+		goal = skel.global_transform.affine_inverse() * (robot.hand_room.call(skel.global_transform * goal, dt, 1) as Vector3)
 	_left_now = goal if _left_now == Vector3.INF else _left_now.lerp(goal, 1.0 - exp(-dt * quick))
 	var s := _bone("UpperArmL").origin
 	var upper: Vector3 = robot._rest("ForearmL")
