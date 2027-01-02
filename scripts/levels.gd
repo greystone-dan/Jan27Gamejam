@@ -187,7 +187,7 @@ const ROOMS := {
 			{"say": "Cross the bridge", "near": Vector2(-5.5, -0.9), "r": 1.0, "foes": [["drone", Vector2(-2, 5)]]},
 			{"say": "Clear the middle deck", "kill": true, "foes": [["scrapper", Vector2(14, -0.5)], ["scrapper", Vector2(-15, 0)]]},
 			{"say": "The ferry has no power. Tie your cable to the cleat   (E beside it)", "on": 2, "at": Vector2(9, 0.5), "more": 8.0},
-			{"say": "Step on the ferry and ride it over", "near": Vector2(-1.5, 10.3), "r": 1.0, "more": 8.0, "foes": [["drone", Vector2(8, 6)]]},
+			{"say": "Step on the ferry and ride it over", "near": Vector2(-1.5, 10.3), "r": 1.28, "more": 8.0, "foes": [["drone", Vector2(8, 6)]]},
 			{"say": "They hold the far deck. Take it", "kill": true, "more": 8.0, "foes": [["gunner", Vector2(-13, 12)], ["scrapper", Vector2(3, 12)], ["scrapper", Vector2(16, 11)]]},
 			{"say": "The lift has power", "pad": true, "more": 16.0}],
 		"mood": {"pit": Color(0.05, 0.6, 0.8),
