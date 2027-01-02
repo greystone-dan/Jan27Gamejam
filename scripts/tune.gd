@@ -86,6 +86,7 @@ const GROUPS := [
 		["loose_club", 1.0, "How hard the club knocks them", 0.0, 3.0, 0.1],
 		["loose_hurt", 1.0, "Damage when one hits a robot", 0.0, 4.0, 0.1],
 		["loose_parts", 40.0, "Robot parts with real weight at once", 0.0, 120.0, 5.0],
+		["club_view", 5.0, "Camera closes in while you club", 0.0, 12.0, 0.5],
 		["hit_rock", 1.0, "How far a hit rocks a robot", 0.0, 2.0, 0.1],
 		["hit_shudder", 1.0, "Shudder of whoever you hit", 0.0, 3.0, 0.1],
 		["loose_last", 25.0, "Seconds rubble stays", 2.0, 120.0, 1.0],

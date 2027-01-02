@@ -19,6 +19,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
 - Level 1 rebuilt with more shape: a storeroom pocket, a gatehouse at the door, a wall that splits the middle floor into two lanes, a battery bay and a gantry over the lift, drums and crates to knock about. The lights come up when the battery seats.
 - Smoother fights: enemies load behind the start screen instead of stalling the first fight, and sight checks are about six times quicker.
+- The camera eases in while you club one or two robots, and still backs off for a crowd (slider on Tab).
 - The Home Run finisher really launches its victim and bats it out of the air. A parry bursts with sparks and sends the attacker reeling.
 - Club moves flow into each other: a swing that starts from the far side takes a proper wind-up, feet step instead of sliding, and robots twist and rock back with every hit.
 - Heavy club swings knock robots off their feet, and into walls: sparks, dust, damage to robot and wall alike. Whoever is hit shudders in the pause. Robot parts are real objects too, so they bounce, roll and can be clubbed.

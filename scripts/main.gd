@@ -1691,6 +1691,7 @@ var _fight_view := 0.0
 var _big_view := 0.0
 var _lock_lead := Vector2.ZERO
 var _close_work := 0.0
+var _near_view := 0.0
 func _camera(delta: float, real: float) -> void:
 	kick_vel += (-kick * 220.0 - kick_vel * 22.0) * real
 	kick += kick_vel * real
@@ -1733,7 +1734,9 @@ func _camera(delta: float, real: float) -> void:
 		lead = _lock_lead
 	else:
 		_lock_lead = lead
-	_fight_view = lerpf(_fight_view, (-6.5 if fight.finishing() else 0.0) + (3.5 if fight.crowded() and not fight.finishing() else 0.0) * float(T.v.crowd_view), minf(1.0, real * 4.0))
+	_fight_view = lerpf(_fight_view, (-6.5 if fight.finishing() else 0.0) + (3.5 if fight.around(9.0) > 2 and not fight.finishing() else 0.0) * float(T.v.crowd_view), minf(1.0, real * 4.0))
+	# Trading blows brings it in a little, unless there are many of them.
+	_near_view = lerpf(_near_view, 1.0 if club.busy() and fight.around(9.0) <= 2 and not fight.finishing() and fight.around(4.5) > 0 else 0.0, minf(1.0, real * (3.5 if club.busy() else 1.0)))
 	# The Foreman is twice anyone's size: step back, and look a little his way, to get him all in.
 	var big: Node = null
 	for e in enemies:
@@ -1743,7 +1746,7 @@ func _camera(delta: float, real: float) -> void:
 	if big and not throwing:
 		# His head is well above his feet, so look past him up the screen.
 		lead = lead.lerp((big.pos2 - player.pos2) * 0.45 + Vector2(0, -1.3).rotated(-_turn()), 0.7 * _big_view).limit_length(4.6)
-	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom) + _fight_view + 8.0 * _big_view
+	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom) + _fight_view - _near_view * float(T.v.club_view) * (1.0 - _big_view) + 8.0 * _big_view
 	camera.h_offset = lerpf(camera.h_offset, -3.4 * float(T.v.cam_zoom) if hud.panel.visible else 0.0, minf(1.0, real * 8.0))
 	if throwing:
 		lead = ((hook.spot - player.pos2) * 0.45).limit_length(4.6 * float(T.v.cam_zoom))

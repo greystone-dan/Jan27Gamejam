@@ -291,7 +291,6 @@ func _go(to: String) -> void:
 		mark = e
 		heading = (e.pos2 - game.player.pos2).normalized()
 		game.player.invuln = maxf(game.player.invuln, float(combo.MOVES[pick].cancel) + 0.25)
-		game.fight.close = 1.0
 	else:
 		_begin(to)
 

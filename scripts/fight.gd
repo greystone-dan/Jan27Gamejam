@@ -24,9 +24,8 @@ var title_for := 0.0
 var overload := 0.0
 var guard := 1.0
 var _guard_rest := 0.0
-# Slow motion and a closer look, seconds left.
+# Slow motion, seconds left.
 var slow := 0.0
-var close := 0.0
 var _turns := {}   # who may attack, and for how long that holds
 var _rest := 0.0   # a breath between one attack and the next
 var _next_fin := 0
@@ -157,13 +156,14 @@ func turn(e: Node3D) -> bool:
 
 # More than one of them near enough to matter.
 func crowded() -> bool:
-	if finishing():
-		return true
+	return finishing() or around(9.0) > 1
+
+func around(far: float) -> int:
 	var n := 0
 	for e in game.enemies:
-		if foe(e) and not e.practice() and e.pos2.distance_to(game.player.pos2) < 9.0:
+		if foe(e) and not e.practice() and e.pos2.distance_to(game.player.pos2) < far:
 			n += 1
-	return n > 1
+	return n
 
 func attacking(e: Node3D) -> bool:
 	return e.state in ["coil", "lunge", "windup", "charge", "butt", "tell", "swing", "recover"]
