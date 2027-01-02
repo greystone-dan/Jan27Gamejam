@@ -1659,7 +1659,7 @@ func _camera(delta: float, real: float) -> void:
 	# However close the camera is, you stay well inside the picture.
 	# Looking down the screen moves you up, under the words at the top, so lead less that way.
 	var seen := lead.rotated(_turn())
-	lead = Vector2(seen.x, seen.y * (0.5 if seen.y > 0.0 else 1.0) - (0.7 if mode == "play" else 0.0)).rotated(-_turn())
+	lead = Vector2(seen.x, seen.y * (0.85 if seen.y > 0.0 else 1.0) - (0.15 if mode == "play" else 0.0)).rotated(-_turn())
 	lead = (lead * float(T.v.cam_zoom)).limit_length(3.4 * float(T.v.cam_zoom))
 	# Locked on, you see both of you. A crowd backs the camera off, a finisher brings it in.
 	if Fight.foe(fight.target) and mode == "play" and not throwing:
