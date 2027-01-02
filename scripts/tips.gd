@@ -91,6 +91,9 @@ func paint(draw: Control, font: Font) -> void:
 	var kw := font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x + 32.0
 	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
 	var at := Vector2((draw.size.x - kw - tw - 22.0) / 2.0, draw.size.y * 0.8)
+	# Aiming through it: get out of the way.
+	if Rect2(at - Vector2(18, 14), Vector2(kw + tw + 58.0, 76)).grow(45.0).has_point(game.crosshair()):
+		a *= 0.2
 	draw.draw_rect(Rect2(at - Vector2(18, 14), Vector2(kw + tw + 58.0, 76)), Color(0, 0.015, 0.02, 0.72 * a))
 	draw.draw_rect(Rect2(at, Vector2(kw, 48)), Color(1.0, 0.72, 0.25, a), false, 3.0)
 	draw.draw_string(font, at + Vector2(0, 35), key, HORIZONTAL_ALIGNMENT_CENTER, kw, 30, Color(1.0, 0.72, 0.25, a))
