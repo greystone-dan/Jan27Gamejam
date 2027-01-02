@@ -35,7 +35,12 @@ void main() {
 	imageStore(matter_out, c, texture(matter, uvw) * in_);
 	// How far this bit of air has come, in metres, so the fine detail drawn on it moves with it.
 	// It slowly lets go, or the detail would be stretched to nothing.
+	// Evened out a little with the air beside it, or a tight curl would wring the detail into stripes.
 	vec4 x = texture(aux, uvw) * in_;
+	vec3 e = vec3(1.0, -1.0, 0.0);
+	vec3 near = (texture(aux, (back + e.xxx) / size).xyz + texture(aux, (back + e.xyy) / size).xyz
+		+ texture(aux, (back + e.yxy) / size).xyz + texture(aux, (back + e.yyx) / size).xyz) * 0.25;
+	x.xyz = mix(x.xyz, near, 0.3 * in_);
 	x.xyz = (x.xyz - step_ * H) * exp(-DT * 0.55);
 	x.w *= exp(-DT * fade.z);
 	imageStore(aux_out, c, x);

@@ -40,7 +40,9 @@ void main() {
 	vec4 volt = vec4(0.0);      // where along the ray the charge is, and how much
 	float deep = 0.0;
 	if (t1 > t0) {
-		float gap = clamp((t1 - t0) / 30.0, H * 0.75, H * 2.2);
+		// Measured to the far side of the box, not to what stands in the smoke: otherwise the rays either side of a
+		// hidden edge step differently and the edge shows through.
+		float gap = clamp((min(min(hi.x, hi.y), hi.z) - t0) / 30.0, H * 0.75, H * 2.2);
 		float start = fract(52.9829189 * fract(dot(vec2(px) + 5.588238 * mod(clock.z, 8.0), vec2(0.06711056, 0.00583715))));
 		float t = t0 + gap * start;
 		// Straight to the first bricks with something to see in them, and past the empty ones between.
@@ -51,6 +53,7 @@ void main() {
 		t += gap * max(0.0, ceil((max(max(lo.x, lo.y), lo.z) - t) / gap));
 		t1 = seen_high.x < seen_low.x ? t0 : min(t1, min(min(hi.x, hi.y), hi.z));
 		ivec3 last = dims.xyz / 4 - 1;
+		vec4 was = vec4(0.0);       // how far the last bit had come, and where it was
 		for (int i = 0; i < 72 && t < t1; i++) {
 			vec3 p = eye.xyz + ray * t;
 			ivec3 k = clamp(ivec3((p - origin.xyz) / wide), ivec3(0), last);
@@ -73,6 +76,11 @@ void main() {
 			vec3 q = p + x.xyz;
 			vec4 n1 = textureLod(noise, q * 0.42, 0.0);
 			vec4 n2 = textureLod(noise, q * 1.35 + 0.37, 0.0);
+			// Where the air has been wrung out, neighbours come from far apart and the detail would turn to stripes.
+			float wrung = was.w > 0.0 ? length(x.xyz - was.xyz) / max(t - was.w, H) : 0.0;
+			was = vec4(x.xyz, t);
+			n2 = mix(n2, vec4(0.5), smoothstep(0.5, 1.8, wrung));
+			n1 = mix(n1, vec4(0.5), 0.85 * smoothstep(1.4, 4.0, wrung));
 			// The simulated cells are coarse and their blobs too smooth. Look a little to one side, by the
 			// same noise, and every edge breaks up into curls.
 			vec3 bent = uvw + (vec3(n1.r, n2.r, n1.a) - 0.5) * look.y * vec3(1.1, 0.8, 1.1) / size;
