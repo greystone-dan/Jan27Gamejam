@@ -177,7 +177,11 @@ func burst(dir: Vector2, _world: Node3D) -> void:
 		h.slice(at + Vector3.UP * ([1.1, 1.25, 1.58].pick_random() as float), tilt, d * (9.0 if reach else 3.0) + Vector3.UP * 1.5, true)
 		h.ragdoll(d * (10.0 if reach else 4.5) + Vector3.UP * (2.0 if reach else 1.0))
 	elif _last >= 40.0:
-		h.impact(chest, d * 5.0, 3.0 if _last > 60.0 else 2.0)
+		# A blast, or something as big: it comes apart, and paints the floor all round.
+		h.impact(chest, d * 5.5, 3.0)
+		if randf() < 0.6:
+			h.burst_head(d * 4.0)
+		game.gore().blown(chest)
 	else:
 		if not clubbed:
 			game.gore().lamp(chest + d * 0.9)  # lit at once, or the first second of it is lost in the dark
