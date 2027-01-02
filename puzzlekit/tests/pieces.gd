@@ -69,7 +69,7 @@ func lit(i: int) -> bool:
 	return s.of.live if s.has("of") else s.live
 
 func open(i := 0) -> bool:
-	return g.puzzle.works[i].k > 0.9
+	return g.puzzle.machines[i].k > 0.9
 
 func _run() -> void:
 	change_scene_to_file("res://scenes/bench.tscn")
@@ -84,7 +84,7 @@ func _run() -> void:
 	check("button opens door", open())
 	await put(Vector2(0, 3))
 	await frames(90)
-	check("door shuts when you step off", g.puzzle.works[0].k < 0.1)
+	check("door shuts when you step off", g.puzzle.machines[0].k < 0.1)
 
 	await room([it("lever", 0, 2), it("door", 6, 0), it("latch", -6, 0)])
 	await put(Vector2(0, 6))
@@ -105,7 +105,7 @@ func _run() -> void:
 	check("loop winds the crank", open())
 	g.hook.drop()
 	await frames(9 * 60)
-	check("crank runs down and the door shuts", g.puzzle.works[0].k < 0.1)
+	check("crank runs down and the door shuts", g.puzzle.machines[0].k < 0.1)
 
 	await room([it("target", 0, -2), it("shutter", 6, 0)])
 	check("reverse door starts open", open())
@@ -115,7 +115,7 @@ func _run() -> void:
 	want = {}
 	await frames(60)
 	check("shot flips the target", lit(0))
-	check("reverse door shuts", g.puzzle.works[0].k < 0.1)
+	check("reverse door shuts", g.puzzle.machines[0].k < 0.1)
 
 	await room([it("post", 0, 0), it("door", 8, 0)])
 	await put(Vector2(-3, -2))
@@ -130,9 +130,8 @@ func _run() -> void:
 	await walk(Vector2(0, 7))
 	await frames(40)
 	check("trip wire sees the cable", lit(0))
-	g.cord.power()
 	await frames(20)
-	check("powered cable on the contact opens its door", g.puzzle.on_colour.get(2, false))
+	check("cable laid on the contact opens its door", g.puzzle.on_colour.get(2, false))
 
 	await room([it("far", 10, 0), it("near", -10, 0, 2), it("door", 5, 5), it("door", -5, 5, 2)])
 	check("short meter on at the start", g.puzzle.on_colour.get(2, false))

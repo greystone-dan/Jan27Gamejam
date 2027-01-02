@@ -5,6 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Puzzle sandbox now runs on the latest demo (concrete rooms): one tap of E works a lever or crank, no G for cleats or contacts, floor hoses removed so only your cable looks like cable, bolder floor wiring.
 - Gore, later that night: guts that spill and stretch between halves, holes blown through torsos, twitching bodies, and a much shorter stall when the club cuts.
 - Gore, night pass: new blood (shaped splats, streaks, mist, wall runs, spreading pools) and flying meat and bone that sticks to walls and slides off.
 - Human enemies, after feedback: looser ragdolls that stick to walls and slide down them, severed parts go limp too, and layered clothing (coats, scarves, pockets).

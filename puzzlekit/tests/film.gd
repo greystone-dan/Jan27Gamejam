@@ -149,7 +149,7 @@ func shot_crank() -> void:
 	saw("crank winds the door open", open())
 	g.hook.drop()
 	await hold(9.0)
-	saw("door shuts again", g.puzzle.works[0].k < 0.1)
+	saw("door shuts again", g.puzzle.machines[0].k < 0.1)
 
 func shot_post() -> void:
 	await stage("Post: on while the cable is bent round it", [it("post", -2, -3), it("door", 6, -3)], Vector2(-5, -7), Vector2(0.5, -3))
@@ -199,7 +199,7 @@ func shot_target() -> void:
 	await frames(35)
 	want = {}
 	await hold(2.5)
-	saw("target shuts the reverse door", g.puzzle.works[0].k < 0.1)
+	saw("target shuts the reverse door", g.puzzle.machines[0].k < 0.1)
 
 func shot_ring() -> void:
 	var items: Array = [it("ring", -2, 2)]

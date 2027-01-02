@@ -7,7 +7,7 @@ const NEAR := 12.0
 const HOLD := 8.0 # how long a wound crank lasts
 
 var switches: Array = []
-var works: Array = []
+var machines: Array = []
 var pickups: Array = []
 var on_colour := {}
 var ran := 0.0
@@ -41,7 +41,7 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 			"button", "target", "wire", "coil", "far", "near":
 				switches.append(_switch(d, steel, black))
 			"door", "latch", "shutter", "bridge", "ferry", "fence", "exit":
-				works.append(_work(d, steel, black))
+				machines.append(_work(d, steel, black))
 			"battery", "socket", "ring":
 				_text(self, str(d.t).to_upper(), Vector3(at.x, 2.4 if d.t == "ring" else 1.7, at.y), Color(0.85, 0.9, 0.9), 48)
 			"reel":
@@ -60,16 +60,16 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 # Seen from high up while building, the names need to be bigger.
 func big_names() -> void:
 	for l in labels:
-		l.pixel_size = 0.009
+		l.pixel_size = 0.014
 
 # A thin line on the floor from each switch to each thing it works, in their colour.
 func _wire_up() -> void:
-	for g: Dictionary in works:
+	for g: Dictionary in machines:
 		for s: Dictionary in switches:
 			if s.c != g.c:
 				continue
 			if not wires.has(g.c):
-				wires[g.c] = _glow(_tint(g.c), 0.35)
+				wires[g.c] = B.mat(_tint(g.c) * 0.45, 0.0, 0.8, _tint(g.c), 0.3)
 			var from: Vector2 = s.p
 			var to: Vector2 = g.p
 			# Each colour runs a little to one side, so two can share a way.
@@ -84,7 +84,7 @@ func _run_wire(a: Vector2, b: Vector2, m: Material) -> void:
 		return
 	var mid := (a + b) / 2.0
 	var y := 0.015
-	B.box(self, Vector3(maxf(d.x, 0.07), 0.02, maxf(d.y, 0.07)), m, Vector3(mid.x, y, mid.y))
+	B.box(self, Vector3(maxf(d.x, 0.14), 0.02, maxf(d.y, 0.14)), m, Vector3(mid.x, y, mid.y))
 
 func _tint(c: int) -> Color:
 	return P.COLOURS[(c - 1) % P.COLOURS.size()]
@@ -300,6 +300,23 @@ func drag(b: Dictionary, by: Vector2) -> void:
 # ---------------- running ----------------
 
 # The demo's own counters would talk over the sandbox's.
+# E beside a lever or crank works it: the demo's own way, on the sandbox's pieces.
+func plug() -> void:
+	if near_socket.get("use", "") != "winder":
+		super.plug()
+		return
+	if not game.cord_on:
+		return
+	var q: Dictionary = near_socket.o
+	if q.kind == "lever":
+		q.live = not q.live
+	else:
+		q.k = 1.0
+		q.live = true
+	q.out = Vector2.ZERO
+	game.sfx.play("clank", -1.0, 0.7)
+	near_socket = {}
+
 func live() -> int:
 	return 0
 
@@ -346,7 +363,7 @@ func _run_switch(s: Dictionary, delta: float) -> bool:
 		"wire":
 			return game.cord_on and _crossed(s.a, s.b)
 		"coil":
-			if game.cord_on and game.cord.live and game.cord._touching(s.p, 0.65) != Vector2.INF:
+			if game.cord_on and game.cord._touching(s.p, 0.65) != Vector2.INF:
 				s.hold = 3.0
 				if randf() < delta * 14.0:
 					var at := Vector3(s.p.x, 0.15, s.p.y)
@@ -447,8 +464,8 @@ func step(delta: float) -> void:
 	if line.state == "stuck" and line.what.get("kind", "") == "block" and line.what.b.held:
 		line.drop()
 	for c: int in wires:
-		wires[c].emission_energy_multiplier = 2.2 if all.get(c, false) else 0.35
-	for g: Dictionary in works:
+		wires[c].emission_energy_multiplier = 1.4 if all.get(c, false) else 0.25
+	for g: Dictionary in machines:
 		_run_work(g, delta)
 	for i in range(pickups.size() - 1, -1, -1):
 		if game.player.pos2.distance_to(pickups[i].p) < 0.9:

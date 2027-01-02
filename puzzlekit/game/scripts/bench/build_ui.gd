@@ -115,7 +115,7 @@ func _ready() -> void:
 	play_button.pressed.connect(func() -> void: game.swap_mode())
 	add_child(play_button)
 	keys = Label.new()
-	keys.text = "WASD walk    E hold, point, let go: throw    E again: pull    Q drag a battery    G power the cable\nLeft click club    Right click shoot    Space jump    Enter start again    B build    Tab settings"
+	keys.text = "WASD walk    E hold, point, let go: throw    Walk into or Q drag a battery\nE beside a lever, crank or cleat: work it    Space jump    B build\nLeft click club    Right click shoot    Enter start again    Tab settings"
 	keys.add_theme_font_size_override("font_size", 19)
 	keys.add_theme_color_override("font_color", Color(0.8, 0.9, 0.9))
 	keys.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -125,9 +125,9 @@ func _ready() -> void:
 	keys.anchor_right = 1.0
 	keys.anchor_top = 1.0
 	keys.anchor_bottom = 1.0
-	keys.offset_left = 480
-	keys.offset_right = -360
-	keys.offset_top = -66
+	keys.offset_left = 620
+	keys.offset_right = -370
+	keys.offset_top = -90
 	keys.offset_bottom = -6
 	add_child(keys)
 	refresh()

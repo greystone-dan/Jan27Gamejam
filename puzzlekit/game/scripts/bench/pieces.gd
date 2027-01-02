@@ -9,13 +9,13 @@ const GROUPS := ["Switches", "Moves when switched on", "Cable", "Room"]
 # kind: [group, name, footprint, colour matters, what it does]
 const KINDS := {
 	"post": [0, "Post", Vector2(0.8, 0.8), true, "On while the cable is bent round it."],
-	"cleat": [0, "Cleat", Vector2(1.5, 1.5), true, "Take the cable round the back, then press G. Stays on."],
+	"cleat": [0, "Cleat", Vector2(1.5, 1.5), true, "Take the cable round the back of it, or press E beside it. Stays on."],
 	"button": [0, "Floor button", Vector2(1.6, 1.6), true, "On while you or a robot is on it. A battery drops in and stays."],
 	"lever": [0, "Pull lever", Vector2(1.8, 0.8), true, "Throw the loop on it (E), hold E to pull. Flips on or off."],
 	"crank": [0, "Spring crank", Vector2(1.8, 0.8), true, "Wind it fully with the loop. Stays on 8 seconds while it unwinds."],
 	"target": [0, "Shot target", Vector2(0.8, 0.8), true, "Shoot it to flip it on or off."],
 	"wire": [0, "Trip wire", Vector2(3.0, 0.6), true, "On while your cable lies across it."],
-	"coil": [0, "Live contact", Vector2(1.2, 1.2), true, "Lay the cable on it and press G. On while powered."],
+	"coil": [0, "Live contact", Vector2(1.2, 1.2), true, "Lay the cable on it. On while it lies there."],
 	"far": [0, "Long-cable meter", Vector2(1.2, 1.2), true, "On while at least 28 m of cable is out. Wind round things to use it up."],
 	"near": [0, "Short-cable meter", Vector2(1.2, 1.2), true, "On while no more than 12 m of cable is out. Take the short way."],
 	"door": [1, "Door", Vector2(3.0, 0.6), true, "Open while its colour is on. The cable can wedge it open."],
