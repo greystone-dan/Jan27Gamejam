@@ -9,11 +9,11 @@ const MAX_MARKS := 140
 const MAX_LIGHTS := 16
 const MAX_LITTER := 700
 const MAX_SCORCH := 14
+const MAX_BOLTS := 48
 const View := preload("res://scripts/blast_view.gd")
 
 # Each particle: pos, vel, life, max, size, color, gravity, drag, stretch
-var _arc_mesh: BoxMesh
-var _arc_soft: StandardMaterial3D
+var _bolts: Array[Dictionary] = []
 var sparks: Array = []
 var chunks: Array = []
 var spark_mm: MultiMesh
@@ -203,34 +203,76 @@ func flash(pos: Vector3, color: Color, size: float, life: float, grow := 0.6) ->
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	flashes.append({"n": n, "m": m, "life": life, "max": life, "grow": grow, "a": color.a})
 
-# A jagged spark between two points that flickers out. `soft` is for many at once, which would add up to white.
-func arc(a: Vector3, b: Vector3, life := 0.1, wide := 0.03, soft := false) -> void:
-	if _arc_mesh == null:
-		_arc_mesh = BoxMesh.new()
-		_arc_mesh.size = Vector3(1, 1, 1)
-		_arc_mesh.material = B.unshaded(Color(1.6, 2.6, 4.0), true)
-		_arc_mesh.material.render_priority = 26
-		_arc_soft = B.unshaded(Color(0.75, 0.62, 1.9), true)
-		_arc_soft.render_priority = 26
-	var count := clampi(int(a.distance_to(b) / 0.3), 2, 12)
-	var from := a
-	var bolt := Node3D.new()
-	add_child(bolt)
-	for i in count:
-		var to := a.lerp(b, float(i + 1) / count)
-		if i < count - 1:
-			to += Vector3(randf_range(-1, 1), randf_range(-0.6, 1), randf_range(-1, 1)) * 0.16
-		var n := B.node(bolt, _arc_mesh, null, (from + to) / 2.0)
+# Lightning between two points that flickers out: a jagged line that forks, never the same twice. `soft` is
+# for many at once: no light of its own, a violet tint and less glow.
+func arc(a: Vector3, b: Vector3, life := 0.1, wide := 0.03, soft := false, tint := Color(0.42, 0.66, 1.0)) -> void:
+	var far := a.distance_to(b)
+	if far < 0.05:
+		return
+	var slot := {}
+	for s in _bolts:
+		if s.life <= 0.0:
+			slot = s
+			break
+	if slot.is_empty():
+		if _bolts.size() >= MAX_BOLTS:
+			return
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://shaders/bolt.gdshader")
+		paint.render_priority = 26
+		var n := MeshInstance3D.new()
+		n.mesh = ImmediateMesh.new()
+		n.material_override = paint
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if soft:
-			n.material_override = _arc_soft
-		if from.distance_to(to) > 0.01:
-			n.look_at_from_position((from + to) / 2.0, to, Vector3.UP if absf((to - from).normalized().y) < 0.95 else Vector3.RIGHT)
-		n.scale = Vector3(wide, wide, from.distance_to(to))
-		from = to
+		n.custom_aabb = AABB(Vector3(-100, -10, -100), Vector3(200, 40, 200))
+		add_child(n)
+		slot = {"n": n, "m": paint}
+		_bolts.append(slot)
+	slot.life = life
+	slot.max = life
+	slot.n.visible = true
+	var c := Color(0.62, 0.48, 1.0) if soft else tint
+	slot.m.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
+	slot.m.set_shader_parameter("seed", randf())
+	slot.m.set_shader_parameter("left", 1.0)
+	var mesh: ImmediateMesh = slot.n.mesh
+	mesh.clear_surfaces()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	var thin := wide * 0.22
+	var main := _jagged(a, b, clampi(int(far / 0.09), 5, 26), 0.13)
+	_strip(mesh, main, thin, 0.55 if soft else 1.0)
+	for i in (0 if far < 0.6 else randi_range(1, 2 if far < 2.0 else 3)):
+		# A fork leaves part of the way along and dies in the air.
+		var k := randi_range(1, main.size() - 3)
+		var on := (main[k + 1] - main[k]).normalized()
+		var off := (on + Vector3(randf_range(-1, 1), randf_range(-0.7, 0.7), randf_range(-1, 1)) * 0.9).normalized() * far * randf_range(0.12, 0.35)
+		_strip(mesh, _jagged(main[k], main[k] + off, 6, 0.16), thin * 0.6, 0.4)
+	mesh.surface_end()
 	if not soft:
 		light((a + b) / 2.0, Color(0.5, 0.8, 1.0), 2.5, 4.0, life, 0.15)
-	get_tree().create_timer(life).timeout.connect(bolt.queue_free)
+
+# A line broken again and again, each time by less.
+func _jagged(a: Vector3, b: Vector3, count: int, rough: float) -> PackedVector3Array:
+	var out := PackedVector3Array([a])
+	var far := a.distance_to(b)
+	var drift := Vector3.ZERO
+	for i in range(1, count):
+		var k := float(i) / count
+		drift = drift * 0.72 + Vector3(randf_range(-1, 1), randf_range(-0.8, 0.8), randf_range(-1, 1)) * rough * far * 0.34
+		out.append(a.lerp(b, k) + drift * sin(k * PI))
+	out.append(b)
+	return out
+
+func _strip(mesh: ImmediateMesh, p: PackedVector3Array, thin: float, glow: float) -> void:
+	mesh.surface_set_color(Color(1, 1, 1, glow))
+	for i in p.size() - 1:
+		var way := (p[i + 1] - p[i]).normalized()
+		var w0 := thin * (1.0 - 0.5 * i / p.size())
+		var w1 := thin * (1.0 - 0.5 * (i + 1) / p.size())
+		mesh.surface_set_normal(way)
+		for v: Array in [[i, -1.0, w0], [i, 1.0, w0], [i + 1, 1.0, w1], [i, -1.0, w0], [i + 1, 1.0, w1], [i + 1, -1.0, w1]]:
+			mesh.surface_set_uv(Vector2(v[1], v[2]))
+			mesh.surface_add_vertex(p[v[0]])
 
 # A soft puff that swells, lifts and thins out.
 func smoke(pos: Vector3, size: float, life: float, color := Color(0.16, 0.16, 0.18, 0.4)) -> void:
@@ -329,8 +371,8 @@ func plasma(at: Vector3, radius: float, tint: Color, marks_: Array = []) -> void
 		light(at + Vector3.UP, tint, 7.0, radius * 3.5, 0.5)
 		spray(at, Vector3.UP, tint, 50, 14.0, 1.5, 0.4)
 	for m in marks_:
-		arc(at.lerp(m, 0.3), m, 0.16, 0.026, true)
-	mark(at, Color(0.01, 0.012, 0.016, 0.8), radius * 1.2)
+		arc(at.lerp(m, 0.1), m, 0.2, 0.034, false, tint)
+	scorch(at, radius * 2.2, 0.0)
 	if sfx:
 		sfx.play("boom", -2.0, 1.5, 0.1, 40)
 		sfx.play("zap", 2.0, 0.6, 0.1, 40)
@@ -356,6 +398,9 @@ func muzzle(pos: Vector3, dir: Vector3, big: bool, tint := Color(1.0, 0.62, 0.22
 		n.basis = Basis(Quaternion(Vector3.UP, s[0]))
 		flashes.append({"n": n, "m": m, "life": 0.045, "max": 0.045, "grow": 0.25, "a": 1.0})
 	flash(pos, Color(tint.r, tint.g, tint.b, 0.7), 0.75 if big else 0.4, 0.04, 0.2)
+	if big:
+		# The scattergun thumps the air: a small ripple, and dust off the floor under the barrel.
+		wave(pos + dir * 0.2, 1.8, 3.0, 0.4, 0.3)
 	if air:
 		# Burning gas that the next shot pushes aside, then a haze that hangs over a long fight.
 		var far := 0.7 if big else 0.25
@@ -597,7 +642,7 @@ func explosion(pos: Vector3, radius: float) -> void:
 	scorch(pos, s * 2.5, float(v.boom_cracks))
 	rain(pos, s * 2.0, Boom.some(v.boom_rain))
 	if sfx:
-		sfx.play("boom", 2.0, 1.0, 0.1, 40)
+		sfx.play("blast%d" % (randi() % 3), 1.0, clampf(1.25 - s * 0.1, 0.8, 1.15), 0.05, 40)
 
 func _process(delta: float) -> void:
 	_step(sparks, spark_mm, delta, true)
@@ -614,6 +659,11 @@ func _process(delta: float) -> void:
 			_soon.pop_at(i)[1].call()
 	_run_waves(delta)
 	_tumble(delta)
+	for z in _bolts:
+		if z.life > 0.0:
+			z.life -= delta
+			z.m.set_shader_parameter("left", maxf(0.0, z.life / z.max))
+			z.n.visible = z.life > 0.0
 	for c in scorches:
 		if c.hot > 0.0:
 			c.hot = maxf(0.0, c.hot - delta * 0.45)

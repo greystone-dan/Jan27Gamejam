@@ -105,8 +105,10 @@ void main() {
 		float big = abs(textureLod(noise, q * 0.30 + kink + jump, 0.0).a - textureLod(noise, q * 0.27 - kink - jump + 0.5, 0.0).a);
 		float small_ = abs(textureLod(noise, q * 0.5 + kink - jump * 1.7, 0.0).a - 0.5);
 		float power = 1.0 - exp(-volt.w * 1.6);
-		float core = smoothstep(0.026, 0.005, big) + 0.3 * smoothstep(0.022, 0.004, small_) * smoothstep(0.25, 0.8, power);
-		float halo = 0.34 * exp(-big * 16.0) + 0.16 * exp(-small_ * 22.0);
+		// Only here and there, a few at a time, and never the same ones for long.
+		float where = smoothstep(0.5, 0.64, textureLod(noise, q * 0.19 + jump * 2.3, 0.0).r);
+		float core = (smoothstep(0.011, 0.002, big) + 0.35 * smoothstep(0.010, 0.002, small_) * smoothstep(0.25, 0.8, power)) * where;
+		float halo = (0.16 * exp(-big * 30.0) + 0.07 * exp(-small_ * 36.0)) * (0.35 + 0.65 * where);
 		vec3 violet = vec3(ion.g * 0.62, ion.r * 0.5, ion.b);
 		sum.rgb += (mix(ion.rgb, vec3(1.0), 0.55) * core * 2.6 + violet * halo) * power * smoothstep(0.02, 0.35, volt.w) * look.w;
 	}

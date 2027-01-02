@@ -32,11 +32,11 @@ func _ready() -> void:
 ## upper and lower are [human, bone index, rest point]: where the two halves were one.
 func spill(upper: Array, lower: Array) -> void:
 	# one long loop still joining the halves, and loose lengths out of each
-	_rope([upper, lower], 44, 0.042, 0.021, Color(0.22, 0.042, 0.04))
-	_rope([lower, null], 24, 0.038, 0.019, Color(0.17, 0.028, 0.028))
-	_rope([upper, null], 16, 0.036, 0.017, Color(0.19, 0.035, 0.03))
-	_rope([upper, null], 9, 0.035, 0.012, Color(0.14, 0.01, 0.008))
-	_rope([lower, null], 7, 0.034, 0.028, Color(0.17, 0.014, 0.012))
+	_rope([upper, lower], 24, 0.04, 0.028, Color(0.3, 0.085, 0.08))
+	_rope([lower, null], 17, 0.035, 0.027, Color(0.25, 0.062, 0.06))
+	_rope([upper, null], 11, 0.035, 0.024, Color(0.27, 0.075, 0.062))
+	_rope([upper, null], 7, 0.034, 0.012, Color(0.14, 0.01, 0.008))
+	_rope([lower, null], 6, 0.034, 0.036, Color(0.17, 0.014, 0.012))
 
 
 func _anchor(end: Array) -> Vector3:
@@ -139,7 +139,7 @@ func _rebuild() -> void:
 			u = u.normalized()
 			var w := t.cross(u)
 			# pinched and swollen along its length, closed at the loose ends
-			var wide: float = r.fat * (1.0 + 0.24 * sin(i * 2.2) + 0.1 * sin(i * 5.3))
+			var wide: float = r.fat * (0.72 + 0.5 * absf(sin(i * 1.15)) + 0.12 * sin(i * 5.3))  # in knotted lengths
 			if i == 0 or i == p.size() - 1:
 				wide *= 0.35
 			var tint: Color = r.tint

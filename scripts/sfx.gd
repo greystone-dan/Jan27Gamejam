@@ -38,6 +38,9 @@ func _ready() -> void:
 		sounds["shot%d" % i] = _gun(0.5, 1.0, 0.85, 150.0 - i * 9.0, 0.8, 0.3)
 	sounds["scatter"] = _gun(0.9, 1.0, 1.3, 95.0, 1.3, 0.5)
 	sounds["enemy_shot"] = _gun(0.4, 0.7, 0.6, 120.0, 0.6, 0.25)
+	# A real blast, made by tools/effects/blast_sound.py: crack, thump, the walls answering, stones coming down.
+	for i in 3:
+		sounds["blast%d" % i] = load("res://assets/audio/blast%d.ogg" % i)
 	# The cord snapping tight.
 	sounds["cord"] = _make(0.5, 0.35, 16.0, 0.35, 160.0, 62.0, 1.0, 7.0, 2.2)
 	randomize()

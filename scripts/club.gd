@@ -19,6 +19,7 @@ const HOLD := 0.28
 const DRAG := 0.07
 # A block raised this recently turns a hit into a parry.
 const PARRY := 0.22
+const Bend := preload("res://scripts/bend.gd")
 const N := 48 # as many points as the arm's loop has
 
 var game: Node
@@ -68,6 +69,14 @@ var _hand_was := Vector3.ZERO
 var _lamp: OmniLight3D
 var _trail: ImmediateMesh
 var _past: Array = []
+# p is the cable as drawn, bent round whatever it met. This is the swing as animated, and what it strikes
+# goes by that, so a wall on one side never robs him of a hit on the other.
+var ghost := PackedVector3Array()
+var bend := Bend.new()
+# Seconds left of the jolt from hitting something that does not give.
+var _jar := 0.0
+var _caught := false
+var _knocked := []
 var volt: Node3D                 # the electricity in it
 
 func _ready() -> void:
@@ -107,6 +116,8 @@ func stow() -> void:
 	slide = Vector2.ZERO
 	mark = null
 	p.resize(0)
+	ghost.resize(0)
+	bend.reset()
 	_past.clear()
 	_trail.clear_surfaces()
 
@@ -123,6 +134,9 @@ func control(tapped: bool, down: bool, delta: float, drag := Vector2.ZERO, block
 	if not busy() and not tapped and not block:
 		return
 	delta *= 0.2 / maxf(0.05, float(T.v.whip_time))
+	if _jar > 0.0:
+		_jar -= real
+		delta *= 0.25
 	if not Fight.ok(mark):
 		mark = null
 	_then_for -= delta
@@ -191,6 +205,8 @@ func control(tapped: bool, down: bool, delta: float, drag := Vector2.ZERO, block
 		_started(ev.started)
 	if ev.again:
 		struck = []
+		_knocked = []
+		_caught = false
 		_swung = false
 	charge = combo.charge
 	if combo.move == "":
@@ -411,6 +427,8 @@ func _begin(to: String) -> void:
 
 func _started(to: String) -> void:
 	struck = []
+	_knocked = []
+	_caught = false
 	_swung = false
 	landed = false
 	falling = game.player.air
@@ -462,6 +480,13 @@ func _room_ahead(far: float) -> float:
 		var to: Vector2 = e.pos2 - game.player.pos2
 		if far > 0.0 and not e.dead and absf(face.angle_to(to)) < 0.7:
 			far = minf(far, maxf(0.0, to.length() - e.radius - 0.85))
+	# He keeps an arm's length off anything solid, or his fist would be in it.
+	if far > 0.0:
+		var me: Vector2 = game.player.pos2
+		for side in [-0.35, 0.0, 0.35]:
+			var wall: Dictionary = game.level.strike(me, me + face.rotated(side) * (far + 1.2), [])
+			if not wall.is_empty():
+				far = clampf(float(wall.t) * (far + 1.2) - 1.2, 0.0, far)
 	# Nor does he step off an edge.
 	if not game.player.air:
 		var s := 0.0
@@ -496,31 +521,101 @@ func lay(arm: Node3D, delta: float) -> PackedVector3Array:
 	_led.push_front([_now, dir])
 	while _led.size() > 2 and _now - _led[-2][0] > LAG * 1.5:
 		_led.pop_back()
-	was = p.duplicate()
+	if ghost.size() != N:
+		ghost = p.duplicate()
+	was = ghost.duplicate()
 	for i in N:
 		var far: float = arm.far(i)
 		var trail := _late(far * far * LAG)
 		# It drags behind, but never so far that it bows into a hoop.
-		var off := trail.angle_to(dir)
-		if off > 0.4 * far and off < 3.1:
-			trail = dir.slerp(trail, 0.4 * far / off)
+		var lag := Bend.turn(dir, trail)
+		var off := lag.get_angle()
+		if off > 0.4 * far and off > 0.0001:
+			lag = Quaternion(lag.get_axis().normalized(), 0.4 * far)
 		var at: Vector3 = arm.stiff(i)
-		if off > 0.001 and off < 3.0:
-			at = hand + Quaternion(dir.normalized(), trail.normalized()) * (at - hand)
+		p[i] = hand + lag * (at - hand)
+		p[i].y = maxf(p[i].y, T.CABLE)
+		at = p[i]
 		# It lies on whatever it comes down on.
 		at.y = maxf(at.y, game.level.top_at(Vector2(at.x, at.z)) + T.CABLE)
-		p[i] = at
+		ghost[i] = at
 		v[i] = (at - was[i]) / maxf(delta, 0.001)
+	if float(T.v.club_solid) <= 0.0:
+		p = ghost.duplicate()
+		return p
+	var hot: bool = ev.get("hit", false) or ev.get("slam", false)
+	var met := bend.step(game, p, delta, hot, not _caught and ev.get("kind", "") in ["cut", "spin", "launch"])
+	if not met.is_empty():
+		_met(met)
 	return p
+
+# His fist cannot be inside a wall: how far he has to stand back for that. Follows at once, lets go slowly.
+var back := Vector2.ZERO
+func _stand_back(delta: float) -> void:
+	var need := Vector2.ZERO
+	if busy() and float(T.v.club_solid) > 0.0 and not combo.move.begins_with("dodge"):
+		var me: Vector2 = game.player.pos2
+		var fist := Vector2(hand.x, hand.z) - back
+		for i in game.level.walls.size():
+			var w: Rect2 = game.level.walls[i]
+			if me.distance_to(me.clamp(w.position, w.end)) > 1.6 or hand.y > (1.2 if game.level.low[i] else 3.4):
+				continue
+			w = w.grow(0.12)
+			if not w.has_point(fist) or w.has_point(me):
+				continue
+			# Out through the side he is standing on.
+			var t := 0.0
+			for k in 10:
+				t += 0.1
+				if not w.has_point(fist.lerp(me, t)):
+					break
+			var d := (me - fist) * t
+			if d.length() > need.length():
+				need = d
+	back = back.lerp(need.limit_length(0.8), 1.0 - exp(-delta * (60.0 if need.length() > back.length() else 9.0)))
+
+# It ran into something solid.
+func _met(hit: Dictionary) -> void:
+	if hit.has("who"):
+		_caught = true
+		return
+	var n := Vector3(hit.n.x, 0.25, hit.n.y)
+	var hard := clampf(hit.speed / 22.0, 0.25, 1.3)
+	var kind: String = game.level.kind_of(hit.i) if hit.i >= 0 else "metal"
+	var look: Dictionary = game.level.Cover.KINDS[kind]
+	game.fx.spray(hit.at, n, Color(1.0, 0.8, 0.45), int(26 * hard), 12.0, 0.8, 0.35)
+	game.fx.spray(hit.at, hit.way, Color(1.0, 0.9, 0.7), int(14 * hard), 15.0, 0.4, 0.25)
+	game.fx.light(hit.at + n * 0.2, Color(1.0, 0.8, 0.55), 3.5 * hard, 4.0, 0.08)
+	if kind != "metal":
+		game.fx.debris(hit.at, n, look.debris, int(9 * hard), 5.0, 0.7)
+		game.fx.smoke(hit.at + n * 0.2, 0.8, 0.9, Color(0.42, 0.41, 0.39, 0.35))
+	if T.v.volt_power > 0.0:
+		volt.burst(hit.at, n, 0.8 * hard)
+	game.sfx.play("clank", -3.0, 0.7 if hit.wraps else 0.5, 0.12)
+	game.sfx.play(look.sound, -3.0, 0.8, 0.1)
+	game.camera_kick(-hit.n * 0.2 * hard, 0.22 * hard)
+	game._freeze(int(60 * hard))
+	game.level.damage(hit.i, Vector2(hit.at.x, hit.at.z), _hurt() * 0.8, Vector2(hit.way.x, hit.way.z).normalized(), hit.n)
+	# The blow comes back up his arm.
+	_jar = 0.09 * hard * float(T.v.club_solid)
+	if not game.player.air:
+		game.player.push += hit.n * 1.6 * hard * float(T.v.club_solid)
 
 # What it meets, once the body and the arm have been posed.
 func follow(delta: float) -> void:
+	_stand_back(delta)
 	if not busy() or p.size() != N:
 		return
 	if ev.get("hit", false):
 		_hit()
+		for m in game.props.swat(was, ghost, _knocked, delta, 0.9 if float(ev.dmg) < 40.0 else 1.35):
+			game.props._chips(m[2] if m[2] != "scrap" else "pipe", m[0], m[1], 1.0)
+			game.fx.light(m[0], Color(1.0, 0.8, 0.55), 2.2, 3.5, 0.07)
+			game.sfx.play("clank" if m[2] != "crate" else "wood", -4.0, 0.9, 0.12, 30)
+			game.camera_kick(Vector2(m[1].x, m[1].z) * 0.12, 0.12)
+			game._freeze(45)
 	if ev.get("slam", false):
-		var end := tip()
+		var end := ghost[N / 2]
 		_slam(Vector2(end.x, end.z), face)
 	_remember(delta)
 
@@ -532,7 +627,8 @@ func _late(ago: float) -> Vector3:
 			var a: Array = _led[i]
 			var b: Array = _led[i - 1]
 			var k: float = (then - a[0]) / maxf(b[0] - a[0], 0.0001)
-			return (a[1] as Vector3).slerp(b[1], clampf(k, 0.0, 1.0))
+			var all := Bend.turn(a[1], b[1])
+			return Quaternion.IDENTITY.slerp(all, clampf(k, 0.0, 1.0)) * (a[1] as Vector3)
 	return _led[-1][1]
 
 func tip() -> Vector3:
@@ -553,15 +649,15 @@ func _hit() -> void:
 				_club(e, ((e.pos2 - mine).normalized() * 0.5 + face).normalized(), Vector3(e.pos2.x, 1.0, e.pos2.y))
 			continue
 		for i in range(7, N - 7):
-			if v[i].length() < 3.0 or p[i].y > e.height + e.alt + 1.7 or p[i].y < e.alt - 0.5:
+			if v[i].length() < 3.0 or ghost[i].y > e.height + e.alt + 1.7 or ghost[i].y < e.alt - 0.5:
 				continue
-			var at := Vector2(p[i].x, p[i].z)
+			var at := Vector2(ghost[i].x, ghost[i].z)
 			var near := Geometry2D.get_closest_point_to_segment(e.pos2, Vector2(was[i].x, was[i].z), at)
 			if near.distance_to(e.pos2) < e.radius + 0.2 and not game.level._tall_between(mine, e.pos2, -1):
 				var way: Vector2 = Vector2(v[i].x, v[i].z).normalized() * 0.7 + (e.pos2 - mine).normalized() * 0.5
-				_club(e, way.normalized(), Vector3(near.x, clampf(p[i].y, 0.5, 1.3), near.y))
+				_club(e, way.normalized(), Vector3(near.x, clampf(ghost[i].y, 0.5, 1.3), near.y))
 				break
-	var end := tip()
+	var end := ghost[N / 2]
 	var flat := Vector2(end.x, end.z)
 	var heading := Vector2(v[N / 2].x, v[N / 2].z).normalized()
 	if v[N / 2].length() > 6.0:
@@ -596,6 +692,7 @@ func _slam(at: Vector2, way: Vector2) -> void:
 	game.camera_kick(face * 0.35, 0.4 + 0.2 * charge + 0.2 * fallen)
 	game._freeze(70)
 	game.level.smash(at, 0.7, ["glass", "wood", "concrete", "pillar"], 90.0 * (1.0 + charge), (at - game.player.pos2).normalized())
+	game.props.push(Vector3(at.x, 0.0, at.y), wide * 1.5, 9.0)
 	for e in game.enemies.duplicate():
 		if not e.dead and not e in struck and not e.grabbed and e.pos2.distance_to(at) < e.radius + wide and not game.level._tall_between(at, e.pos2, -1):
 			_club(e, ((e.pos2 - at).normalized() + (e.pos2 - game.player.pos2).normalized() * 1.3).normalized() if e.pos2.distance_to(at) > 0.05 else way, Vector3(e.pos2.x, 0.8, e.pos2.y))
@@ -658,7 +755,7 @@ func _club(e: Node, way: Vector2, at: Vector3) -> void:
 				e.bowled = []
 	e.flinch = way * (0.55 if heavy else 0.38)
 	game.fx.spray(at, Vector3(way.x, 0.4, way.y), Color(1.0, 0.8, 0.45), 16, 13.0, 0.6, 0.25)
-	game.fx.light(at, Color(1.0, 0.75, 0.45), 3.5, 5.0, 0.07)
+	game.fx.light(at + Vector3.UP * 0.6, Color(1.0, 0.75, 0.45), 2.2, 5.0, 0.07)
 	game.sfx.play("clank", 0.0, 0.6, 0.1)
 	game.sfx.play("boom", -14.0, 2.0, 0.1)
 	game.camera_kick(way * 0.3, 0.3)
@@ -712,9 +809,9 @@ func draw() -> void:
 		return
 	var hot: bool = live() or T.v.volt_power > 0.0
 	var tone := Color(0.5, 0.8, 1.0) if hot else Color(1.0, 0.45, 0.1)
-	_lamp.position = tip() + Vector3.UP * 0.15
+	_lamp.position = tip() + Vector3.UP * 0.6
 	_lamp.light_color = tone
-	_lamp.light_energy = 0.5 + charge * 1.6 + (2.0 * randf() if hot else 0.0)
+	_lamp.light_energy = 0.5 + charge * 1.6 + (1.0 * randf() if hot else 0.0)
 	_trail.clear_surfaces()
 	if _past.size() > 2 and T.v.volt_power <= 0.0:
 		_trail.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)

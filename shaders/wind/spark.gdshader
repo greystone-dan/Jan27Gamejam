@@ -24,8 +24,8 @@ void vertex() {
 		vec3 side = normalize(cross(dir, CAMERA_POSITION_WORLD - at) + vec3(1e-5));
 		float size = COLOR.a;
 		float wide = 0.0052 * size * thin * (0.55 + 0.45 * clamp(hot, 0.0, 1.2));
-		// Never thinner than about a pixel: fade it instead, so far sparks do not crawl.
-		float least = far * 0.00055;
+		// Never thinner than about a pixel and a half: fade it instead, or far sparks break up into dots.
+		float least = 1.5 * far / max(abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y, 1.0);
 		float fade = clamp(wide / least, 0.35, 1.0);
 		wide = max(wide, least);
 		float len = clamp(speed * 0.027 * (0.55 + 0.45 * size), wide * 1.2, 1.0);

@@ -14,7 +14,8 @@ const ABOUT := {
 	"hold": "Plug in, charge the lift and hold them off.",
 	"shift": "Cranks, a live fence and a lift button.",
 	"crossing": "A bridge, a lever and a powered ferry.",
-	"round": "One door, thirty metres of cable away."}
+	"round": "One door, thirty metres of cable away.",
+	"factory": "A whole factory. Wake three breakers, then leave."}
 
 # The controls, a card at a time: what it does, keyboard and mouse, gamepad.
 const GROUPS := [

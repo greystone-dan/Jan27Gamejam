@@ -33,7 +33,6 @@ func _ready() -> void:
 	_light()
 	_motes()
 	if gaps.is_empty():
-		_hoses()
 		_debris()
 		_steam()
 	# None of this ever moves. The far walls stay apart, because they drop out of sight by themselves.
@@ -386,45 +385,6 @@ func _motes() -> void:
 		p.mesh = dot
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(p)
-
-# Fat hoses snaking over the floor.
-func _hoses() -> void:
-	var rubber := S.worn("rubber", Color(0.07, 0.07, 0.075), 0.1, 0.5, {"rust": 0.0, "scale": 2.0})
-	var paths := [
-		[Vector2(-16.8, -10), Vector2(-15, -8.6), Vector2(-16, -4), Vector2(-16.4, 1), Vector2(-14.5, 4), Vector2(-16.5, 8), Vector2(-15, 12.6)],
-		[Vector2(-7, -12.4), Vector2(-5.5, -10), Vector2(-2, -9.2), Vector2(2, -10.6), Vector2(5.5, -9.6), Vector2(7.2, -12.4)],
-		[Vector2(9, 6.2), Vector2(7.5, 8), Vector2(9, 10), Vector2(6, 11.5), Vector2(2, 10.4), Vector2(-2, 11.8), Vector2(-3.5, 13.6)],
-		[Vector2(10.2, 5), Vector2(13, 5.8), Vector2(14.5, 3), Vector2(16.6, 4), Vector2(18.4, 2.5)],
-		[Vector2(-9, -3.8), Vector2(-8, -1.8), Vector2(-9.4, 0.6), Vector2(-7.4, 2.2), Vector2(-9, 4.4), Vector2(-11, 5.4), Vector2(-13.5, 11)],
-	]
-	for i in paths.size():
-		for k in 2:
-			_hose(paths[i], Vector2(0.16, 0.13) * k * (1.0 + 0.3 * i), 0.075 - k * 0.025, rubber)
-
-func _hose(path: Array, shift: Vector2, r: float, m: Material) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var spots: Array[Vector3] = []
-	for i in path.size() - 1:
-		for k in 8:
-			var p: Vector2 = path[i].cubic_interpolate(path[i + 1], path[maxi(i - 1, 0)], path[mini(i + 2, path.size() - 1)], k / 8.0)
-			p += shift * (1.0 + sin((i + k / 8.0) * 2.3))
-			spots.append(Vector3(p.x, r + 0.01, p.y))
-	for i in spots.size():
-		var ahead := spots[mini(i + 1, spots.size() - 1)] - spots[maxi(i - 1, 0)]
-		var side := ahead.normalized().cross(Vector3.UP)
-		for k in 8:
-			var n := side * cos(k * TAU / 8) + Vector3.UP * sin(k * TAU / 8)
-			st.set_normal(n)
-			st.set_uv(Vector2(k / 8.0, i * 0.2))
-			st.add_vertex(spots[i] + n * r)
-	for i in spots.size() - 1:
-		for k in 8:
-			var a := i * 8 + k
-			var b := i * 8 + (k + 1) % 8
-			for v in [a, b, a + 8, b, b + 8, a + 8]:
-				st.add_index(v)
-	B.node(self, st.commit(), m, Vector3.ZERO)
 
 # Chips, bolts and scraps, drawn in one go. Thicker near walls and grates.
 func _debris() -> void:

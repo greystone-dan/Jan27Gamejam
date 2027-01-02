@@ -1,6 +1,7 @@
 # Plays one staged moment (boom, nade, plasma, shoot, wall, scatter, coil, hold, barrel or lab) of the effects in the real game, for pictures and film.
 #   godot --path . --script tools/effects/shots.gd --fixed-fps 30 -- shot=nade at=40,60,80 out=/tmp/x
 # film=1 last=120 saves every frame as a JPG instead: fps= must match --fixed-fps, hold= seconds of calm first,
+# room=factory plays it in another room, from=x,y stands him elsewhere.
 # mid=x,y keeps the camera on one spot, looks=Dust,Napalm steps through the lab's looks. vhs=0 leaves the tape look off.
 extends SceneTree
 
@@ -58,7 +59,7 @@ func _begin() -> void:
 	for pair in arg.get("set", "").split(",", false):
 		T.v[pair.get_slice(":", 0)] = float(pair.get_slice(":", 1))
 	game.bot = bot
-	game.start_at(ROOM)
+	game.start_at(arg.get("room", ROOM))
 	game.clear_all()
 	game.set_waves(false)
 	game.god = true
@@ -73,6 +74,8 @@ func _begin() -> void:
 		if c != game.vhs or arg.vhs == "0":
 			c.visible = false
 	var p := Vector2(-1.5, 0.6)
+	if arg.has("from"):
+		p = Vector2(float(arg.from.get_slice(",", 0)), float(arg.from.get_slice(",", 1)))
 	if arg.shot == "lab":
 		for c in game.find_children("*", "CanvasLayer", true, false):
 			c.visible = c != game.touch
@@ -90,7 +93,7 @@ func _begin() -> void:
 				foe(["gunner", "scrapper", "gunner"][randi() % 3], at)
 			aim = Vector2(1, 0.15).normalized()
 		"boom":
-			# One blast straight away, no grenade. foes=0 leaves the robots out, spot=x,y puts it elsewhere.
+			# One blast straight away, no grenade. foes=0 leaves the robots out, spot=x,y puts it elsewhere, kind=plasma for the coil's charge.
 			game.still = true
 			if arg.get("foes", "1") != "0":
 				for at in [Vector2(3.9, -0.6), Vector2(1.1, 2.9), Vector2(5.4, 2.4)]:
@@ -138,6 +141,9 @@ func _act() -> void:
 		"boom":
 			if once("boom", 0.1):
 				var at: String = arg.get("spot", "2.9,1.2")
+				if arg.get("kind", "") == "plasma":
+					game.plasma_blast(Vector3(float(at.get_slice(",", 0)), 0.4, float(at.get_slice(",", 1))), float(load("res://scripts/tune.gd").v.plasma_size))
+					return
 				game._blast(Vector3(float(at.get_slice(",", 0)), 0.4, float(at.get_slice(",", 1))), float(load("res://scripts/tune.gd").v.nade_size), 90.0, 0.0)
 		"plasma":
 			if t > 0.3 and t < 1.0:
