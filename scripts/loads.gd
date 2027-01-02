@@ -42,9 +42,12 @@ func build(of: Node, at: Array) -> void:
 		var ring := TorusMesh.new()
 		ring.inner_radius = 0.85
 		ring.outer_radius = 0.95
-		var band: MeshInstance3D = B.node(mark, ring, _wait, Vector3.ZERO)
+		B.node(mark, ring, _wait, Vector3.ZERO)
 		B.lamp(self, Color(1.0, 0.7, 0.3), 1.4, 3.5, Vector3(p.x, HIGH + 1.2, p.y))
-		hung.append({"body": body, "chain": chain, "mark": mark, "band": band, "at": p})
+		# A plumb line from the block to the middle of its ring, so you can see where it will land.
+		for i in 9:
+			B.box(mark, Vector3(0.035, 0.17, 0.035), _wait, Vector3(0, 0.15 + i * 0.3, 0))
+		hung.append({"body": body, "chain": chain, "mark": mark, "at": p})
 
 func holds(body: RigidBody3D) -> bool:
 	return hung.any(func(h: Dictionary) -> bool: return h.body == body)
@@ -71,7 +74,8 @@ func _physics_process(delta: float) -> void:
 	_time += delta
 	for h: Dictionary in hung:
 		var under := caught(h.at)
-		h.band.material_override = _now if under else _wait
+		for part in h.mark.get_children():
+			part.material_override = _now if under else _wait
 		var beat := 1.0 + (0.09 * sin(_time * 14.0) if under else 0.0)
 		h.mark.scale = Vector3(beat, 1.0, beat)
 	for i in range(falling.size() - 1, -1, -1):
