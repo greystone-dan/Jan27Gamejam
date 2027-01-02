@@ -600,7 +600,7 @@ func _film(out: String) -> void:
 		[3.1, func(): _look(Vector3(-1.2, 0.4, -0.4), 0.5, 0.55, 3.3)],
 		# the steel arm sends the gunner into the wall
 		[5.0, func(): _look(Vector3(-0.1, 0.95, -0.9), -0.64, 0.17, 4.6)],
-		[6.2, func(): smash(humans[1], humans[1].position + Vector3(0, 1.28, 0.12), 1.0)],
+		[6.2, func(): smash(humans[1], humans[1].position + Vector3(0, 1.28, 0.12), 2.0)],
 		# and tears the brute in half
 		[9.0, func(): _look(Vector3(0.9, 1.25, -0.8), -0.6, 0.14, 5.0)],
 		[10.0, func(): smash(humans[2], humans[2].position + Vector3(0, 1.15, 0.15), 3.0)],
@@ -608,7 +608,7 @@ func _film(out: String) -> void:
 	]
 	var t := 0.0
 	var next := 0
-	while t < 15.5:
+	while t < 16.0:
 		while next < shots.size() and t >= shots[next][0]:
 			shots[next][1].call()
 			next += 1
