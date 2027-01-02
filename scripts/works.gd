@@ -243,7 +243,6 @@ func _build_winder(kind: String, at: Vector2, c: int, steel: Material, black: Ma
 	q.grip.position = Vector3(0, 1.45, 0)
 	return z._lit(q, n, Vector3(0, 1.75, -0.5), 0.12)
 
-# Where the handle is: it comes toward whoever is pulling it.
 # Worked with one press, standing beside it.
 func by_hand(q: Dictionary) -> void:
 	if q.kind == "lever":
@@ -253,6 +252,7 @@ func by_hand(q: Dictionary) -> void:
 		q.live = true
 	q.out = Vector2.ZERO
 
+# Where the handle is: it comes toward whoever is pulling it.
 func wind(q: Dictionary, delta: float) -> void:
 	if q.pull <= 0.0 and q.k < 0.05:
 		q.out = (game.player.pos2 - q.p).normalized() * 1.2
