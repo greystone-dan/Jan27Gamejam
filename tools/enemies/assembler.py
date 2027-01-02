@@ -2,7 +2,7 @@
 from common import *
 
 def build():
-    base(); core(); beam('armu',2.3,.15); beam('arml',2.1,.115); beam('toolu',.8,.052); beam('tooll',.8,.045,True); claw(); saw(); blade()
+    base(); core(); beam('armu',2.3,.15); beam('arml',2.1,.115); beam('toolu',.8,.052); beam('tooll',.8,.045,True); claw(); saw(); blade(); hammer(); magnet()
 
 def base():
     with new('base'):    # pivot: the floor
@@ -91,3 +91,24 @@ def blade():
             pad((s*.022,0,0),(s,0,0),w*.6,w*.4,'dark',20); ring((s*.024,0,0),X,w*1.05,w*1.2,.008,'rust',36)
         for i in range(16):
             a=i*TAU/16; box((0,math.sin(a)*w*1.88,math.cos(a)*w*1.88),(.03,w*.34,w*.42),'dark',.004,R=rot('X',-math.degrees(a)+28))
+
+def hammer():
+    w=.13
+    with new('claw2',True):
+        ball((0,0,0),w*1.15,'chrome',22,11); cyl((0,0,0),(0,w*2.4,0),w*.8,'dark',24,.012)
+        box((0,w*3.4,0),(w*3.6,w*2.2,w*2.4),'panel',.035)
+        for s in(-1,1):
+            box((s*w*2.0,w*3.4,0),(w*.5,w*2.5,w*2.7),'dark',.02)
+            stripes((0,w*3.4,s*w*1.23),w*3.2,w*.8,.02,6)
+        lathe((0,w*4.5,0),Y,[(w*.9,0),(w*.5,w*1.2),(0,w*1.2)],'steel',10)
+
+def magnet():
+    w=.13
+    with new('claw3',True):
+        ball((0,0,0),w*1.15,'chrome',22,11); cyl((0,0,0),(0,w*2.0,0),w*.6,'dark',20)
+        cyl((0,w*1.9,0),(0,w*3.1,0),w*3.0,'panel3',40,.03); ring((0,w*3.15,0),Y,w*2.1,w*2.85,w*.35,'dark',44); disc((0,w*3.12,0),Y,w*1.1,w*.3,'rust',30)
+        for i in range(3):
+            a=i*TAU/3; o=V((math.cos(a),0,math.sin(a)))
+            tube([V((0,w*.8,0))+o*w*.6,V((0,w*1.3,0))+o*w*2.2,V((0,w*2.0,0))+o*w*2.5],w*.16,'rubber',6,8)
+        for i in range(8):
+            a=i*TAU/8; ball((math.cos(a)*w*2.5,w*1.9,math.sin(a)*w*2.5),w*.2,'chrome',10,5)
