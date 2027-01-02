@@ -147,6 +147,8 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 	for at: Vector2 in info.get("blocks", []):
 		var half := Vector2(0.75, 0.75)
 		var i := _solid(Rect2(at - half, half * 2.0), true)
+		# Walking into it means shoving it, never taking cover behind it.
+		level.shoved[i] = true
 		var n := _spot(at)
 		B.box(n, Vector3(1.5, 1.0, 1.5), steel, Vector3(0, 0.55, 0))
 		B.box(n, Vector3(1.56, 0.16, 1.56), black, Vector3(0, 0.12, 0))
@@ -642,7 +644,7 @@ func _push_blocks(delta: float) -> void:
 			continue
 		var r: Rect2 = level.walls[b.i]
 		var to := p.clamp(r.position, r.end) - p
-		if to.length() > 0.55 or to.length() < 0.001 or v.normalized().dot(to.normalized()) < 0.5:
+		if to.length() > 0.6 or to.length() < 0.001 or v.normalized().dot(to.normalized()) < 0.5:
 			continue
 		# Along whichever way he is leaning on it most.
 		var way := Vector2(signf(to.x), 0) if absf(to.x) > absf(to.y) else Vector2(0, signf(to.y))

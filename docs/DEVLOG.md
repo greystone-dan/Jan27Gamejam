@@ -7,6 +7,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 - Robot builds now fight differently: scatter and cannon gunners, shield users, three drone styles, flail and fork loaders, and a floor sweep for the factory arms. Fixed gunners dithering in the open instead of shooting.
 - Browser: fixed every second level loading with no floor or walls. Walls take damage now, and the thrown loop can yank in loose things.
+- Level 5 has more shape (dead assembly line, pillars, a gantry over the lift, loose junk, repair cells). Fixed: walking up to a loose battery could snap you into cover behind it instead of shoving it.
 - The factory is easier to find your way round: painted signs and arrows at home, a run of floor lights toward wherever the step wants you, and a board by the winch whose three lamps turn green as the breakers come on.
 - Level 4, Hold the lift: a gantry over the lift, side lanes with nooks, two dead assembly lines to fall back along.
 - Less to read in a fight: health shows at the robot, low ammo at the crosshair, overload at his feet, and the corners fade. One style of prompt for E, cover, throw aim and finishers. Each level now ends on a result screen (time, kills, best hit run, pulled back, next level).

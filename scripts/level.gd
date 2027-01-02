@@ -14,6 +14,8 @@ var HALF := Vector2(19.0, 14.0)
 const REACH := 1.25
 
 var walls: Array[Rect2] = []
+# Walls that slide when walked into (loose batteries).
+var shoved := {}
 var low: Array[bool] = []
 # The breakable cover each rectangle belongs to, or null for a pillar.
 var owners: Array = []
