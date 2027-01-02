@@ -34,6 +34,7 @@ func _ready() -> void:
 	_base()
 	_dress()
 	_debris()
+	_paint()
 	_signs()
 	_light()
 	_dust()
@@ -230,6 +231,37 @@ func _signs() -> void:
 			var arm := (-way).rotated(s * 0.7)
 			var mid := tip + arm * 0.3
 			B.box(self, Vector3(0.6, 0.012, 0.13), flat, Vector3(mid.x, 0.008, mid.y), Vector3(0, -arm.angle(), 0))
+
+# Old floor paint: lanes, bay markings and spills, so each hall reads as its own place.
+# "paint" in the mood: [rectangle, colour].
+func _paint() -> void:
+	var made := {}
+	for d: Array in mood.get("paint", []):
+		var r: Rect2 = d[0]
+		var c: Color = d[1]
+		if not made.has(c):
+			made[c] = B.mat(Color(c.r, c.g, c.b), 0.0, 0.85, Color(c.r, c.g, c.b), 0.12)
+		var c2 := r.get_center()
+		# Broken into worn lengths: no painted line in this place is whole any more.
+		var along := r.size.x >= r.size.y
+		var long := maxf(r.size.x, r.size.y)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(absf(c2.x * 31.0 + c2.y * 17.0)) + 5
+		# A patch that is not a line is a spill: blots run into each other, not a neat square.
+		if long < minf(r.size.x, r.size.y) * 2.5:
+			for i in 14:
+				var out := rng.randf()
+				var wide := lerpf(0.5, 0.08, out) * minf(r.size.x, r.size.y)
+				var off := Vector2.from_angle(rng.randf() * TAU) * out * long * 0.8
+				B.tube(self, wide, wide, 0.006 + i * 0.0003, made[c], Vector3(c2.x + off.x, 0.003, c2.y + off.y), Vector3.ZERO, 11)
+			continue
+		var at := 0.0
+		while at < long - 0.1:
+			var bit := minf(rng.randf_range(1.2, 3.4), long - at)
+			var size := Vector3(bit, 0.008, r.size.y) if along else Vector3(r.size.x, 0.008, bit)
+			var pos := Vector3(r.position.x + at + bit / 2.0, 0.004, c2.y) if along else Vector3(c2.x, 0.004, r.position.y + at + bit / 2.0)
+			B.box(self, size, made[c], pos)
+			at += bit + rng.randf_range(0.1, 0.5)
 
 # Grit and broken concrete, thick along the foot of the walls.
 func _debris() -> void:

@@ -83,6 +83,9 @@ var posts: Array = []
 var blocks: Array = []
 # A pool of light over wherever the step wants you next, so the way on is lit in a dark room.
 var beacon: OmniLight3D
+# A level's floodlight switch ("floodlights": where it stands): walk up to it once and the hall lights come on.
+var floods := false
+var _flood_lamp: OmniLight3D
 var plates: Array = []
 var sockets: Array = []
 var rings: Array = []
@@ -95,6 +98,7 @@ var near_socket := {}
 var _mended := {}
 var _loosed := false
 # Pieces of the concrete kit you can shoot and shove things over; the rest stop everything.
+const FLOOD := 1.45
 const WAIST := ["barrier", "block", "steps", "ramp", "rubble", "pipe", "conveyor", "plinth", "wall_broken"]
 var towing := 0.0
 var was_done := false
@@ -115,6 +119,8 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 	# The winch at the base is the first socket.
 	sockets.append({"p": level.room.BASE, "home": game.home_at, "base": true})
 	_scenery(info.get("concrete", []))
+	if info.has("floodlights"):
+		_build_floods(info.floodlights, steel, black)
 	for r: Rect2 in info.get("bulkheads", []):
 		_solid(r)
 		var c := r.get_center()
@@ -207,6 +213,25 @@ func _scenery(list: Array) -> void:
 		for r: Rect2 in C.rects(n):
 			_solid(r, d[0] in WAIST)
 	Weld.under(holder)
+
+# A switch cabinet with a lamp on it: red until thrown.
+func _build_floods(at: Vector2, steel: Material, black: Material) -> void:
+	_solid(Rect2(at - Vector2(0.35, 0.25), Vector2(0.7, 0.5)), true)
+	var n := _spot(at)
+	B.box(n, Vector3(0.7, 1.1, 0.5), steel, Vector3(0, 0.55, 0))
+	B.box(n, Vector3(0.5, 0.35, 0.06), black, Vector3(0, 0.75, 0.27))
+	B.box(n, Vector3(0.08, 0.3, 0.08), black, Vector3(0.18, 1.2, 0))
+	_flood_lamp = B.lamp(n, Color(1.0, 0.2, 0.1), 1.6, 4.0, Vector3(0, 1.6, 0.2))
+
+func _floodlights() -> void:
+	if floods or not info.has("floodlights") or game.player.pos2.distance_to(info.floodlights) > 1.3:
+		return
+	floods = true
+	_flood_lamp.light_color = Color(0.3, 1.0, 0.5)
+	level.mains_goal *= FLOOD
+	game.hud.say("FLOODLIGHTS ON", 1.6)
+	game.sfx.play("clank", -1.0, 0.6)
+	game.sfx.play("spawn", -6.0, 0.7)
 
 # Two stubs and a bar with horns, bolted to a plate.
 func _build_cleat(at: Vector2, steel: Material, black: Material, tape: Material) -> Dictionary:
@@ -497,7 +522,7 @@ func _begin(n: int) -> void:
 		game._spawn_flare(at)
 	var mains: Array = info.get("mood", {}).get("mains", [])
 	if mains.size():
-		level.mains_goal = mains[mini(n, mains.size() - 1)]
+		level.mains_goal = mains[mini(n, mains.size() - 1)] * (FLOOD if floods else 1.0)
 		if n == 0:
 			level.mains = level.mains_goal
 
@@ -604,6 +629,7 @@ func step(delta: float) -> void:
 		_recolour()
 	_push_blocks(delta)
 	_light_goal(delta)
+	_floodlights()
 	# "loose": things the level puts where they can be used, on top of what lies about by chance.
 	if not _loosed and game.props:
 		_loosed = true
