@@ -2,6 +2,7 @@ extends Node
 # Runs the sandbox: world, camera, bullets, spawning, optional waves and input.
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
+const Music := preload("res://scripts/music.gd")
 const Gore := preload("res://scripts/gore.gd")
 const Repair := preload("res://scripts/repair.gd")
 const Tips := preload("res://scripts/tips.gd")
@@ -140,6 +141,9 @@ func _ready() -> void:
 	T.restore()
 	sfx = Sfx.new()
 	add_child(sfx)
+	var tune := Music.new()
+	tune.game = self
+	add_child(tune)
 	tracer_mesh = BoxMesh.new()
 	tracer_mesh.size = Vector3(0.014, 0.014, 1.0)
 	tracer_mat = B.unshaded(Color(4.5, 3.2, 1.7), true)

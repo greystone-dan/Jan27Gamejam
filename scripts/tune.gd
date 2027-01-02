@@ -290,6 +290,7 @@ const GROUPS := [
 		["smoke", 1.0, "Smoke", 0.0, 3.0, 0.1],
 		["edges", 0.9, "Dark screen edges", 0.0, 1.0, 0.05],
 		["volume", 0.8, "Volume", 0.0, 1.0, 0.05],
+		["music", 0.45, "Music", 0.0, 1.0, 0.05],
 	]],
 ]
 

@@ -103,24 +103,29 @@ func _build_pause() -> void:
 		game.next_tape()
 		_names())
 	_choice(box, "FULL SCREEN ON OR OFF", flip_screen)
+	_slider(box, "Volume", "volume")
+	_slider(box, "Music", "music")
+	_choice(box, "BACK TO THE START SCREEN", func() -> void: game.to_title())
+	_word(box, "Tab opens the sandbox panel, with every slider      O sets the camera", 22, Hud.GREY)
+
+func _slider(box: Node, name_: String, what: String) -> void:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 20)
 	box.add_child(row)
-	_word(row, "Volume", 30, Hud.WHITE).custom_minimum_size.x = 130
+	_word(row, name_, 30, Hud.WHITE).custom_minimum_size.x = 130
 	var s := HSlider.new()
 	s.max_value = 1.0
 	s.step = 0.05
-	s.value = float(T.v.volume)
-	s.custom_minimum_size = Vector2(410, 60)
+	s.value = float(T.v[what])
+	s.custom_minimum_size = Vector2(410, 52)
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.value_changed.connect(func(to: float) -> void:
-		T.v.volume = to
+		T.v[what] = to
 		T.save()
-		game.sfx.play("click", 0.0, 1.0, 0.0, 60))
+		if what == "volume":
+			game.sfx.play("click", 0.0, 1.0, 0.0, 60))
 	row.add_child(s)
-	_choice(box, "BACK TO THE START SCREEN", func() -> void: game.to_title())
-	_word(box, "Tab opens the sandbox panel, with every slider      O sets the camera", 22, Hud.GREY)
 
 func _build_page() -> void:
 	var box := _sheet()

@@ -378,31 +378,92 @@ func _tall_between(a: Vector2, b: Vector2, skip: int) -> bool:
 			return true
 	return false
 
-# A direction toward goal that goes round whatever is in the way.
+# A direction toward goal that goes round whatever is in the way, however many things that is.
+# The floor is a grid of half metre squares, one grid for each width of walker, made again when a wall
+# comes or goes. Ways found are kept for a moment, since a walker asks every frame.
+const CELL := 0.5
+var _maps := {}
+var _maps_of := 0
+var _ways := {}
+var _ways_from := 0
+
 func steer(from: Vector2, goal: Vector2, r: float) -> Vector2:
-	var d := goal - from
-	var first := 2.0
-	var block := -1
-	for i in walls.size():
-		var t := _slab(from, d, walls[i].grow(r * 0.9))
-		if t < first:
-			first = t
-			block = i
-	if block < 0:
-		return d.normalized()
-	var g := walls[block].grow(r + 0.2)
-	var best := d.normalized()
-	var best_len := INF
-	for corner in [g.position, g.end, Vector2(g.position.x, g.end.y), Vector2(g.end.x, g.position.y)]:
-		if from.distance_to(corner) < 0.3 or _slab(from, corner - from, walls[block].grow(r * 0.85)) <= 1.0:
-			continue
-		if absf(corner.x) > HALF.x - r or absf(corner.y) > HALF.y - r:
-			continue
-		var length: float = from.distance_to(corner) + corner.distance_to(goal)
-		if length < best_len:
-			best_len = length
-			best = (corner - from).normalized()
-	return best
+	if _walkable(from, goal, r):
+		return (goal - from).normalized()
+	var now := Time.get_ticks_msec()
+	if now - _ways_from > 400 or _ways.size() > 400:
+		_ways.clear()
+		_ways_from = now
+	var map := _map(r)
+	var a := _free_cell(map, from)
+	var b := _free_cell(map, goal)
+	var key := [a, b, map]
+	if not _ways.has(key):
+		_ways[key] = map.get_point_path(a, b, true)
+	var way: PackedVector2Array = _ways[key]
+	# Make for the furthest corner he can walk straight to.
+	for i in range(mini(way.size() - 1, 24), 0, -1):
+		if (i % 2 == 0 or i < 4) and _walkable(from, way[i], r):
+			return (way[i] - from).normalized()
+	if way.size() > 1:
+		return (way[1] - from).normalized()
+	return (goal - from).normalized()
+
+func _walkable(from: Vector2, to: Vector2, r: float) -> bool:
+	for w in walls:
+		if _slab(from, to - from, w.grow(r * 0.9)) <= 1.0:
+			return false
+	for g: Rect2 in gaps:
+		if _slab(from, to - from, g.grow(0.1)) <= 1.0:
+			return false
+	return true
+
+func _map(r: float) -> AStarGrid2D:
+	var made_of := hash([walls, gaps])
+	if made_of != _maps_of:
+		_maps_of = made_of
+		_maps.clear()
+		_ways.clear()
+	var wide := 0.5 if r < 0.7 else 0.95
+	if _maps.has(wide):
+		return _maps[wide]
+	var map := AStarGrid2D.new()
+	var half := Vector2i((HALF / CELL).ceil())
+	map.region = Rect2i(-half, half * 2 + Vector2i.ONE)
+	map.cell_size = Vector2(CELL, CELL)
+	map.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	map.update()
+	for w: Rect2 in walls:
+		_block(map, w.grow(wide))
+	for g: Rect2 in gaps:
+		_block(map, g.grow(0.15))
+	_maps[wide] = map
+	return map
+
+func _block(map: AStarGrid2D, area: Rect2) -> void:
+	var from := Vector2i((area.position / CELL).ceil())
+	var to := Vector2i((area.end / CELL).floor())
+	var cells := Rect2i(from, to - from + Vector2i.ONE)
+	if cells.size.x > 0 and cells.size.y > 0 and cells.intersects(map.region):
+		map.fill_solid_region(cells.intersection(map.region), true)
+
+# The open square nearest to a place.
+func _free_cell(map: AStarGrid2D, p: Vector2) -> Vector2i:
+	var at := Vector2i((p / CELL).round()).clamp(map.region.position, map.region.end - Vector2i.ONE)
+	if not map.is_point_solid(at):
+		return at
+	for ring in range(1, 7):
+		var best := at
+		var far := INF
+		for x in range(-ring, ring + 1):
+			for y in range(-ring, ring + 1):
+				var c := at + Vector2i(x, y)
+				if maxi(absi(x), absi(y)) == ring and map.is_in_boundsv(c) and not map.is_point_solid(c) and (Vector2(c) * CELL).distance_squared_to(p) < far:
+					far = (Vector2(c) * CELL).distance_squared_to(p)
+					best = c
+		if far < INF:
+			return best
+	return at
 
 func _slab(a: Vector2, d: Vector2, w: Rect2) -> float:
 	var t0 := 0.0

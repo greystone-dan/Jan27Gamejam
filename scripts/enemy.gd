@@ -576,8 +576,10 @@ func _look_for_scrap(game: Node, dist: float) -> void:
 	for s in game.scraps:
 		if not is_instance_valid(s) or not s.usable() or (is_instance_valid(s.wanted) and s.wanted != self):
 			continue
-		var far := Vector2(s.position.x, s.position.z).distance_to(pos2)
-		if far < best:
+		var at := Vector2(s.position.x, s.position.z)
+		var far := at.distance_to(pos2)
+		# Not the bits that lie under something or down a hole.
+		if far < best and not game.level.gap_at(at) and game.level.resolve(at, radius).distance_to(at) < 0.6:
 			best = far
 			find = s
 	if find:
@@ -749,7 +751,7 @@ func think(delta: float, game: Node) -> void:
 					var at := Vector2(find.position.x, find.position.z)
 					want = game.level.steer(pos2, at, radius)
 					hunt += delta
-					if hunt > 5.0:
+					if hunt > 3.0:
 						find.useless = true
 					if at.distance_to(pos2) < 0.95 and stagger <= 0.0:
 						state = "build"
