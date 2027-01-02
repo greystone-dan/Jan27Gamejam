@@ -715,16 +715,25 @@ func _paint_cord() -> void:
 func _paint_task(goal: String, count: String, left: float, room: float) -> void:
 	var keys := PackedStringArray()
 	var words := goal
-	while words.contains("(") and words.find(")", words.find("(")) > 0:
-		var from := words.find("(")
-		var to := words.find(")", from)
-		keys.append(words.substr(from + 1, to - from - 1))
-		words = words.substr(0, from).strip_edges() + " " + words.substr(to + 1).strip_edges()
+	# A bare key like (E) stays in the sentence; a longer note in brackets goes underneath.
+	var at := words.find("(")
+	while at >= 0 and words.find(")", at) > 0:
+		var to := words.find(")", at)
+		if to - at > 3:
+			keys.append(words.substr(at + 1, to - at - 1))
+			words = words.substr(0, at).strip_edges() + " " + words.substr(to + 1).strip_edges()
+			at = words.find("(", at)
+		else:
+			at = words.find("(", to)
 	words = words.replace("   ", " ").strip_edges()
 	if count != "":
 		words += "   " + count
 	var hint := "   ".join(keys)
 	var most := minf(940.0, room - 80.0)
+	# Two lines of about the same length read better than a long one and a stray word.
+	var line := UI.BODY.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+	if line > most and line < most * 1.7:
+		most = line * 0.6
 	var body := UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, most, 30)
 	var under := Vector2.ZERO
 	if hint != "":
