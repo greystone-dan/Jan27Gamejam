@@ -805,6 +805,7 @@ func _paint_cord() -> void:
 	UI.text(corner, Vector2(430, 55), count, 28, WHITE, UI.MONO, 302, HORIZONTAL_ALIGNMENT_RIGHT)
 	UI.bar(corner, Rect2(430, 64, 304, 22), left / full, tone)
 
+var _aside := 0.0
 # The task at hand, in a plate under the readouts. Keys written in brackets go on their own line.
 func _paint_task(goal: String, count: String, left: float, room: float) -> void:
 	if goal != _task:
@@ -839,8 +840,16 @@ func _paint_task(goal: String, count: String, left: float, room: float) -> void:
 		under = UI.BODY.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_CENTER, most, 26)
 	var wide := maxf(body.x, under.x) + 56.0
 	var r := Rect2(left + (room - wide) / 2.0, 128.0, wide, body.y + under.y + 20.0)
+	# Aiming down the screen brings him up under it: it steps to the side he is not on.
+	var me: Vector2 = game.camera.unproject_position(game.player.position + Vector3.UP * 1.0)
+	var aside := 0.0
+	if game.mode == "play" and r.grow_individual(70, 90, 70, 75).has_point(me):
+		aside = me.x + 95.0 - r.position.x if me.x < r.get_center().x + _aside * 0.2 else me.x - 95.0 - r.end.x
+		aside = clampf(aside, left + 30.0 - r.position.x, left + room - 30.0 - r.end.x)
+	_aside = lerpf(_aside, aside, minf(1.0, get_process_delta_time() * 7.0))
+	r.position.x += _aside
 	UI.plate(draw, r, CYAN, a)
-	var x := left + (room - most) / 2.0
+	var x := left + (room - most) / 2.0 + _aside
 	var y := r.position.y + 10.0 + UI.BODY.get_ascent(30)
 	draw.draw_multiline_string(UI.BODY, Vector2(x, y), words, HORIZONTAL_ALIGNMENT_CENTER, most, 30, -1, Color(WHITE, a))
 	if hint != "":
