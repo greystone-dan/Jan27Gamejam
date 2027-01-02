@@ -152,5 +152,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Enemy robots remade: all five (gunner, scrapper, loader, drone, assembler) have new models built by script (`tools/enemies/`) and new movement: heads track you, the gunner raises its rifle and kicks, the loader draws its ram back and punches, the scrapper's sting arm strikes, tripped robots thrash, and dead ones come apart into their pieces. A red edge light keeps them readable in the dark.
 
 ## 2027-01-02
+- Thirteen factory machines of our own (arms, conveyors, presses, furnace, ladle, hopper, vat, crane, build cradle and table) in `scripts/kit_machines.gd`, with moving parts. Not in any level yet; review pictures come from `tools/machines/`.
 - Our own concrete kit for the robot factory (textures and pieces built by script), with a Style page and five ready-made looks in the Tab panel.
 - Each level now has its own light, colour and wear, broken scenery round it, and a pale gold beam on the next thing to do. Floor stripes that looked like the cable are gone.
