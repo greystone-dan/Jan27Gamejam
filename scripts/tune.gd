@@ -85,6 +85,8 @@ const GROUPS := [
 		["loose_many", 26.0, "Loose objects in a room (after a restart)", 0.0, 80.0, 2.0],
 		["loose_club", 1.0, "How hard the club knocks them", 0.0, 3.0, 0.1],
 		["loose_hurt", 1.0, "Damage when one hits a robot", 0.0, 4.0, 0.1],
+		["loose_parts", 40.0, "Robot parts with real weight at once", 0.0, 120.0, 5.0],
+		["hit_shudder", 1.0, "Shudder of whoever you hit", 0.0, 3.0, 0.1],
 		["loose_last", 25.0, "Seconds rubble stays", 2.0, 120.0, 1.0],
 		["club_reach", 4.4, "How far he steps to strike someone", 1.5, 9.0, 0.1],
 		["stun_rate", 1.0, "How fast blows stun", 0.0, 4.0, 0.1],
@@ -266,7 +268,7 @@ const GROUPS := [
 	["Smoke + fire", [
 		["air_quality", 2.0, "Smoke quality (0 is for small cards)", 0.0, 2.0, 1.0],
 		["air_thick", 6.0, "Thickness of smoke", 0.5, 16.0, 0.5],
-		["air_smoke_fade", 0.45, "How fast smoke clears", 0.05, 3.0, 0.05],
+		["air_smoke_fade", 0.6, "How fast smoke clears", 0.05, 3.0, 0.05],
 		["air_dust_fade", 0.4, "How fast dust settles", 0.05, 3.0, 0.05],
 		["air_soot", 0.75, "Soot from fire", 0.0, 3.0, 0.05],
 		["air_fire", 3.0, "Brightness of fire", 0.0, 10.0, 0.25],

@@ -751,8 +751,12 @@ func _club(e: Node, way: Vector2, at: Vector3) -> void:
 			elif m.has("sweeps") or (ender and ev.kind == "slam"):
 				e.fall(way, 1.5)
 			if heavy and not m.has("pop") and ev.kind != "slam":
-				e.hurled = 0.5
+				e.hurled = 0.6
 				e.bowled = []
+				# A full swing takes them off their feet.
+				if e.alt <= 0.0 and e.mass < 4.0 and not e.practice() and float(ev.dmg) >= 40.0:
+					e.fall(way, 1.25)
+		fight.rattle(e)
 	e.flinch = way * (0.55 if heavy else 0.38)
 	game.fx.spray(at, Vector3(way.x, 0.4, way.y), Color(1.0, 0.8, 0.45), 16, 13.0, 0.6, 0.25)
 	game.fx.light(at + Vector3.UP * 0.6, Color(1.0, 0.75, 0.45), 2.2, 5.0, 0.07)

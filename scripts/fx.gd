@@ -217,6 +217,11 @@ func light(pos: Vector3, color: Color, energy: float, reach: float, life: float,
 					out = (p - q) / maxf(gap, 0.001)
 		pos += Vector3(out.x, 0, out.y) * maxf(0.0, 0.95 - gap)
 		energy *= 0.3 + 0.7 * gap / 1.2
+	# Nine pellets landing together are one flash, not nine.
+	for s in lights:
+		if s.life > 0.0 and s.max - s.life < 0.03 and absf(s.max - life) < 0.06 and (s.node as OmniLight3D).position.distance_squared_to(pos) < 1.0:
+			s.energy = maxf(s.energy, minf(energy, s.energy * 1.25))
+			return
 	var l: OmniLight3D = slot.node
 	l.position = pos
 	l.light_color = color
@@ -343,12 +348,16 @@ func smoke(pos: Vector3, size: float, life: float, color := Color(0.16, 0.16, 0.
 func impact(at: Vector3, back: Vector3, heavy := true) -> void:
 	if air:
 		var n := back.normalized()
-		# A hard thin fan, a wider slower spray that bounces, and a breath of burnt paint.
-		air.sparks(at + n * 0.03, n, 30 if heavy else 10, 19.0, 0.7, 0.38, 1.75, Color.WHITE, {"size": 0.9})
+		# The round splashes: a flat crown of sparks along the plate, a thin jet back, a slower spray that
+		# bounces, flakes of the plate itself and a breath of burnt paint.
+		air.sparks(at + n * 0.03, n, 24 if heavy else 8, 17.0, -0.3, 0.32, 1.75, Color.WHITE, {"size": 0.95})
+		air.sparks(at + n * 0.03, n, 12 if heavy else 4, 21.0, 0.45, 0.38, 1.75, Color.WHITE, {"size": 0.9})
+		for i in roundi((3 if heavy else 1) * float(T.v.debris)):
+			_add(chunks, at + n * 0.04, (n + Vector3(randf_range(-0.9, 0.9), randf_range(0.1, 1.2), randf_range(-0.9, 0.9))) * randf_range(2.0, 5.5), randf_range(0.7, 1.4), randf_range(0.2, 0.5), Color(0.34, 0.33, 0.32) * randf_range(0.5, 1.2), 17.0, 0.5)
 		air.sparks(at + n * 0.03, n + Vector3.UP * 0.5, 9 if heavy else 3, 6.0, 0.9, 1.3, 1.25, Color.WHITE, {"bounce": 0.6, "wind": 0.7, "size": 0.75})
-		air.puff(at + n * 0.05, at + n * 0.4, 0.15, Vector4(0.5 if heavy else 0.16, 0.1, 0, 0.3 if heavy else 0.12), {"vel": n * 6.0 + Vector3.UP * 0.6, "mix": 0.6, "rag": 0.8})
-		flash(at + n * 0.05, Color(1.0, 0.75, 0.45, 0.9), 0.3 if heavy else 0.2, 0.05)
-		if heavy or randf() < 0.4:
+		air.puff(at + n * 0.05, at + n * 0.4, 0.15, Vector4(0.45 if heavy else 0.12, 0.05 if heavy else 0.0, 0, 0.3 if heavy else 0.12), {"vel": n * 6.0 + Vector3.UP * 0.6, "mix": 0.6, "rag": 0.8})
+		if heavy or randf() < 0.3:
+			flash(at + n * 0.05, Color(1.0, 0.75, 0.45, 0.9), 0.3 if heavy else 0.2, 0.05)
 			light(at + n * 0.3, Color(1.0, 0.6, 0.28), 3.2, 4.0, 0.09)
 		return
 	spray(at, back, Color(1.0, 0.7, 0.25), 18 if heavy else 7, 13.0, 0.9, 0.3)
@@ -445,7 +454,7 @@ func muzzle(pos: Vector3, dir: Vector3, big: bool, tint := Color(1.0, 0.62, 0.22
 	if air:
 		# Burning gas that the next shot pushes aside, then a haze that hangs over a long fight.
 		var far := 0.7 if big else 0.25
-		air.puff(pos + dir * 0.06, pos + dir * far, 0.17 if big else 0.12, Vector4(0.45 if big else 0.14, 1.4 if big else 0.55, 0.3 if big else 0.0, 0), {"vel": dir * (16.0 if big else 9.0), "mix": 0.8, "rag": 0.7})
+		air.puff(pos + dir * 0.06, pos + dir * far, 0.17 if big else 0.12, Vector4(0.5 if big else 0.14, 0.5 if big else 0.3, 0.1 if big else 0.0, 0), {"vel": dir * (16.0 if big else 9.0), "mix": 0.8, "rag": 0.7})
 		air.sparks(pos, dir, 20 if big else 4, 19.0, 0.35, 0.22, 1.5, Color.WHITE, {"size": 0.7})
 		return
 	if big or randf() < 0.3:
