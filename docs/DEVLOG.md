@@ -22,6 +22,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Cable room: towed about between two hooked loops, he no longer whips round to face the way he is pulled. Two-post runs that shook: 0 of 144. The screen now shows the frame rate.
 - Cable: the two strands of a folded loop can now twist round each other into one rope, on the physics. A twisted shot flies within 2 to 15 cm of a straight line over 7 m and stays still when it lands. It is for the rope gun's next round.
 - Cable room: his arms now stop at walls and posts instead of reaching through them, and the cable keeps up with his fastest swings. In a test of swings right against a wall, the worst stretch went from 2.7 m to 0.8 m. A hook also lets cable run when something stronger yanks him away.
+- Cable, the physics itself: a slack cable was pulling its ends together 5 to 10 times harder than its weight, and a tight one shook when pulled past its length. Both are fixed. Holding a robot on the magnet, the cable moves at 1 to 4 m/s where it was 13 to 19, and the twisted rope hangs still when it is slack.
 - Added the picked factory stains, wall wear, vents and ambient loops (`assets/factory`, `scripts/dressing.gd`). Not placed in any level.
 - Put free decals, effects, critters and ambient sounds for the factory on a page to pick from. None added yet.
 - Hanging blocks are a puzzle sandbox piece now, and in the demo their floor ring turns green while a robot stands under one.

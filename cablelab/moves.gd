@@ -627,6 +627,8 @@ func _blow_up(at: Vector3) -> void:
 # Nothing holds the tip now but the cable. Its weight is on the fold.
 func _let_fall(v: Vector3) -> void:
 	_stuck = {}
+	# His reel gives first, or the cable would whip back at him with all that was stretched into it.
+	room.loop_len = maxf(room.loop_len, room.sim.pair_length(room.loop_c, 34, maxf(0.1, room.arm.fist().distance_to(_pos) - 0.045)))
 	for i in range(1, LN - 1):
 		room.sim.free_point(room.loop_c, i)
 	for i in _fold():
@@ -651,7 +653,7 @@ func _hold(r: bool, l_hit: bool, delta: float) -> void:
 	var fist: Vector3 = room.arm.fist()
 	var flat := Vector3(at.x - fist.x, 0, at.z - fist.z)
 	_way = _way.slerp((at - fist).normalized(), 1.0 - exp(-delta * 10.0)) if flat.length() > 0.5 else _way
-	# Twisted, a cable with slack in it pulls its ends together. Flung things need it to run free.
+	# Flung things take the cable with them, so it untwists and runs free.
 	_flung = _flung or room._free > 0.0
 	_twist(move_toward(_turns, 0.0, delta * 20.0) if _flung else TWIST * fist.distance_to(at))
 	_pos = at

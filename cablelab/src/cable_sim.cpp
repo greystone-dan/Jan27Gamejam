@@ -93,6 +93,7 @@ struct Chain {
 	double pair_gap = 0.08, pair_hold = 0.0;
 	double twist = 0.0;   // those two strands wound round each other, in turns from the fist to the fold
 	std::vector<V> wind;  // with a twist: where each point sits, from the middle line between the strands
+	std::vector<V> side;  // and which way counts as no twist, along that line
 	std::vector<Hit> hits;
 	V air;                // the drag slows it to this speed, not to a stop: a loop carried by someone hangs with them
 	double held = 0.0;    // how fast the quickest held point moves, m/s
@@ -126,6 +127,8 @@ public:
 	static constexpr double slip_way = 0.075; // metres a brake gives before it slips
 	double loose_speed = 3.0;  // the fastest it coasts when nothing holding it moves, m/s
 	double straight = 10.0;    // stiffness against bending, newton square metres; `bend` adds to it over longer spans
+	double stretch = 1000000.0; // newtons to pull it to twice its length. Not at all, and a tight cable shakes
+	double roll = 120.0;        // how fast a twisted pair rolls over, radians a second
 	double squash = 1.6;       // above 1, a link that is pushed shortens instead of kinking
 	int substeps = 16;
 	int passes = 3;
@@ -202,6 +205,7 @@ public:
 	}
 	// Winds a folded cable's two strands round each other: this many turns from the held end to the
 	// fold. Needs set_pair. Bending then works on the pair as one rope, not on each strand's own coil.
+	void set_stretch(double n) { stretch = std::max(1000.0, n); }
 	void set_twist(int c, double turns) { chains[c].twist = turns; }
 	// How long a folded cable must be for points i and n-1-i to be just this far from its ends, pulled
 	// straight, with the twist it has. A tip's clamp holds a few points close together, so for a shot
@@ -218,7 +222,7 @@ public:
 		i = index(k, i);
 		int n = int(k.pt.size());
 		if (k.twist != 0 && k.pair_hold > 0) {
-			wind_up(k);
+			wind_up(k, 0.0);
 			return (k.wind[n - 1 - i] * (2.0 / k.pair_gap)).g();
 		}
 		V d = k.pt[n - 1 - i].p - k.pt[i].p;
@@ -458,8 +462,8 @@ private:
 			sync_ties();
 			for (Chain &c : chains) if (c.active) solve_links(c, h);
 			for (Chain &c : chains) if (c.active) {
-				if (c.pair_hold > 0 && c.twist != 0) wind_up(c);
-				else c.wind.clear();
+				if (c.pair_hold > 0 && c.twist != 0) wind_up(c, it == 0 ? h : 0.0);
+				else { c.wind.clear(); c.side.clear(); }
 				solve_bend(c, it == 0);
 			}
 			for (Chain &c : chains) if (c.active && c.pair_hold > 0) solve_pair(c);
@@ -509,11 +513,23 @@ private:
 		int m = int(c.pt.size()) - 1;
 		if (m < 2) return;
 		n_.resize(m); diag_.resize(m); off_.resize(m); lam_.resize(m); up_.resize(m);
+		// Two strands wound into one rope give their length to the rope's middle line. Solved strand by
+		// strand, whichever lies outside a bend would be too short, and a slack rope would curl up.
+		bool wound = !c.wind.empty();
+		auto off_mid = [&](int i) {
+			return loose(c.pt[i]) ? c.wind[i] : (c.pt[i].p - c.pt[m - i].p) * 0.5;
+		};
 		for (int i = 0; i < m; i++) {
 			V d = c.pt[i + 1].p - c.pt[i].p;
-			double l = d.len(), err = l - c.rest_of(i), w = c.pt[i].w + c.pt[i + 1].w;
+			double rest = c.rest_of(i);
+			if (wound && i != m / 2) {
+				d -= off_mid(i + 1) - off_mid(i);
+				double over = (c.wind[i + 1] - c.wind[i]).len();
+				rest = std::sqrt(std::max(rest * rest * 0.04, rest * rest - over * over));
+			}
+			double l = d.len(), err = l - rest, w = c.pt[i].w + c.pt[i + 1].w;
 			n_[i] = l > 1e-9 ? d * (1.0 / l) : V(1, 0, 0);
-			diag_[i] = w * (err > 0 ? 1.0001 : squash) + 1e-9;
+			diag_[i] = w * (err > 0 ? 1.0001 : squash) + (err > 0 ? rest / (stretch * h * h) : 1e-9);
 			lam_[i] = -err;
 			// A slipping brake is a soft first link, which then pays out by how far it is pulled.
 			if (i == 0 && c.slip > 0 && c.rest < c.slip_to && err > 0) diag_[i] += slip_way / (c.slip * h * h);
@@ -539,11 +555,12 @@ private:
 			if (k < m) d -= n_[k] * lam_[k];
 			if (k > 0) d += n_[k - 1] * lam_[k - 1];
 			if (p.body >= 0) {
-				// What is tied to it is pulled by the cable, never shoved.
+				// It feels the links both ways, pulled and pushed. The push is what answers the bending next
+				// to a clamp: left out, a slack cable pulled its ends together ten times too hard.
 				if (c.gentle) continue;
 				V pull;
-				if (k < m && lam_[k] < 0) pull -= n_[k] * lam_[k];
-				if (k > 0 && lam_[k - 1] < 0) pull += n_[k - 1] * lam_[k - 1];
+				if (k < m) pull -= n_[k] * lam_[k];
+				if (k > 0) pull += n_[k - 1] * lam_[k - 1];
 				bodies[p.body].pull_dir += pull * (1.0 / (h * h));
 				V by = pull * p.w;
 				double most = bodies[p.body].most * p.w * h * h, l = by.len();
@@ -616,26 +633,41 @@ private:
 	}
 	// Where each strand of a twisted pair belongs: round the middle line, a little further on at every
 	// point. The side vector is carried along the line from the held end, so only the twist turns it.
-	void wind_up(Chain &c) {
+	// It turns no faster than a rope rolls over, or one kink at his fist would spin all the rest.
+	void wind_up(Chain &c, double dt) {
 		int n = int(c.pt.size()), half = n / 2;
 		c.wind.assign(n, V());
+		bool fresh = int(c.side.size()) != half;
+		if (fresh) c.side.assign(half, V());
 		V side = c.pt[n - 1].p - c.pt[0].p, along;
 		auto mid = [&](int i) { return (c.pt[i].p + c.pt[n - 1 - i].p) * 0.5; };
-		double step = 6.283185307179586 * c.twist / half;
-		for (int i = 0; i < half; i++) {
-			V t = mid(std::min(i + 1, half - 1)) - mid(std::max(i - 1, 0));
-			double l = t.len();
-			if (l > 1e-6) along = t * (1.0 / l);
-			V flat = side - along * side.dot(along);
-			l = flat.len();
+		auto cross = [](const V &a, const V &b) { return V(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); };
+		auto across = [&](const V &v) {
+			V flat = v - along * v.dot(along);
+			double l = flat.len();
 			if (l < 1e-6) {
 				V other = std::abs(along.y) < 0.9 ? V(0, 1, 0) : V(1, 0, 0);
 				flat = other - along * other.dot(along);
 				l = flat.len();
 			}
-			side = flat * (1.0 / l);
-			V up(along.y * side.z - along.z * side.y, along.z * side.x - along.x * side.z, along.x * side.y - along.y * side.x);
-			V out = (side * std::cos(step * i) + up * std::sin(step * i)) * (c.pair_gap * 0.5);
+			return flat * (1.0 / l);
+		};
+		double step = 6.283185307179586 * c.twist / half;
+		for (int i = 0; i < half; i++) {
+			V t = mid(std::min(i + 2, half - 1)) - mid(std::max(i - 2, 0));
+			double l = t.len();
+			if (l > 1e-6) along = t * (1.0 / l);
+			V to = across(side);
+			if (!fresh) {
+				V was = across(c.side[i]);
+				double off = std::atan2(cross(was, to).dot(along), was.dot(to)), most = roll * dt;
+				if (std::abs(off) > most) {
+					off = off > 0 ? most : -most;
+					to = was * std::cos(off) + cross(along, was) * std::sin(off);
+				}
+			}
+			side = c.side[i] = to;
+			V out = (side * std::cos(step * i) + cross(along, side) * std::sin(step * i)) * (c.pair_gap * 0.5);
 			c.wind[i] = out * -1.0;
 			c.wind[n - 1 - i] = out;
 		}
@@ -648,7 +680,7 @@ private:
 			Point &a = c.pt[i], &b = c.pt[n - 1 - i];
 			// The fold itself goes round freely: there is not enough cable between those to be that far apart.
 			double gap = c.pair_gap;
-			if ((n - 1 - 2 * i) * l * 0.64 < gap) continue;
+			if (n - 1 - 2 * i < 2 || (n - 1 - 2 * i) * l * 0.64 < gap) continue;
 			double wa = loose(a) ? a.w : 0.0, wb = loose(b) ? b.w : 0.0;
 			if (wa + wb <= 0) continue;
 			V d = b.p - a.p;
@@ -900,6 +932,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("set_fast", "chain", "mps"), &CableSim::set_fast);
 		ClassDB::bind_method(D_METHOD("set_stiff", "chain", "newton_m2"), &CableSim::set_stiff);
 		ClassDB::bind_method(D_METHOD("set_pair", "chain", "from", "to", "gap", "hold"), &CableSim::set_pair);
+		ClassDB::bind_method(D_METHOD("set_stretch", "newtons"), &CableSim::set_stretch);
 		ClassDB::bind_method(D_METHOD("set_twist", "chain", "turns"), &CableSim::set_twist);
 		ClassDB::bind_method(D_METHOD("pair_length", "chain", "i", "reach"), &CableSim::pair_length);
 		ClassDB::bind_method(D_METHOD("pair_dir", "chain", "i"), &CableSim::pair_dir);
