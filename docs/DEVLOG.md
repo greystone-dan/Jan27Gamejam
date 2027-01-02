@@ -4,6 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Loose objects behave more like what they are made of: drums ring and roll, dragged metal screeches and throws sparks, concrete lands in dust, and crates flung into a wall break. They come to rest sooner and then cost nothing.
 - The Foreman wakes up when you get close, charges down a marked lane (a wall or a tight cable stops it), glows and sheds parts as it fails, and no longer blows up on a level restart. Badly hurt robots spit sparks.
 - Level 8 now ends on a boss, the Foreman: break its armor off with heavy blows, loop or trip it with the cable to bring it down, and hit the core. It calls two scrappers at half strength.
 - Big robots beaten with the club come apart in sparks and grit instead of a fireball that hid the next one. Dodges kick up dust and scrape sparks.

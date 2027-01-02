@@ -49,6 +49,11 @@ func _ready() -> void:
 		sounds["blast%d" % i] = load("res://assets/audio/blast%d.ogg" % i)
 	# The cord snapping tight.
 	sounds["cord"] = _make(0.5, 0.35, 16.0, 0.35, 160.0, 62.0, 1.0, 7.0, 2.2)
+	# Loose things: a hollow drum, a steel flask, metal dragged over concrete, and concrete over concrete.
+	sounds["drum"] = _make(0.5, 0.4, 32.0, 0.3, 196.0, 168.0, 0.75, 9.0, 1.7)
+	sounds["flask"] = _make(0.5, 0.1, 60.0, 0.9, 905.0, 880.0, 0.45, 9.0, 1.3)
+	sounds["scrape"] = _make(0.2, 0.7, 9.0, 0.9, 2150.0, 1800.0, 0.1, 9.0, 1.2)
+	sounds["grind"] = _make(0.22, 1.0, 11.0, 0.24, 120.0, 90.0, 0.2, 12.0, 2.0)
 	randomize()
 	# Browsers play sounds without effects, so there it is left out.
 	if not OS.has_feature("web"):

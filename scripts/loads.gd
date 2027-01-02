@@ -61,7 +61,7 @@ func release(body: RigidBody3D) -> void:
 		h.chain.queue_free()
 		h.mark.queue_free()
 		body.freeze = false
-		body.sleeping = false
+		body.wake()
 		body.linear_velocity = Vector3(0, -3.0, 0)
 		falling.append(body)
 		game.sfx.play("clank", 2.0, 0.45)
