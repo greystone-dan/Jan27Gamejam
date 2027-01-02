@@ -460,6 +460,21 @@ func _act(delta: float) -> void:
 						to = Vector3(-x * 0.15, 1.0, -0.6)
 					var hand: Vector3 = (d.p[2] as Vector3).lerp(turn * to, w)
 					_bend(d, root_, hand, Vector3.UP + turn * Vector3(x, 0, 0.3))
+		"assembler":
+			# Every arm out low and right round.
+			trunk.rotation.y += k * PI * float(k > 0.0)
+			for d in limbs:
+				if d.gone:
+					continue
+				var rest: Vector3 = d.p[2]
+				var flat := Vector3(rest.x, 0, rest.z).normalized()
+				var turn := Basis(Vector3.UP, k * PI)
+				var to := turn * (flat * (1.5 if k < 0.0 else 2.5)) + Vector3.UP * (1.5 if k < 0.0 else 0.45)
+				var root_ := Vector3(flat.x * 0.3, 0.95 if d.thick else 0.7, flat.z * 0.3)
+				var end := rest.lerp(to, w)
+				_bend(d, root_, end, Vector3.UP + flat * 0.1)
+				if d.has("hand"):
+					d.hand.transform = Transform3D(along((end - d.p[1]).normalized()), end)
 		"drone":
 			trunk.rotation.x += -0.5 * maxf(0.0, -k) * -1.0 - 0.7 * maxf(0.0, k)
 
@@ -851,7 +866,7 @@ func _drop(nodes: Array, mid: Vector3, line: Vector3, wide: float, dir: Vector2,
 	piece.thick = wide
 	world.add_child(piece)
 	piece.global_position = global_transform * mid
-	piece.global_basis = Basis(global_basis.get_rotation_quaternion())
+	piece.global_basis = Basis(global_basis.get_rotation_quaternion()) * Basis.from_scale(global_basis.get_scale())
 	var back := global_transform.affine_inverse()
 	for n: Node3D in nodes:
 		var copy := n.duplicate() as Node3D
@@ -897,6 +912,19 @@ func attach() -> bool:
 	plate.rotation = Vector3(sin(a) * 0.7, a, -cos(a) * 0.7)
 	return true
 
+# A heavy blow tears something off that it can still walk without. False if it has nothing left to lose.
+func tear(dir: Vector2, world: Node3D) -> bool:
+	var spare: Array = []
+	for name_ in ["back", "ramhead", "saw", "chain", "tail", "arm-1", "arm1"]:
+		if part.has(name_) and is_instance_valid(part[name_]) and part[name_].visible:
+			spare.append(part[name_])
+	if spare.is_empty():
+		return false
+	var n: MeshInstance3D = spare.pick_random()
+	loose.erase(n)
+	_shed(n, dir, world)
+	return true
+
 func burst(dir: Vector2, world: Node3D) -> void:
 	for d in limbs:
 		if not d.gone:
@@ -923,6 +951,11 @@ func _process(delta: float) -> void:
 	if kind != "scrap":
 		return
 	fade += delta
+	if has_meta("held"):
+		# props.gd has given it a real body, which moves it.
+		if fade > float(T.v.scrap_time) + 1.5:
+			queue_free()
+		return
 	var resting := position.y <= thick + 0.01 and absf(fling.y) < 1.0
 	fling.y -= 18.0 * delta
 	position += fling * delta

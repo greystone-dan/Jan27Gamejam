@@ -68,6 +68,8 @@ var pause: Control
 var page: Control
 var levels: Control
 var options: Control
+var result: Control
+var _result_box: VBoxContainer
 var _first: Button
 var _start: Button
 var _from: Control = null
@@ -90,6 +92,8 @@ func _ready() -> void:
 	_build_options()
 	_build_pause()
 	_build_page()
+	result = _screen(0.78)
+	_result_box = _middle(result, 20)
 	_light_start.call_deferred()
 
 func _light_start() -> void:
@@ -270,6 +274,59 @@ func _build_levels() -> void:
 	_gap(box, 8)
 	_button(box, "BACK", close_page, 240).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
+# ---------------- after a level ----------------
+
+func show_result(tally: Dictionary) -> void:
+	for c in _result_box.get_children():
+		_result_box.remove_child(c)
+		c.queue_free()
+	var last: bool = tally.next == ""
+	var head := _column(_result_box, 0)
+	UI.label(head, "THAT IS THE DEMO" if last else "LEVEL CLEARED", 82, UI.AMBER, UI.HEAD, HORIZONTAL_ALIGNMENT_CENTER)
+	UI.label(head, str(tally.name).get_slice(": ", 1) if ": " in str(tally.name) else str(tally.name), 34, UI.WHITE, UI.HEAD, HORIZONTAL_ALIGNMENT_CENTER)
+	var row := _row(_result_box, 18)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var time := int(tally.time)
+	for stat in [["TIME", "%d:%02d" % [time / 60, time % 60], UI.CYAN], ["KILLS", str(tally.kills), UI.CYAN],
+			["BEST HIT RUN", str(tally.run), UI.CYAN], ["PULLED BACK", str(tally.pulled), UI.CYAN if tally.pulled == 0 else UI.RED]]:
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(250, 170)
+		row.add_child(card)
+		var inside := _column(card, 2)
+		inside.alignment = BoxContainer.ALIGNMENT_CENTER
+		UI.label(inside, stat[1], 76, stat[2], UI.MONO, HORIZONTAL_ALIGNMENT_CENTER)
+		UI.label(inside, stat[0], 24, UI.GREY, UI.HEAD, HORIZONTAL_ALIGNMENT_CENTER)
+	var notes := PackedStringArray()
+	if tally.pulled == 0:
+		notes.append("Never pulled back")
+	if tally.cable > 0:
+		notes.append("+%d m of cable on your winch" % tally.cable)
+	if not notes.is_empty():
+		UI.label(_result_box, "     ".join(notes), 28, UI.WHITE, UI.BODY, HORIZONTAL_ALIGNMENT_CENTER)
+	var foot := _column(_result_box, 10)
+	var first: Button
+	if last:
+		first = _button(foot, "BACK TO THE START SCREEN", func() -> void: game.to_title(), 620, 74, 32)
+		_button(foot, "PLAY IN THE SANDBOX", func() -> void: game.end_result(), 620)
+	else:
+		var id: String = tally.next
+		first = _button(foot, "NEXT:  " + str(Levels.ROOMS[id].name).get_slice(": ", 1).to_upper() if id in Levels.ORDER else "GO ON", func() -> void: game.end_result(), 620, 74, 32)
+		var about := UI.label(foot, ABOUT.get(id, ""), 24, UI.GREY, UI.BODY, HORIZONTAL_ALIGNMENT_CENTER)
+		about.custom_minimum_size.x = 620
+		_button(foot, "BACK TO THE START SCREEN", func() -> void: game.to_title(), 620, 56, 24)
+	foot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	result.visible = true
+	# Buttons wake a moment later, so a finger still on Space or the mouse does not skip this.
+	var buttons := result.find_children("*", "Button", true, false)
+	for b: Button in buttons:
+		b.disabled = true
+	get_tree().create_timer(0.9, true, false, true).timeout.connect(func() -> void:
+		if is_instance_valid(first) and result.visible:
+			for b in buttons:
+				if is_instance_valid(b):
+					b.disabled = false
+			first.grab_focus())
+
 # ---------------- settings ----------------
 
 func _settings(box: Node) -> void:
@@ -408,7 +465,7 @@ func _rename() -> void:
 
 # True while a menu or page covers the game's readouts.
 func covering() -> bool:
-	return pause.visible or page.visible or levels.visible or options.visible
+	return pause.visible or page.visible or levels.visible or options.visible or result.visible
 
 # True while a page with a BACK button is up.
 func sheet_up() -> bool:
@@ -416,6 +473,7 @@ func sheet_up() -> bool:
 
 func open(on: bool) -> void:
 	pause.visible = on
+	result.visible = false
 	page.visible = false
 	options.visible = false
 	levels.visible = false

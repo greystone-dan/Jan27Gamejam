@@ -34,6 +34,7 @@ func _ready() -> void:
 	_base()
 	_dress()
 	_debris()
+	_signs()
 	_light()
 	_dust()
 	# Big squares: the factory is far larger than a room, and most of it is out of sight anyway.
@@ -88,22 +89,6 @@ func _floor() -> void:
 					C.floor_slab(self, a, tone)
 				z += TILE
 			x += TILE
-	var tape := ShaderMaterial.new()
-	tape.shader = preload("res://shaders/hazard.gdshader")
-	tape.set_shader_parameter("wear", S.WEAR)
-	# Walkway paint down each long hall, half worn away.
-	var strip := PlaneMesh.new()
-	strip.size = Vector2.ONE
-	for room: Rect2 in floors:
-		var along := room.size.x > room.size.y
-		if minf(room.size.x, room.size.y) > 6.0:
-			continue
-		var c := room.get_center()
-		for s in [-1.0, 1.0]:
-			var at := c + (Vector2(0, s * (room.size.y / 2.0 - 0.7)) if along else Vector2(s * (room.size.x / 2.0 - 0.7), 0))
-			var n := B.node(self, strip, tape, Vector3(at.x, 0.008, at.y))
-			n.scale = Vector3(room.size.x, 1, 0.18) if along else Vector3(0.18, 1, room.size.y)
-			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 # ---------------- walls ----------------
 
@@ -208,13 +193,43 @@ func _base() -> void:
 func _dress() -> void:
 	for d: Array in mood.get("props", []):
 		var at: Vector2 = d[1]
+		# Loose cables on the floor read as the player's own.
+		if String(d[0]).begins_with("Prop_Cable"):
+			continue
 		if C.KINDS.has(d[0]):
 			C.piece(d[0], self, Vector3(at.x, 0, at.y), d[2], d[4] if d.size() > 4 else {})
 		else:
-			S.piece(self, d[0], Vector3(at.x, 0, at.y), d[2])
+			# The vent's face is at its own zero: a little proud of the floor, or the two flicker.
+			S.piece(self, d[0], Vector3(at.x, 0.04 if d[0] == "Prop_Vent_Big" else 0.0, at.y), d[2])
 		var size: Vector2 = d[3] if d.size() > 3 else Vector2.ZERO
 		if size != Vector2.ZERO:
 			_solid(at, size)
+
+# "signs" in the mood: [words, where, which way the arrow points]. Stencilled on the floor, worn.
+func _signs() -> void:
+	var paint := Color(0.86, 0.72, 0.38, 0.85)
+	var flat := B.mat(Color(0.5, 0.4, 0.17), 0.0, 0.9, Color(0.5, 0.4, 0.17), 0.25)
+	for d: Array in mood.get("signs", []):
+		var at: Vector2 = d[1]
+		var way: Vector2 = d[2]
+		var l := Label3D.new()
+		l.text = d[0]
+		l.font = preload("res://assets/fonts/chakra_petch_600.woff2")
+		l.font_size = 120
+		l.pixel_size = 0.0048
+		l.modulate = paint
+		l.shaded = true
+		l.outline_size = 0
+		l.position = Vector3(at.x, 0.02, at.y)
+		l.rotation_degrees.x = -90.0
+		add_child(l)
+		# A chevron past the words, on the side it points to.
+		var reach := 1.0 if way.y != 0.0 else 0.85 + str(d[0]).length() * 0.17
+		var tip := at + way * reach
+		for s in [-1.0, 1.0]:
+			var arm := (-way).rotated(s * 0.7)
+			var mid := tip + arm * 0.3
+			B.box(self, Vector3(0.6, 0.012, 0.13), flat, Vector3(mid.x, 0.008, mid.y), Vector3(0, -arm.angle(), 0))
 
 # Grit and broken concrete, thick along the foot of the walls.
 func _debris() -> void:

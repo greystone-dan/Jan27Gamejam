@@ -3,6 +3,7 @@
 // Sharpens what was carried, burns fuel, cools, lifts hot air and keeps the curls alive.
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 #include "grid.glslinc"
+#include "bricks.glslinc"
 layout(set = 0, binding = 1) uniform sampler3D vel;
 layout(set = 0, binding = 2) uniform sampler3D curl;
 layout(set = 0, binding = 3) uniform sampler3D carried;
@@ -15,7 +16,7 @@ layout(set = 0, binding = 8, r32f) uniform restrict image3D gas;
 float spin(ivec3 c) { return texelFetch(curl, clamp(c, ivec3(0), dims.xyz - 1), 0).w; }
 
 void main() {
-	ivec3 c = ivec3(gl_GlobalInvocationID);
+	ivec3 c = brick() * 4 + ivec3(gl_LocalInvocationID);
 	vec4 wall = texelFetch(solid, c, 0);
 	if (wall.w > 0.5) {
 		imageStore(vel_out, c, vec4(wall.xyz, 0.0));
@@ -31,8 +32,9 @@ void main() {
 	// Carrying blurs a little each time. Carry it back again, see what was lost, and put half of that back.
 	vec3 step_ = DT * v / H;
 	vec3 from = here + shift.xyz;
-	vec4 there = texture(carried, (here + step_) / size);
 	vec4 was = texture(before, from / size);
+	if (dot(m + was, vec4(1.0)) > 0.002) {
+	vec4 there = texture(carried, (here + step_) / size);
 	vec3 b = from - step_ - 0.5;
 	ivec3 k = ivec3(floor(b));
 	vec4 lo = vec4(1e5), hi = vec4(-1e5);
@@ -42,6 +44,7 @@ void main() {
 		hi = max(hi, s);
 	}
 	m = clamp(m + 0.5 * (was - there), lo, max(hi, lo));
+	}
 
 	// smoke, heat, fuel, dust
 	float lit = smoothstep(0.12, 0.35, m.y);
@@ -74,7 +77,8 @@ void main() {
 	// The room is never quite still: slow gusts pull old smoke apart.
 	vec3 q = cell_at(c) * 1.6 + vec3(0.0, clock.y * 0.5, 0.0);
 	v += DT * (sin(q.yzx + 1.4 * sin(q.zxy * 1.9 + clock.y * 0.3)) * 3.0 + vec3(0.5, 0.6, -0.3)) * clamp(m.x + m.w, 0.0, 1.0);
-	v *= exp(-DT * fade.w);
+	// Clean air comes to rest sooner than it would, so there is less of it to work out.
+	v *= exp(-DT * (fade.w + 1.6 * smoothstep(0.02, 0.0, m.x + m.y + m.w)));
 	float fast = length(v);
 	v *= min(1.0, 45.0 / max(fast, 0.001));
 	imageStore(vel_out, c, vec4(v, 0.0));

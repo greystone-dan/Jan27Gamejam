@@ -10,7 +10,15 @@ const MAX_LIGHTS := 16
 const MAX_LITTER := 700
 const MAX_SCORCH := 14
 const MAX_BOLTS := 48
+const MAX_PITS := 260
+# The kinds of mark pit.gdshader draws, and how many bits of a blast go looking for a wall.
+const STONY := 0
+const METAL := 1
+const WOOD := 2
+const SOOT := 3
+const PEPPER := 22
 const View := preload("res://scripts/blast_view.gd")
+const Puffs := preload("res://scripts/puffs.gd")
 
 # Each particle: pos, vel, life, max, size, color, gravity, drag, stretch
 var _bolts: Array[Dictionary] = []
@@ -34,9 +42,14 @@ var litter_mm: MultiMesh
 var _litter_next := 0
 var scorches: Array[Dictionary] = []
 var _scorch_next := 0
+# Holes, dents and soot on walls and cover. They stay until newer ones take their place.
+var pit_mm: MultiMesh
+var _pits: Array = []
+var _pit_next := 0
 # Pressure fronts on the move. `on_front` is called as each one grows: the wave, how far it was, how far it is.
 var waves: Array = []
 var view: CanvasLayer
+var puffs: Puffs                 # smoke for when there is no simulated air
 var on_front := Callable()
 # The level, for its walls, low cover and gaps.
 var ground: Node
@@ -54,8 +67,27 @@ func _ready() -> void:
 	litter_mm = _pool(Vector3.ONE, false, _rock())
 	litter_mm.instance_count = MAX_LITTER
 	litter.resize(MAX_LITTER)
+	var face := QuadMesh.new()
+	face.size = Vector2.ONE
+	var hurt := ShaderMaterial.new()
+	hurt.shader = preload("res://shaders/pit.gdshader")
+	face.material = hurt
+	pit_mm = MultiMesh.new()
+	pit_mm.transform_format = MultiMesh.TRANSFORM_3D
+	pit_mm.use_custom_data = true
+	pit_mm.mesh = face
+	pit_mm.instance_count = MAX_PITS
+	pit_mm.visible_instance_count = 0
+	_pits.resize(MAX_PITS)
+	var all := MultiMeshInstance3D.new()
+	all.multimesh = pit_mm
+	all.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	all.custom_aabb = AABB(Vector3(-60, -1, -60), Vector3(120, 6, 120))
+	add_child(all)
 	view = View.new()
 	add_child(view)
+	puffs = Puffs.new()
+	add_child(puffs)
 	for i in MAX_SCORCH:
 		var flat := PlaneMesh.new()
 		flat.size = Vector2.ONE
@@ -176,6 +208,24 @@ func light(pos: Vector3, color: Color, energy: float, reach: float, life: float,
 	for s in lights:
 		if s.life < slot.life:
 			slot = s
+	# Right against a wall it would only burn a white patch into it, so it steps back and dims a little.
+	var gap := 1.2
+	if ground:
+		var p := Vector2(pos.x, pos.z)
+		var out := Vector2.ZERO
+		for i in ground.walls.size():
+			if pos.y < (1.4 if ground.low[i] else 3.0):
+				var q := p.clamp(ground.walls[i].position, ground.walls[i].end)
+				if q.distance_squared_to(p) < gap * gap:
+					gap = q.distance_to(p)
+					out = (p - q) / maxf(gap, 0.001)
+		pos += Vector3(out.x, 0, out.y) * maxf(0.0, 0.95 - gap)
+		energy *= 0.3 + 0.7 * gap / 1.2
+	# Nine pellets landing together are one flash, not nine.
+	for s in lights:
+		if s.life > 0.0 and s.max - s.life < 0.03 and absf(s.max - life) < 0.06 and (s.node as OmniLight3D).position.distance_squared_to(pos) < 1.0:
+			s.energy = maxf(s.energy, minf(energy, s.energy * 1.25))
+			return
 	var l: OmniLight3D = slot.node
 	l.position = pos
 	l.light_color = color
@@ -285,29 +335,22 @@ func smoke(pos: Vector3, size: float, life: float, color := Color(0.16, 0.16, 0.
 	color.a = minf(1.0, color.a * float(T.v.smoke))
 	if color.a <= 0.0:
 		return
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * size
-	var m := B.unshaded(color, false, blob_tex)
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.billboard_keep_scale = true
-	if size > 1.2 and not dark:
-		# Fades where it meets the floor instead of being cut off in a straight line.
-		m.proximity_fade_enabled = true
-		m.proximity_fade_distance = size * 0.35
-	var n := B.node(self, quad, m, pos)
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	flashes.append({"n": n, "m": m, "life": life, "max": life, "grow": 1.8, "a": color.a, "rise": 0.6})
+	puffs.add(pos, Vector3(randf_range(-0.5, 0.5), 0.3, randf_range(-0.5, 0.5)), size, life * 1.3, Color(color, minf(1.0, color.a * 1.3)), 1.9)
 
 # A bullet striking metal: a shower of sparks, a few that linger, smoke and a blink of light.
 func impact(at: Vector3, back: Vector3, heavy := true) -> void:
 	if air:
 		var n := back.normalized()
-		# A hard thin fan, a wider slower spray that bounces, and a breath of burnt paint.
-		air.sparks(at + n * 0.03, n, 30 if heavy else 10, 19.0, 0.7, 0.38, 1.75, Color.WHITE, {"size": 0.9})
+		# The round splashes: a flat crown of sparks along the plate, a thin jet back, a slower spray that
+		# bounces, flakes of the plate itself and a breath of burnt paint.
+		air.sparks(at + n * 0.03, n, 24 if heavy else 8, 17.0, -0.3, 0.32, 1.75, Color.WHITE, {"size": 0.95})
+		air.sparks(at + n * 0.03, n, 12 if heavy else 4, 21.0, 0.45, 0.38, 1.75, Color.WHITE, {"size": 0.9})
+		for i in roundi((3 if heavy else 1) * float(T.v.debris)):
+			_add(chunks, at + n * 0.04, (n + Vector3(randf_range(-0.9, 0.9), randf_range(0.1, 1.2), randf_range(-0.9, 0.9))) * randf_range(2.0, 5.5), randf_range(0.7, 1.4), randf_range(0.2, 0.5), Color(0.34, 0.33, 0.32) * randf_range(0.5, 1.2), 17.0, 0.5)
 		air.sparks(at + n * 0.03, n + Vector3.UP * 0.5, 9 if heavy else 3, 6.0, 0.9, 1.3, 1.25, Color.WHITE, {"bounce": 0.6, "wind": 0.7, "size": 0.75})
-		air.puff(at + n * 0.05, at + n * 0.4, 0.15, Vector4(0.5 if heavy else 0.16, 0.1, 0, 0.3 if heavy else 0.12), {"vel": n * 6.0 + Vector3.UP * 0.6, "mix": 0.6, "rag": 0.8})
-		flash(at + n * 0.05, Color(1.0, 0.75, 0.45, 0.9), 0.3 if heavy else 0.2, 0.05)
-		if heavy or randf() < 0.4:
+		air.puff(at + n * 0.05, at + n * 0.4, 0.15, Vector4(0.45 if heavy else 0.12, 0.05 if heavy else 0.0, 0, 0.3 if heavy else 0.12), {"vel": n * 6.0 + Vector3.UP * 0.6, "mix": 0.6, "rag": 0.8})
+		if heavy or randf() < 0.3:
+			flash(at + n * 0.05, Color(1.0, 0.75, 0.45, 0.9), 0.3 if heavy else 0.2, 0.05)
 			light(at + n * 0.3, Color(1.0, 0.6, 0.28), 3.2, 4.0, 0.09)
 		return
 	spray(at, back, Color(1.0, 0.7, 0.25), 18 if heavy else 7, 13.0, 0.9, 0.3)
@@ -323,8 +366,8 @@ func chip(at: Vector3, back: Vector3, color: Color, heavy := true) -> void:
 	var n := back.normalized()
 	if air:
 		var dust := 1.0 if heavy else 0.5
-		air.puff(at + n * 0.05, at + n * (0.55 if heavy else 0.3), 0.13, Vector4(0, 0, 0, 1.5 * dust), {"vel": n * randf_range(8, 13) + Vector3(randf_range(-1, 1), randf_range(0, 2), randf_range(-1, 1)), "mix": 0.85, "rag": 0.8})
-		air.puff(at + n * 0.15, at + n * 0.25, 0.24, Vector4(0.1, 0, 0, 0.55 * dust), {"vel": n * 2.2 + Vector3.UP * 0.5, "mix": 0.5, "out": 1.5, "rag": 0.9})
+		air.puff(at + n * 0.05, at + n * (0.55 if heavy else 0.3), 0.13, Vector4(0, 0, 0, 1.2 * dust), {"vel": n * randf_range(8, 13) + Vector3(randf_range(-1, 1), randf_range(0, 2), randf_range(-1, 1)), "mix": 0.85, "rag": 0.8})
+		air.puff(at + n * 0.15, at + n * 0.25, 0.24, Vector4(0.1, 0, 0, 0.38 * dust), {"vel": n * 2.2 + Vector3.UP * 0.5, "mix": 0.5, "out": 1.5, "rag": 0.9})
 		air.sparks(at + n * 0.03, n, 9 if heavy else 3, 14.0, 0.7, 0.3, 1.5, Color.WHITE, {"size": 0.85})
 	else:
 		spray(at, back, Color(1.0, 0.65, 0.3), 7 if heavy else 3, 10.0, 0.9, 0.2)
@@ -404,7 +447,7 @@ func muzzle(pos: Vector3, dir: Vector3, big: bool, tint := Color(1.0, 0.62, 0.22
 	if air:
 		# Burning gas that the next shot pushes aside, then a haze that hangs over a long fight.
 		var far := 0.7 if big else 0.25
-		air.puff(pos + dir * 0.06, pos + dir * far, 0.17 if big else 0.12, Vector4(0.45 if big else 0.14, 1.4 if big else 0.55, 0.3 if big else 0.0, 0), {"vel": dir * (16.0 if big else 9.0), "mix": 0.8, "rag": 0.7})
+		air.puff(pos + dir * 0.06, pos + dir * far, 0.17 if big else 0.12, Vector4(0.5 if big else 0.14, 0.5 if big else 0.3, 0.1 if big else 0.0, 0), {"vel": dir * (16.0 if big else 9.0), "mix": 0.8, "rag": 0.7})
 		air.sparks(pos, dir, 20 if big else 4, 19.0, 0.35, 0.22, 1.5, Color.WHITE, {"size": 0.7})
 		return
 	if big or randf() < 0.3:
@@ -437,6 +480,83 @@ func scorch(pos: Vector3, size: float, broken := 1.0) -> void:
 	s.m.set_shader_parameter("broken", broken)
 	s.m.set_shader_parameter("soot", float(T.v.boom_soot))
 
+# A mark on the wall or cover of this index (-1 for the outer wall), on the face that looks along `normal`.
+func pit(at: Vector3, normal: Vector2, i: int, kind: int, size: float) -> void:
+	if size < 0.03:
+		return
+	var out := Vector3(normal.x, 0, normal.y)
+	var side := Vector3.UP.cross(out)
+	var up := 9.0
+	var left := -9.0
+	var right := 9.0
+	if ground and i >= 0:
+		# It ends where the wall does.
+		var r: Rect2 = ground.walls[i]
+		var a := Vector3(r.position.x - at.x, 0, r.position.y - at.z).dot(side)
+		var b := Vector3(r.end.x - at.x, 0, r.end.y - at.z).dot(side)
+		left = minf(a, b) * 2.0 / size
+		right = maxf(a, b) * 2.0 / size
+		if ground.low[i]:
+			up = (1.08 - at.y) * 2.0 / size
+	# Later ones lie a hair in front, so that they never flicker against each other.
+	at += out * (0.014 + 0.008 * _pit_next / MAX_PITS + (0.0 if kind == SOOT else 0.009))
+	if at.y < 0.4 and i >= 0 and ground and ground.low[i]:
+		# Cover stands on a wider foot.
+		at += out * 0.034
+	pit_mm.set_instance_transform(_pit_next, Transform3D(Basis(side * size, Vector3.UP * size, out * size), at))
+	pit_mm.set_instance_custom_data(_pit_next, Color(kind + randf() * 0.98, up, left, right))
+	_pits[_pit_next] = at
+	pit_mm.visible_instance_count = maxi(pit_mm.visible_instance_count, _pit_next + 1)
+	_pit_next = (_pit_next + 1) % MAX_PITS
+
+# What a piece of cover loses takes its marks with it.
+func clear_pits(box: AABB) -> void:
+	for i in pit_mm.visible_instance_count:
+		if _pits[i] != null and box.has_point(_pits[i]):
+			_pits[i] = null
+			pit_mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -9, 0)))
+
+# Bits of the blast hit the walls round it: soot on the nearest faces, and a spread of holes that fly open one
+# after another, each with its own puff of dust.
+func _pepper(pos: Vector3, size: float) -> void:
+	if ground == null:
+		return
+	var from := Vector2(pos.x, pos.z)
+	var far := size * 2.0
+	var sooty := {}
+	var loud := 0
+	var turn := randf()
+	for n in PEPPER:
+		var way := Vector2.from_angle(TAU * (n + turn) / PEPPER)
+		var hit: Dictionary = ground.strike(from, from + way * far, [])
+		if hit.is_empty() or hit.t < 0.02 or ground.kind_of(hit.i) == "glass":
+			continue
+		var gap: float = hit.t * far
+		var near := 1.0 - gap / far
+		var spot := from + way * gap
+		var metal: bool = ground.kind_of(hit.i) == "metal"
+		var key := [hit.i, hit.n]
+		if not sooty.has(key) and near > 0.25 and -way.dot(hit.n) > 0.75:
+			sooty[key] = true
+			pit(Vector3(spot.x, minf(0.9, pos.y + 0.4), spot.y), hit.n, hit.i, SOOT, size * (0.9 + 1.5 * near) * float(T.v.boom_soot))
+		if randf() > near * 1.5:
+			continue
+		var y := pos.y + randf_range(-0.1, 0.75) * minf(1.0, gap)
+		if hit.i >= 0 and ground.low[hit.i] and y > 1.0:
+			continue
+		var at := Vector3(spot.x, maxf(0.1, y), spot.y)
+		var kind: int = {"metal": METAL, "wood": WOOD}.get(ground.kind_of(hit.i), STONY)
+		var big := randf()
+		var wide := (0.22 + 0.55 * big * big) * (0.7 + 0.7 * near) * (0.45 if metal else 1.0)
+		loud += 1
+		var heard := loud <= 7
+		_soon.append([_clock + gap / 45.0, func() -> void:
+			pit(at, hit.n, hit.i, kind, wide)
+			if heard and metal:
+				spray(at, Vector3(hit.n.x, 0.3, hit.n.y), Color(1.0, 0.85, 0.6), 4, 8.0, 0.8, 0.25)
+			elif heard:
+				chip(at, Vector3(hit.n.x, 0.25, hit.n.y), STONE, false)])
+
 # The front of a blast. It bends the picture, rolls the dust and the smoke before it, kicks up what lies about,
 # and tells the game as it passes. `speed` is how hard it hits in metres a second next to the middle.
 func wave(at: Vector3, reach: float, speed: float, strong := 1.0, dust := 0.0) -> void:
@@ -446,6 +566,13 @@ func wave(at: Vector3, reach: float, speed: float, strong := 1.0, dust := 0.0) -
 		view.wave(at, func() -> Vector2: return Vector2(w.reach * Boom.front_at(w.t), w.t), strong)
 	if air:
 		air.front(at, reach, w.all, speed, dust)
+		return
+	puffs.shove(func(p: Vector3) -> Vector3: return (p - at).normalized() * force(w, p) * 0.6)
+	# Dust swept along the floor behind the front.
+	var many := roundi(6.0 * dust * minf(reach, 7.0) * float(T.v.smoke) * (0.5 if dark else 1.0) * 0.45)
+	for i in many:
+		var d := Vector3.RIGHT.rotated(Vector3.UP, TAU * (i + randf()) / many)
+		puffs.add(Vector3(at.x, 0.25, at.z) + d * reach * 0.14, d * reach * randf_range(1.0, 2.2), randf_range(0.35, 0.6) * sqrt(reach), randf_range(0.9, 1.9), Color(0.36, 0.33, 0.29, 0.5), 2.1, 0.0, 4.5, 0.12)
 
 # How hard the front hits at this place, in metres a second. Cover takes most of it.
 func force(w: Dictionary, p: Vector3) -> float:
@@ -627,9 +754,15 @@ func explosion(pos: Vector3, radius: float) -> void:
 		light(pos + Vector3.UP * 0.3, Color(1.0, 0.45, 0.15), 2.5, s * 2.2, 0.6)
 		spray(pos, Vector3.UP * 0.5, Color(1.0, 0.7, 0.35), 90, 22.0, 1.6, 0.45)
 		spray(pos, Vector3.UP, Color(1.0, 0.55, 0.2), 30, 9.0, 1.3, 1.1)
-		for i in 9:
-			var d := Vector3.RIGHT.rotated(Vector3.UP, TAU * (i + randf()) / 9.0)
-			smoke(pos + d * s * randf_range(0.2, 0.7), s * randf_range(0.5, 0.9), randf_range(1.2, 2.8), Color(0.3, 0.28, 0.26, 0.5))
+		for i in 6:
+			# In sheaves, where the casing tore.
+			spray(pos, Boom.way(0.05), Color(1.0, 0.72, 0.38), 14, randf_range(20.0, 30.0), 0.25, 0.5)
+		var thick := float(v.boom_smoke) * float(v.smoke) * (0.5 if dark else 1.0)
+		for i in roundi(20.0 * thick):
+			# Dark smoke that is flung out, stops dead in the air and climbs. The first few still burn inside.
+			var d := Boom.way(0.05)
+			puffs.add(pos + d * s * 0.2, d * (randf_range(3.0, 7.5) if i % 3 else 1.0) * s * 0.5, s * randf_range(0.7, 1.15), randf_range(1.8, 4.6), Color(0.2, 0.196, 0.2, 0.85) * randf_range(0.75, 1.15),
+				randf_range(1.7, 2.4), (1.0 if i < 6 else 0.25) * minf(1.0, 0.4 + float(v.boom_fuel) * 2.4), 4.2, randf_range(0.25, 0.85))
 	wave(pos, s * 2.9, 12.0 * float(v.boom_wave), float(v.boom_ring), 0.9 * float(v.boom_dust))
 	if not dark:
 		view.blink(1.0)
@@ -640,6 +773,7 @@ func explosion(pos: Vector3, radius: float) -> void:
 		big = 0.25 + 2.1 * big * big * big
 		_add(rocks, pos + d * 0.3, d * randf_range(3.5, 15.0) / (0.7 + big * 0.3) + Vector3.UP * randf_range(0.0, 3.5), 6.0, big, STONE * randf_range(0.5, 1.15), 20.0, 0.5, randf_range(0.7, 1.6))
 	scorch(pos, s * 2.5, float(v.boom_cracks))
+	_pepper(pos, s)
 	rain(pos, s * 2.0, Boom.some(v.boom_rain))
 	if sfx:
 		sfx.play("blast%d" % (randi() % 3), 1.0, clampf(1.25 - s * 0.1, 0.8, 1.15), 0.05, 40)

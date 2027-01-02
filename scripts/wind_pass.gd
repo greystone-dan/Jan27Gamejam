@@ -24,9 +24,14 @@ var awake := false
 var into := Transform3D()              # from the world to the air's own turned frame
 var since := 0.0                      # seconds since the air last moved
 var wipe := true
+var glows := false                    # there is fire or electricity about, so its light is worth spreading
+var spread_out := false               # there is a frame between two steps to light the smoke in
+var all_bricks := false               # work out every brick, smoke or not: slow, to compare pictures with
 var shown := RID()                    # the picture of the sparks' multimesh
 var on_lamps := Callable()
 var cost := {}                        # thousandths of a second each part took on the card, a few frames ago
+
+var share := 0.0                      # how much of the room's air is being worked out, 0 to 1
 
 # Read by wind.gd: what the other shaders look at.
 var tex := {}
@@ -41,6 +46,11 @@ var _ubo := RID()
 var _shape_buf := RID()
 var _lamp_buf := RID()
 var _bit_buf := RID()
+var _brick_buf := RID()               # the bricks of air to work out, see bricks.glslinc
+var _rest_buf := RID()                # and those to empty
+var _glowed := false
+var _unlit := false                   # the air has moved and its smoke is not lit yet
+var _counting := false
 var _smooth := RID()
 var _tile := RID()
 var _point := RID()
@@ -72,7 +82,7 @@ func _everything() -> Array:
 	for k in _kernels:
 		all.append(_kernels[k][0])
 	all.append_array(tex.values())
-	all.append_array([_ubo, _shape_buf, _lamp_buf, _bit_buf, _smooth, _tile, _point, picture, picture_depth])
+	all.append_array([_ubo, _shape_buf, _lamp_buf, _bit_buf, _brick_buf, _rest_buf, _smooth, _tile, _point, picture, picture_depth])
 	return all
 
 func _kernel(name: String) -> Array:
@@ -125,21 +135,25 @@ func _make() -> void:
 		var none := PackedByteArray()
 		none.resize(MOST_BITS * 64)
 		_bit_buf = rd.storage_buffer_create(none.size(), none)
+		var most := 30 * 8 * 24 * 4
+		_brick_buf = rd.storage_buffer_create(48 + most, PackedByteArray(), RenderingDevice.STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT)
+		_rest_buf = rd.storage_buffer_create(16 + most, PackedByteArray(), RenderingDevice.STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT)
 		tex.noise = _texture(Vector3i(64, 64, 64), RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM)
 		_run("noise", [_image(0, "noise")], Vector3i(16, 16, 16))
-	for name in ["vel0", "vel1", "matter0", "matter1", "matter2", "aux0", "aux1", "solid", "curl", "lit", "gas", "press", "diverge", "glow0", "glow1"]:
+	for name in ["vel0", "vel1", "matter0", "matter1", "matter2", "aux0", "aux1", "solid", "curl", "lit", "gas", "press", "diverge", "glow0", "glow1", "stir", "busy"]:
 		if tex.has(name):
 			_drop(tex[name])
-		var thin: bool = name in ["gas", "press", "diverge"]
-		tex[name] = _texture(dims / 2 if name.begins_with("glow") else dims, RenderingDevice.DATA_FORMAT_R32_SFLOAT if thin else RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
+		var thin: bool = name in ["gas", "press"]
+		tex[name] = _texture(dims / 2 if name.begins_with("glow") else (dims / 4 if name in ["stir", "busy"] else dims), RenderingDevice.DATA_FORMAT_R32_SFLOAT if thin else RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
 	_made = dims
 	_uniforms.clear()
-	wipe = false
+	_clear()
 
 func _clear() -> void:
 	for name in tex:
 		if name != "noise":
-			rd.texture_clear(tex[name], Color(0, 0, 0, 0), 0, 1, 0, 1)
+			# Where nothing is worked out there is no smoke overhead, so no shadow.
+			rd.texture_clear(tex[name], Color(0, 0, 0, 1 if name == "lit" else 0), 0, 1, 0, 1)
 	wipe = false
 
 # ---------------- what a kernel is given ----------------
@@ -186,6 +200,31 @@ func _run(name: String, uniforms: Array, groups: Vector3i, push := PackedByteArr
 	rd.compute_list_dispatch(list, groups.x, groups.y, groups.z)
 	rd.compute_list_end()
 
+# Once for each brick on a list, which list.glsl made on the card.
+func _each(name: String, uniforms: Array, which: RID, turns: Array[PackedByteArray] = []) -> void:
+	var k := _kernel(name)
+	var list := rd.compute_list_begin()
+	rd.compute_list_bind_compute_pipeline(list, k[1])
+	rd.compute_list_bind_uniform_set(list, UniformSetCacheRD.get_cache(k[0], 0, uniforms), 0)
+	if turns.is_empty():
+		rd.compute_list_dispatch_indirect(list, which, 0)
+	for push in turns:
+		rd.compute_list_set_push_constant(list, push, push.size())
+		rd.compute_list_dispatch_indirect(list, which, 0)
+		rd.compute_list_add_barrier(list)
+	rd.compute_list_end()
+
+func _bricks() -> RDUniform:
+	return _buffer(9, _brick_buf)
+
+func _images(at: int, names: Array) -> RDUniform:
+	var u := RDUniform.new()
+	u.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+	u.binding = at
+	for name: String in names:
+		u.add_id(tex[name])
+	return u
+
 func _ints(a: int, b := 0) -> PackedByteArray:
 	return PackedInt32Array([a, b, 0, 0]).to_byte_array()
 
@@ -208,9 +247,14 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	var scene := data.get_render_scene_data()
 	_screen(buffers.get_internal_size())
 	_send_grid(scene)
+	if _unlit:
+		_shine()
 	if step_now:
 		step_now = false
 		_step()
+		_unlit = true
+		if not spread_out:
+			_shine()
 	rd.capture_timestamp("air:moved")
 	if fly_now and (awake or not throws.is_empty()):
 		_sparks()
@@ -261,6 +305,8 @@ func _send_grid(scene: RenderSceneData) -> void:
 	rd.buffer_update(_ubo, 0, UBO, all)
 
 func _step() -> void:
+	# After a jump of the whole box nothing is where the list would look for it.
+	var jump := maxf(absf(grid.decode_float(32)), absf(grid.decode_float(40))) > 3.5
 	var g := dims / 4
 	var v: Array = ["vel0", "vel1"] if _turn == 0 else ["vel1", "vel0"]
 	var m: Array = ["matter0", "matter2"] if _turn == 0 else ["matter2", "matter0"]
@@ -270,42 +316,57 @@ func _step() -> void:
 	_run("solid", _kept("solid", func() -> Array: return [_grid(), _buffer(1, _shape_buf), _image(2, "solid")]), g)
 	if not sources.is_empty():
 		_many("source", sources, 96, _kept("source", func() -> Array:
-			return [_grid(), _image(1, v[0]), _image(2, m[0]), _image(3, x[0]), _image(4, "gas"), _look(5, "noise", _tile)]))
-	_run("carry", _kept("carry", func() -> Array: return [_grid(), _look(1, v[0]), _look(2, m[0]), _look(3, x[0]), _look(4, "solid"), _image(5, v[1]), _image(6, "matter1"), _image(7, x[1])]), g)
-	_run("curl", _kept("curl", func() -> Array: return [_grid(), _look(1, v[1]), _image(2, "curl")]), g)
-	_run("react", _kept("react", func() -> Array: return [_grid(), _look(1, v[1]), _look(2, "curl"), _look(3, "matter1"), _look(4, m[0]), _look(5, "solid"), _image(6, v[0]), _image(7, m[1]), _image(8, "gas")]), g)
-	_run("diverge", _kept("diverge", func() -> Array: return [_grid(), _look(1, v[0]), _image(2, "gas"), _image(3, "diverge")]), g)
-	var p := _kernel("press")
-	var turns := rd.compute_list_begin()
-	rd.compute_list_bind_compute_pipeline(turns, p[1])
-	rd.compute_list_bind_uniform_set(turns, UniformSetCacheRD.get_cache(p[0], 0, _kept("press", func() -> Array: return [_grid(), _image(1, "press"), _image(2, "diverge"), _look(3, "solid")])), 0)
+			return [_grid(), _image(1, v[0]), _image(2, m[0]), _image(3, x[0]), _image(4, "gas"), _look(5, "noise", _tile), _image(6, "busy")]))
+	# Which bricks have anything in them or near them. The rest of the room costs nothing.
+	var b := Vector3i(ceili(dims.x / 16.0), ceili(dims.y / 16.0), ceili(dims.z / 16.0))
+	rd.buffer_update(_brick_buf, 0, 48, PackedInt32Array([0, 1, 1, 0, 1000, 1000, 1000, 0, -1, -1, -1, 0]).to_byte_array())
+	rd.buffer_update(_rest_buf, 0, 16, PackedInt32Array([0, 1, 1, 0]).to_byte_array())
+	_run("find", _kept("find", func() -> Array: return [_grid(), _look(1, v[0]), _look(2, m[0]), _look(3, x[0]), _image(4, "gas"), _image(5, "stir")]), b)
+	_run("list", _kept("list", func() -> Array: return [_grid(), _look(1, "stir"), _image(2, "busy"), _buffer(3, _brick_buf), _buffer(4, _rest_buf)]), b, _ints(1 if all_bricks or jump else 0))
+	_each("rest", _kept("rest", func() -> Array: return [_buffer(0, _rest_buf), _images(1, ["vel0", "vel1", "matter0", "matter1", "matter2", "aux0", "aux1", "curl", "curl"]), _images(2, ["gas", "press"]), _image(3, "lit")]), _rest_buf)
+	if not _counting:
+		_counting = true
+		rd.buffer_get_data_async(_brick_buf, func(got: PackedByteArray) -> void:
+			_counting = false
+			share = got.decode_u32(0) * 64.0 / (dims.x * dims.y * dims.z), 0, 16)
+	_each("carry", _kept("carry", func() -> Array: return [_grid(), _look(1, v[0]), _look(2, m[0]), _look(3, x[0]), _look(4, "solid"), _image(5, v[1]), _image(6, "matter1"), _image(7, x[1]), _bricks()]), _brick_buf)
+	_each("curl", _kept("curl", func() -> Array: return [_grid(), _look(1, v[1]), _image(2, "curl"), _bricks()]), _brick_buf)
+	_each("react", _kept("react", func() -> Array: return [_grid(), _look(1, v[1]), _look(2, "curl"), _look(3, "matter1"), _look(4, m[0]), _look(5, "solid"), _image(6, v[0]), _image(7, m[1]), _image(8, "gas"), _bricks()]), _brick_buf)
+	_each("diverge", _kept("diverge", func() -> Array: return [_grid(), _look(1, v[0]), _image(2, "gas"), _image(3, "diverge"), _look(4, "solid"), _bricks()]), _brick_buf)
+	var turns: Array[PackedByteArray] = []
 	for i in passes * 2:
-		rd.compute_list_set_push_constant(turns, _ints(i & 1), 16)
-		rd.compute_list_dispatch(turns, ceili(dims.x / 16.0), g.y, g.z)
-		rd.compute_list_add_barrier(turns)
-	rd.compute_list_end()
-	_run("push", _kept("push", func() -> Array: return [_grid(), _look(1, v[0]), _look(2, "press"), _look(3, "solid"), _image(4, v[1])]), g)
+		turns.append(_ints(i & 1))
+	_each("press", _kept("press", func() -> Array: return [_grid(), _image(1, "press"), _image(2, "diverge"), _bricks()]), _brick_buf, turns)
+	_each("push", _kept("push", func() -> Array: return [_grid(), _look(1, v[0]), _look(2, "press"), _look(3, "solid"), _image(4, v[1]), _bricks()]), _brick_buf)
 	if not fronts.is_empty():
 		# Pressure fronts cross the finished air, and the smoke that moves with it on the next step.
-		_many("front", fronts, 64, _kept("front", func() -> Array: return [_grid(), _image(1, v[1]), _image(2, m[1]), _look(3, "solid"), _look(4, "noise", _tile)]))
+		_many("front", fronts, 64, _kept("front", func() -> Array: return [_grid(), _image(1, v[1]), _image(2, m[1]), _look(3, "solid"), _look(4, "noise", _tile), _image(5, "busy")]))
 	_turn = 1 - _turn
-	# From here on the newest air is the first of each pair again.
-	v = ["vel0", "vel1"] if _turn == 0 else ["vel1", "vel0"]
-	m = ["matter0", "matter2"] if _turn == 0 else ["matter2", "matter0"]
-	x = ["aux0", "aux1"] if _turn == 0 else ["aux1", "aux0"]
+
+# Lights the smoke. This takes about a third of the work, so it waits for the next frame when that one has no step.
+func _shine() -> void:
+	_unlit = false
+	# The newest air is the first of each pair.
+	var m: Array = ["matter0", "matter2"] if _turn == 0 else ["matter2", "matter0"]
+	var x: Array = ["aux0", "aux1"] if _turn == 0 else ["aux1", "aux0"]
 	var half := Vector3i(ceili(dims.x / 8.0), ceili(dims.y / 8.0), ceili(dims.z / 8.0))
-	_run("glow", _kept("gather", func() -> Array: return [_grid(), _look(1, m[0]), _look(2, x[0]), _image(3, "glow0")]), half, _ints(0))
-	_run("lamps", _kept("lamps", func() -> Array: return [_grid(), _look(1, "glow0"), _buffer(2, _lamp_buf)]), Vector3i(4, 1, 3))
-	for i in 4:
+	if glows:
+		_run("glow", _kept("gather", func() -> Array: return [_grid(), _look(1, m[0]), _look(2, x[0]), _image(3, "glow0")]), half, _ints(0))
+	elif _glowed:
+		rd.texture_clear(tex.glow0, Color(0, 0, 0, 0), 0, 1, 0, 1)
+	if glows or _glowed:
+		_run("lamps", _kept("lamps", func() -> Array: return [_grid(), _look(1, "glow0"), _buffer(2, _lamp_buf)]), Vector3i(4, 1, 3))
+	for i in 4 if glows else 0:
 		var from := "glow%d" % (i & 1)
 		var to := "glow%d" % (1 - (i & 1))
 		_run("glow", _kept("spread%d" % i, func() -> Array: return [_grid(), _look(1, from), _look(2, x[0]), _image(3, to)]), half, _ints([1, 2, 4, 1][i]))
-	_run("light", _kept("light", func() -> Array: return [_grid(), _look(1, m[0]), _look(2, "glow0"), _look(3, "solid"), _image(4, "lit")]), g)
-	if _asked <= 0 and on_lamps.is_valid():
+	_each("light", _kept("light", func() -> Array: return [_grid(), _look(1, m[0]), _look(2, "glow0"), _look(3, "solid"), _image(4, "lit"), _bricks()]), _brick_buf)
+	if (glows or _glowed) and _asked <= 0 and on_lamps.is_valid():
 		_asked = 1
 		rd.buffer_get_data_async(_lamp_buf, func(b: PackedByteArray) -> void:
 			_asked = 0
 			on_lamps.call(b.to_float32_array()))
+	_glowed = glows
 
 # The same kernel over several small boxes. What follows each push block of `bytes` says how many groups it covers.
 func _many(name: String, all: Array[PackedByteArray], bytes: int, uniforms: Array) -> void:
@@ -345,5 +406,5 @@ func _march(depth: RID) -> void:
 	b.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
 	b.binding = 8
 	b.add_id(picture_depth)
-	_run("march", [_grid(), _look(1, m), _look(2, x), _look(3, "lit"), _look(4, "noise", _tile), _look(5, "vel%d" % _turn), d, a, b],
+	_run("march", [_grid(), _look(1, m), _look(2, x), _look(3, "lit"), _look(4, "noise", _tile), _look(5, "vel%d" % _turn), d, a, b, _bricks(), _look(10, "busy")],
 		Vector3i(ceili(picture_size.x / 8.0), ceili(picture_size.y / 8.0), 1))

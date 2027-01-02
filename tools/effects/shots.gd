@@ -14,6 +14,7 @@ var t := 0.0
 var wait := 0.0
 var inp := {}
 var aim := Vector2(1, 0)
+var aim0 := aim
 var did := {}
 var cost := []
 
@@ -93,11 +94,18 @@ func _begin() -> void:
 				foe(["gunner", "scrapper", "gunner"][randi() % 3], at)
 			aim = Vector2(1, 0.15).normalized()
 		"boom":
-			# One blast straight away, no grenade. foes=0 leaves the robots out, spot=x,y puts it elsewhere, kind=plasma for the coil's charge.
+			# One blast straight away, no grenade. foes=0 leaves the robots out, spot=x,y puts it elsewhere, kind=plasma for the coil's charge,
+			# things=1 stands crates, drums and lumps of concrete round it.
 			game.still = true
+			var mid: String = arg.get("spot", "2.9,1.2")
+			if arg.has("things"):
+				var kinds := ["drum", "crate", "lump", "crate", "drum", "block", "bottle", "crate", "pipe", "block"]
+				for i in kinds.size():
+					var out := Vector2.from_angle(TAU * (i + randf() * 0.5) / kinds.size()) * randf_range(0.9, 2.3)
+					game.props.add(kinds[i], Vector3(float(mid.get_slice(",", 0)) + out.x, 0.45, float(mid.get_slice(",", 1)) + out.y), Basis(Vector3.UP, randf() * TAU))
 			if arg.get("foes", "1") != "0":
-				for at in [Vector2(3.9, -0.6), Vector2(1.1, 2.9), Vector2(5.4, 2.4)]:
-					foe(["gunner", "scrapper"][randi() % 2], at, 30.0 if at.x > 5.0 else 400.0)
+				for at in [Vector2(1.0, -1.8), Vector2(-1.8, 1.7), Vector2(2.5, 1.2)]:
+					foe(["gunner", "scrapper"][randi() % 2], at + Vector2(float(mid.get_slice(",", 0)), float(mid.get_slice(",", 1))), 30.0 if at.x > 2.0 else 400.0)
 			aim = Vector2(1, 0.15).normalized()
 		"plasma":
 			game.still = true
@@ -128,8 +136,11 @@ func _begin() -> void:
 			foe("barrel", Vector2(3.5, 0.4))
 			foe("gunner", Vector2(5.6, -0.3))
 			aim = Vector2(1, -0.04).normalized()
+	if arg.has("aim"):
+		aim = Vector2(float(arg.aim.get_slice(",", 0)), float(arg.aim.get_slice(",", 1))).normalized()
 	game.player.pos2 = p
 	game.look = p
+	aim0 = aim
 	game.player.aim = aim
 
 func _act() -> void:
@@ -151,8 +162,8 @@ func _act() -> void:
 			inp.far = 4.6
 		"shoot", "barrel", "wall":
 			inp.peek = t > 0.2
-			inp.fire = t > 0.6
-			aim = Vector2(1, 0.07 + 0.16 * sin(t * 2.3)).normalized() if arg.shot == "shoot" else aim
+			inp.fire = t > 0.6 and t < float(arg.get("cease", 99.0))
+			aim = aim0.rotated((0.16 if arg.shot == "shoot" else 0.13) * sin(t * 2.3)) if arg.shot != "barrel" else aim
 		"scatter":
 			inp.peek = t > 0.2
 			inp.fire = t > 0.6 and fmod(t, 0.9) < 0.1
@@ -176,10 +187,13 @@ func _process(_delta: float) -> bool:
 		_begin()
 	if n < 4:
 		return false
+	# all=1 works out the air of the whole room, smoke or not, to compare with.
+	if arg.has("all") and game.air:
+		game.air.air.all_bricks = true
 	if arg.has("cost") and n % 6 == 0 and game.air:
 		var v := root.get_viewport_rid()
 		RenderingServer.viewport_set_measure_render_time(v, true)
-		print("COST ", n, " all ", snappedf(RenderingServer.viewport_get_measured_render_time_gpu(v), 0.1), " ", game.air.air.cost)
+		print("COST ", n, " all ", snappedf(RenderingServer.viewport_get_measured_render_time_gpu(v), 0.1), " ", game.air.air.cost, " share ", snappedf(game.air.air.share, 0.01))
 	var step := 1.0 / float(arg.get("fps", "30"))
 	wait -= step
 	if wait <= 0.0:

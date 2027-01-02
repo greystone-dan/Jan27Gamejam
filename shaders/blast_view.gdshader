@@ -20,8 +20,11 @@ float ripple(float a, float seed) {
 
 // A real front is a sudden jump and then a longer pull back the other way.
 float front(float x) {
-	return smoothstep(0.16, 0.0, x) * smoothstep(-1.5, -0.9, x) * clamp(1.0 + 2.0 * min(x, 0.0), -1.0, 1.0);
+	return smoothstep(0.1, 0.0, x) * smoothstep(-1.5, -0.9, x) * clamp(1.0 + 2.0 * min(x, 0.0), -1.0, 1.0);
 }
+
+// The very edge, where the air is squeezed hardest: a thin pale line.
+float edge(float x) { return exp(-x * x * 160.0); }
 
 void fragment() {
 	float aspect = SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
@@ -42,20 +45,23 @@ void fragment() {
 		float dome = front((near - r) / wave_how[i].y);
 		// And where it runs along the floor.
 		float ground = 0.0;
+		float rim = edge((near - r) / wave_how[i].y) * 0.6;
 		if (ray.y < -0.02) {
 			vec3 hit = eye + ray * (eye.y / -ray.y);
-			ground = front((distance(hit, wave_at[i].xyz) - r) / (wave_how[i].y * 0.75));
+			float x = (distance(hit, wave_at[i].xyz) - r) / (wave_how[i].y * 0.75);
+			ground = front(x);
+			rim += edge(x);
 		}
 		float f = (dome + 0.8 * ground) * rough * wave_how[i].x;
 		push += way / vec2(aspect, 1.0) * f;
 		shade += f;
-		mist += (max(dome, 0.0) * 0.5 + max(ground, 0.0)) * rough * wave_how[i].x * wave_how[i].x;
+		mist += (max(dome, 0.0) * 0.5 + max(ground, 0.0) + rim * 1.3) * rough * wave_how[i].x * wave_how[i].x;
 	}
 	vec2 at = uv - push * 0.021;
 	vec2 apart = push * 0.006 + (uv - 0.5) * split;
 	vec3 col = vec3(texture(screen_tex, at - apart).r, texture(screen_tex, at).g, texture(screen_tex, at + apart).b);
 	// Squeezed air catches the light on one side and loses it on the other, so it shows on a black floor too.
-	col *= 1.0 + clamp(shade * 0.55, -0.45, 0.9);
+	col *= 1.0 + clamp(shade * 0.65, -0.5, 1.1);
 	col += glare_tint * mist * 0.045;
 	float l = dot(col, vec3(0.3, 0.59, 0.11));
 	col = col * (1.0 + glare * 1.6) + glare_tint * glare * (0.05 + 0.35 * l);
