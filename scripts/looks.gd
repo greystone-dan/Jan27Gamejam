@@ -9,6 +9,8 @@ const Weld := preload("res://scripts/weld.gd")
 # key/second: the big lamps. bulb: the wall lamps. amb: what lights the shadows. haze: the air.
 # cast: colour of the concrete itself. wet/grime/cracks/streaks multiply the Style sliders.
 # dust/burn/rust: wear that only some levels have. hue: tint in the darkest parts of the picture.
+# fill: soft extra pools where a floor went black, as [x, z, strength, reach].
+# gl_amb: a paler shadow light on the browser's renderer, which loses most of the pools.
 const ALL := {
 	# Warm first morning: tan dust, amber light.
 	"wake": {"lift": 2.0, "key": Color(1.0, 0.84, 0.58), "second": Color(1.0, 0.94, 0.82), "bulb": Color(1.0, 0.72, 0.4), "amb": Color(0.38, 0.33, 0.27), "haze": Color(0.72, 0.66, 0.54), "cast": Color(1.14, 1.05, 0.9), "hue": 0.62,
@@ -23,8 +25,10 @@ const ALL := {
 	"hold": {"lift": 1.7, "key": Color(1.0, 0.45, 0.16), "second": Color(1.0, 0.8, 0.55), "bulb": Color(1.0, 0.45, 0.2), "amb": Color(0.4, 0.17, 0.11), "haze": Color(0.8, 0.4, 0.28), "cast": Color(1.08, 0.9, 0.82), "hue": 0.98,
 		"wet": 0.15, "grime": 1.2, "cracks": 1.5, "streaks": 0.8, "dust": 0.0, "burn": 1.0, "rust": 0.0},
 	# Night shift: sodium yellow over rusted works.
-	"shift": {"lift": 1.8, "key": Color(0.88, 0.94, 0.2), "second": Color(0.96, 1.0, 0.65), "bulb": Color(0.9, 0.92, 0.25), "amb": Color(0.25, 0.28, 0.07), "haze": Color(0.58, 0.62, 0.2), "cast": Color(1.04, 1.0, 0.68), "hue": 0.11,
-		"wet": 0.5, "grime": 1.1, "cracks": 1.0, "streaks": 1.2, "dust": 0.0, "burn": 0.0, "rust": 1.0},
+	"shift": {"lift": 2.7, "key": Color(0.88, 0.94, 0.2), "second": Color(0.96, 1.0, 0.65), "bulb": Color(0.9, 0.92, 0.25), "amb": Color(0.25, 0.28, 0.07), "haze": Color(0.58, 0.62, 0.2), "cast": Color(1.04, 1.0, 0.68), "hue": 0.11,
+		"wet": 0.5, "grime": 1.1, "cracks": 1.0, "streaks": 1.2, "dust": 0.0, "burn": 0.0, "rust": 1.0, "gl_amb": Color(0.95, 0.98, 0.7),
+		"fill": [[-7.0, -9.0, 2.2, 9.0], [14.0, -8.0, 2.4, 9.0], [-10.0, 1.0, 2.8, 10.0], [2.0, 0.5, 3.2, 11.0], [13.5, 1.0, 3.2, 10.0],
+			[-11.0, 10.0, 2.8, 10.0], [6.0, 10.5, 2.8, 10.0]]},
 	# The crossing: flooded, teal.
 	"crossing": {"lift": 1.6, "key": Color(0.25, 0.95, 0.88), "second": Color(0.8, 1.0, 0.96), "bulb": Color(0.6, 1.0, 0.9), "amb": Color(0.08, 0.34, 0.34), "haze": Color(0.35, 0.72, 0.7), "cast": Color(0.82, 1.06, 1.03), "hue": 0.5,
 		"wet": 2.3, "grime": 1.0, "cracks": 0.7, "streaks": 1.6, "dust": 0.0, "burn": 0.0, "rust": 0.25},
@@ -84,6 +88,7 @@ static func dress(level: Node3D) -> void:
 	if "floors" in room and not room.floors.is_empty():
 		_factory(root, room, rng)
 	else:
+		_fill(room)
 		_outside(root, level.HALF, rng)
 		_glows(room, level.HALF)
 		_against(root, level.HALF, rng)
@@ -94,6 +99,12 @@ static func dress(level: Node3D) -> void:
 	# And none of it casts a shadow, so the shadowed lamps do not have to draw it again.
 	for n in Weld.under(root, [], false, 200.0):
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+# They hang well up, so each reads as a wide soft pool, and they dim with the mains like the rest.
+static func _fill(room: Node3D) -> void:
+	for f: Array in current.get("fill", []):
+		var l := B.lamp(room, colour("second", Color.WHITE), f[2], f[3], Vector3(f[0], 4.2, f[1]))
+		room.lamps.append({"l": l, "e": f[2], "seed": -2.0})
 
 # Low light down in the drop, so the broken columns show as shapes.
 static func _glows(room: Node3D, half: Vector2) -> void:
