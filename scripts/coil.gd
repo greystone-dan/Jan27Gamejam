@@ -186,7 +186,7 @@ func _burst() -> void:
 	game.fx.spray(at, Vector3(face.x, 0.4, face.y), tint, 50, 13.0, 1.1, 0.4)
 	if game.fx.air:
 		game.fx.air.puff(at, at, 1.1, Vector4.ZERO, {"out": 14.0, "ions": 2.0, "swirl": 10.0, "rag": 0.8})
-		game.fx.ring(at, 2.4, 0.22)
+		game.fx.wave(at, 2.6, 5.0, 0.7, 0.25)
 	game.sfx.play("zap", 2.0, 0.5)
 	game.hud.say("COIL EMPTY", 0.8)
 	for e in game.enemies:

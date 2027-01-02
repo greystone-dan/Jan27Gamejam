@@ -18,7 +18,7 @@ const T := preload("res://scripts/tune.gd")
 const Levels := preload("res://scripts/levels.gd")
 const Works := preload("res://scripts/works.gd")
 # The sandbox, the levels, then the practice rooms.
-const ORDER := ["arena", "wake", "drop", "dark", "hold", "shift", "crossing", "round", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
+const ORDER := ["arena", "wake", "drop", "dark", "hold", "shift", "crossing", "round", "factory", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
 const LIVE := Color(0.25, 1.0, 0.75)
 const DEAD := Color(1.0, 0.16, 0.05)
 const WARM := Color(1.0, 0.6, 0.2)
@@ -63,7 +63,7 @@ const ROOMS := {
 		"covers": [["metal", Vector2(9, 1), Vector2(0.7, 3.0)], ["concrete", Vector2(-3, 8), Vector2(0.7, 2.5)], ["concrete", Vector2(6, 9), Vector2(2.5, 0.7)]],
 		"foes": [["barrel", Vector2(1, -8)], ["barrel", Vector2(7, 2.6)], ["scrapper", Vector2(12, 1)], ["gunner", Vector2(-9, 11)], ["scrapper", Vector2(-6, 10)], ["scrapper", Vector2(0, 11)]]},
 	"wire": {
-		"name": "6. Live wire", "goal": "Loop the cable round the back of a cleat, then power it (G)", "cable": 68.0,
+		"name": "6. Live wire", "goal": "Tie your cable off at the cleats (E) to switch their circuits on", "cable": 68.0,
 		"gaps": [Rect2(-20, -7, 40, 2.2)],
 		"bulkheads": [Rect2(-19, 1, 16, 0.6), Rect2(0, 1, 19, 0.6)],
 		"cleats": [Vector2(-9, -2), Vector2(-9, 6.5), Vector2(6, 7.6)], "pairs": [[1, 2]],
@@ -86,6 +86,8 @@ var cleats: Array = []
 var gates: Array = []
 var pad := {}
 var near_socket := {}
+# Places in "mends" whose repair cell has been put out.
+var _mended := {}
 var towing := 0.0
 var was_done := false
 # How far you are through a level's steps, and the robots this step sent.
@@ -103,7 +105,7 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 	var black := S.worn("post_dark", Color(0.08, 0.08, 0.08), 0.4, 0.5, {"scale": 2.0})
 	var tape := S.worn("post_tape", Color(0.6, 0.36, 0.05), 0.0, 0.75, {"grime": 0.8, "scuffs": 1.0, "scale": 2.5})
 	# The winch at the base is the first socket.
-	sockets.append({"p": level.room.BASE, "home": game.HOME, "base": true})
+	sockets.append({"p": level.room.BASE, "home": game.home_at, "base": true})
 	for r: Rect2 in info.get("bulkheads", []):
 		_solid(r)
 		var c := r.get_center()
@@ -229,7 +231,7 @@ func _run_cleats(delta: float) -> void:
 	for d in cleats:
 		var was: bool = d.fast
 		d.turn = wrapped(d) if game.cord_on else 0.0
-		d.fast = d.turn > deg_to_rad(float(T.v.cleat_turn))
+		d.fast = d.get("tied", false) or d.turn > deg_to_rad(float(T.v.cleat_turn))
 		if d.fast and not was:
 			game.sfx.play("clank", -1.0, 0.7)
 			game.sfx.play("cord", -4.0, 1.2)
@@ -240,7 +242,7 @@ func _run_cleats(delta: float) -> void:
 		var d: Dictionary = cleats[i]
 		if d.live:
 			continue
-		var ready: bool = d.fast and c.live
+		var ready: bool = d.fast
 		for pair in info.get("pairs", []):
 			if pair.has(i):
 				ready = ready and pair.all(func(j: int) -> bool: return cleats[j].fast)
@@ -571,14 +573,72 @@ func step(delta: float) -> void:
 			return
 	if now != before or Engine.get_process_frames() % 15 == 0:
 		_recolour()
+	_push_blocks(delta)
+	# Repair cells left lying in side rooms: put out as he comes up to them, once each.
+	for at: Vector2 in info.get("mends", []):
+		if not _mended.has(at) and game.player.hp < 100.0 and at.distance_to(p) < 3.5:
+			_mended[at] = true
+			game.repairs.put(at)
 	near_socket = {}
 	for s in sockets:
-		var reach := 1.9 if s.has("base") else 1.5
+		var reach := 1.9 if s.has("base") else maxf(1.5, float(info.get("snap", 0.0)))
 		if s.p.distance_to(p) < reach and s.p != game.cord.socket:
 			near_socket = s
+	# Walking over a socket is enough. The winch at the base still asks, so nobody loses a far plug by passing it.
+	if near_socket.size() and not near_socket.has("base") and near_socket.p.distance_to(p) < float(info.get("snap", 0.9)) and game.cord_on and game.hook.state != "held":
+		plug()
+	if near_socket.is_empty():
+		near_socket = _by_hand(p)
+
+# A lever, crank or cleat he is standing beside can be worked by hand, with one press.
+func _by_hand(p: Vector2) -> Dictionary:
+	for q in pulleys:
+		if q.kind in ["lever", "crank"] and q.p.distance_to(p) < 1.9 and not (q.kind == "crank" and q.live):
+			return {"p": q.p, "use": "winder", "o": q, "label": "PULL" if q.kind == "lever" else "WIND"}
+	for d in cleats:
+		if not d.fast and not d.live and d.p.distance_to(p) < 1.6:
+			return {"p": d.p, "use": "cleat", "o": d, "label": "TIE THE CABLE"}
+	return {}
+
+# Walk into a loose battery and it slides.
+func _push_blocks(delta: float) -> void:
+	var p: Vector2 = game.player.pos2
+	var v: Vector2 = game.player.vel
+	if v.length() < 0.5:
+		return
+	for b in blocks:
+		if b.held:
+			continue
+		var r: Rect2 = level.walls[b.i]
+		var to := p.clamp(r.position, r.end) - p
+		if to.length() > 0.55 or to.length() < 0.001 or v.normalized().dot(to.normalized()) < 0.5:
+			continue
+		# Along whichever way he is leaning on it most.
+		var way := Vector2(signf(to.x), 0) if absf(to.x) > absf(to.y) else Vector2(0, signf(to.y))
+		var by := way * float(T.v.tow_speed) * delta
+		var moved := r
+		moved.position += by
+		if _free_of_walls(b, moved):
+			for k in _corners_on(b):
+				game.cord.corners[k] += by
+			_shift(b, by)
+			towing = 0.15
+			game.sfx.play("stone", -12.0, 0.5, 0.15, 90)
+		# Leaning on it to shove it must not count as taking cover behind it.
+		game.player.press_time = 0.0
+		return
 
 func plug() -> void:
 	if near_socket.is_empty() or not game.cord_on:
+		return
+	if near_socket.has("use"):
+		var o: Dictionary = near_socket.o
+		if near_socket.use == "cleat":
+			o.tied = true
+		else:
+			works.by_hand(o)
+		game.sfx.play("clank", -1.0, 0.7)
+		near_socket = {}
 		return
 	game.cord.socket = near_socket.p
 	game.home_at = game.level.resolve(near_socket.home, 0.45)
@@ -643,19 +703,27 @@ func drag(b: Dictionary, by: Vector2) -> void:
 	for axis in [Vector2(by.x, 0), Vector2(0, by.y)]:
 		if _free(b, moved + axis):
 			moved += axis
-	if moved.length() > 0.0001 and _corners_on(b).is_empty():
+	if moved.length() > 0.0001:
+		# A wrap round it goes along with it, so a wound cable never holds it fast.
+		for k in _corners_on(b):
+			game.cord.corners[k] += moved
 		_shift(b, moved)
 		towing = 0.15
 		game.sfx.play("stone", -12.0, 0.5, 0.15, 90)
 
-func _free(b: Dictionary, by: Vector2) -> bool:
-	var r: Rect2 = level.walls[b.i]
-	r.position += by
+func _free_of_walls(b: Dictionary, r: Rect2) -> bool:
 	if not Rect2(-level.HALF, level.HALF * 2.0).encloses(r):
 		return false
 	for i in level.walls.size():
 		if i != b.i and level.walls[i] != level.GONE and level.walls[i].grow(-0.02).intersects(r):
 			return false
+	return true
+
+func _free(b: Dictionary, by: Vector2) -> bool:
+	var r: Rect2 = level.walls[b.i]
+	r.position += by
+	if not _free_of_walls(b, r):
+		return false
 	var p: Vector2 = game.player.pos2
 	return p.distance_to(p.clamp(r.position, r.end)) > 0.42
 

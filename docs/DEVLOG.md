@@ -10,7 +10,21 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Smoother fights: enemies load behind the start screen instead of stalling the first fight, and sight checks are about six times quicker.
+- The club is solid: it clangs off walls with sparks and recoil, and its cable folds round pillars, posts and robots before it whips free. The moves themselves are still animated.
+- Loose objects with real weight: crates, drums, gas bottles, pipes and concrete lie about, and the club, feet, bullets and blasts send them flying. One that flies into a robot hurts it. Broken cover falls apart into real chunks. Sliders beside the club ones.
+- The camera stays on the robot while you club and keeps you clear of the hints; hoses that looked like your cable are gone; dark enemies keep a thin edge of light.
+- Level 8, The factory: an 80 x 60 m concrete factory with a home hub, four wings, side rooms and shortcuts. Wake three breakers (crank door, furnace bridge on the way), then hold the lift. Walking through a hall doorway plugs the cable in.
+- The rooms are poured concrete now, with our own textures and pieces, caged wall lamps and a Style page (Tab) with five ready-made looks.
+- Explosions rebuilt around impact: a shock wave that bends the picture, sweeps dust along the floor, staggers robots and throws loose things, and cover that shelters from it. Hardly any fire now: a hard white blink, then sparks, grit, smoke and flying concrete that stays on the floor, with scorch marks and cracks. New sliders and six new looks in the Explosion lab.
+- Bullets leave thin tracers instead of glowing beams, and knock dust and chips off concrete.
+- Robots fight back: warned attack strings for each type and build, blocking, hopping out of swings, a break-out when you keep hitting them, and up to three attacking at once (new Tab sliders).
+- Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
+- Menus and HUD redone, since Daniel found them clunky: new start screen, level picker, settings, pause, controls page (keys or gamepad), sandbox panel with its pages down the side, and framed readouts in three new fonts. One shared style in `scripts/ui.gd`.
 - Enemies find their way round cover now. Before, gunners often stood pushing against a corner, for up to 50 seconds.
+- Puzzles need fewer steps: E works a lever, crank or cleat you stand beside, sockets plug in as you walk over them, and you can shove a loose battery.
+- New blood, flying meat and guts on human enemies, with quicker cuts.
+- Faster drawing: the fixed parts of the room and each whole piece of cover are joined into a few meshes, which halves the draw calls. The picture is the same.
 - Levels 5 to 7 reviewed picture by picture: lamps on the switches, plug-in points on the way, clearer hints, Level 6 eased. The tape noise now stays off the hint line.
 - Dying no longer leaves you facing a shut door with the wrong hint: doors you have been through stay open, and the hint goes back a step when it has to. Tested with a death at every step of all seven levels.
 - Level 6, The crossing: a drawn-back bridge on a lever, and a ferry. Level 7, The long way round: a door that only opens for a long run of cable. The start screen now lists all seven in order.
@@ -27,7 +41,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Melee is now a proper fight: X locks on (the wheel changes target), he steps in to strike whoever you picked, and only two robots attack at a time while the rest circle. Two strings, moving cuts, air hits, parry and dodge answers, stun with three finishers, bodies that bowl others over, a guard that can break, and an overload blast for when you are surrounded.
 - New robot hero, picked by Daniel: a faceted helmet with one huge eye, and big uneven armor plates (heavy left side, bare right side with one big shin guard). Same skeleton, so every move still works.
 - Lighter robot hero that looks the same: 68k triangles instead of 163k, and 21k in simple graphics. A whole frame of the arena drops from 289k to 167k triangles.
-- Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
 - Level 4: once the lift is up, the winch lets out more cable, so a cable wound round the cover in the fight can't strand you.
 
 ## Jan 1, 2027 (day 1 of 28)
@@ -141,3 +154,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - New walk, at Daniel's ask: he strides from the hips on near-straight legs instead of shuffling in a crouch. Longer, fewer steps, heel to toe, arms swinging against the legs. His model has a new working joint above each ankle (`HockR`, `HockL`).
 - The club is electrified: current runs round the loop with neon glow, sparks, arcs and motion blur. Four Tab panel pages of sliders and six ready-made looks to play with. Looks only, no extra damage.
 - Enemy robots remade: all five (gunner, scrapper, loader, drone, assembler) have new models built by script (`tools/enemies/`) and new movement: heads track you, the gunner raises its rifle and kicks, the loader draws its ram back and punches, the scrapper's sting arm strikes, tripped robots thrash, and dead ones come apart into their pieces. A red edge light keeps them readable in the dark.
+
+## 2027-01-02
+- Our own concrete kit for the robot factory (textures and pieces built by script), with a Style page and five ready-made looks in the Tab panel.

@@ -675,6 +675,9 @@ func _bite() -> void:
 	state = "stuck"
 	auto = false
 	_cinch = float(feel().latch) + float(feel().brace)
+	if what.kind != "foe":
+		# Nothing to set your feet against: it closes and starts at once.
+		_cinch = minf(_cinch, float(feel().brace) + 0.12)
 	_pulls = 0.0
 	turns = 0.0
 	_stall = 0.0
@@ -698,7 +701,7 @@ func _bite() -> void:
 			game.zap(e, e.pos2)
 	elif what.kind == "ring":
 		game.sfx.play("cord", -4.0, 1.3)
-	if state == "stuck" and not _goes():
+	if state == "stuck" and not _goes() and not (what.kind == "pulley" and what.q.kind in ["lever", "crank"]):
 		game.hud.say("CAUGHT   HOLD THROW TO WIND IN" if game.touch.active else "CAUGHT   HOLD E TO WIND IN", 0.9)
 
 # How hard it is to move. Barrels and practice targets have their own numbers for being shot at.
@@ -839,7 +842,9 @@ func winch(delta: float) -> Vector2:
 	var dir: Vector2 = ((bends[0] if bends.size() else mark) - p.pos2).normalized()
 	if what.kind == "pulley":
 		game.puzzle.wind(what.q, delta)
-		if what.q.live and what.q.kind == "bridge":
+		var done: bool = (what.q.kind == "bridge" and what.q.live) or (what.q.kind == "crank" and what.q.k >= 1.0) \
+			or (what.q.kind == "lever" and not what.q.armed)
+		if done:
 			drop()
 			p.reel_spent = true
 		return p.vel.move_toward(Vector2.ZERO, delta * 110.0)
@@ -1013,7 +1018,9 @@ func _haul_in(e: Node, by: Vector2, delta: float) -> void:
 
 # Held down with something on the loop: wind in.
 func winding() -> bool:
-	return state == "stuck" and _cinch <= 0.0 and (held and _down > 0.16 or _carry_on)
+	# A loop on a lever or crank winds itself: one throw does the whole job.
+	var self_winding: bool = state == "stuck" and what.get("kind", "") == "pulley" and what.q.kind in ["lever", "crank"]
+	return state == "stuck" and _cinch <= 0.0 and (held and _down > 0.16 or _carry_on or self_winding)
 
 func cancel() -> void:
 	if state == "ready":

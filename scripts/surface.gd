@@ -21,7 +21,8 @@ static func simplify(on: bool, barest := false) -> void:
 	bare = barest
 	for m in _plain.values() + _kit.values():
 		if m is ShaderMaterial:
-			m.shader = _shader()
+			# Concrete has a shader of its own at full detail.
+			m.shader = _shader() if simple or bare else m.get_meta("full", SHADER)
 
 static func _shader() -> Shader:
 	return BARE if bare else (PLAIN if simple else SHADER)

@@ -26,6 +26,8 @@ const Hook := preload("res://scripts/hook.gd")
 const HOME := Vector2(-2, -11.4)
 const Surface := preload("res://scripts/surface.gd")
 const Vhs := preload("res://scripts/vhs.gd")
+const Style := preload("res://scripts/style.gd")
+const Props := preload("res://scripts/props.gd")
 const Coil := preload("res://scripts/coil.gd")
 const Nades := preload("res://scripts/nades.gd")
 
@@ -93,6 +95,8 @@ var mouse_speed := Vector2.ZERO
 # Flat surfaces, plain lights, no shadows, fog or glow. Remembered between runs.
 # Pieces of robot lying about, for scrappers to use.
 var scraps: Array = []
+# Loose objects with real weight.
+var props: Node3D
 # 0 is everything, 1 flat surfaces and plain light, 2 bare shapes for phones and the browser.
 var graphics := 0
 var simple := false
@@ -134,8 +138,8 @@ const SPAWNS := [["gunner", "Gunner"], ["scrapper", "Scrapper"], ["drone", "Dron
 const PEOPLE := [["raider", "Raider"], ["trooper", "Trooper"], ["brute", "Brute"]]
 
 var tracer_mesh: BoxMesh
-var tracer_mat: StandardMaterial3D
-var bolt_mat: StandardMaterial3D
+var tracer_mat: ShaderMaterial
+var bolt_mat: ShaderMaterial
 
 func _ready() -> void:
 	tips.game = self
@@ -147,8 +151,11 @@ func _ready() -> void:
 	add_child(tune)
 	tracer_mesh = BoxMesh.new()
 	tracer_mesh.size = Vector3(0.014, 0.014, 1.0)
-	tracer_mat = B.unshaded(Color(4.5, 3.2, 1.7), true)
-	bolt_mat = B.unshaded(Color(5.0, 0.7, 0.35), true)
+	tracer_mat = ShaderMaterial.new()
+	tracer_mat.shader = preload("res://shaders/tracer.gdshader")
+	bolt_mat = tracer_mat.duplicate()
+	bolt_mat.set_shader_parameter("tint", Vector3(1.0, 0.16, 0.06))
+	bolt_mat.set_shader_parameter("bright", 1.5)
 	tracer_mat.render_priority = 26
 	bolt_mat.render_priority = 26
 	var saved := ConfigFile.new()
@@ -167,9 +174,21 @@ func _ready() -> void:
 	vhs = Vhs.new()
 	add_child(vhs)
 	_start()
+	_warm()
 	# "Explosion lab.bat" starts the game straight in the lab.
 	if "lab" in OS.get_cmdline_user_args():
 		start_lab.call_deferred()
+
+# Reads in every enemy behind the start screen, one a frame. Otherwise the first of each kind
+# would stall the game for a moment in the middle of a fight.
+func _warm() -> void:
+	for kind: String in Machine.PAINT:
+		await get_tree().process_frame
+		Machine._load(kind)
+	if Enemy.Person.here():
+		for kind: String in Enemy.Person.KINDS:
+			await get_tree().process_frame
+			Enemy.Person.Human.make(Enemy.Person.KINDS[kind].body, true).free()
 
 func _environment() -> void:
 	var e := Environment.new()
@@ -276,6 +295,9 @@ func apply_graphics() -> void:
 # Settings that are not read every frame. Called when a slider moves.
 func apply_look() -> void:
 	env.ambient_light_energy = float(T.v.ambient) + (1.0 if graphics == 2 else (0.55 if simple else 0.0))
+	Style.apply(env, level)
+	if graphics == 0:
+		fill_light.light_energy = T.v.style_skylight
 	Surface.detail(float(T.v.detail))
 	env.tonemap_exposure = T.v.exposure
 	env.glow_intensity = T.v.glow
@@ -293,8 +315,8 @@ func apply_look() -> void:
 	var washed: bool = vhs.repaints_room()
 	env.ambient_light_color = Color(0.62, 0.56, 0.32) if washed else Color(0.2, 0.36, 0.42)
 	env.ambient_light_energy += 0.5 if washed else 0.0
-	env.volumetric_fog_albedo = Color(0.75, 0.7, 0.45) if washed else Color(0.62, 0.68, 0.7)
-	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Color(0.05, 0.07, 0.1)
+	env.volumetric_fog_albedo = Color(0.75, 0.7, 0.45) if washed else Style.haze(Color(0.62, 0.68, 0.7))
+	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Style.haze(Color(0.05, 0.07, 0.1))
 
 func _start() -> void:
 	if world:
@@ -325,14 +347,19 @@ func _start() -> void:
 	level = Level.new()
 	level.fx = fx
 	level.layout = room_name
+	level.HALF = Puzzle.data(room_name).get("half", Vector2(19.0, 14.0))
 	level.mood = Puzzle.data(room_name).get("mood", {})
 	level.gaps = Puzzle.data(room_name).get("gaps", [])
 	level.extra = Puzzle.data(room_name).get("covers", [])
+	level.floors = Puzzle.data(room_name).get("floors", [])
+	level.base_at = Puzzle.data(room_name).get("base", Vector2(-6, -5.35))
 	world.add_child(level)
+	fx.ground = level
+	fx.on_front = _front
 	player = Player.new()
 	player.game = self
 	world.add_child(player)
-	home_at = HOME
+	home_at = Puzzle.data(room_name).get("home", HOME)
 	cord = null
 	puzzle = Puzzle.new()
 	world.add_child(puzzle)
@@ -360,9 +387,13 @@ func _start() -> void:
 	cord.socket = level.room.BASE
 	cord.winch = level.room.winch
 	world.add_child(cord)
-	player.pos2 = HOME
-	cord.reset(HOME)
-	look = HOME
+	props = Props.new()
+	props.game = self
+	world.add_child(props)
+	props.scatter(Puzzle.data(room_name), room_name)
+	player.pos2 = home_at
+	cord.reset(home_at)
+	look = home_at
 	pulled_back = 0
 	room_clock = 0.0
 	camera = Camera3D.new()
@@ -419,8 +450,8 @@ func _stirring() -> Array:
 			var high := 1.15 if level.low[i] else 3.4
 			air.still.append([Vector3(w.get_center().x, high * 0.5, w.get_center().y), Vector3(w.size.x * 0.5, high * 0.5, w.size.y * 0.5), 0.0])
 	for side in [-1.0, 1.0]:
-		air.still.append([Vector3(side * (Level.HALF.x + 0.5), 2.0, 0), Vector3(0.5, 2.0, Level.HALF.y + 1.0), 0.0])
-		air.still.append([Vector3(0, 2.0, side * (Level.HALF.y + 0.5)), Vector3(Level.HALF.x + 1.0, 2.0, 0.5), 0.0])
+		air.still.append([Vector3(side * (level.HALF.x + 0.5), 2.0, 0), Vector3(0.5, 2.0, level.HALF.y + 1.0), 0.0])
+		air.still.append([Vector3(0, 2.0, side * (level.HALF.y + 0.5)), Vector3(level.HALF.x + 1.0, 2.0, 0.5), 0.0])
 	var out := []
 	for who in [player] + enemies:
 		var at := Vector3(who.pos2.x, 0.0, who.pos2.y)
@@ -462,7 +493,7 @@ func start_lab() -> void:
 # Up the screen from him and a little to the right, clear of the panel, wherever he walks.
 func _lab_spot() -> Vector2:
 	var at: Vector2 = player.pos2 + Vector2(3.4, -0.6).rotated(-_turn())
-	return at.clamp(-Level.HALF + Vector2(2, 2), Level.HALF - Vector2(2, 2))
+	return at.clamp(-level.HALF + Vector2(2, 2), level.HALF - Vector2(2, 2))
 
 func lab_blast(kind: String) -> void:
 	if mode != "play":
@@ -495,6 +526,7 @@ func _lab(delta: float) -> void:
 func connect_link() -> void:
 	mode = "play"
 	hud.title.visible = false
+	hud.menu.open(false)
 	if touch.active:
 		# The panel covers too much of a phone to start open.
 		panel_open = false
@@ -670,7 +702,7 @@ func build_at(kind: String, at: Vector2) -> void:
 		hud.say("Too much cover. Restart the room first", 1.5)
 		return
 	var size: Vector2 = level.size_for(kind, at - player.pos2)
-	var room := Level.HALF - size / 2 - Vector2(0.2, 0.2)
+	var room: Vector2 = level.HALF - size / 2 - Vector2(0.2, 0.2)
 	at = at.clamp(-room, room)
 	var area := Rect2(at - size / 2, size)
 	if area.grow(Player.RADIUS).has_point(player.pos2):
@@ -817,18 +849,23 @@ func _input(event: InputEvent) -> void:
 		next_feel()
 	if key == KEY_P:
 		next_tape()
-	if hud.menu.page.visible:
+	# Pads press whatever the menus have lit.
+	if pad == JOY_BUTTON_A and (mode in ["title", "paused"] or hud.menu.sheet_up()):
+		get_viewport().set_input_as_handled()
+		hud.menu.press_lit()
+		return
+	if hud.menu.sheet_up():
 		if key == KEY_ESCAPE or pad in [JOY_BUTTON_B, JOY_BUTTON_START]:
 			hud.menu.close_page()
 		return
 	if mode == "title":
 		if click and event.device == InputEvent.DEVICE_ID_EMULATION:
 			touch.active = true
-		if pad == JOY_BUTTON_A or key == KEY_ENTER or key == KEY_1:
+		if key == KEY_1:
 			start_at(Puzzle.Levels.ORDER[0])
 		elif key >= KEY_2 and key <= KEY_4:
 			start_at(Puzzle.Levels.ORDER[key - KEY_1])
-		elif pad == JOY_BUTTON_B or key == KEY_0:
+		elif key == KEY_0:
 			start_at("arena")
 		elif key == KEY_5 and can_simulate():
 			start_lab()
@@ -859,6 +896,8 @@ func _input(event: InputEvent) -> void:
 	if key == KEY_ESCAPE or pad == JOY_BUTTON_START:
 		set_paused(mode == "play")
 	if mode == "paused":
+		if pad == JOY_BUTTON_B:
+			set_paused(false)
 		return
 	if mode == "play":
 		if key >= KEY_3 and key <= KEY_9:
@@ -1141,10 +1180,7 @@ func _wall_effect(kind: String, at2: Vector2, dir: Vector2, normal: Vector2, pel
 			fx.impact(at, back, not pellet)
 			fx.spray(at, back, Color(1.0, 0.9, 0.7), int(10 * few), 17.0, 0.8, 0.25)
 		"concrete", "pillar":
-			fx.spray(at, back, Color(1.0, 0.65, 0.3), int(7 * few), 10.0, 0.9, 0.2)
-			fx.debris(at, back, k.debris, int(5 * few), 4.5, 0.6)
-			if not pellet or randf() < 0.3:
-				fx.smoke(at + back * 0.2, 0.7, 1.1, Color(0.42, 0.41, 0.39, 0.4))
+			fx.chip(at, back, k.debris, not pellet)
 		"wood":
 			fx.debris(at, back, k.debris, int(5 * few), 5.0, 0.55, 5.0)
 			if not pellet or randf() < 0.3:
@@ -1164,6 +1200,7 @@ func _move_bullets(delta: float) -> void:
 		b.life -= delta
 		var was: Vector2 = b.p
 		var hit := _fly(b, delta, b.skip + open, _enemy_between.bind(b.get("spare")))
+		props.shot(was, b.p, b.d, b)
 		if b.p.distance_to(was) < 4.0:
 			fx.wake(Vector3(was.x, Player.GUN_Y, was.y), Vector3(b.p.x, Player.GUN_Y, b.p.y), 0.16 if b.pellet else 0.22)
 		if hit.has("who") and _glance(hit, b):
@@ -1340,9 +1377,13 @@ func _kill(e: Node, dir: Vector2) -> void:
 
 func _blast(at: Vector3, radius: float, dmg: float, player_dmg: float) -> void:
 	fx.explosion(at, radius * 0.75)
-	camera_kick(Vector2.ZERO, 0.6)
 	_freeze(70)
 	var centre := Vector2(at.x, at.z)
+	# The view is knocked back from it, harder the nearer it is.
+	var from: Vector2 = look - centre
+	var near := clampf(1.2 - from.length() / 16.0, 0.0, 1.0) * clampf(radius / 3.6, 0.5, 1.5) * float(T.v.boom_kick)
+	camera_kick(from.limit_length(1.0) * 0.75 * near, 0.75 * near)
+	level.shaken = maxf(level.shaken, clampf(radius / 3.6, 0.4, 1.0))
 	level.blast(centre, radius, dmg)
 	for e in enemies.duplicate():
 		var to: Vector2 = e.pos2 - centre
@@ -1352,6 +1393,43 @@ func _blast(at: Vector3, radius: float, dmg: float, player_dmg: float) -> void:
 	var to_p: Vector2 = player.pos2 - centre
 	if player_dmg > 0.0 and to_p.length() < radius:
 		hurt_player(player_dmg, to_p.normalized())
+
+# The pressure front of any blast, as it passes each of them in turn: it staggers whoever the blast itself
+# did not reach, sets the cable swinging and tugs at the view.
+func _front(w: Dictionary, was: float, now: float) -> void:
+	var centre := Vector2(w.at.x, w.at.z)
+	for e in enemies:
+		var d: float = e.pos2.distance_to(centre)
+		if not e.dead and d > was and d <= now and e.type != "barrel":
+			var hard: float = fx.force(w, Vector3(e.pos2.x, 1.0, e.pos2.y))
+			if hard > 0.6:
+				e.push += (e.pos2 - centre).normalized() * hard * 0.8 * float(T.v.knockback) / e.mass
+				e.stagger = maxf(e.stagger, minf(0.35, hard * 0.05))
+	# What is left of earlier robots is blown about too.
+	for s in scraps:
+		if not is_instance_valid(s) or s.is_in_group("loose"):
+			continue
+		var gap: float = s.position.distance_to(w.at)
+		if gap > was and gap <= now:
+			var hard: float = fx.force(w, s.position + Vector3.UP * 0.2)
+			var out: Vector3 = s.position - w.at
+			out.y = 0.0
+			s.fling += (out.normalized() + Vector3.UP * randf_range(0.3, 0.7)) * hard * 0.7
+			s.spin += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * hard * 2.0
+	var far: float = player.pos2.distance_to(centre)
+	if far > was and far <= now:
+		camera_kick((player.pos2 - centre).normalized() * fx.force(w, Vector3(player.pos2.x, 1.0, player.pos2.y)) * 0.02, 0.0)
+	if cord_on and cord and cord.cable:
+		var p: PackedVector3Array = cord.cable.p
+		for i in range(2, p.size() - 2):
+			var gap: float = p[i].distance_to(w.at)
+			if gap > was and gap <= now:
+				var hard: float = fx.force(w, p[i])
+				if hard > 0.8:
+					var out: Vector3 = p[i] - w.at
+					out.y = 0.0
+					cord.cable.wake(i - 2)
+					cord.cable.push(i, (out.normalized() + Vector3.UP * 0.7) * hard * 0.6)
 
 # The coil's charge: robots are dragged in, then lightning jumps between them. It does not hurt him.
 func plasma_blast(at: Vector3, radius: float) -> void:
@@ -1558,6 +1636,7 @@ func _cam_offset() -> Vector3:
 var fight: Node
 var _fight_view := 0.0
 var _lock_lead := Vector2.ZERO
+var _close_work := 0.0
 func _camera(delta: float, real: float) -> void:
 	kick_vel += (-kick * 220.0 - kick_vel * 22.0) * real
 	kick += kick_vel * real
@@ -1584,9 +1663,15 @@ func _camera(delta: float, real: float) -> void:
 		lead = Vector2.ZERO
 	if lab_repeat:
 		lead = (_lab_spot() - player.pos2) * 0.75
+	# Clubbing is close work: the camera comes back to you and whoever you hit.
+	_close_work = lerpf(_close_work, 1.0 if club.busy() and player.aim_blend < 0.3 else 0.0, minf(1.0, real * (6.0 if club.busy() else 1.2)))
+	lead *= lerpf(1.0, 0.45, _close_work)
 	# Aiming looks further down the barrel and closes in a little.
 	lead *= 1.0 + player.aim_blend * float(T.v.aim_look)
 	# However close the camera is, you stay well inside the picture.
+	# Looking down the screen moves you up, under the words at the top, so lead less that way.
+	var seen := lead.rotated(_turn())
+	lead = Vector2(seen.x, seen.y * (0.85 if seen.y > 0.0 else 1.0) - (0.15 if mode == "play" else 0.0)).rotated(-_turn())
 	lead = (lead * float(T.v.cam_zoom)).limit_length(3.4 * float(T.v.cam_zoom))
 	# Locked on, you see both of you. A crowd backs the camera off, a finisher brings it in.
 	if Fight.foe(fight.target) and mode == "play" and not throwing:
@@ -1645,8 +1730,7 @@ func _spawn_point() -> Vector2:
 	var at := Vector2.ZERO
 	for i in 30:
 		at = player.pos2 + Vector2.from_angle(randf() * TAU) * randf_range(9.0, 15.0)
-		at.x = clampf(at.x, -17.0, 17.0)
-		at.y = clampf(at.y, -12.0, 12.0)
+		at = at.clamp(-level.HALF + Vector2(2, 2), level.HALF - Vector2(2, 2))
 		if at.distance_to(player.pos2) > 7.0 and level.resolve(at, 1.0).distance_to(at) < 0.1:
 			break
 	return at

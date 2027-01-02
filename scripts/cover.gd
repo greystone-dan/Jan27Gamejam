@@ -4,6 +4,8 @@ extends Node3D
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
 const S := preload("res://scripts/surface.gd")
+const Weld := preload("res://scripts/weld.gd")
+const Concrete := preload("res://scripts/concrete.gd")
 
 # hp:     damage one section takes before it goes
 # length: how long a section is
@@ -33,6 +35,8 @@ var sections: Array = []
 # Indexes into the level's list of rectangles, one for each unbroken run.
 var pieces: Array[int] = []
 var fx: Node3D
+# While it is whole it is drawn as a few joined meshes, and its blocks are hidden.
+var whole: Array[MeshInstance3D] = []
 
 static func _shared(name: String, make: Callable) -> Variant:
 	if not shared.has(name):
@@ -72,6 +76,16 @@ func build() -> void:
 		# The rail is left behind when the panes go.
 		var rail: Material = _shared("rail", func() -> Material: return S.worn("rail", Color(0.12, 0.12, 0.12), 0.8, 0.4, {"scale": 1.5}))
 		B.box(self, Vector3(span() + 0.1, 0.1, 0.24), rail, Vector3(0, 0.05, 0))
+	whole = Weld.under(self, [], true)
+
+func _loosen() -> void:
+	for n in whole:
+		n.queue_free()
+	whole.clear()
+	for s in sections:
+		for p in s.parts:
+			if is_instance_valid(p):
+				p.visible = true
 
 # Broken stone and sawn wood have hard edges, unlike the rounded metal.
 static func _slab(dims: Vector3) -> BoxMesh:
@@ -81,25 +95,23 @@ static func _slab(dims: Vector3) -> BoxMesh:
 		return mesh)
 
 func _build_concrete(s: Dictionary, w: float) -> void:
-	var tone := randi() % 3
-	var m: Material = _shared("concrete%d" % tone, func() -> Material: return S.worn("concrete%d" % tone, Color(0.4, 0.39, 0.37) * (0.85 + tone * 0.12), 0.0, 0.95, {"grime": 0.8, "rust": 0.25, "scuffs": 0.25, "cracks": 0.9, "bumps": 0.9, "scale": 1.5}))
+	var m := Concrete.mat([1.0, 1.04, 1.08][randi() % 3], 0.0)
 	var t := thick()
 	# Listed in the order they fall off.
 	for p in [[Vector3(w * 0.5, 0.36, t), Vector3(w * 0.25, 0.94, 0)], [Vector3(w * 0.5, 0.36, t), Vector3(-w * 0.25, 0.94, 0)], [Vector3(w, 0.4, t * 1.04), Vector3(0, 0.57, 0)], [Vector3(w, 0.38, t * 1.12), Vector3(0, 0.19, 0)]]:
 		var nudge := Vector3(0, 0, randf_range(-0.012, 0.012))
-		var b := B.node(s.node, _slab(p[0]), m, p[1] + nudge)
-		s.parts.append(b)
+		# Barely chamfered and a hair long, so whole cover reads as one casting.
+		s.parts.append(Concrete.box(s.node, p[0] + Vector3(0.008, 0, 0), m, p[1] + nudge, Vector3.ZERO, 0.007))
 
 # Tall enough to stand behind: you fight round its corners.
 func _build_pillar(s: Dictionary, w: float) -> void:
-	var m: Material = _shared("pillar", func() -> Material: return S.worn("pillar", Color(0.33, 0.32, 0.3), 0.0, 0.95, {"grime": 0.9, "rust": 0.4, "scuffs": 0.3, "cracks": 0.9, "bumps": 0.9, "scale": 1.3}))
-	var steel: Material = _shared("pillar_steel", func() -> Material: return S.worn("pillar_steel", Color(0.13, 0.13, 0.13), 0.7, 0.45, {"rust": 0.7, "scale": 1.5}))
+	var m := Concrete.mat(0.95)
 	var t := thick()
 	for y in [2.2, 1.55, 0.95]:
-		s.parts.append(B.node(s.node, _slab(Vector3(w * 0.9, 0.64, t * 0.9)), m, Vector3(randf_range(-0.01, 0.01), y, 0)))
-	s.parts.append(B.node(s.node, _slab(Vector3(w, 0.66, t)), m, Vector3(0, 0.33, 0)))
+		s.parts.append(Concrete.box(s.node, Vector3(w * 0.9, 0.645, t * 0.9), m, Vector3(randf_range(-0.01, 0.01), y, 0)))
+	s.parts.append(Concrete.box(s.node, Vector3(w, 0.66, t), Concrete.mat(0.82, 0.0), Vector3(0, 0.33, 0), Vector3.ZERO, 0.07))
 	for y in [0.7, 1.9]:
-		s.parts.append(B.box(s.node, Vector3(w * 1.02, 0.1, t * 1.02), steel, Vector3(0, y, 0)))
+		s.parts.append(Concrete.box(s.node, Vector3(w * 1.02, 0.1, t * 1.02), Concrete.steel(), Vector3(0, y, 0), Vector3.ZERO, 0.015))
 
 func _build_wood(s: Dictionary, w: float) -> void:
 	var tone := randi() % 3
@@ -211,6 +223,9 @@ func blast(centre: Vector2, radius: float, damage: float) -> bool:
 
 func _wear(s: Dictionary, damage: float, dir: Vector2) -> bool:
 	s.worn += damage / (float(data.hp) * maxf(float(T.v["tough_" + kind]), 0.01))
+	# The first block goes at a quarter worn.
+	if s.worn > 0.25 and whole.size():
+		_loosen()
 	var where: Vector3 = s.node.global_position
 	var d3 := Vector3(dir.x, 0, dir.y)
 	if s.worn >= 1.0:
@@ -248,13 +263,14 @@ func _break(s: Dictionary, where: Vector3, d3: Vector3) -> void:
 			p.queue_free()
 	_drop_marks(s)
 	var mid := where + Vector3.UP * 0.6
+	get_tree().call_group("props", "crumble", kind, where, d3, span() / sections.size())
 	match kind:
 		"concrete", "pillar":
 			fx.debris(mid, d3, data.debris, 26, 6.0, 2.0)
 			for i in 3:
 				fx.smoke(mid + Vector3(randf_range(-0.3, 0.3), randf_range(-0.3, 0.5), randf_range(-0.3, 0.3)), 1.5, randf_range(1.4, 2.4), Color(0.42, 0.41, 0.39, 0.4))
 			# Rubble, too low to hide behind.
-			var m: Material = shared["concrete0"]
+			var m: Material = Concrete.mat(1.0, 0.0)
 			for i in 4:
 				B.box(s.node, Vector3.ONE * (0.16 + 0.06 * (i % 3)), m, Vector3(randf_range(-0.3, 0.3), 0.07, randf_range(-0.5, 0.5)), Vector3(randf() * 3, randf() * 3, randf() * 3))
 		"wood":

@@ -25,7 +25,9 @@ void main() {
 	Bit b;
 	b.at = vec4(at.xyz + ball() * at.w * rand(), life);
 	b.vel = vec4(d * fast + vel.xyz, life);
-	b.kind = vec4(more.z * (0.75 + 0.5 * rand()), more.w, vel.w, tint.w * (0.6 + 0.8 * rand()));
+	// Mostly fine dust-like ones, a few fat ones that draw the eye.
+	float fat = rand();
+	b.kind = vec4(more.z * (0.75 + 0.5 * rand()), more.w, vel.w, tint.w * (0.5 + 0.45 * rand() + 1.3 * fat * fat * fat * fat * fat));
 	b.color = vec4(tint.rgb, i % 3u == 0u ? 1.0 : 2.0);
 	bits[(uint(range.x) + i) % uint(range.z)] = b;
 }
