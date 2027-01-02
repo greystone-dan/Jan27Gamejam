@@ -472,7 +472,7 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 		_slam_in = 0.09
 	if _slam_in > 0.0:
 		_slam_in -= delta
-		if _slam_in <= 0.0:
+		if _slam_in <= 0.0 and combo.move != "":
 			_slam()
 	# Cable out through the arm as the long one comes round, and back in after it.
 	var want := club
@@ -612,6 +612,7 @@ func break_off() -> void:
 	combo.waiting = false
 	_big = false
 	_then = ""
+	_slam_in = 0.0
 
 func _dodge(way: Vector2) -> void:
 	_leap(way)
