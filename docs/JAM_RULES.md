@@ -139,3 +139,4 @@ Log everything we didn't make ourselves, in the same commit that adds it: art, a
 | Free decals 02 sci-fi | Textures | Nobiax / Yughues | https://opengameart.org/content/free-decals-02-sci-fi | CC0 1.0 | assets/factory/plates_b.png | Resized to 1024 | Jan 2, 2027 | No |
 | 30 CC0 SFX loops (ambient 1 to 3) | Audio | rubberduck | https://opengameart.org/content/30-cc0-sfx-loops | CC0 1.0 | assets/factory/room_tone_1-3.ogg | Made mono or re-encoded | Jan 2, 2027 | No |
 | Steam boiler sound loop | Audio | bart | https://opengameart.org/content/steam-boiler-sound-loop | CC0 1.0 | assets/factory/generator.ogg | Converted to OGG | Jan 2, 2027 | No |
+| godot-cpp (compiled into the cable library) | Code library | Godot Engine contributors | https://github.com/godotengine/godot-cpp | MIT | `cablelab/bin/` | None | Jan 2, 2027 | Copyright (c) 2017-present Godot Engine contributors (MIT; license kept in `cablelab/bin/`) |

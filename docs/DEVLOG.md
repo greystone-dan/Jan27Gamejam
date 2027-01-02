@@ -7,6 +7,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 - Clips are now filmed on the PC's graphics card, on a hidden desktop (tools/film/branch.ps1).
 - Rope room (`riglab/`, /ropeonly/): a try-out with no guns. Hip carabiners join things on the cable and four clip-ons go on the loop. The demo is unchanged.
+- Decided to stay on Godot and rebuild the rope as one real cable. New test room in `cablelab/` (web: /cable/): a C++ cable holds the robot, wraps posts, drags a crate and winches him over a drop. It replaces the demo rope only if it feels right.
 - Added the picked factory stains, wall wear, vents and ambient loops (`assets/factory`, `scripts/dressing.gd`). Not placed in any level.
 - Put free decals, effects, critters and ambient sounds for the factory on a page to pick from. None added yet.
 - Hanging blocks are a puzzle sandbox piece now, and in the demo their floor ring turns green while a robot stands under one.

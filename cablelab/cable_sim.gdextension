@@ -1,0 +1,10 @@
+[configuration]
+
+entry_symbol = "cable_sim_init"
+compatibility_minimum = "4.8"
+
+[libraries]
+
+linux.x86_64 = "res://bin/libcable.linux.template_release.x86_64.so"
+windows.x86_64 = "res://bin/libcable.windows.template_release.x86_64.dll"
+web.wasm32 = "res://bin/libcable.web.template_release.wasm32.nothreads.wasm"

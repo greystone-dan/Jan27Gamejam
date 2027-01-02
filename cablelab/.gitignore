@@ -1,0 +1,6 @@
+.sconsign.dblite
+*.os
+*.o
+bin/*.a
+bin/*.lib
+bin/*.def

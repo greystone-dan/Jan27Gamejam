@@ -1,0 +1,88 @@
+extends "res://scripts/rope_arm.gd"
+# The robot's rope arm, showing the one cable. Nothing here decides where cable goes: the points
+# come from the simulation (main.gd), and this only poses the arm and draws them.
+
+var mode := ""                   # "", "draw", "fly", "hooked", "lie", "home"
+var hauling := false
+var strands := PackedVector3Array()   # the thrown loop, fist to fist, in the world; empty when in hand
+var tail := PackedVector3Array()      # the last of the cable from the base, ending at his back
+var loop_len := CARRY
+
+static func on(to: Node3D) -> Node3D:
+	var me: Node3D = load("res://cable_arm.gd").new()
+	me.robot = to
+	me.small = true
+	me.skel = to.skel
+	me._build()
+	return me
+
+func fist() -> Vector3:
+	return skel.global_transform * _H * Vector3(0, 0.085, 0)
+
+func clamp_at() -> Vector3:
+	return skel.global_transform * (_D * CLAMP) if _ready_ else robot.winch().origin
+
+func _act(dt: float) -> void:
+	back = 26.0
+	out = clampf(loop_len, CARRY, back - 0.5)
+	clutch = 1.0 if mode == "fly" else 0.0
+	var pull := 0.12
+	match mode:
+		"draw":
+			_toward(DRAW, 11.0, dt)
+			pull = 0.4
+		"fly":
+			_toward(WHIP if t < 0.18 else SHOW, 20.0 if t < 0.18 else 8.0, dt)
+		"hooked":
+			_toward(BRACE, 10.0, dt)
+			pull = 1.0 if hauling else 0.55
+		"home", "lie":
+			_toward(SHOW, 9.0, dt)
+			pull = 0.3
+		_:
+			_rig_w = move_toward(_rig_w, 0.0, dt * 3.5)
+			if _rig_w <= 0.0:
+				_rig = {}
+	_tight = _spring(_tight, pull, 22.0, 0.45, dt)
+	tension = clampf(_tight.x, -0.1, 1.3)
+	grip = "open" if mode == "fly" else "pair"
+
+func set_mode(to: String) -> void:
+	if to != mode:
+		mode = to
+		t = 0.0
+
+func _line(_dt: float) -> void:
+	var hand := skel.global_transform * _H
+	p.resize(N)
+	if strands.size() < 2:
+		for i in N:
+			var at := hand * _shape(_at(i), out)
+			at.y = maxf(at.y, RC * K)
+			p[i] = at
+		return
+	_resample(strands, p, N)
+
+func _to_base(_dt: float) -> void:
+	_bp.resize(NB)
+	var line := tail
+	if line.size() < 2:
+		var from := skel.global_transform * (_D * CLAMP)
+		line = PackedVector3Array([from + Vector3.DOWN * 0.3, from])
+	_resample(line, _bp, NB)
+
+# The same line with `n` points, evenly spread along it.
+static func _resample(line: PackedVector3Array, into: PackedVector3Array, n: int) -> void:
+	var total_ := 0.0
+	for i in line.size() - 1:
+		total_ += line[i].distance_to(line[i + 1])
+	var seg := 0
+	var before := 0.0
+	var seg_len := line[0].distance_to(line[1])
+	for i in n:
+		var s := total_ * i / (n - 1)
+		while seg < line.size() - 2 and s > before + seg_len:
+			before += seg_len
+			seg += 1
+			seg_len = line[seg].distance_to(line[seg + 1])
+		into[i] = line[seg].lerp(line[seg + 1], clampf((s - before) / maxf(seg_len, 0.0001), 0.0, 1.0))

@@ -50,7 +50,7 @@ jobs:
           path: |
             ~/godot
             ~/.local/share/godot/export_templates
-          key: godot-web-${{ env.GODOT }}
+          key: godot-web-dlink-${{ env.GODOT }}
 
       - name: Download Godot
         if: steps.cache.outputs.cache-hit != 'true'
@@ -67,6 +67,7 @@ jobs:
           mv Godot_v${GODOT}_linux.x86_64 ~/godot/godot
           unzip -jq Godot_v${GODOT}_export_templates.tpz \
             templates/web_nothreads_release.zip templates/web_nothreads_debug.zip templates/version.txt \
+            templates/web_dlink_nothreads_release.zip templates/web_dlink_nothreads_debug.zip \
             -d ~/.local/share/godot/export_templates/$TEMPLATES
 
       - name: Export
@@ -96,6 +97,16 @@ jobs:
           ~/godot/godot --headless --path ropelab --import
           ~/godot/godot --headless --path ropelab --export-release Web "$PWD/builds/web/ropelab/index.html"
           test -s builds/web/ropelab/index.pck
+
+      # The cable test room (one C++ cable), from main, at /cable/. Its compiled library is in the repo.
+      - name: Export the cable test room
+        continue-on-error: true
+        run: |
+          git checkout "$GITHUB_SHA" -- cablelab
+          mkdir -p builds/web/cable
+          ~/godot/godot --headless --path cablelab --import
+          ~/godot/godot --headless --path cablelab --export-release Web "$PWD/builds/web/cable/index.html"
+          test -s builds/web/cable/index.pck
 
       # The melee lab (club combos in their own room), from main, at /melee/.
       - name: Export the melee lab

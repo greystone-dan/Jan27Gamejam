@@ -1,0 +1,732 @@
+extends Node3D
+# The cable test room. One simulated cable (src/cable_sim.cpp) does everything: it runs from the
+# base winch to the robot's back, and the loop he throws is the same cable out of his fist. What you
+# see is what holds him, what wraps round the posts and what drags the crate.
+
+const Robot := preload("res://scripts/robot_body.gd")
+const Winch := preload("res://scripts/base_winch.gd")
+const Arm := preload("res://cable_arm.gd")
+
+const R := 0.036                 # cable radius
+const SEG := 0.17                # link length behind him
+const LN := 72                   # points in the thrown loop
+const REACH := 8.0               # farthest throw
+const START := Vector2(-8.6, 0.0)
+const PIT := Rect2(2.2, -8.0, 2.8, 16.0)
+const BODY_Y := 0.5
+
+# What can be tuned from the panel (Tab).
+var tune := {"weight": 0.22, "stiffness": 0.25, "floor_grip": 6.0, "wrap_grip": 0.06, "walk": 3.6,
+	"throw_time": 1.0, "reel": 3.2, "length": 26.0}
+const RANGES := {"weight": [0.06, 0.8, "Cable weight"], "stiffness": [0.0, 1.0, "Stiffness"], "floor_grip": [0.0, 20.0, "Floor drag"],
+	"wrap_grip": [0.0, 0.4, "Grip on posts and corners"], "walk": [2.0, 6.0, "Walk speed"], "throw_time": [0.5, 2.0, "Throw: time in the air"],
+	"reel": [1.0, 7.0, "Winch speed"], "length": [8.0, 40.0, "Cable on the base winch (m)"]}
+
+var sim: RefCounted
+var me := 0                      # his body in the sim
+var crate := 1
+var main_c := 0                  # the cable from the base
+var loop_c := 1                  # the loop
+
+var robot: Node3D
+var arm: Node3D
+var winch: Node3D
+var cam: Camera3D
+var posts: Array = []            # {p, r, top, ring}
+var boxes: Array = []            # {rect, top}
+var door := -1
+var door_node: Node3D
+var crate_node: Node3D
+var plate := Rect2(-9.4, 4.4, 1.6, 1.6)
+var ring_mark: MeshInstance3D
+var links: MultiMesh
+var label: Label
+var goals := {"wrap": false, "crate": false, "cross": false}
+
+var state := ""                  # "", "draw", "fly", "hooked", "lie", "home"
+var loop_len := 1.0
+var hooked := {}                 # what the loop is round
+var aim_dir := Vector2(1, 0)
+var aim_at := Vector2(-6, 0)
+var _e_was := false
+var _e_down := 0.0
+var _e_caught := false           # this press threw it, so letting go does not drop it
+var _fly_t := 0.0
+var _fly_time := 0.4
+var _fly_from := Vector3.ZERO
+var _fly_to := Vector3.ZERO
+var _head := Vector3.ZERO
+var _lie := 0.0
+var _settle := 0.0
+var _vel := Vector2.ZERO
+var _clock := 0.0
+
+# A test can drive it: {"move": Vector2, "aim": Vector2 (a spot on the floor), "e": bool, "q": bool, "z": bool}
+var bot = null
+
+func _ready() -> void:
+	sim = ClassDB.instantiate("CableSim")
+	_room()
+	_robot()
+	_reset()
+	_hud()
+
+# ---------------- the room ----------------
+
+func _mat(color: Color, rough := 0.85, metal := 0.0, glow := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	m.metallic = metal
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = glow
+	return m
+
+func _mesh(mesh: Mesh, at: Vector3, mat: Material) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = mesh
+	n.position = at
+	n.material_override = mat
+	add_child(n)
+	return n
+
+func _slab(rect: Rect2, top: float, bottom: float, mat: Material) -> MeshInstance3D:
+	var b := BoxMesh.new()
+	b.size = Vector3(rect.size.x, top - bottom, rect.size.y)
+	var c := rect.get_center()
+	return _mesh(b, Vector3(c.x, (top + bottom) * 0.5, c.y), mat)
+
+func _wall(rect: Rect2, top: float, mat: Material) -> MeshInstance3D:
+	boxes.append({"rect": rect, "top": top})
+	return _slab(rect, top, 0.0, mat)
+
+func _room() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.012, 0.013, 0.016)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.42, 0.47, 0.56)
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-58, 34, 0)
+	sun.light_energy = 0.4
+	sun.light_color = Color(0.72, 0.79, 0.95)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 30.0
+	add_child(sun)
+	var floor_ := _mat(Color(0.17, 0.165, 0.155), 0.9)
+	var wall := _mat(Color(0.2, 0.19, 0.18), 0.85)
+	var steel := _mat(Color(0.32, 0.31, 0.3), 0.45, 0.8)
+	# The floor, with the drop cut out of it. Tiles seams make distance easy to read.
+	for part in [Rect2(-12, -8, PIT.position.x + 12, 16), Rect2(PIT.end.x, -8, 12 - PIT.end.x, 16)]:
+		_slab(part, 0.0, -0.5, floor_)
+	var seam := _mat(Color(0.09, 0.088, 0.085))
+	for x in range(-12, 13, 2):
+		if x < PIT.position.x or x > PIT.end.x:
+			_slab(Rect2(x - 0.01, -8, 0.02, 16), 0.003, -0.01, seam)
+	for z in range(-8, 9, 2):
+		_slab(Rect2(-12, z - 0.01, PIT.position.x + 12, 0.02), 0.003, -0.01, seam)
+		_slab(Rect2(PIT.end.x, z - 0.01, 12 - PIT.end.x, 0.02), 0.003, -0.01, seam)
+	_slab(PIT, -3.2, -3.4, _mat(Color(0.03, 0.01, 0.005)))
+	var warn := _mat(Color(0.75, 0.5, 0.05), 0.6, 0.0, 0.35)
+	_slab(Rect2(PIT.position.x - 0.12, -8, 0.1, 16), 0.012, -0.05, warn)
+	_slab(Rect2(PIT.end.x + 0.02, -8, 0.1, 16), 0.012, -0.05, warn)
+	# Outer walls: low at the front so they never hide him.
+	_wall(Rect2(-12.5, -8.5, 25, 0.5), 2.2, wall)
+	_wall(Rect2(-12.5, 8.0, 25, 0.5), 0.5, wall)
+	_wall(Rect2(-12.5, -8.0, 0.5, 16), 1.4, wall)
+	_wall(Rect2(12.0, -8.0, 0.5, 16), 1.4, wall)
+	# However low they look, neither he nor the cable goes over them.
+	for b in boxes:
+		b.top = 4.0
+	# A wall end to wrap round, and low cover the cable rides over.
+	_wall(Rect2(-5.4, 2.4, 0.5, 5.6), 1.6, wall)
+	_wall(Rect2(-2.4, -4.6, 2.4, 0.6), 0.55, steel)
+	# The locked bay: the plate opens it.
+	_wall(Rect2(-12.0, -4.6, 2.6, 0.4), 1.8, wall)
+	_wall(Rect2(-7.8, -8.0, 0.4, 3.8), 1.8, wall)
+	boxes.append({"rect": Rect2(-9.4, -4.55, 1.6, 0.3), "top": 1.8})
+	door = boxes.size() - 1
+	door_node = _slab(boxes[door].rect, 1.8, 0.0, _mat(Color(0.35, 0.18, 0.08), 0.5, 0.6))
+	_slab(plate, 0.05, -0.02, _mat(Color(0.05, 0.26, 0.18), 0.5, 0.3, 0.25))
+	for p in [[Vector2(-6.6, -2.6), 0.22], [Vector2(-3.4, -1.0), 0.22], [Vector2(-2.8, 2.6), 0.22], [Vector2(0.9, -3.0), 0.22],
+			[Vector2(7.4, 0.2), 0.24], [Vector2(8.6, -5.0), 0.24]]:
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = p[1]
+		cyl.bottom_radius = p[1] * 1.15
+		cyl.height = 1.5
+		_mesh(cyl, Vector3(p[0].x, 0.75, p[0].y), steel)
+		var cap := CylinderMesh.new()
+		cap.top_radius = p[1] * 1.5
+		cap.bottom_radius = p[1] * 1.5
+		cap.height = 0.07
+		var ring := _mesh(cap, Vector3(p[0].x, 1.52, p[0].y), _mat(Color(0.5, 0.29, 0.05), 0.5, 0.3, 0.25))
+		posts.append({"p": p[0], "r": p[1], "top": 1.55, "ring": ring})
+	for l in [[Vector3(-9, 3.4, 0), Color(1.0, 0.72, 0.4), 2.2], [Vector3(-3.5, 3.6, -3), Color(0.55, 0.7, 1.0), 1.5],
+			[Vector3(-3, 3.2, 5), Color(0.4, 1.0, 0.75), 1.0], [Vector3(3.6, 0.2, 0), Color(1.0, 0.25, 0.08), 2.4],
+			[Vector3(8.5, 3.2, 0), Color(1.0, 0.75, 0.45), 2.6], [Vector3(-10, 2.4, -6.4), Color(1.0, 0.9, 0.3), 1.6]]:
+		var o := OmniLight3D.new()
+		o.position = l[0]
+		o.light_color = l[1]
+		o.light_energy = l[2]
+		o.omni_range = 8.0
+		add_child(o)
+	var box := BoxMesh.new()
+	box.size = Vector3(0.75, 0.6, 0.75)
+	crate_node = _mesh(box, Vector3.ZERO, _mat(Color(0.34, 0.24, 0.12), 0.7, 0.2))
+	var band := BoxMesh.new()
+	band.size = Vector3(0.78, 0.09, 0.78)
+	var b := MeshInstance3D.new()
+	b.mesh = band
+	b.material_override = steel
+	b.position.y = 0.14
+	crate_node.add_child(b)
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.36
+	tor.outer_radius = 0.42
+	ring_mark = _mesh(tor, Vector3.ZERO, _mat(Color(1.0, 0.8, 0.2), 1.0, 0.0, 1.5))
+	ring_mark.visible = false
+
+# ---------------- the robot and his cable ----------------
+
+func _robot() -> void:
+	robot = Robot.make(false, true)
+	add_child(robot)
+	robot.position = Vector3(START.x, 0, START.y)
+	arm = Arm.on(robot)
+	arm.total = tune.length
+	arm.behind = true
+	winch = Winch.fit(arm, false, true)
+	winch.position = Vector3(-11.2, 0, 0)
+	winch.rotation.y = PI / 2.0
+	add_child(winch)
+	cam = Camera3D.new()
+	cam.fov = 44.0
+	add_child(cam)
+	var lamp := SpotLight3D.new()
+	lamp.name = "Lamp"
+	lamp.spot_range = 11.0
+	lamp.spot_angle = 34.0
+	lamp.light_energy = 2.6
+	lamp.light_color = Color(1.0, 0.85, 0.62)
+	lamp.shadow_enabled = true
+	add_child(lamp)
+	links = MultiMesh.new()
+	links.transform_format = MultiMesh.TRANSFORM_3D
+	links.use_custom_data = true
+	var hose := CylinderMesh.new()
+	hose.top_radius = R
+	hose.bottom_radius = R
+	hose.height = 1.0
+	hose.radial_segments = 8
+	hose.rings = 1
+	hose.cap_top = false
+	hose.cap_bottom = false
+	var skin := ShaderMaterial.new()
+	skin.shader = preload("res://shaders/cord.gdshader")
+	hose.material = skin
+	links.mesh = hose
+	links.instance_count = 520
+	links.visible_instance_count = 0
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = links
+	n.custom_aabb = AABB(Vector3(-30, -5, -30), Vector3(60, 12, 60))
+	add_child(n)
+
+func _reset() -> void:
+	sim.clear()
+	sim.add_hole(PIT)
+	for b in boxes:
+		sim.add_box(b.rect, b.top)
+	for p in posts:
+		sim.add_post(p.p, p.r, p.top)
+	me = sim.add_body(Vector3(START.x, BODY_Y, START.y), 60.0, 0.34, 40.0)
+	crate = sim.add_body(Vector3(-1.2, 0.35, 4.6), 18.0, 0.46, 7.0)
+	sim.set_body_solid(crate, 0.62)
+	robot.position = Vector3(START.x, 0, START.y)
+	robot.drive(0.016, Vector2.ZERO, aim_dir)
+	arm.strands = PackedVector3Array()
+	arm.tail = PackedVector3Array()
+	arm.loop_len = arm.CARRY
+	arm.set_mode("")
+	arm.drive(0.0)
+	arm.total = float(tune.length)
+	arm.base_out = 2.5
+	winch.drive(0.0)
+	# The cable starts laid from the base to his back, with a lazy curve of slack.
+	var from: Vector3 = arm.base
+	var to: Vector3 = arm.clamp_at()
+	var length := from.distance_to(to) * 1.08 + 0.5
+	var count := ceili(length / SEG)
+	var line := PackedVector3Array()
+	for i in count + 1:
+		var u := float(i) / count
+		var q := from.lerp(to, u)
+		q.z += sin(u * PI * 2.0) * 0.3
+		q.y = maxf(R, lerpf(from.y, to.y, u) - sin(u * PI) * 1.1)
+		line.append(q)
+	main_c = sim.add_chain(line, length, SEG, true)
+	sim.pin(main_c, 0, from)
+	sim.tie(main_c, -1, me, to - Vector3(START.x, BODY_Y, START.y))
+	line.resize(LN)
+	for i in LN:
+		line[i] = Vector3(START.x, 1.0, START.y)
+	loop_c = sim.add_chain(line, 1.0, 1.0 / (LN - 1), false)
+	sim.set_active(loop_c, false)
+	_feel()
+	state = ""
+	hooked = {}
+	loop_len = 1.0
+	_vel = Vector2.ZERO
+	# Let everything hang and settle before he can be seen or moved.
+	for i in 50:
+		sim.tie(main_c, -1, me, arm.clamp_at() - Vector3(START.x, BODY_Y, START.y))
+		sim.pin(main_c, 0, arm.base)
+		sim.step(1.0 / 60.0)
+		sim.set_body(me, Vector3(START.x, BODY_Y, START.y))
+		arm.base_out = sim.get_length(main_c)
+		robot.drive(1.0 / 60.0, Vector2.ZERO, aim_dir)
+		winch.drive(1.0 / 60.0)
+		arm.drive(1.0 / 60.0)
+
+func _feel() -> void:
+	sim.set_feel(14.0, 0.9, tune.floor_grip, tune.wrap_grip, tune.stiffness, tune.weight)
+
+# ---------------- every step ----------------
+
+func _input_now() -> Dictionary:
+	if bot != null:
+		return bot
+	var move := Vector2(
+		float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
+		float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
+	var m := get_viewport().get_mouse_position()
+	var o := cam.project_ray_origin(m)
+	var d := cam.project_ray_normal(m)
+	var aim := aim_at
+	if d.y < -0.05:
+		var hit := o + d * (o.y - 0.8) / -d.y
+		aim = Vector2(hit.x, hit.z)
+	return {"move": move.limit_length(1.0), "aim": aim, "e": Input.is_physical_key_pressed(KEY_E),
+		"q": Input.is_physical_key_pressed(KEY_Q), "z": Input.is_physical_key_pressed(KEY_Z)}
+
+func pos() -> Vector2:
+	var p: Vector3 = sim.body_pos(me)
+	return Vector2(p.x, p.z)
+
+func _physics_process(delta: float) -> void:
+	_clock += delta
+	var inp := _input_now()
+	aim_at = inp.aim
+	var here := pos()
+	if aim_at.distance_to(here) > 0.25:
+		aim_dir = (aim_at - here).normalized()
+	_throwing(inp, delta)
+
+	var walk: Vector2 = inp.move * float(tune.walk) * (0.55 if state == "draw" else 1.0)
+	sim.drive_body(me, walk)
+	# Hauling something loose, he digs his heels in.
+	sim.set_body_push(me, 110.0 if state == "hooked" and hooked.kind == "crate" else 40.0)
+	_base_winch(inp, delta)
+
+	# Tie the cable to where his hand and back are now.
+	var at := Vector3(here.x, BODY_Y, here.y)
+	var back: Vector3 = arm.clamp_at()
+	var shift := Vector3(here.x - robot.position.x, 0, here.y - robot.position.z)
+	sim.tie(main_c, -1, me, back + shift - at)
+	sim.pin(main_c, 0, arm.base)
+	if state != "":
+		var fist: Vector3 = _clear(here, arm.fist() + shift)
+		var side := Vector3(-aim_dir.y, 0, aim_dir.x) * 0.07
+		sim.tie(loop_c, 0, me, fist - side - at)
+		sim.tie(loop_c, -1, me, fist + side - at)
+	sim.step(delta)
+	_after(delta, walk)
+
+func _base_winch(inp: Dictionary, delta: float) -> void:
+	var length: float = sim.get_length(main_c)
+	var pull: float = sim.tension_at(main_c, false)
+	var far := Vector2(arm.base.x, arm.base.z).distance_to(pos())
+	if inp.q:
+		# Wind him home. The motor gives up against something that will not move.
+		if sim.tension_at(main_c, true) < 3500.0:
+			length -= float(tune.reel) * delta
+	elif not inp.z:
+		var real: float = sim.real_length(main_c)
+		if pull > 30.0 or real > length * 1.012:
+			# No faster than he walks, or it would spill out in a heap.
+			length += minf(_vel.length() * 1.08, pull * 0.05) * delta
+		elif pull < 25.0 and length > far * 1.05 + 0.5:
+			length -= 1.3 * delta
+	# The brake slips before the cable does.
+	var over: float = sim.real_length(main_c) - sim.get_length(main_c)
+	if over > 0.15:
+		length = maxf(length, sim.get_length(main_c) + minf(over, 0.5))
+	sim.set_length(main_c, clampf(length, 1.6, float(tune.length)))
+
+# His fist may reach into a wall he stands against. The cable must not.
+func _clear(here: Vector2, fist: Vector3) -> Vector3:
+	for k in 8:
+		var at := Vector2(fist.x, fist.z)
+		var free := true
+		for b in boxes:
+			if b.top > fist.y and (b.rect as Rect2).grow(0.08).has_point(at):
+				free = false
+		if free:
+			break
+		at = at.lerp(here, 0.25)
+		fist = Vector3(at.x, fist.y, at.y)
+	return fist
+
+# ---------------- the loop ----------------
+
+func _throwing(inp: Dictionary, delta: float) -> void:
+	var e: bool = inp.e
+	var pressed := e and not _e_was
+	var released := _e_was and not e
+	_e_was = e
+	_e_down = _e_down + delta if e else _e_down
+	if pressed:
+		_e_down = 0.0
+		_e_caught = false
+		if state in ["", "lie", "home"]:
+			_stow()
+			state = "draw"
+			_e_caught = true
+	if state == "draw":
+		var to := _mark()
+		ring_mark.visible = true
+		ring_mark.position = Vector3(to.p.x, 0.06 if to.kind == "" else 1.62 if to.kind == "post" else 0.72, to.p.y)
+		if released:
+			_throw(to)
+	else:
+		ring_mark.visible = false
+	match state:
+		"fly":
+			_flight(delta)
+		"hooked":
+			# While he swings back from the throw into his stance, the reel takes up or gives what that needs.
+			if _settle > 0.0:
+				loop_len = maxf(_takes(), loop_len - 9.0 * delta)
+			if e and not _e_caught and _e_down > 0.22:
+				var motor: float = maxf(sim.tension_at(loop_c, false), sim.tension_at(loop_c, true))
+				if motor < 3000.0:
+					# Two strands come in at once.
+					loop_len = maxf(TAU * _wide() + 0.9, loop_len - 2.0 * float(tune.reel) * delta)
+				arm.hauling = true
+			else:
+				arm.hauling = false
+			if released and not _e_caught and _e_down <= 0.22:
+				_drop()
+			else:
+				_round()
+		"lie":
+			_lie += delta
+			if _lie > 0.7:
+				state = "home"
+		"home":
+			loop_len = move_toward(loop_len, 0.9, delta * (8.0 + loop_len))
+			if loop_len <= 1.0:
+				_stow()
+	if state in ["fly", "hooked", "lie", "home"]:
+		# Pulled harder than it can hold, the reel slips instead of the cable stretching.
+		var over: float = sim.real_length(loop_c) - sim.get_length(loop_c)
+		if state != "fly" and over > 0.1:
+			loop_len = maxf(loop_len, sim.get_length(loop_c) + minf(over, 0.5))
+			if over > 1.2 and state != "home":
+				_drop() # hopelessly snagged: flick it loose
+		sim.set_length(loop_c, loop_len)
+		# Wound home, it is flipped clear of whatever it lay round.
+		sim.set_ghost(loop_c, state == "home")
+		# He sets his feet for the throw, and the flung cable has a moment to settle before it bites.
+		_settle = 0.45 if state == "fly" else maxf(0.0, _settle - delta)
+		sim.set_gentle(loop_c, _settle > 0.0)
+
+func _stow() -> void:
+	state = ""
+	hooked = {}
+	loop_len = 1.0
+	sim.set_active(loop_c, false)
+	for i in range(1, LN - 1):
+		sim.free_point(loop_c, i)
+
+# Where a throw would go, and what it would catch: the thing nearest the pointer.
+func _mark() -> Dictionary:
+	var here := pos()
+	var to := here + (aim_at - here).limit_length(REACH)
+	var best := {"kind": "", "p": to}
+	var near := 1.2
+	for i in posts.size():
+		var d: float = posts[i].p.distance_to(to)
+		if d < near and posts[i].p.distance_to(here) < REACH + 0.4:
+			near = d
+			best = {"kind": "post", "i": i, "p": posts[i].p}
+	var c: Vector3 = sim.body_pos(crate)
+	var cp := Vector2(c.x, c.z)
+	if cp.distance_to(to) < near and cp.distance_to(here) < REACH + 0.4:
+		best = {"kind": "crate", "p": cp}
+	return best
+
+func _throw(to: Dictionary) -> void:
+	var from: Vector3 = _clear(pos(), arm.fist())
+	var line := PackedVector3Array()
+	var ahead := Vector3(aim_dir.x, 0, aim_dir.y)
+	var side := Vector3(-aim_dir.y, 0, aim_dir.x)
+	for i in LN:
+		# It starts as a small loop hanging from his fist.
+		var a := TAU * i / (LN - 1)
+		line.append(_clear(pos(), from + ahead * (1.0 - cos(a)) * 0.16 + side * sin(a) * 0.12))
+	sim.reset_chain(loop_c, line)
+	sim.set_active(loop_c, true)
+	loop_len = 1.0
+	sim.set_length(loop_c, loop_len)
+	state = "fly"
+	hooked = to
+	_fly_t = 0.0
+	_fly_from = from
+	_head = from
+	var high := 1.55 - 0.2 if to.kind == "post" else 0.55 if to.kind == "crate" else R
+	_fly_to = Vector3(to.p.x, high, to.p.y)
+	_fly_time = (0.16 + from.distance_to(_fly_to) * 0.05) * float(tune.throw_time)
+
+# The points that make the open loop, and where each goes round a circle.
+func _circle(at: Vector3, radius: float) -> Dictionary:
+	var seg := loop_len / (LN - 1)
+	var count := clampi(roundi(TAU * radius / maxf(seg, 0.02)), 6, LN - 16)
+	var first := (LN - count) / 2
+	var from := _fly_from if state == "fly" else robot.position
+	var toward := atan2(from.z - at.z, from.x - at.x)
+	var out := {}
+	for k in count:
+		var a := toward + 0.35 + (TAU - 0.7) * k / (count - 1)
+		out[first + k] = at + Vector3(cos(a), 0, sin(a)) * radius
+	return out
+
+func _flight(delta: float) -> void:
+	_fly_t += delta
+	var u := minf(1.0, _fly_t / _fly_time)
+	var was := _head
+	_head = _fly_from.lerp(_fly_to, u)
+	var far := _fly_from.distance_to(_fly_to)
+	_head.y += sin(PI * u) * minf(1.5, far * 0.22)
+	# A wall stops it.
+	for i in boxes.size():
+		var b: Dictionary = boxes[i]
+		if b.top > _head.y - 0.1 and b.top > 1.0 and (b.rect as Rect2).grow(0.15).has_point(Vector2(_head.x, _head.z)) and not (i == door and door_node.position.y < 0.0):
+			_head = was
+			_miss()
+			return
+	var fist: Vector3 = arm.fist()
+	var radius := lerpf(0.14, 0.42, smoothstep(0.0, 0.5, u))
+	# Always a little more than it needs, or the flying loop would tow him along.
+	loop_len = maxf(loop_len, maxf(0.0, fist.distance_to(_head) - radius) * 2.14 + TAU * radius + 0.5)
+	# Only the loop itself is carried. The two strands behind it are just cable.
+	var ring := _circle(_head, radius)
+	_let_out(ring)
+	for i in ring:
+		sim.pin(loop_c, i, ring[i])
+	if u >= 1.0:
+		if hooked.kind == "post" or (hooked.kind == "crate" and Vector2(_head.x, _head.z).distance_to(Vector2(sim.body_pos(crate).x, sim.body_pos(crate).z)) < 0.9):
+			state = "hooked"
+			_round()
+			loop_len = maxf(loop_len, _takes())
+		else:
+			_miss()
+
+# The least cable that goes from his fist, round what it caught, and back.
+func _takes() -> float:
+	var to := Vector3(posts[hooked.i].p.x, 1.05, posts[hooked.i].p.y) if hooked.kind == "post" else sim.body_pos(crate) as Vector3
+	return maxf(0.0, arm.fist().distance_to(to) - _wide()) * 2.04 + TAU * _wide() + 0.2
+
+# The radius of the loop once it has closed on what it caught.
+func _wide() -> float:
+	return 0.52 if hooked.kind == "crate" else float(posts[hooked.i].r) + R + 0.03
+
+# Every point not in the ring is loose cable.
+func _let_out(ring: Dictionary) -> void:
+	for i in range(1, LN - 1):
+		if not ring.has(i):
+			sim.free_point(loop_c, i)
+
+func _miss() -> void:
+	for i in range(1, LN - 1):
+		sim.free_point(loop_c, i)
+	hooked = {}
+	state = "lie"
+	_lie = 0.0
+
+# Keep the loop closed round what it caught.
+func _round() -> void:
+	if hooked.kind == "post":
+		var p: Dictionary = posts[hooked.i]
+		var ring := _circle(Vector3(p.p.x, 1.05, p.p.y), _wide())
+		_let_out(ring)
+		for i in ring:
+			sim.pin(loop_c, i, ring[i])
+	else:
+		var c: Vector3 = sim.body_pos(crate)
+		var ring := _circle(Vector3(c.x, 0.45, c.z), _wide())
+		_let_out(ring)
+		for i in ring:
+			sim.tie(loop_c, i, crate, ring[i] - c)
+
+func _drop() -> void:
+	for i in range(1, LN - 1):
+		sim.free_point(loop_c, i)
+	hooked = {}
+	state = "home"
+
+# ---------------- after the step: move what you see ----------------
+
+func _after(delta: float, walk: Vector2) -> void:
+	var p: Vector3 = sim.body_pos(me)
+	var was := Vector2(robot.position.x, robot.position.z)
+	var here := Vector2(p.x, p.z)
+	var v := (here - was) / maxf(delta, 0.001)
+	_vel = _vel.lerp(v, 1.0 - exp(-delta * 14.0))
+	robot.position = Vector3(p.x, robot.position.y, p.z)
+	# Over the drop he only stays up if the loop has something to hold him.
+	var over := PIT.grow(-0.15).has_point(here)
+	if over and state != "hooked":
+		robot.position.y -= (1.5 - minf(robot.position.y, 0.0) * 6.0) * delta
+		if robot.position.y < -2.5:
+			_reset()
+			return
+	else:
+		robot.position.y = move_toward(robot.position.y, 0.0, delta * 6.0)
+
+	var c: Vector3 = sim.body_pos(crate)
+	crate_node.position = Vector3(c.x, 0.3, c.z)
+	var open := plate.has_point(Vector2(c.x, c.z))
+	sim.set_box(door, not open)
+	door_node.position.y = move_toward(door_node.position.y, -1.0 if open else 0.9, delta * 2.0)
+
+	arm.total = float(tune.length)
+	arm.base_out = sim.get_length(main_c)
+	arm.base_tension = lerpf(arm.base_tension, smoothstep(30.0, 600.0, sim.tension_at(main_c, false)), 1.0 - exp(-delta * 8.0))
+	arm.loop_len = loop_len if state != "" else arm.CARRY
+	arm.set_mode(state)
+	arm.strands = sim.points(loop_c) if state in ["fly", "hooked", "lie", "home"] else PackedVector3Array()
+	_draw_cable()
+
+	var d := Vector3(aim_dir.x, 0, aim_dir.y)
+	var pose := {"aiming": false}
+	arm.hauling = arm.hauling and state == "hooked"
+	if _vel.length() < 0.8:
+		pose.merge(arm.pose(atan2(aim_dir.x, aim_dir.y)), true)
+	elif state in ["draw", "fly"]:
+		var side := Vector3(-aim_dir.y, 0, aim_dir.x)
+		var fist := Vector3(0.45, 1.15, 0.0) if state == "draw" else Vector3(0.2, 1.25, 0.75)
+		pose["hand"] = Transform3D(Basis(side, Vector3.UP, d), robot.position + side * fist.x + Vector3.UP * fist.y + d * fist.z)
+	robot.drive(delta, _vel, aim_dir, pose)
+	winch.drive(delta)
+	arm.drive(delta)
+	_goals(here)
+	_camera(delta, here)
+
+# The cable behind him: all but its last two metres, which the arm draws into his back.
+func _draw_cable() -> void:
+	var line: PackedVector3Array = sim.points(main_c)
+	var split := line.size() - 1
+	var left := 1.8
+	while split > 1 and left > 0.0:
+		left -= line[split].distance_to(line[split - 1])
+		split -= 1
+	arm.tail = line.slice(split)
+	var run := 0.0
+	var count := 0
+	var i := split
+	while i > 0 and count < links.instance_count:
+		var a := line[i]
+		var b := line[i - 1]
+		var l := a.distance_to(b)
+		if l > 0.0001:
+			var y := (b - a) / l
+			var x := y.cross(Vector3.UP if absf(y.y) < 0.95 else Vector3.RIGHT).normalized()
+			links.set_instance_transform(count, Transform3D(Basis(x, y * l * 1.12, x.cross(y)), (a + b) * 0.5))
+			links.set_instance_custom_data(count, Color(run, l, 0, 0))
+			run += l
+			count += 1
+		i -= 1
+	links.visible_instance_count = count
+
+func _goals(here: Vector2) -> void:
+	for i in posts.size():
+		if absf(sim.turns_about(main_c, posts[i].p, posts[i].r + 0.9)) > 0.75:
+			goals.wrap = true
+	if door_node.position.y < 0.0:
+		goals.crate = true
+	if here.x > PIT.end.x + 0.3:
+		goals.cross = true
+	var t := "WASD walk    mouse aim    hold E, let go: throw the loop    hold E again: winch in    tap E: let go\nQ: base winch drags you home    Z: lock the base winch    Enter: restart    Tab: tuning\n"
+	t += "\n%s Wrap the cable right round a post\n%s Drag the crate onto the green plate\n%s Cross the drop: catch the far post and winch over\n" % [_tick(goals.wrap), _tick(goals.crate), _tick(goals.cross)]
+	t += "\nCable out %.1f of %.0f m%s" % [sim.get_length(main_c), tune.length, "   END OF THE CABLE" if sim.get_length(main_c) >= float(tune.length) - 0.05 else ""]
+	label.text = t
+
+func _tick(done: bool) -> String:
+	return "[done]" if done else "[    ]"
+
+func _camera(delta: float, here: Vector2) -> void:
+	var lean := (aim_at - here).limit_length(5.0) * 0.28
+	var look := Vector3(here.x + lean.x, 0.5, here.y + lean.y)
+	var want := look + Vector3(0, 7.6, 5.4)
+	cam.position = want if _clock < 0.1 else cam.position.lerp(want, 1.0 - exp(-delta * 7.0))
+	cam.look_at(cam.position - Vector3(0, 7.6, 5.4), Vector3.UP)
+	var lamp: SpotLight3D = get_node("Lamp")
+	var from: Vector3 = robot.lamp().origin
+	var d := Vector3(aim_dir.x, -0.28, aim_dir.y).normalized()
+	lamp.position = from + Vector3(aim_dir.x, 0, aim_dir.y) * 0.12
+	lamp.look_at(lamp.position + d, Vector3.UP)
+
+# ---------------- words and sliders ----------------
+
+var panel: PanelContainer
+
+func _hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	label = Label.new()
+	label.position = Vector2(18, 12)
+	label.add_theme_font_size_override("font_size", 19)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 5)
+	layer.add_child(label)
+	panel = PanelContainer.new()
+	panel.anchor_left = 1.0
+	panel.anchor_right = 1.0
+	panel.offset_left = -360
+	panel.offset_right = -14
+	panel.offset_top = 14
+	panel.visible = false
+	layer.add_child(panel)
+	var list := VBoxContainer.new()
+	panel.add_child(list)
+	for key in RANGES:
+		var range_: Array = RANGES[key]
+		var name_ := Label.new()
+		list.add_child(name_)
+		var s := HSlider.new()
+		s.min_value = range_[0]
+		s.max_value = range_[1]
+		s.step = (range_[1] - range_[0]) / 100.0
+		s.value = tune[key]
+		s.focus_mode = Control.FOCUS_NONE
+		list.add_child(s)
+		name_.text = "%s: %.2f" % [range_[2], tune[key]]
+		s.value_changed.connect(func(v: float):
+			tune[key] = v
+			name_.text = "%s: %.2f" % [range_[2], v]
+			_feel())
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.pressed and not event.echo:
+		if event.physical_keycode == KEY_TAB:
+			panel.visible = not panel.visible
+		elif event.physical_keycode == KEY_ENTER:
+			_reset()
