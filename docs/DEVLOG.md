@@ -4,6 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- The Foreman wakes up when you get close, charges down a marked lane (a wall or a tight cable stops it), glows and sheds parts as it fails, and no longer blows up on a level restart. Badly hurt robots spit sparks.
 - Level 8 now ends on a boss, the Foreman: break its armor off with heavy blows, loop or trip it with the cable to bring it down, and hit the core. It calls two scrappers at half strength.
 - Gore: blood reads red instead of black, club hits that don't kill draw blood, and finished bodies stay on screen.
 - From a play-through: short notices are a small line instead of a big card, the cover key stops showing once used, and the result screen can replay the level.
