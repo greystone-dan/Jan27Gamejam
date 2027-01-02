@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://lc4mylq31366"
+path="res://.godot/imported/diverge.glsl-24d2d0b090377e3fc7f0026fbb2eaa21.res"
+
+[deps]
+
+source_file="res://shaders/wind/diverge.glsl"
+dest_files=["res://.godot/imported/diverge.glsl-24d2d0b090377e3fc7f0026fbb2eaa21.res"]
+
+[params]
+

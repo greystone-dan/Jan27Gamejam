@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cud0cy06xie4w"
+path="res://.godot/imported/fly.glsl-0eee5d591904188a62d2db5028b06d0b.res"
+
+[deps]
+
+source_file="res://shaders/wind/fly.glsl"
+dest_files=["res://.godot/imported/fly.glsl-0eee5d591904188a62d2db5028b06d0b.res"]
+
+[params]
+
