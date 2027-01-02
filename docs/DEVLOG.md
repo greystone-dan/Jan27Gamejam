@@ -4,6 +4,8 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- The Foreman wakes up when you get close, charges down a marked lane (a wall or a tight cable stops it), glows and sheds parts as it fails, and no longer blows up on a level restart. Badly hurt robots spit sparks.
+- Level 8 now ends on a boss, the Foreman: break its armor off with heavy blows, loop or trip it with the cable to bring it down, and hit the core. It calls two scrappers at half strength.
 - Big robots beaten with the club come apart in sparks and grit instead of a fireball that hid the next one. Dodges kick up dust and scrape sparks.
 - The factory halls are dressed to tell them apart (painted lanes and bays, spills, conveyors, stacks, pipes, desks), and a switch in the control room turns the floodlights on.
 - Gore: blood reads red instead of black, club hits that don't kill draw blood, and finished bodies stay on screen.
@@ -11,7 +13,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Level 5's hall was going black in places: it now has soft extra pools of light over the middle floor and the lift bay, with brighter shadows (more again on the browser's renderer).
 - Faster video drafts: `tools/film.sh` records at 720p without anti-aliasing, about 3 times less time per frame than a 1080p final (`--final`).
 - Falling in a gap no longer kills you outright: the cable catches you, costs 20 hull and swings you back to the edge.
-- Level 8 now ends on a boss, the Foreman: break its armor off with heavy blows, loop or trip it with the cable to bring it down, and hit the core. It calls two scrappers at half strength.
 - Levels 6 and 7 have more shape too, and in every level a pool of light now sits over the next goal.
 - Robot builds now fight differently: scatter and cannon gunners, shield users, three drone styles, flail and fork loaders, and a floor sweep for the factory arms. Fixed gunners dithering in the open instead of shooting.
 - Browser: fixed every second level loading with no floor or walls. Walls take damage now, and the thrown loop can yank in loose things.

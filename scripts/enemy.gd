@@ -105,6 +105,7 @@ var beam: MeshInstance3D
 var glint: OmniLight3D
 # How hard its blows land and how long it takes to throw them (the boss hits softer for its size and shows it longer).
 var might := 1.0
+var spit := 0.0
 var ponder := 1.0
 var glint_was := 0.0
 var hot_shown := false
@@ -811,6 +812,15 @@ func think(delta: float, game: Node) -> void:
 		was_lit = lit
 		for m in meshes:
 			m.material_overlay = flash_mat if lit else null
+	# Badly hurt, a machine spits sparks and smokes.
+	if rig and who == "" and born <= 0.0 and hp < hp_full * 0.45 and not practice():
+		spit -= delta
+		if spit <= 0.0:
+			spit = randf_range(0.25, 0.8) * (0.4 + hp / hp_full)
+			var at := position + Vector3(randf_range(-0.3, 0.3), randf_range(0.0, 0.5), randf_range(-0.3, 0.3))
+			game.fx.spray(at, Vector3.UP, Color(1.0, 0.75, 0.35), 5, 5.0, 1.2, 0.25)
+			if hp < hp_full * 0.25 and randf() < 0.25:
+				game.fx.smoke(at, 0.3, 0.7, Color(0.08, 0.08, 0.08, 0.22))
 	if rig:
 		var look: Vector2 = (game.player.pos2 - pos2).normalized()
 		rig.low = move_toward(rig.low, 1.0 if crouched else 0.0, delta * 7.0)
