@@ -313,7 +313,10 @@ func show_result(tally: Dictionary) -> void:
 		first = _button(foot, "NEXT:  " + str(Levels.ROOMS[id].name).get_slice(": ", 1).to_upper() if id in Levels.ORDER else "GO ON", func() -> void: game.end_result(), 620, 74, 32)
 		var about := UI.label(foot, ABOUT.get(id, ""), 24, UI.GREY, UI.BODY, HORIZONTAL_ALIGNMENT_CENTER)
 		about.custom_minimum_size.x = 620
-		_button(foot, "BACK TO THE START SCREEN", func() -> void: game.to_title(), 620, 56, 24)
+		var under := _row(foot, 10)
+		var played: String = tally.id
+		_button(under, "PLAY IT AGAIN", func() -> void: game.start_at(played), 305, 56, 24)
+		_button(under, "START SCREEN", func() -> void: game.to_title(), 305, 56, 24)
 	foot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	result.visible = true
 	# Buttons wake a moment later, so a finger still on Space or the mouse does not skip this.

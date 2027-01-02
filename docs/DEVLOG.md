@@ -12,7 +12,11 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Gore: blood reads red instead of black, club hits that don't kill draw blood, and finished bodies stay on screen.
+- From a play-through: short notices are a small line instead of a big card, the cover key stops showing once used, and the result screen can replay the level.
+- Level 5's hall was going black in places: it now has soft extra pools of light over the middle floor and the lift bay, with brighter shadows (more again on the browser's renderer).
 - Faster video drafts: `tools/film.sh` records at 720p without anti-aliasing, about 3 times less time per frame than a 1080p final (`--final`).
+- Falling in a gap no longer kills you outright: the cable catches you, costs 20 hull and swings you back to the edge.
 - Level 8 now ends on a boss, the Foreman: break its armor off with heavy blows, loop or trip it with the cable to bring it down, and hit the core. It calls two scrappers at half strength.
 - Levels 6 and 7 have more shape too, and in every level a pool of light now sits over the next goal.
 - Robot builds now fight differently: scatter and cannon gunners, shield users, three drone styles, flail and fork loaders, and a floor sweep for the factory arms. Fixed gunners dithering in the open instead of shooting.
