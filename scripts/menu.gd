@@ -240,11 +240,17 @@ func _build_levels() -> void:
 	levels = _screen(0.9)
 	var box := _middle(levels, 18)
 	_heading(box, "CHOOSE A LEVEL")
+	# Scrolls once there are more levels than fit.
+	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(1630, mini(3, ceili(Levels.ORDER.size() / 4.0)) * 228 - 12)
+	box.add_child(scroll)
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 18)
-	box.add_child(grid)
+	scroll.add_child(grid)
 	for i in Levels.ORDER.size():
 		var id: String = Levels.ORDER[i]
 		var name_: String = Levels.ROOMS[id].name
