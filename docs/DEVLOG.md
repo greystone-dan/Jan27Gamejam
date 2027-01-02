@@ -4,6 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Big robots beaten with the club come apart in sparks and grit instead of a fireball that hid the next one. Dodges kick up dust and scrape sparks.
 - Gore: blood reads red instead of black, club hits that don't kill draw blood, and finished bodies stay on screen.
 - From a play-through: short notices are a small line instead of a big card, the cover key stops showing once used, and the result screen can replay the level.
 - Level 5's hall was going black in places: it now has soft extra pools of light over the middle floor and the lift bay, with brighter shadows (more again on the browser's renderer).
