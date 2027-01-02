@@ -618,6 +618,10 @@ func _met(hit: Dictionary) -> void:
 	if not game.player.air:
 		game.player.push += hit.n * 1.6 * hard * float(T.v.club_solid)
 
+# A hit can end the blow it came from: a drum goes up beside him, or he is hurt and lets go.
+func _cut_off() -> bool:
+	return ev.is_empty() or not ev.has("kind") or ghost.size() != N or v.size() != N or was.size() != N
+
 # What it meets, once the body and the arm have been posed.
 func follow(delta: float) -> void:
 	_stand_back(delta)
@@ -625,6 +629,8 @@ func follow(delta: float) -> void:
 		return
 	if ev.get("hit", false):
 		_hit()
+		if _cut_off():
+			return
 		for m in game.props.swat(was, ghost, _knocked, delta, 0.9 if float(ev.dmg) < 40.0 else 1.35):
 			game.props._chips(m[2] if m[2] != "scrap" else "pipe", m[0], m[1], 1.0)
 			game.fx.light(m[0], Color(1.0, 0.8, 0.55), 2.2, 3.5, 0.07)
@@ -671,6 +677,8 @@ func _hit() -> void:
 			var side: Vector2 = victim.pos2 - to * victim.radius
 			_club(victim, to, Vector3(side.x, 1.0, side.y))
 	for e in game.enemies.duplicate():
+		if _cut_off():
+			return
 		if e.dead or e.grabbed or e in struck or e.pos2.distance_to(mine) > reach() + e.radius + 1.0:
 			continue
 		if ev.kind == "ram":
@@ -686,6 +694,8 @@ func _hit() -> void:
 				var way: Vector2 = Vector2(v[i].x, v[i].z).normalized() * 0.7 + (e.pos2 - mine).normalized() * 0.5
 				_club(e, way.normalized(), Vector3(near.x, clampf(ghost[i].y, 0.5, 1.3), near.y))
 				break
+	if _cut_off():
+		return
 	var end := ghost[N / 2]
 	var flat := Vector2(end.x, end.z)
 	var heading := Vector2(v[N / 2].x, v[N / 2].z).normalized()
@@ -723,6 +733,8 @@ func _slam(at: Vector2, way: Vector2) -> void:
 	game.level.smash(at, 0.7, ["glass", "wood", "concrete", "pillar"], 90.0 * (1.0 + charge), (at - game.player.pos2).normalized())
 	game.props.push(Vector3(at.x, 0.0, at.y), wide * 1.5, 9.0)
 	for e in game.enemies.duplicate():
+		if ev.is_empty():
+			return
 		if not e.dead and not e in struck and not e.grabbed and e.pos2.distance_to(at) < e.radius + wide and not game.level._tall_between(at, e.pos2, -1):
 			_club(e, ((e.pos2 - at).normalized() + (e.pos2 - game.player.pos2).normalized() * 1.3).normalized() if e.pos2.distance_to(at) > 0.05 else way, Vector3(e.pos2.x, 0.8, e.pos2.y))
 
