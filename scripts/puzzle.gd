@@ -81,6 +81,8 @@ var which := "arena"
 var info: Dictionary
 var posts: Array = []
 var blocks: Array = []
+# A pool of light over wherever the step wants you next, so the way on is lit in a dark room.
+var beacon: OmniLight3D
 var plates: Array = []
 var sockets: Array = []
 var rings: Array = []
@@ -601,6 +603,7 @@ func step(delta: float) -> void:
 	if now != before or Engine.get_process_frames() % 15 == 0:
 		_recolour()
 	_push_blocks(delta)
+	_light_goal(delta)
 	# "loose": things the level puts where they can be used, on top of what lies about by chance.
 	if not _loosed and game.props:
 		_loosed = true
@@ -632,6 +635,27 @@ func _by_hand(p: Vector2) -> Dictionary:
 		if not d.fast and not d.live and d.p.distance_to(p) < 1.6:
 			return {"p": d.p, "use": "cleat", "o": d, "label": "TIE THE CABLE"}
 	return {}
+
+func _light_goal(delta: float) -> void:
+	if not beacon:
+		beacon = OmniLight3D.new()
+		beacon.light_color = Color(0.75, 0.92, 1.0)
+		beacon.omni_range = 6.5
+		beacon.omni_attenuation = 1.2
+		beacon.light_energy = 0.0
+		add_child(beacon)
+	var at := goal_at()
+	var want := 0.0
+	if at != Vector2.INF:
+		var to := Vector3(at.x, 3.2, at.y)
+		# A new goal fades up where it is instead of sliding across the room.
+		if beacon.position.distance_to(to) > 2.5 and beacon.light_energy > 0.05:
+			want = 0.0
+		else:
+			beacon.position = to
+			want = 1.5
+	beacon.light_energy = move_toward(beacon.light_energy, want, delta * 7.0)
+	beacon.visible = beacon.light_energy > 0.01
 
 # Walk into a loose battery and it slides.
 func _push_blocks(delta: float) -> void:

@@ -5,6 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Levels 6 and 7 have more shape too, and in every level a pool of light now sits over the next goal.
 - Robot builds now fight differently: scatter and cannon gunners, shield users, three drone styles, flail and fork loaders, and a floor sweep for the factory arms. Fixed gunners dithering in the open instead of shooting.
 - Browser: fixed every second level loading with no floor or walls. Walls take damage now, and the thrown loop can yank in loose things.
 - Level 5 has more shape (dead assembly line, pillars, a gantry over the lift, loose junk, repair cells). Fixed: walking up to a loose battery could snap you into cover behind it instead of shoving it.
