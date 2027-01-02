@@ -1,7 +1,7 @@
 extends "res://tests/run.gd"
 # The club, the long swing and every tip, played by script.
 #   godot --headless --path cablelab --fixed-fps 60 -s tests/fight.gd
-# With a display, -- strip=/folder every=3 saves small pictures of the whole thing; only=long plays one part.
+# With a display, -- strip=/folder every=3 saves small pictures of the whole thing; only=long plays one part; game: from the game's own camera.
 var strip := ""
 var every := 3
 var only := ""
@@ -9,6 +9,7 @@ var n := 0
 var tag := ""
 var close := true
 var top := false
+var keep := ""                   # save only this part's pictures
 var wide := false
 var eye: Camera3D
 
@@ -18,11 +19,13 @@ func _init() -> void:
 		if a.begins_with("every="): every = int(a.substr(6))
 		if a == "wide": wide = true
 		if a == "top": top = true
+		if a == "game": close = false
+		if a.begins_with("keep="): keep = a.substr(5)
 		if a.begins_with("only="): only = a.substr(5)
 	super()
 
 func _process(_d: float) -> bool:
-	if strip != "" and tag != "":
+	if strip != "" and tag != "" and (keep == "" or tag == keep):
 		if RenderingServer.render_loop_enabled:
 			var i := root.get_texture().get_image()
 			i.save_jpg("%s/%s%03d.jpg" % [strip, tag, n / every], 0.9)

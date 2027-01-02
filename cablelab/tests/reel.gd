@@ -81,13 +81,13 @@ func _play() -> void:
 			await act(to, 70)
 			roll("a", false)
 			await act(to, 60)
-		"ram", "magnet", "charge", "hook":
+		"ram", "magnet", "charge", "grab":
 			m.moves.tip = m.moves.TIPS.find(shot_)
 			m.moves._fit = 1.0
 			var to: Vector2 = await face_up(4.4)
 			from = Vector3(-4.1, 2.2, 3.0); at = Vector3(0.2, 0.55, 2.1)
 			set_up({"ram": "Rope gun, ram tip: a straight punch at range.", "magnet": "Magnet tip: sticks to steel and winds it in.",
-				"charge": "Explosive tip: blows up where it lands.", "hook": "Grapple tip."}[shot_])
+				"charge": "Explosive tip: blows up where it lands.", "grab": "Grabber: shoots, locks, yanks"}[shot_])
 			roll("a", false)
 			await act(to, 75)
 			roll("a", true)
@@ -103,7 +103,7 @@ func _play() -> void:
 			await act(far, 30)
 			spot = Vector3(3.2, 0, 0.3)
 			from = Vector3(-0.6, 4.6, 6.6); at = Vector3(0.1, 0.2, -0.3)
-			set_up("Grapple tip: bites the post and pulls him over the drop.")
+			set_up("Grabber: locks on a post and yanks him over the drop")
 			roll("a", false)
 			await act(far, 50)
 			await act(far, 150, false, true)

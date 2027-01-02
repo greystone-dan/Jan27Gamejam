@@ -8,6 +8,8 @@ const Winch := preload("res://scripts/base_winch.gd")
 const Arm := preload("res://cable_arm.gd")
 const Sound := preload("res://sound.gd")
 const Tube := preload("res://loop_tube.gd")
+const Mouse := preload("res://mouse.gd")
+const Screen := preload("res://ui.gd")
 const Moves := preload("res://moves.gd")   # the club, the rope gun and its tips
 
 const R := 0.036                 # cable radius
@@ -23,6 +25,7 @@ const OVER_CRATE := 0.92
 const DUMMIES := [Vector2(-5.6, -5.9), Vector2(-3.6, -6.6), Vector2(-1.4, -5.6)]
 const GRAB := 0.62               # seconds for his left hand to pull out the next loop after a hook shuts
 const HAND_OVER := 0.44          # and for his right fist to take both strands
+const HEAVE := 0.13             # seconds from the click to the loop leaving his hand
 const SN := 24                   # points in the slack between his hands then
 const CINCH := 0.24              # seconds to drop round it and close
 
@@ -116,6 +119,11 @@ var slack_c := 0                 # that slack, in the sim
 var slack_len := 0.9
 var _hung := PackedVector3Array() # how the loop hung as it was thrown
 var _clip_t := 0.0
+var _drawn := 0.0                # how far back he has coiled for the throw, 0 to 1
+var _heave := 0.0                # above 0, he is throwing and the loop has not left yet
+var mouse: RefCounted
+var keys_shown := false
+var screen: Control
 var _cinch := 0.0                # 0 as the loop drops over what it caught, 1 once it has closed
 
 # A test can drive it: {"move": Vector2, "aim": Vector2 (a spot on the floor), "e": bool, "q": bool, "z": bool}
@@ -127,6 +135,8 @@ func _ready() -> void:
 	add_child(snd)
 	_room()
 	_robot()
+	mouse = Mouse.new()
+	mouse.room = self
 	_reset()
 	_hud()
 
@@ -401,7 +411,14 @@ func _feel() -> void:
 
 func _input_now() -> Dictionary:
 	if bot != null:
-		return bot
+		if not bot.has("L"):
+			return bot
+		# A test holding the mouse: L, R and wheel.
+		var b: Dictionary = bot.duplicate()
+		b.merge(mouse.read(b.L, b.R, b.get("wheel", 0), _dt), true)
+		b["wheel"] = 0
+		bot["wheel"] = 0
+		return b
 	var move := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 		float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
@@ -412,18 +429,15 @@ func _input_now() -> Dictionary:
 	if d.y < -0.05:
 		var hit := o + d * (o.y - 0.8) / -d.y
 		aim = Vector2(hit.x, hit.z)
-	return {"move": move.limit_length(1.0), "aim": aim, "e": Input.is_physical_key_pressed(KEY_E),
-		"q": Input.is_physical_key_pressed(KEY_Q), "c": Input.is_physical_key_pressed(KEY_F) or state == "hooked" and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT),
-		"l": Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not _on_panel(), "r": Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and state == "", "tip": _tip_key(),
-		"z": Input.is_physical_key_pressed(KEY_Z), "spool": _spool_keys()}
-
-# The next tip for the rope gun: R, or the wheel either way.
-var _wheel := 0
-func _tip_key() -> int:
-	var to := _wheel if _wheel != 0 else int(Input.is_physical_key_pressed(KEY_R))
+	var out: Dictionary = mouse.read(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not _on_panel(), Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT), _wheel, _dt)
 	_wheel = 0
-	return to
+	out.merge({"move": move.limit_length(1.0), "aim": aim, "q": Input.is_physical_key_pressed(KEY_Q), "z": Input.is_physical_key_pressed(KEY_Z), "spool": _spool_keys()})
+	# The keys for the loop still work beside the mouse.
+	out.e = out.e or Input.is_physical_key_pressed(KEY_E)
+	out.c = out.c or Input.is_physical_key_pressed(KEY_F)
+	return out
 
+var _wheel := 0
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		_wheel = 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else _wheel
@@ -461,7 +475,7 @@ func _process(delta: float) -> void:
 	var drag: float = sim.body_pull(me) * maxf(0.0, -Vector2(sim.body_pull_dir(me).x, sim.body_pull_dir(me).z).dot(inp.move))
 	_load = lerpf(_load, drag, 1.0 - exp(-delta * 4.0))
 	var slow := lerpf(1.0, 0.55, smoothstep(float(tune.heavy_from), float(tune.heavy_from) * 6.0, _load))
-	var walk: Vector2 = inp.move * float(tune.walk) * slow * (0.55 if state == "draw" else 1.0)
+	var walk: Vector2 = inp.move * float(tune.walk) * slow * (0.15 if _heave > 0.0 or state == "fly" and _fly_t < 0.16 else 0.55 if state == "draw" else 1.0)
 	# Held fast, he strains and creeps instead of charging and bouncing off the end of the cable.
 	if walk.length() > 0.1:
 		var gains := maxf(0.0, _drift.dot(walk.normalized())) * 1.3 + 0.25
@@ -572,17 +586,32 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 		if state == "hooked" and clips.size() < LOOPS - 1:
 			state = "clip"
 			_clip_t = 0.0
-		elif state == "" and not clips.is_empty():
+		elif state in ["", "draw"] and not clips.is_empty():
 			_unclip()
 	_c_was = clip
+	if inp.get("cancel", false) and _heave <= 0.0:
+		_e_next = false
+		if state == "draw":
+			_stow()
+	if inp.get("drop", false) and state == "hooked":
+		_drop()
+	var haul: bool = inp.get("haul", false)
 	if state == "draw":
 		var to := _mark()
 		ring_mark.visible = true
 		ring_mark.position = Vector3(to.p.x, 0.06 if to.kind == "" else 1.62 if to.kind == "post" else float(to.over) - 0.2, to.p.y)
-		if released or _e_next and not e:
-			_throw(to)
+		_drawn = minf(1.0, _drawn + delta / 0.55)
+		if _heave <= 0.0 and (released or _e_next and not e):
+			_heave = 0.001
+		if _heave > 0.0:
+			# His hips go first, then his chest, then the arm. The loop leaves at the top of it.
+			_heave += delta
+			if _heave >= HEAVE:
+				_throw(to)
 	else:
 		ring_mark.visible = false
+		_drawn = 0.0
+		_heave = 0.0
 	match state:
 		"fly":
 			_flight(delta)
@@ -590,7 +619,7 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 			# While he swings back from the throw into his stance, the reel takes up or gives what that needs.
 			if _settle > 0.0:
 				loop_len = maxf(_takes(), loop_len - 9.0 * delta)
-			if e and not _e_caught and _e_down > 0.22:
+			if haul or e and not _e_caught and _e_down > 0.22:
 				_haul = lerpf(_haul, maxf(sim.tension_at(loop_c, false), sim.tension_at(loop_c, true)), 1.0 - exp(-delta * 10.0))
 				var tight: float = sim.real_length(loop_c) - sim.get_length(loop_c)
 				var ease_off := (1.0 - smoothstep(4000.0, 9000.0, _haul)) * clampf(1.0 - tight / 0.12, 0.0, 1.0)
@@ -1053,7 +1082,8 @@ func _after(delta: float, walk: Vector2) -> void:
 	arm.grab = _grab
 	arm.opening = move_toward(arm.opening, 1.0 if state == "clip" else 0.0, delta * 8.0)
 	arm.open_len = loop_len * 0.5 if state in ["", "draw"] else TAU * (_wide() if state in ["hooked", "clip"] else _open_wide())
-	arm.set_mode(moves.mode if moves.busy() else state)
+	arm.drawn = _drawn
+	arm.set_mode(moves.mode if moves.busy() else "heave" if _heave > 0.0 else state)
 	arm.strands = sim.points(loop_c)
 	if in_one_hand >= 0.5:
 		arm.slack = sim.points(slack_c)
@@ -1194,10 +1224,13 @@ func _goals(here: Vector2) -> void:
 	for c in crates:
 		if c.node.position.x > PIT.end.x + 0.3:
 			goals.haul = true
-	var t := "WASD walk    mouse aim    hold E, let go: throw the loop    hold E again: winch in    tap E: let go    F: hook it to his belt, or take it back\nleft click: swing the club    hold left, let go: long swing    right click: shoot the tip, keep holding: wind in    R or wheel: change tip\n1 2 3: wind that hook in    Shift + 1 2 3: let it out    Q: wind him home    Z: lock the base winch    Enter: restart    Tab: tuning    M: sound\n"
+	var t := ""
+	if keys_shown:
+		t = "Mouse\n   left: swing    left held: long swing\n   right held: aim    then left: send it\n   on a catch    right: wind in    left: let go    left held: hook it on his belt\n   wheel: pick the loop or a tip\nKeys\n   WASD: walk    Q: wind him home    Z: lock the base winch\n   1 2 3: wind that hook in    with Shift: let it out\n   E: throw the loop    F: belt hook    Enter: restart    Tab: tuning    M: sound\n"
+	else:
+		t = "H: all controls\n"
 	t += "\n%s Wrap the cable right round a post\n%s Drag the crate onto the green plate\n%s Cross the drop: catch the far post and winch over\n%s Bring a crate across: hook it on first\n" % [_tick(goals.wrap), _tick(goals.crate), _tick(goals.cross), _tick(goals.haul)]
 	t += "\nCable out %.1f of %.0f m%s" % [sim.get_length(main_c), tune.length, "   END OF THE CABLE" if sim.get_length(main_c) >= float(tune.length) - 0.05 else ""]
-	t += "\nTip: %s" % moves.NAMES[moves.TIPS[moves.tip]]
 	t += "\n%d frames a second" % Engine.get_frames_per_second()
 	t += "\nIn his pack %.0f of %.0f m    Hooks: %d of %d" % [maxf(0.0, float(tune.pack) - _clipped_out() - loop_len), tune.pack, clips.size(), LOOPS - 1]
 	for i in clips.size():
@@ -1208,11 +1241,11 @@ func _tick(done: bool) -> String:
 	return "[done]" if done else "[    ]"
 
 func _camera(delta: float, here: Vector2) -> void:
-	_lean = _lean.lerp((aim_at - here).limit_length(5.0) * 0.28, 1.0 - exp(-delta * 3.0))
+	_lean = _lean.lerp((aim_at - here).limit_length(7.0) * (0.45 if mouse.aiming else 0.28), 1.0 - exp(-delta * (5.0 if mouse.aiming else 3.0)))
 	var lean := _lean
 	var look := Vector3(here.x + lean.x, 0.5, here.y + lean.y)
 	# Closer in while nothing is thrown.
-	_near = lerpf(_near, 1.0 if state != "" or moves.mode in ["fly", "stuck"] else 0.84, 1.0 - exp(-delta * 1.6))
+	_near = lerpf(_near, 1.0 if state != "" or mouse.aiming or moves.mode in ["fly", "stuck"] else 0.84, 1.0 - exp(-delta * 1.6))
 	var want := look + Vector3(0, 7.6, 5.4) * _near
 	cam.position = want if _clock < 0.1 else cam.position.lerp(want, 1.0 - exp(-delta * 7.0))
 	cam.look_at(cam.position - Vector3(0, 7.6, 5.4), Vector3.UP)
@@ -1237,6 +1270,9 @@ func _hud() -> void:
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", 5)
 	layer.add_child(label)
+	screen = Screen.new()
+	screen.room = self
+	layer.add_child(screen)
 	panel = PanelContainer.new()
 	panel.anchor_left = 1.0
 	panel.anchor_right = 1.0
@@ -1270,6 +1306,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			panel.visible = not panel.visible
 		elif event.physical_keycode == KEY_M:
 			snd.on = not snd.on
+		elif event.physical_keycode == KEY_H:
+			keys_shown = not keys_shown
 		elif event.physical_keycode == KEY_G:
 			one_hand = not one_hand
 		elif event.physical_keycode == KEY_ENTER:
