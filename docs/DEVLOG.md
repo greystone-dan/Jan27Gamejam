@@ -5,6 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Robot builds now fight differently: scatter and cannon gunners, shield users, three drone styles, flail and fork loaders, and a floor sweep for the factory arms. Fixed gunners dithering in the open instead of shooting.
 - Browser: fixed every second level loading with no floor or walls. Walls take damage now, and the thrown loop can yank in loose things.
 - Robots are easier to read and take hits harder: a wedge of light that turns white before they act, parts torn off by heavy blows, flung ones smash through crates and drums, gunners flank more and light up before a grenade.
 - Robots fight back: warned attack strings for each type and build, blocking, hopping out of swings, a break-out when you keep hitting them, and up to three attacking at once (new Tab sliders).
