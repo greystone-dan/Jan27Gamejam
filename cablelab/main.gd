@@ -22,6 +22,8 @@ const OVER_POST := 1.72          # how high the loop comes in
 const OVER_CRATE := 0.92
 const DUMMIES := [Vector2(-5.6, -5.9), Vector2(-3.6, -6.6), Vector2(-1.4, -5.6)]
 const GRAB := 0.62               # seconds for his left hand to pull out the next loop after a hook shuts
+const HAND_OVER := 0.44          # and for his right fist to take both strands
+const SN := 24                   # points in the slack between his hands then
 const CINCH := 0.24              # seconds to drop round it and close
 
 # What can be tuned from the panel (Tab).
@@ -60,8 +62,6 @@ var links: MultiMesh
 var label: Label
 var goals := {"wrap": false, "crate": false, "cross": false, "haul": false}
 
-var one_hand := false #SHIM
-var in_one_hand := 0.0 #SHIM
 var state := ""                  # "", "draw", "fly", "hooked", "clip", "lie", "home"
 var loop_len := REST
 var hooked := {}                 # what the loop is round
@@ -106,6 +106,13 @@ var _from := [Vector3.ZERO, Vector3.ZERO]  # where a loop taken off a clip was, 
 var _from_t := 1.0
 var _grab := 1.0                 # below 1, his left hand is getting hold of the cable for the next loop
 var _e_next := false             # he was told to throw before it was ready
+# For melee. Set it, and his right fist takes both strands of the loop while the left hand draws back,
+# holding the slack in between like the other half of a nunchuck. At in_one_hand 1 the folded loop is
+# a club: two strands side by side, out of his right fist. Any normal throw needs both hands again.
+var one_hand := false
+var in_one_hand := 0.0
+var slack_c := 0                 # that slack, in the sim
+var slack_len := 0.9
 var _hung := PackedVector3Array() # how the loop hung as it was thrown
 var _clip_t := 0.0
 var _cinch := 0.0                # 0 as the loop drops over what it caught, 1 once it has closed
@@ -358,10 +365,17 @@ func _reset() -> void:
 	for i in LOOPS:
 		loop_c = sim.add_chain(line, 1.0, 1.0 / (LN - 1), false)
 		sim.set_active(loop_c, false)
+	line.resize(SN)
+	slack_c = sim.add_chain(line, 1.0, 1.0 / (SN - 1), false)
+	sim.set_active(slack_c, false)
 	_feel()
 	moves.reset()
 	_grab = 1.0
 	_e_next = false
+	one_hand = false
+	in_one_hand = 0.0
+	arm.one = 0.0
+	arm.slack = PackedVector3Array()
 	arm.grab = 1.0
 	_new_loop()
 	_vel = Vector2.ZERO
@@ -440,6 +454,7 @@ func _process(delta: float) -> void:
 		_face(here, delta)
 	if not moves.step(inp, delta):
 		_throwing(inp, delta)
+	_change_over(delta)
 
 	# What the cable pulls back with, he feels: dragging a lot of it, or a crate, he slows and leans.
 	var drag: float = sim.body_pull(me) * maxf(0.0, -Vector2(sim.body_pull_dir(me).x, sim.body_pull_dir(me).z).dot(inp.move))
@@ -464,6 +479,9 @@ func _process(delta: float) -> void:
 	sim.tie(main_c, -1, me, _clear(here, arm.clamp_at() + shift) - at)
 	sim.pin(main_c, 0, arm.base)
 	_in_hand(here, shift)
+	if arm.slack.size() > 0:
+		sim.tie(slack_c, 0, me, _clear(here, arm.fist_back() + shift) - at)
+		sim.tie(slack_c, -1, me, _clear(here, arm.left() + shift) - at)
 	_hold_clips(here, at, shift, inp.get("spool", [0.0, 0.0, 0.0]), delta)
 	if moves.busy():
 		moves.hold(at, shift)
@@ -541,7 +559,8 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 	if pressed:
 		_e_down = 0.0
 		_e_caught = false
-		_e_next = state == "" and _grab < 1.0
+		_e_next = state == "" and (_grab < 1.0 or in_one_hand > 0.0)
+		one_hand = false
 		if state in ["", "lie", "home"] and not _e_next:
 			_stow()
 			_from_t = 1.0
@@ -608,11 +627,11 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 				# Short while he reaches for it, then the reel lets out a loop as he pulls.
 				var bare: float = arm.fist().distance_to(arm.held()) * 1.04 + 0.03
 				loop_len = lerpf(bare, maxf(bare, _slack()), smoothstep(0.44, 1.0, _grab))
-				if _grab >= 1.0 and _e_next:
-					state = "draw"
-					_e_caught = true
 			else:
 				loop_len = move_toward(loop_len, _slack(), delta * (4.0 if loop_len < REST + 1.0 else 40.0))
+			if _e_next and state == "" and _grab >= 1.0 and in_one_hand <= 0.0:
+				state = "draw"
+				_e_caught = true
 	# Pulled harder than it can hold, the reel slips instead of the cable stretching.
 	var over: float = sim.real_length(loop_c) - sim.get_length(loop_c)
 	if state != "fly" and over > (0.1 if state != "" else 0.02):
@@ -628,6 +647,39 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 	sim.set_air(loop_c, Vector3(_vel.x, 0, _vel.y) if state in ["", "draw", "home"] else Vector3.ZERO)
 	# Flying it swings freely. Holding something it soon hangs still.
 	sim.set_thick(loop_c, 8.0 if state in ["", "draw"] else 1.0 if not state in ["hooked", "clip"] else 14.0 if arm.hauling or _settle > 0.0 else 6.0)
+
+# His right fist takes both strands, or gives the left hand its own back.
+func _change_over(delta: float) -> void:
+	var was := in_one_hand
+	var can: bool = _grab >= 1.0 and _from_t >= 1.0 and not state in ["draw", "fly", "hooked", "clip", "lie", "home"]
+	in_one_hand = move_toward(in_one_hand, 1.0 if one_hand and can else 0.0, delta / (0.28 if moves.busy() else HAND_OVER))
+	arm.one = in_one_hand
+	if in_one_hand < 0.5:
+		if was >= 0.5:
+			arm.slack = PackedVector3Array()
+			sim.set_active(slack_c, false)
+			sim.set_pair(loop_c, 0, 0, 0.08, 0.0)
+		return
+	var a: Vector3 = arm.fist_back()
+	var b: Vector3 = arm.left()
+	if was < 0.5:
+		var line := PackedVector3Array()
+		for i in SN:
+			var u := float(i) / (SN - 1)
+			line.append(a.lerp(b, u) + Vector3.DOWN * 0.02 * sin(PI * u))
+		sim.reset_chain(slack_c, line)
+		sim.set_active(slack_c, true)
+		sim.set_thick(slack_c, 8.0)
+		sim.set_gentle(slack_c, true)
+		arm.slack = line
+	# The strands draw together over that time too. Once he has them, the moves may set this themselves.
+	if was < 1.0 or in_one_hand < 1.0:
+		var shut := smoothstep(0.5, 1.0, in_one_hand)
+		sim.set_pair(loop_c, 1, LN / 2, 0.08, 0.6 * shut * shut)
+	# The reel feeds it as the hand draws back, and whenever his hands are farther apart than it is long.
+	var bare := a.distance_to(b) * 1.04 + lerpf(0.02, 0.1, smoothstep(0.5, 1.0, in_one_hand))
+	sim.set_length(slack_c, maxf(bare, lerpf(bare, slack_len, smoothstep(0.5, 1.0, in_one_hand))))
+	sim.set_air(slack_c, Vector3(_vel.x, 0, _vel.y))
 
 # What hangs between his hands at rest, and never less than it takes to reach from one to the other.
 func _slack() -> float:
@@ -665,12 +717,6 @@ func _in_hand(here: Vector2, shift: Vector3) -> void:
 		var u := smoothstep(0.0, 1.0, _from_t)
 		a = (robot.position + shift + _from[0]).lerp(a, u)
 		b = (robot.position + shift + _from[1]).lerp(b, u)
-	#SHIM
-	in_one_hand = move_toward(in_one_hand, 1.0 if one_hand else 0.0, _dt / 0.2)
-	var g: Transform3D = arm.grip_line()
-	a = a.lerp(g * Vector3(-0.037, 0, 0) + shift, in_one_hand)
-	b = b.lerp(g * Vector3(0.037, 0, 0) + shift, in_one_hand)
-	#END
 	sim.tie(loop_c, 0, me, _clear(here, a) - at)
 	sim.tie(loop_c, -1, me, _clear(here, b) - at)
 
@@ -1008,6 +1054,8 @@ func _after(delta: float, walk: Vector2) -> void:
 	arm.open_len = loop_len * 0.5 if state in ["", "draw"] else TAU * (_wide() if state in ["hooked", "clip"] else _open_wide())
 	arm.set_mode(moves.mode if moves.busy() else state)
 	arm.strands = sim.points(loop_c)
+	if in_one_hand >= 0.5:
+		arm.slack = sim.points(slack_c)
 	_draw_cable()
 
 	var d := Vector3(aim_dir.x, 0, aim_dir.y)
@@ -1110,7 +1158,9 @@ func _draw_cable() -> void:
 	for k in tubes.size():
 		tubes[k].visible = k < clips.size()
 		if k < clips.size():
-			tubes[k].draw(arm.dress(k, sim.points(clips[k].c)))
+			# Each spool takes both strands in at once, so the stripes are counted from its middle.
+			var it: PackedVector3Array = arm.dress(k, sim.points(clips[k].c))
+			tubes[k].draw(it, clips[k].len * 0.5, arm.cut)
 	var run := 0.0
 	var count := 0
 	for i in range(split, 0, -1):
@@ -1212,5 +1262,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			panel.visible = not panel.visible
 		elif event.physical_keycode == KEY_M:
 			snd.on = not snd.on
+		elif event.physical_keycode == KEY_G:
+			one_hand = not one_hand
 		elif event.physical_keycode == KEY_ENTER:
 			_reset()

@@ -163,6 +163,7 @@ func step(inp: Dictionary, delta: float) -> bool:
 				_away()
 	if mode == "":
 		return false
+	room.one_hand = true
 	room.sim.set_length(room.loop_c, room.loop_len)
 	return true
 
@@ -525,16 +526,14 @@ func hold(at: Vector3, shift: Vector3) -> void:
 		var mine := s <= far
 		for e in 2:
 			var k := i if e == 0 else LN - 1 - i
-			if k == 0 or k == LN - 1:
-				continue
-			if mine and u > 0.0 and mode != "stuck" or mine and i < 4:
+			if mine and u > 0.0 and mode != "stuck" or mine and i < 4 and u > 0.0:
 				var q := h * (Vector3(-Arm.FOLD if e == 0 else Arm.FOLD, 0, s / Arm.K))
 				if mode == "shoot":
 					# Round the fold.
 					var edge: float = room.loop_len * 0.5 - s
 					q = h * Vector3((-1.0 if e == 0 else 1.0) * Arm.FOLD * sqrt(clampf(edge / (Arm.FOLD * 1.4), 0.0, 1.0)), 0, s / Arm.K)
 				room.sim.tie(c, k, room.me, now[k].lerp(q, u) - at if u < 1.0 else q - at)
-			elif not (mode in ["fly", "stuck"] and k in _fold()):
+			elif k != 0 and k != LN - 1 and not (mode in ["fly", "stuck"] and k in _fold()):
 				room.sim.free_point(c, k)
 	# Past the clamp the two strands stay side by side, like a cable folded on itself.
 	_ask("set_pair", [c, 2, 36, 2.0 * Arm.FOLD * Arm.K, 1.0 if u > 0.0 else 0.0])

@@ -23,9 +23,11 @@ func _init(points: int) -> void:
 	_pts.resize(LONG)
 	_side.resize(LONG)
 
-func draw(line: PackedVector3Array) -> void:
+# The stripes are fixed to the cable. `zero` is how far along it they are counted from: wound in from
+# both ends, that is the middle. Past point `cut` the cable does not run, so they stay where they are.
+func draw(line: PackedVector3Array, zero := 0.0, cut := -1) -> void:
 	var n := Vector3.UP
-	var run := 0.0
+	var run := -zero / Arm.K
 	var last := line.size() - 1
 	for i in LONG:
 		var k := mini(i, last)
@@ -34,7 +36,7 @@ func draw(line: PackedVector3Array) -> void:
 			n = n - d * n.dot(d)
 			n = n.normalized() if n.length() > 0.01 else d.cross(Vector3.RIGHT).normalized()
 			if i > 0:
-				run += line[i].distance_to(line[i - 1]) / Arm.K
+				run = 0.0 if i == cut else run + line[i].distance_to(line[i - 1]) / Arm.K
 		_pts[i] = Vector4(line[k].x, line[k].y, line[k].z, run)
 		_side[i] = Vector4(n.x, n.y, n.z, 0.0)
 	_mat.set_shader_parameter("pts", _pts)

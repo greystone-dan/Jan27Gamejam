@@ -17,6 +17,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Cable room, round 4: the robot without armour, and both hands on the cable. The ready loop hangs between his right fist and left hand, both hold a catch, and the clips on his chest are real parts with the cable running through them to his head.
 - Cable room, round 5: the hooks moved from his chest to his belt, and the chest keeps only the ring the cable passes on its way to his head. Both strands of a loop now share the load, and he strains against a tight cable instead of shaking.
 - Cable room, round 6: after a hook shuts, his left hand lets go, takes the cable behind the hook and pulls a new loop out through the right arm. A throw asked for too early goes as soon as it is ready. Cable pressing on his own body now pushes back, which was what still made him shake between two posts.
+- Cable room, round 7: all his cable now ends at a plug in his chest, with a lead of fixed length from there to his head. New club grip (G): the right fist takes both strands of the loop, and the left hand draws back holding the slack, like nunchucks. It is the base for the swings and the rope gun.
 - Added the picked factory stains, wall wear, vents and ambient loops (`assets/factory`, `scripts/dressing.gd`). Not placed in any level.
 - Put free decals, effects, critters and ambient sounds for the factory on a page to pick from. None added yet.
 - Hanging blocks are a puzzle sandbox piece now, and in the demo their floor ring turns green while a robot stands under one.
