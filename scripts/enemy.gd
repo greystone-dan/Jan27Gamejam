@@ -233,7 +233,7 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 			timer = _warn()
 		else:
 			return game.level.steer(pos2, game.player.pos2, radius)
-	elif unseen > 7.0 and state in ["move", "hide"]:
+	elif unseen > 10.0 and state in ["move", "hide"] and not game.enemies.any(func(e: Node) -> bool: return e != self and not e.dead and e.stalking):
 		stalking = true
 		avoid = cover
 		cover = -1
