@@ -302,6 +302,7 @@ const GROUPS := [
 	# The robot factory's concrete and colour. The Look page has the lamps and fog.
 	["Style", [
 		["style_concrete", 1.0, "Concrete rooms (next restart)", 0.0, 1.0, 1.0],
+		["style_level_looks", 1.0, "Each level its own look (next restart)", 0.0, 1.0, 1.0],
 		["style_tone", 1.0, "Concrete light or dark", 0.4, 1.8, 0.05],
 		["style_warm", -0.25, "Concrete cold to sandy", -1.0, 1.0, 0.05],
 		["style_grime", 1.0, "Grime", 0.0, 1.6, 0.05],
@@ -437,7 +438,7 @@ const STYLES := {
 static func style_look(name: String) -> void:
 	var d := v.duplicate()
 	for key in defaults:
-		if (key.begins_with("style_") and key != "style_concrete") or key in STYLE_ALSO:
+		if (key.begins_with("style_") and key != "style_concrete" and key != "style_level_looks") or key in STYLE_ALSO:
 			d[key] = STYLES[name].get(key, defaults[key])
 	use(d)
 

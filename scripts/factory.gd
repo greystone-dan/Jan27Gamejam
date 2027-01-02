@@ -89,22 +89,6 @@ func _floor() -> void:
 					C.floor_slab(self, a, tone)
 				z += TILE
 			x += TILE
-	var tape := ShaderMaterial.new()
-	tape.shader = preload("res://shaders/hazard.gdshader")
-	tape.set_shader_parameter("wear", S.WEAR)
-	# Walkway paint down each long hall, half worn away.
-	var strip := PlaneMesh.new()
-	strip.size = Vector2.ONE
-	for room: Rect2 in floors:
-		var along := room.size.x > room.size.y
-		if minf(room.size.x, room.size.y) > 6.0:
-			continue
-		var c := room.get_center()
-		for s in [-1.0, 1.0]:
-			var at := c + (Vector2(0, s * (room.size.y / 2.0 - 0.7)) if along else Vector2(s * (room.size.x / 2.0 - 0.7), 0))
-			var n := B.node(self, strip, tape, Vector3(at.x, 0.008, at.y))
-			n.scale = Vector3(room.size.x, 1, 0.18) if along else Vector3(0.18, 1, room.size.y)
-			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 # ---------------- walls ----------------
 
@@ -209,6 +193,9 @@ func _base() -> void:
 func _dress() -> void:
 	for d: Array in mood.get("props", []):
 		var at: Vector2 = d[1]
+		# Loose cables on the floor read as the player's own.
+		if String(d[0]).begins_with("Prop_Cable"):
+			continue
 		if C.KINDS.has(d[0]):
 			C.piece(d[0], self, Vector3(at.x, 0, at.y), d[2], d[4] if d.size() > 4 else {})
 		else:

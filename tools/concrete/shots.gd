@@ -45,6 +45,10 @@ func _process(_d: float) -> bool:
 	if f == 4:
 		var T: GDScript = load("res://scripts/tune.gd")
 		T.v = T.defaults.duplicate()
+		# Settings go in first: some are only read when a room is built.
+		for pair: String in arg.set.split(",", false):
+			var kv := pair.split(":")
+			T.v[kv[0]] = float(kv[1])
 		game.connect_link()
 		game.bot = _idle
 		if arg.room != "arena":
@@ -56,9 +60,6 @@ func _process(_d: float) -> bool:
 		game.apply_graphics()
 		if arg.look != "":
 			T.call("style_look", arg.look)
-		for pair: String in arg.set.split(",", false):
-			var kv := pair.split(":")
-			T.v[kv[0]] = float(kv[1])
 		game.apply_look()
 		if arg.vhs == "0":
 			game.vhs.spare(true)
@@ -80,7 +81,7 @@ func _process(_d: float) -> bool:
 	RenderingServer.render_loop_enabled = since > int(arg.wait) - 8
 	if since >= int(arg.wait):
 		root.get_texture().get_image().save_png("%s/%s.png" % [arg.out, v.name])
-		print("saved ", v.name)
+		print("saved ", v.name, "  draw calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 		i += 1
 		since = 0
 		if i >= views.size():
