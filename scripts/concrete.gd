@@ -37,6 +37,9 @@ const KINDS := {
 	"gantry": "steel crane frame on two concrete feet, chain and hook (long, high)",
 	"conveyor": "dead assembly line on concrete blocks (long)",
 	"plinth": "machine bed with anchor bolts (long, wide)",
+	"great_pillar": "the huge column for the middle of a hub, with buttresses and cable trays (wide, high)",
+	"door_frame": "heavy frame round an opening in a wall, hazard-lamp housing on top (gap, high, thick)",
+	"pilaster": "flat rib standing against a long wall, to break up a hall (wide, high, deep)",
 }
 
 static var _mats := {}
@@ -287,6 +290,21 @@ static func _torn(half: float, high: float, bite: float, steps: int, seed_: int)
 		p.append(Vector2(lerpf(-half, half, f), maxf(0.25, y)))
 	return p
 
+# ---------------- for maps built out of rectangles ----------------
+
+# A stretch of wall filling a ground rectangle, with a capping and, if tall, a kerb.
+static func wall_block(parent: Node, r: Rect2, high: float, shade := 1.0) -> void:
+	var c := r.get_center()
+	box(parent, Vector3(r.size.x, high, r.size.y), mat(shade), Vector3(c.x, high / 2.0, c.y), Vector3.ZERO, 0.03)
+	box(parent, Vector3(r.size.x + 0.1, 0.16, r.size.y + 0.1), mat(1.12, 0.0), Vector3(c.x, high + 0.04, c.y), Vector3.ZERO, 0.05)
+	if high > 1.0:
+		box(parent, Vector3(r.size.x + 0.16, 0.3, r.size.y + 0.16), mat(0.8, 0.0), Vector3(c.x, 0.15, c.y), Vector3.ZERO, 0.07)
+
+# One floor slab filling a ground rectangle, its top at ground level, with an open joint round it.
+static func floor_slab(parent: Node, r: Rect2, shade := 1.0) -> void:
+	var c := r.get_center()
+	box(parent, Vector3(r.size.x - 0.035, 0.3, r.size.y - 0.035), mat(shade, 0.0), Vector3(c.x, -0.15, c.y), Vector3.ZERO, 0.025)
+
 # ---------------- the pieces ----------------
 
 static func piece(kind: String, parent: Node, at: Vector3, turn := 0.0, o := {}) -> Node3D:
@@ -531,6 +549,47 @@ static func piece(kind: String, parent: Node, at: Vector3, turn := 0.0, o := {})
 					continue
 				_node(n, roller, steel(), Vector3(-long / 2.0 + 0.16 + i * 0.24, 0.68, 0), Vector3(PI / 2, 0, 0))
 			size = Vector2(long, 1.22)
+		"great_pillar":
+			var w: float = o.get("wide", 3.2)
+			var h: float = o.get("high", 5.0)
+			prism(n, _octagon(w * 1.25, w * 1.25, w * 0.36), 0.0, 0.34, mat(0.8, 0.0), 0.08)
+			prism(n, _octagon(w, w, w * 0.29), 0.34, h - 0.7, mat(1.0), 0.04)
+			prism(n, _octagon(w * 1.1, w * 1.1, w * 0.32), h * 0.46, h * 0.46 + 0.3, mat(0.88, 0.0), 0.06)
+			prism(n, _octagon(w * 1.16, w * 1.16, w * 0.34), h - 0.72, h - 0.34, mat(0.9, 0.0), 0.08)
+			prism(n, _octagon(w * 1.3, w * 1.3, w * 0.38), h - 0.36, h, mat(1.08, 0.0), 0.1)
+			for i in 4:
+				var holder := Node3D.new()
+				holder.rotation.y = i * PI / 2.0
+				n.add_child(holder)
+				# A sloped foot on each face, and a cable tray climbing above it.
+				var foot := PackedVector2Array([Vector2(0, 0), Vector2(0.75, 0), Vector2(0.75, 0.3), Vector2(0.12, 2.0), Vector2(0, 2.0)])
+				_node(holder, extrude(foot, w * 0.28, 0.06), mat(0.9, 0.0), Vector3(0, 0, w * 0.48), Vector3(0, -PI / 2, 0))
+				for x in [-0.14, 0.14]:
+					box(holder, Vector3(0.05, h - 2.7, 0.09), steel(), Vector3(x, 2.0 + (h - 2.7) / 2.0, w * 0.52), Vector3.ZERO, 0.01)
+				for k in int((h - 2.7) / 0.3):
+					box(holder, Vector3(0.32, 0.035, 0.035), steel(), Vector3(0, 2.15 + k * 0.3, w * 0.52), Vector3.ZERO, 0.008)
+			size = Vector2.ONE * w * 1.2
+		"door_frame":
+			var gap: float = o.get("gap", 3.0)
+			var h: float = o.get("high", 3.2)
+			var t: float = o.get("thick", 1.1)
+			for s in [-1.0, 1.0]:
+				box(n, Vector3(0.6, h, t), mat(0.86, 0.0), Vector3(s * (gap / 2.0 + 0.3), h / 2.0, 0), Vector3.ZERO, 0.12)
+				box(n, Vector3(0.07, h - 0.3, t * 0.55), steel(), Vector3(s * (gap / 2.0 - 0.01), (h - 0.3) / 2.0, 0), Vector3.ZERO, 0.01)
+				box(n, Vector3(0.74, 0.34, t + 0.16), mat(0.75, 0.0), Vector3(s * (gap / 2.0 + 0.3), 0.17, 0), Vector3.ZERO, 0.08)
+			box(n, Vector3(gap + 1.5, 0.5, t + 0.12), mat(1.08, 0.0), Vector3(0, h + 0.22, 0), Vector3.ZERO, 0.13)
+			box(n, Vector3(0.7, 0.22, t + 0.2), steel(), Vector3(0, h + 0.2, 0))
+			# Only the two posts are solid; walk through the middle.
+			n.set_meta("rects", [Rect2(-gap / 2.0 - 0.6, -t / 2.0, 0.6, t), Rect2(gap / 2.0, -t / 2.0, 0.6, t)])
+			size = Vector2(gap + 1.2, t)
+		"pilaster":
+			var w: float = o.get("wide", 0.7)
+			var h: float = o.get("high", 3.2)
+			var d: float = o.get("deep", 0.35)
+			box(n, Vector3(w, h, d), mat(0.94), Vector3(0, h / 2.0, 0), Vector3.ZERO, 0.08)
+			box(n, Vector3(w + 0.2, 0.3, d + 0.14), mat(0.8, 0.0), Vector3(0, 0.15, 0), Vector3.ZERO, 0.08)
+			box(n, Vector3(w + 0.16, 0.2, d + 0.12), mat(1.08, 0.0), Vector3(0, h + 0.05, 0), Vector3.ZERO, 0.06)
+			size = Vector2(w + 0.2, d + 0.14)
 		"plinth":
 			var long: float = o.get("long", 2.6)
 			var w: float = o.get("wide", 1.8)
