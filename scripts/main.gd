@@ -2,6 +2,7 @@ extends Node
 # Runs the sandbox: world, camera, bullets, spawning, optional waves and input.
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
+const Gore := preload("res://scripts/gore.gd")
 const Repair := preload("res://scripts/repair.gd")
 const Tips := preload("res://scripts/tips.gd")
 const Level := preload("res://scripts/level.gd")
@@ -117,6 +118,7 @@ var aim_kept := Vector2.ZERO
 var aim_moved := 0.0
 var hook: Node3D
 var repairs: Node3D
+var _gore: Node3D
 # What he has been told and has used, kept from room to room.
 var tips := Tips.new()
 var club: Node3D
@@ -126,6 +128,8 @@ var held_by_panel := false
 const SLOW_SPEED := 0.25
 # Number keys 3 to 9 and then 0, in order.
 const SPAWNS := [["gunner", "Gunner"], ["scrapper", "Scrapper"], ["drone", "Drone"], ["loader", "Loader"], ["dummy", "Dummy"], ["mover", "Mover"], ["barrel", "Barrel"], ["assembler", "Assembler"]]
+# People, where this build has them.
+const PEOPLE := [["raider", "Raider"], ["trooper", "Trooper"], ["brute", "Brute"]]
 
 var tracer_mesh: BoxMesh
 var tracer_mat: StandardMaterial3D
@@ -570,6 +574,14 @@ func arc_from(from: Node, hurt: float) -> void:
 		next.trip()
 		if next.damage(hurt, way, 3.0):
 			_kill(next, way)
+
+# Made when the first person turns up.
+func gore() -> Node3D:
+	if not is_instance_valid(_gore) or _gore.get_parent() != world:
+		_gore = Gore.new()
+		_gore.game = self
+		world.add_child(_gore)
+	return _gore
 
 # ---------------- sandbox ----------------
 
@@ -1199,7 +1211,7 @@ func _player_between(from: Vector2, to: Vector2) -> Dictionary:
 # A shot that only catches the edge of a robot skips off its armour, leaves a groove and flies on.
 func _glance(hit: Dictionary, b: Dictionary) -> bool:
 	var e: Node = hit.who
-	if e.type in ["barrel", "dummy", "mover"] or float(T.v.armor) <= 0.0:
+	if e.type in ["barrel", "dummy", "mover"] or e.who != "" or float(T.v.armor) <= 0.0:
 		return false
 	var off: Vector2 = b.p - hit.off
 	var edge := absf(off.cross(b.d)) / maxf(0.05, hit.wide)
@@ -1234,6 +1246,14 @@ func _hit_enemy(e: Node, b: Dictionary, limb: int, at: Vector3) -> void:
 	var died: bool = e.damage(b.dmg, dir, b.f * float(T.v.knockback))
 	if e.rig:
 		at = e.rig.scar(at, d3, 0.7 if b.get("pellet", false) else 1.0, false)
+	if e.who != "":
+		sfx.play("thump", -5.0, 1.5, 0.15, 45)
+		hud.hit_mark = 0.08
+		if died:
+			_kill(e, dir)
+		else:
+			_freeze(12)
+		return
 	# The club hits through here too, and it is no pellet.
 	fx.impact(at, -d3, not b.get("pellet", false))
 	if not e.practice() and e.type != "barrel":
@@ -1275,6 +1295,12 @@ func _kill(e: Node, dir: Vector2) -> void:
 	kills += 1
 	repairs.drop(type, e.pos2)
 	hud.kill_mark = 0.16
+	if e.who != "":
+		sfx.play("thump", 1.0, 0.8, 0.1, 30)
+		sfx.play("crumble", -6.0, 1.7, 0.1, 40)
+		_freeze(70)
+		camera_kick(dir * 0.15, 0.2)
+		return
 	match type:
 		"drone", "gunner":
 			fx.gibs(at, d3, Color(0.35, 0.37, 0.42), 14)
@@ -1577,6 +1603,7 @@ func _camera(delta: float, real: float) -> void:
 
 func _spawn(type: String, at: Vector2) -> Node:
 	var e := Enemy.new()
+	e.game = self
 	world.add_child(e)
 	e.setup(type, at)
 	enemies.append(e)

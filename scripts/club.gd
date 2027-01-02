@@ -82,6 +82,9 @@ func _ready() -> void:
 	volt = preload("res://scripts/volt.gd").new()
 	get_parent().add_child.call_deferred(volt)
 
+# Whether the last blow that landed was a heavy one.
+var was_heavy := false
+
 func busy() -> bool:
 	return combo.move != ""
 
@@ -603,6 +606,7 @@ func _club(e: Node, way: Vector2, at: Vector3) -> void:
 	var fight: Node = game.fight
 	var ender: bool = m.has("ender")
 	var heavy: bool = ender or ev.kind in ["slam", "launch", "ram", "spin"] or charge > 0.5 or float(ev.dmg) >= 40.0
+	was_heavy = heavy
 	if T.v.volt_power > 0.0:
 		volt.burst(at, Vector3(way.x, 0.2, way.y), 1.5 if heavy else 1.0)
 		var skin: Array = []

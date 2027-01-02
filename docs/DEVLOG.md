@@ -4,6 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Human enemies are in the PC sandbox (Tab, Spawn): raider, trooper and brute. They use cover, shoot, charge, bleed, and come apart to the club, blasts and shots. Not in the browser build, to keep it small, and not in the levels yet.
 - Cleaner start screen, a full controls page (with gamepad), and a pause menu: resume, restart, graphics, tape look, volume, back to the start.
 - Moves are taught by a short hint the first time they would help. Wrecked robots drop repair cells when you are hurt.
 - Slow graphics cards: reflections, sharpness, edge smoothing and shadows now step down one at a time until the game runs smoothly.

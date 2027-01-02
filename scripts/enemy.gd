@@ -6,12 +6,14 @@ extends Node3D
 #  assembler: factory arms bolted to the floor that slam over cover, and drag you out if you hide
 #  loader:    a heavy lifter; winds up, then charges
 #  barrel:    does not move; explodes
+#  raider, trooper, brute: people, see person.gd. They think as gunners and a loader
 #  dummy:     a practice target that cannot die and shows the damage you deal
 #  mover:     the same, sliding from side to side
 const S := preload("res://scripts/surface.gd")
 const T := preload("res://scripts/tune.gd")
 const Machine := preload("res://scripts/machine.gd")
 const B := preload("res://scripts/build.gd")
+const Person := preload("res://scripts/person.gd")
 
 const STATS := {
 	"gunner": {"hp": 60.0, "r": 0.48, "speed": 4.6, "mass": 1.4, "y": 0.9},
@@ -36,6 +38,9 @@ var wary := 0.0
 # Goes for the cable instead of the robot.
 var chews := false
 var type := "drone"
+# Which person this is, if it is one.
+var who := ""
+var game: Node
 var hp := 1.0
 var radius := 0.5
 var speed := 3.0
@@ -90,8 +95,13 @@ var pos2: Vector2:
 		position.z = v.y
 
 func setup(kind: String, at: Vector2) -> void:
+	var s: Dictionary = STATS.get(kind, {})
+	if Person.KINDS.has(kind):
+		who = kind if Person.here() else ""
+		s = Person.KINDS[kind].duplicate()
+		kind = s.mind
+		s["y"] = STATS[kind].y
 	type = kind
-	var s: Dictionary = STATS[kind]
 	hp = s.hp
 	chews = kind == "scrapper" and randf() < float(T.v.chewers)
 	if kind == "scrapper" or kind == "assembler":
@@ -105,7 +115,7 @@ func setup(kind: String, at: Vector2) -> void:
 	strafe = 1.0 if randf() < 0.5 else -1.0
 	time = randf() * 10.0
 	cooldown = randf_range(0.8, 2.2)
-	flanker = randf() < float(T.v.enemy_flank)
+	flanker = randf() < (float(s.flank) if s.has("flank") else float(T.v.enemy_flank))
 	home = at
 	start = at
 	if kind == "barrel":
@@ -131,6 +141,13 @@ func _collect(n: Node) -> void:
 # Every robot draws itself: see machine.gd.
 func _build_rig() -> void:
 	eye_mat = B.mat(Color(0.2, 0.0, 0.0), 0, 1, Color(1.0, 0.035, 0.015), 2.2 if type == "drone" else 3.0)
+	if who != "":
+		rig = Person.new()
+		rig.game = game
+		body.add_child(rig)
+		rig.position.y = -height
+		rig.build(who, eye_mat)
+		return
 	rig = Machine.new()
 	body.add_child(rig)
 	rig.position.y = 0.0 if type == "drone" else -height

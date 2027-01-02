@@ -337,6 +337,12 @@ func _sandbox_page(parent: Node) -> Control:
 	for i in game.SPAWNS.size():
 		var row: Array = game.SPAWNS[i]
 		_button(spawns, "%s  (%d)" % [row[1], (i + 3) % 10], func() -> void: game.spawn_near(row[0]))
+	if game.Enemy.Person.here():
+		for row in game.PEOPLE:
+			_button(spawns, row[1], func() -> void: game.spawn_near(row[0]))
+		_button(spawns, "Human squad", func() -> void:
+			for who in ["raider", "raider", "trooper", "trooper", "brute"]:
+				game.spawn_near(who))
 	_button(spawns, "5 gunners", func() -> void:
 		for i in 5:
 			game.spawn_near("gunner"))
