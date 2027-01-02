@@ -4,6 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- From a play-through: short notices are a small line instead of a big card, the cover key stops showing once used, and the result screen can replay the level.
 - Faster video drafts: `tools/film.sh` records at 720p without anti-aliasing, about 3 times less time per frame than a 1080p final (`--final`).
 - Level 8 now ends on a boss, the Foreman: break its armor off with heavy blows, loop or trip it with the cable to bring it down, and hit the core. It calls two scrappers at half strength.
 - Levels 6 and 7 have more shape too, and in every level a pool of light now sits over the next goal.

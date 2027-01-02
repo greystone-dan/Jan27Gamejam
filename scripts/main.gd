@@ -574,7 +574,7 @@ func clear_room() -> void:
 	# A level ends on its own screen, with the next one built behind it. Bots play straight on.
 	var tally := {}
 	if room_name in Puzzle.Levels.ORDER and not bot.is_valid():
-		tally = {"name": name, "time": room_clock, "kills": kills, "run": hud.best_hits, "pulled": pulled_back,
+		tally = {"id": room_name, "name": name, "time": room_clock, "kills": kills, "run": hud.best_hits, "pulled": pulled_back,
 			"cable": int(T.v.cord_prize) if won else 0}
 	next_room()
 	if not tally.is_empty():

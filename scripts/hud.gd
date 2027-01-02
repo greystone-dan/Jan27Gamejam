@@ -38,6 +38,7 @@ var _hp_show := 0.0
 var _hp_was := 100.0
 var _hp_ghost := 1.0
 var _task := ""
+var banner_small := false
 var _task_new := 0.0
 var best_hits := 0
 var switches := {}
@@ -461,6 +462,8 @@ func panel_has(at: Vector2) -> bool:
 
 func say(text: String, seconds := 2.0) -> void:
 	banner = text
+	# A passing notice is a small line; a title or a result gets the full card.
+	banner_small = seconds <= 1.7 and not "\n" in text
 	banner_time = seconds
 
 func _process(delta: float) -> void:
@@ -755,6 +758,12 @@ func _paint_arms(p: Node) -> void:
 func _paint_banner(left: float, room: float) -> void:
 	var a := minf(1.0, banner_time * 2.0)
 	var lines := banner.split("\n")
+	if banner_small:
+		var across := UI.wide_of(banner, 30, UI.HEAD) + 48.0
+		var pill := Rect2(left + (room - across) / 2.0, draw.size.y * 0.7, across, 50)
+		UI.plate(draw, pill, AMBER, a)
+		UI.text(draw, pill.position + Vector2(0, 35), banner, 30, Color(AMBER, a), UI.HEAD, across, HORIZONTAL_ALIGNMENT_CENTER)
+		return
 	var wide := UI.wide_of(lines[0], 56, UI.HEAD)
 	for i in range(1, lines.size()):
 		wide = maxf(wide, UI.wide_of(lines[i], 30))
@@ -818,7 +827,7 @@ func _paint_task(goal: String, count: String, left: float, room: float) -> void:
 	var body := UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, most, 30)
 	var under := Vector2.ZERO
 	if hint != "":
-		under = UI.BODY.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_CENTER, most, 24)
+		under = UI.BODY.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_CENTER, most, 26)
 	var wide := maxf(body.x, under.x) + 56.0
 	var r := Rect2(left + (room - wide) / 2.0, 128.0, wide, body.y + under.y + 20.0)
 	UI.plate(draw, r, CYAN, a)
@@ -826,8 +835,8 @@ func _paint_task(goal: String, count: String, left: float, room: float) -> void:
 	var y := r.position.y + 10.0 + UI.BODY.get_ascent(30)
 	draw.draw_multiline_string(UI.BODY, Vector2(x, y), words, HORIZONTAL_ALIGNMENT_CENTER, most, 30, -1, Color(WHITE, a))
 	if hint != "":
-		y = r.position.y + 10.0 + body.y + UI.BODY.get_ascent(24)
-		draw.draw_multiline_string(UI.BODY, Vector2(x, y), hint, HORIZONTAL_ALIGNMENT_CENTER, most, 24, -1, Color(AMBER, a))
+		y = r.position.y + 10.0 + body.y + UI.BODY.get_ascent(26)
+		draw.draw_multiline_string(UI.BODY, Vector2(x, y), hint, HORIZONTAL_ALIGNMENT_CENTER, most, 26, -1, Color(AMBER, a))
 
 # What to do in a cable room, and prompts beside things you can use.
 func _paint_puzzle(font: Font, left: float, room: float) -> void:
@@ -916,7 +925,9 @@ func _paint_cover(font: Font, p: Node, cyan: Color) -> void:
 			var tip: Vector2 = ends[i] + p.offer.n * 0.4
 			draw.draw_line(pts[i], cam.unproject_position(Vector3(tip.x, 0.05, tip.y)), tone, 5.0)
 		var label := cam.unproject_position(Vector3(spot.x, 0.05, spot.y))
-		UI.mark(draw, label + Vector2(0, 46), _key("C", "RS"), "COVER" if game.touch.active else "", tone, 18)
+		# The key is named until he has used it; after that the bracket on the floor is enough.
+		if not game.tips.used.has("cover"):
+			UI.mark(draw, label + Vector2(0, 46), _key("C", "RS"), "COVER" if game.touch.active else "", tone, 18)
 
 	var level: Node = game.level
 	var mine: Array = [] if p.crouched else level.near_cover(p.pos2)
