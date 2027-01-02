@@ -56,6 +56,7 @@ func _draw() -> void:
 		return
 	if not plain:
 		_prompts()
+	_health()
 	if room.mouse.aiming:
 		_line_of_fire(at)
 	elif room.mouse.tugging:
@@ -65,6 +66,23 @@ func _draw() -> void:
 	_reticle(at)
 	if _show > 0.0:
 		_picker(at)
+
+# What is left in whatever he has just hurt, and the numbers that come off it.
+func _health() -> void:
+	for c in room.crates:
+		var see := minf(1.0, float(c.get("seen", 0.0)))
+		if see <= 0.0 or not c.has("hp") or not room.things.alive(c):
+			continue
+		var p: Vector2 = room.cam.unproject_position(c.node.position + Vector3.UP * (float(c.tall) + 0.25))
+		var left := clampf(float(c.hp) / float(c.full), 0.0, 1.0)
+		var wide := 74.0 if c.has("armor") else 56.0
+		draw_rect(Rect2(p - Vector2(wide * 0.5 + 2, 5), Vector2(wide + 4, 10)), Color(0, 0, 0, 0.7 * see))
+		draw_rect(Rect2(p - Vector2(wide * 0.5, 3), Vector2(wide * left, 6)), Color(AMBER if float(c.get("stun", 0.0)) <= 0.0 else Color(0.35, 0.85, 1.0), see))
+		for k in c.get("plates", []).size():
+			draw_rect(Rect2(p + Vector2(-wide * 0.5 + k * 13.0, -14), Vector2(10, 6)), Color(0.75, 0.78, 0.82, see))
+	for w in room.things.words:
+		var u: float = w[2] / 0.8
+		_words(HEAD, room.cam.unproject_position(w[0] + Vector3.UP * (0.1 + 0.7 * u)), w[1], 30 if w[3] else 21, Color(AMBER.lerp(Color(1.0, 0.4, 0.15), float(w[3])), 1.0 - u * u))
 
 # ---------------- the line it will take ----------------
 
@@ -262,21 +280,27 @@ func _prompts() -> void:
 	if m.tugging:
 		say = [["R", "let go: " + fling]]
 	elif room.state in ["hooked", "clip"]:
-		say = [["R", "drag and let go: " + fling], ["R", "hold: wind in"], ["L", "let go"], ["L", "hold: hook to belt"]]
+		say = [["R", "drag and let go: " + fling], ["L", "let go"], ["L", "hold: hook to belt"], ["R T", "tighten, loosen"]]
 	elif room.moves.mode == "stuck":
-		say = [["R", "drag and let go: " + fling], ["R", "hold: wind in"], ["L", "let go and swing"]]
+		say = [["R", "drag and let go: " + fling], ["L", "let go and swing"], ["R T", "tighten, loosen"]]
 	elif m.aiming:
 		say = [["R", "pull back, let go: " + ("throw" if m.pick == 0 else "shoot")], ["L", "put it away"], ["W", "change"]]
 	else:
-		say = [["L", "swing"], ["L", "hold: long swing"], ["R", "drag back: " + what], ["W", "change"]]
+		say = [["L", "swing"], ["L", "drag: heavy blow"], ["R", "drag back: " + what], ["W", "change"], ["SHIFT", "run"], ["SPACE", "dash"], ["R T", "rope"], ["V", "current " + ("off" if room.charged else "on")]]
 	var wide: float = 0.0
 	for s in say:
+		wide += maxf(0.0, HEAD.get_string_size(s[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x - 8.0) if s[0].length() > 3 else 0.0
 		wide += 40.0 + BODY.get_string_size(s[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 26.0
 	var x := size.x * 0.5 - wide * 0.5 + 13.0
 	var y := size.y - 34.0
 	draw_style_box(_plate(), Rect2(x - 18, y - 22, wide + 10, 44))
 	for s in say:
-		_mouse(Vector2(x + 12, y), s[0])
+		if s[0] in ["R T", "V", "SHIFT", "SPACE"]:
+			_key(Vector2(x + 12, y), s[0])
+		else:
+			_mouse(Vector2(x + 12, y), s[0])
+		var key: float = maxf(0.0, HEAD.get_string_size(s[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x - 8.0) if s[0].length() > 3 else 0.0
+		x += key
 		x += 40.0 + _words(BODY, Vector2(x + 32, y + 6), s[1], 19, PALE, false) + 26.0
 
 var _box: StyleBoxFlat
@@ -286,6 +310,17 @@ func _plate() -> StyleBoxFlat:
 		_box.bg_color = Color(INK, 0.6)
 		_box.set_corner_radius_all(8)
 	return _box
+
+# A key cap, or two of them.
+func _key(c: Vector2, which: String) -> void:
+	var all := which.split(" ")
+	for i in all.size():
+		var at := c + Vector2((i - (all.size() - 1) * 0.5) * 21.0 - (3.0 if all.size() > 1 else 0.0), 0)
+		var wide := maxf(9.0, HEAD.get_string_size(all[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x * 0.5 + 5.0)
+		if all.size() == 1:
+			at.x += wide - 9.0
+		draw_rect(Rect2(at - Vector2(wide, 11), Vector2(wide * 2.0, 22)), PALE, false, 2.0)
+		_words(HEAD, at + Vector2(0, 6), all[i], 16, AMBER)
 
 # A small mouse with the button to use lit.
 func _mouse(c: Vector2, which: String) -> void:

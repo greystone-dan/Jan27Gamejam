@@ -72,6 +72,7 @@ func begin(what: String) -> bool:
 # Stand him `off` from a practice robot, facing it.
 func face_up(off: float, which := 2) -> Vector2:
 	var b: int = m.crates[which].body
+	m.crates[which].hp = 9999.0
 	var at := Vector2(0.2, -1.8)
 	m.sim.set_body(b, Vector3(at.x, 0.35, at.y + off))
 	m.sim.set_body(m.me, Vector3(at.x, 0.5, at.y))

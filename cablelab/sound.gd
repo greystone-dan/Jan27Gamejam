@@ -22,6 +22,41 @@ func _ready() -> void:
 	b.stream = _boom()
 	add_child(b)
 	_p["boom"] = b
+	var z := AudioStreamPlayer.new()
+	z.stream = _zap(0.28, false)
+	add_child(z)
+	_p["zap"] = z
+	var h := AudioStreamPlayer.new()
+	h.stream = _zap(1.0, true)
+	add_child(h)
+	_p["buzz_loop"] = h
+	_level["buzz_loop"] = 0.0
+
+# Current, also made here: a mains buzz with crackle in it.
+func _zap(long: float, loop: bool) -> AudioStreamWAV:
+	var rate := 22050
+	var n := int(long * rate)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var crack := 0.0
+	for i in n:
+		var t := float(i) / rate
+		if randf() < (0.004 if loop else 0.02):
+			crack = randf_range(0.3, 1.0)
+		crack *= 0.985
+		var saw := fposmod(t * 100.0, 1.0) * 2.0 - 1.0
+		var s := (saw * 0.25 + signf(sin(TAU * 200.0 * t)) * 0.12) + randf_range(-1.0, 1.0) * crack * 0.7
+		if not loop:
+			s *= exp(-t * 11.0) * 1.8
+		data.encode_s16(i * 2, int(clampf(s * 0.6, -1.0, 1.0) * 30000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.data = data
+	if loop:
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_end = n
+	return w
 
 # A blast, made from noise, so there is no file for it.
 func _boom() -> AudioStreamWAV:

@@ -1,4 +1,5 @@
 extends RefCounted
+const More := preload("res://scripts/more_moves.gd")
 # Whole-body club combos as keyframes. Pure logic: it draws nothing and moves nothing.
 #
 #   var combo = Combo.new()
@@ -33,12 +34,16 @@ const GUARD := {
 
 # How much further than written the body goes. 1.0 plays the keys as they are.
 const BIG := 0.6
+# How fast the end of the club may travel while winding up, in metres a second.
+const QUICK := 24.0
+# A foot that has to move along the floor steps: this much of the distance, in height.
+const STEP := 0.3
 
 # key: [seconds, easing into it, what changes]. "in" speeds up (blows), "out" settles, "io" both.
 # next: what a light or heavy press leads to once past `cancel`.
 static var MOVES := {
 	# The hits you get by mashing: wind up, snap, follow through. Right, left, then a big finisher.
-	"l1": {"name": "Slash from the right", "kind": "cut", "dmg": 30.0, "shove": 7.0, "hit": [0.26, 0.38], "cancel": 0.5, "end": 0.98,
+	"l1": {"name": "Slash from the right", "kind": "cut", "dmg": 16.0, "pause": "whirl", "shove": 7.0, "hit": [0.26, 0.38], "cancel": 0.5, "end": 0.98,
 		"next": {"l": "l2", "h": "ram"}, "keys": [
 		[0.18, "out", {"hip": Vector3(0.07, 0.65, -0.06), "hip_turn": 0.35, "chest_turn": 0.62, "lean": -0.04, "roll": 0.10, "footL": Vector3(0.24, 0.08, 0.34),
 			"hand": Vector3(0.40, 0.28, 0.06), "elbow": Vector3(1.0, -0.1, -0.5), "club": Vector2(1.40, 1.30), "gunarm": Vector2(-0.35, 0.25), "gun": Vector2(-0.05, 0.05)}],
@@ -49,8 +54,8 @@ static var MOVES := {
 			"hand": Vector3(-0.36, -0.46, 0.38), "elbow": Vector3(0.4, -0.9, 0.2), "club": Vector2(-1.40, -0.46), "gunarm": Vector2(0.25, 0.35), "gun": Vector2(-0.55, -0.1)}],
 		[0.58, "out", {"hip": Vector3(-0.07, 0.57, 0.17), "chest_turn": -0.78, "lean": 0.27, "hand": Vector3(-0.43, -0.49, 0.26), "club": Vector2(-1.60, -0.50)}]]},
 
-	"l2": {"name": "Slash from the left", "kind": "cut", "dmg": 30.0, "shove": 7.0, "hit": [0.26, 0.38], "cancel": 0.5, "end": 0.98,
-		"next": {"l": "l3", "h": "whirl"}, "keys": [
+	"l2": {"name": "Slash from the left", "kind": "cut", "dmg": 16.0, "pause": "upper", "shove": 7.0, "hit": [0.26, 0.38], "cancel": 0.5, "end": 0.98,
+		"next": {"l": "a3", "h": "whirl"}, "keys": [
 		[0.18, "out", {"hip": Vector3(-0.07, 0.65, -0.06), "hip_turn": -0.35, "chest_turn": -0.62, "lean": -0.04, "roll": -0.10, "footR": Vector3(0.28, 0.08, 0.34),
 			"hand": Vector3(-0.42, 0.28, 0.24), "elbow": Vector3(0.2, -1.0, 0.3), "club": Vector2(-1.40, 1.30), "gunarm": Vector2(-0.35, 0.25), "gun": Vector2(-0.05, 0.05)}],
 		[0.25, "io", {"hip": Vector3(-0.08, 0.64, -0.08), "chest_turn": -0.72, "lean": -0.07, "hand": Vector3(-0.45, 0.33, 0.18), "club": Vector2(-1.58, 1.42)}],
@@ -60,9 +65,9 @@ static var MOVES := {
 			"hand": Vector3(0.56, -0.44, 0.24), "elbow": Vector3(0.9, -0.5, -0.7), "club": Vector2(1.40, -0.46), "gunarm": Vector2(0.25, 0.35), "gun": Vector2(-0.55, -0.1)}],
 		[0.58, "out", {"hip": Vector3(0.07, 0.57, 0.17), "chest_turn": 0.78, "lean": 0.27, "hand": Vector3(0.62, -0.48, 0.12), "club": Vector2(1.60, -0.50)}]]},
 
-	# The third hit ends the string: reared right back, then everything comes down through them.
-	"l3": {"name": "Felling cut", "kind": "cut", "dmg": 50.0, "shove": 12.0, "hit": [0.42, 0.56], "cancel": 0.86, "end": 1.34,
-		"next": {"l": "l1", "h": "upper"}, "keys": [
+	# The fifth hit ends the string: reared right back, then everything comes down through them.
+	"a5": {"name": "Felling cut", "kind": "cut", "dmg": 42.0, "ender": true, "shove": 12.0, "hit": [0.42, 0.56], "cancel": 0.86, "end": 1.34,
+		"next": {"l": "m1", "h": "upper"}, "keys": [
 		[0.28, "out", {"hip": Vector3(0.08, 0.70, -0.10), "hip_turn": 0.45, "chest_turn": 0.75, "lean": -0.2, "roll": 0.1, "footR": Vector3(0.28, 0.0, -0.14), "footL": Vector3(0.24, 0.12, 0.34),
 			"hand": Vector3(0.30, 0.46, -0.04), "elbow": Vector3(1.0, 0.1, -0.2), "club": Vector2(0.9, 2.1), "gunarm": Vector2(-0.9, 0.35), "gun": Vector2(-0.1, 0.1)}],
 		[0.40, "io", {"hip": Vector3(0.09, 0.73, -0.13), "lean": -0.27, "hand": Vector3(0.31, 0.50, -0.11), "club": Vector2(1.05, 2.38)}],
@@ -126,7 +131,7 @@ static var MOVES := {
 		[0.08, "out", {"hip": Vector3(-0.16, 0.44, 0.0), "lean": 0.18, "roll": -0.34, "footR": Vector3(0.34, 0.06, -0.1), "footL": Vector3(0.34, 0.0, 0.2), "nod": -0.15, "club": Vector2(1.2, -0.2), "gunarm": Vector2(-0.5, 0.5)}],
 		[0.22, "io", {"hip": Vector3(-0.096, 0.5, 0.0)}]]},
 
-	"upper": {"name": "Rising uppercut", "kind": "launch", "dmg": 42.0, "shove": 4.0, "hit": [0.22, 0.4], "hold": 0.18, "cancel": 0.46, "end": 0.98,
+	"upper": {"name": "Rising uppercut", "kind": "launch", "dmg": 32.0, "shove": 2.0, "pop": 7.2, "hit": [0.22, 0.4], "hold": 0.18, "cancel": 0.46, "end": 0.98,
 		"next": {"l": "l1", "h": "smash"}, "keys": [
 		[0.16, "out", {"hip": Vector3(0.05, 0.42, 0.02), "hip_turn": 0.5, "chest_turn": 0.8, "lean": 0.48, "roll": 0.18, "footR": Vector3(0.32, 0.0, -0.18), "footL": Vector3(0.28, 0.03, 0.48),
 			"hand": Vector3(0.36, -0.6, -0.2), "elbow": Vector3(1.0, 0.0, -0.5), "club": Vector2(2.5, -0.5), "gunarm": Vector2(-0.85, 0.3), "gun": Vector2(-0.2, -1.1)}],
@@ -152,7 +157,7 @@ static var MOVES := {
 		[0.57, "out", {"hip": Vector3(0.0, 0.36, 1.03), "lean": 0.74, "nod": -0.4, "hand": Vector3(0.04, -0.5, 0.52), "gunarm": Vector2(-0.8, 0.35)}],
 		[0.78, "io", {"hip": Vector3(0.0, 0.43, 1.02), "lean": 0.6, "nod": -0.2, "hand": Vector3(0.08, -0.46, 0.54), "gunarm": Vector2(-0.7, 0.4), "gun": Vector2(-0.2, -1.0)}]]},
 
-	"heavy": {"name": "Wrecking blow (hold)", "kind": "slam", "dmg": 60.0, "shove": 13.0, "hit": [0.4, 0.56], "slam": 0.53, "hold": 0.34, "cancel": 0.78, "end": 1.2,
+	"heavy": {"name": "Wrecking blow", "kind": "slam", "dmg": 60.0, "shove": 13.0, "hit": [0.4, 0.56], "slam": 0.53, "hold": 0.34, "cancel": 0.78, "end": 1.2,
 		"next": {"l": "l1", "h": "heavy"}, "keys": [
 		[0.34, "io", {"hip": Vector3(0.12, 0.52, -0.16), "hip_turn": 0.85, "chest_turn": 1.15, "lean": 0.1, "roll": -0.1, "footR": Vector3(0.34, 0.0, -0.36), "footL": Vector3(0.24, 0.0, 0.34),
 			"hand": Vector3(0.36, 0.06, -0.36), "elbow": Vector3(1.0, -0.3, -0.2), "club": Vector2(2.85, 0.3), "gunarm": Vector2(-1.6, -0.05), "gun": Vector2(0.25, 0.0)}],
@@ -169,7 +174,7 @@ static var MOVES := {
 		[0.26, "in", {"hip": Vector3(0.0, 0.54, 0.72), "lean": 0.62, "footL": Vector3(0.24, 0.0, 1.04), "footR": Vector3(0.28, 0.12, 0.42), "adv": 0.72}],
 		[0.42, "out", {"hip": Vector3(0.0, 0.52, 1.26), "lean": 0.52, "footR": Vector3(0.3, 0.0, 0.92), "footL": Vector3(0.24, 0.0, 1.5), "adv": 1.24}]]},
 
-	"whirl": {"name": "Whirlwind (hold)", "kind": "spin", "dmg": 28.0, "shove": 9.0, "hit": [0.17, 0.6], "loop": [0.14, 0.52], "cancel": 0.68, "end": 1.1,
+	"whirl": {"name": "Whirlwind", "kind": "spin", "dmg": 28.0, "shove": 9.0, "hit": [0.17, 0.6], "loop": [0.14, 0.52], "cancel": 0.68, "end": 1.1,
 		"next": {"l": "l1", "h": "heavy"}, "keys": [
 		[0.14, "out", {"hip": Vector3(0.04, 0.52, 0.0), "hip_turn": 0.6, "chest_turn": 0.9, "lean": 0.18, "roll": 0.0, "footR": Vector3(0.32, 0.0, -0.1), "footL": Vector3(0.26, 0.0, 0.26),
 			"hand": Vector3(0.62, -0.18, -0.12), "elbow": Vector3(0.3, -1.0, -0.3), "club": Vector2(2.1, 0.08), "gunarm": Vector2(-1.4, -0.3), "gun": Vector2(0.9, 0.0)}],
@@ -212,12 +217,19 @@ var charge := 0.0
 var loops := 0
 # Keep the stance this long after a move ends, before standing easy.
 var hold_guard := 0.0
+# A move that starts with the club far away gets a longer wind-up, so the change-over is never
+# faster than the blow. _rate is how fast time runs until _ready_at.
+var _rate := 1.0
+var _ready_at := 0.0
 var _speed := {}
 var _keys := []
 var _now: Dictionary = GUARD.duplicate()
 var _queued := ""
 var _queued_for := 0.0
 var _slammed := false
+
+static func _static_init() -> void:
+	MOVES.merge(More.MOVES, true)
 
 func busy() -> bool:
 	return move != "" and t < float(MOVES[move].end)
@@ -259,7 +271,7 @@ func stop() -> void:
 	_speed = {}
 
 func step(delta: float, light: bool, heavy: bool, heavy_down: bool, jump := false, dash := false) -> Dictionary:
-	var ev := {"travel": 0.0, "hit": false, "kind": "", "slam": false, "again": false, "started": "", "dmg": 0.0, "shove": 0.0}
+	var ev := {"travel": 0.0, "hit": false, "kind": "", "slam": false, "again": false, "started": "", "dmg": 0.0, "shove": 0.0, "final": false}
 	if jump and (not busy() or (ready_for_more() and move != "jump")):
 		_start("jump", ev)
 	elif dash and (not busy() or ready_for_more()):
@@ -288,7 +300,7 @@ func step(delta: float, light: bool, heavy: bool, heavy_down: bool, jump := fals
 	var m: Dictionary = MOVES[move]
 	var before: float = _now.adv
 	var was := t
-	t += delta
+	t += delta * _pace()
 	# A held heavy stays wound up; a held whirlwind goes round again.
 	if m.has("hold") and heavy_down and was <= float(m.hold) and t > float(m.hold) and (waiting or charge < 1.0):
 		t = m.hold
@@ -314,7 +326,7 @@ func step(delta: float, light: bool, heavy: bool, heavy_down: bool, jump := fals
 			if name == "spin":
 				d = wrapf(d, -PI, PI)
 			_speed[name] = d / delta
-	ev.travel = maxf(0.0, float(_now.adv) - before) * 1.08
+	ev.travel = (float(_now.adv) - before) * 1.08
 	var up := t < float(m.end) + hold_guard
 	weight = move_toward(weight, 1.0 if up else 0.0, delta * (12.0 if up else 3.5))
 	if m.kind != "":
@@ -322,6 +334,11 @@ func step(delta: float, light: bool, heavy: bool, heavy_down: bool, jump := fals
 		ev.dmg = float(m.dmg) * (1.0 + 0.8 * charge)
 		ev.shove = float(m.shove) * (1.0 + 0.5 * charge)
 		ev.hit = t >= float(m.hit[0]) and t <= float(m.hit[1])
+	for b in m.get("beats", []):
+		if was < b and t >= b:
+			ev.again = true
+	if m.has("final") and was < float(m.final) and t >= float(m.final):
+		ev.final = true
 	if m.has("slam") and not _slammed and t >= float(m.slam):
 		_slammed = true
 		ev.slam = true
@@ -341,6 +358,11 @@ func _start(to: String, ev: Dictionary) -> void:
 	var speed: Dictionary = _speed.duplicate() if weight > 0.3 else {}
 	from.adv = 0.0
 	from.spin = wrapf(from.spin, -PI, PI)
+	from.club = Vector2(wrapf(from.club.x, -PI, PI), wrapf(from.club.y, -PI, PI))
+	# The short way round to where it is going.
+	var aim: Dictionary = MOVES[to].keys[0][2]
+	if aim.has("club"):
+		from.club.x = aim.club.x + wrapf(from.club.x - aim.club.x, -PI, PI)
 	move = to
 	t = 0.0
 	charge = 0.0
@@ -367,11 +389,38 @@ func _start(to: String, ev: Dictionary) -> void:
 	home.hip += far
 	home.footR += far
 	home.footL += far
+	home.club.y += roundf(float(last.club.y) / TAU) * TAU
 	home.spin = roundf(float(last.spin) / TAU) * TAU
 	_keys.append([float(MOVES[to].end), "io", home])
 	_curve(MOVES[to], speed)
+	_rate = 1.0
+	if MOVES[to].has("hit") and not to in ["dive", "riposte"]:
+		_ready_at = _keys[1][0]
+		for k in _keys:
+			if k[0] <= float(MOVES[to].hit[0]) - 0.04:
+				_ready_at = maxf(_ready_at, k[0])
+		var fast := 0.0
+		var n := 12
+		var was := _tip(_at(0.0))
+		for i in range(1, n + 1):
+			var at := _tip(_at(_ready_at * i / n))
+			fast = maxf(fast, was.distance_to(at) * n / _ready_at)
+			was = at
+		_rate = clampf(QUICK / maxf(fast, 0.1), 0.5, 1.0)
+		if _rate < 1.0:
+			for name in speed:
+				speed[name] = speed[name] / _rate
+			_curve(MOVES[to], speed)
 	_now = from.duplicate()
 	ev.started = to
+
+func _pace() -> float:
+	return 1.0 if _rate >= 1.0 else lerpf(_rate, 1.0, smoothstep(_ready_at - 0.02, _ready_at + 0.03, t))
+
+# Where the end of the club is, measured from the right shoulder.
+static func _tip(pose: Dictionary) -> Vector3:
+	var c: Vector2 = pose.club
+	return pose.hand + Vector3(sin(c.x) * cos(c.y), sin(c.y), cos(c.x) * cos(c.y)) * 1.3
 
 # Push a written pose further: more twist, lean and drop, a wider stance, and the spine and
 # shoulders loading before the blow and folding into it. Only what the move itself wrote is
@@ -486,6 +535,12 @@ func _at(when: float) -> Dictionary:
 	for name in b[2]:
 		out[name] = a[2][name] * (2.0 * k3 - 3.0 * k2 + 1.0) + a[4][name] * (h * (k3 - 2.0 * k2 + k)) \
 			+ b[2][name] * (-2.0 * k3 + 3.0 * k2) + b[3][name] * (h * (k3 - k2))
+	for name in ["footR", "footL"]:
+		var p: Vector3 = a[2][name]
+		var q: Vector3 = b[2][name]
+		var far := Vector2(q.x - p.x, q.z - p.z).length()
+		if far > 0.1 and maxf(p.y, q.y) < 0.05 and h > 0.05:
+			out[name].y += 16.0 * k2 * (1.0 - k) * (1.0 - k) * minf(0.13, far * STEP)
 	# Feet and body never sink through the floor.
 	out.footR.y = maxf(0.0, out.footR.y)
 	out.footL.y = maxf(0.0, out.footL.y)
