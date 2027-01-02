@@ -278,6 +278,8 @@ func apply_graphics() -> void:
 func apply_look() -> void:
 	env.ambient_light_energy = float(T.v.ambient) + (1.0 if graphics == 2 else (0.55 if simple else 0.0))
 	Style.apply(env, level)
+	if graphics == 0:
+		fill_light.light_energy = T.v.style_skylight
 	Surface.detail(float(T.v.detail))
 	env.tonemap_exposure = T.v.exposure
 	env.glow_intensity = T.v.glow

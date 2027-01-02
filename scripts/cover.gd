@@ -95,12 +95,13 @@ static func _slab(dims: Vector3) -> BoxMesh:
 		return mesh)
 
 func _build_concrete(s: Dictionary, w: float) -> void:
-	var m := Concrete.mat([0.92, 1.04, 1.16][randi() % 3], 0.0)
+	var m := Concrete.mat([1.0, 1.04, 1.08][randi() % 3], 0.0)
 	var t := thick()
 	# Listed in the order they fall off.
 	for p in [[Vector3(w * 0.5, 0.36, t), Vector3(w * 0.25, 0.94, 0)], [Vector3(w * 0.5, 0.36, t), Vector3(-w * 0.25, 0.94, 0)], [Vector3(w, 0.4, t * 1.04), Vector3(0, 0.57, 0)], [Vector3(w, 0.38, t * 1.12), Vector3(0, 0.19, 0)]]:
 		var nudge := Vector3(0, 0, randf_range(-0.012, 0.012))
-		s.parts.append(Concrete.box(s.node, p[0], m, p[1] + nudge, Vector3.ZERO, 0.025))
+		# Barely chamfered and a hair long, so whole cover reads as one casting.
+		s.parts.append(Concrete.box(s.node, p[0] + Vector3(0.008, 0, 0), m, p[1] + nudge, Vector3.ZERO, 0.007))
 
 # Tall enough to stand behind: you fight round its corners.
 func _build_pillar(s: Dictionary, w: float) -> void:

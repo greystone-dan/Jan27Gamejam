@@ -192,6 +192,16 @@ func _concrete_walls() -> void:
 		B.tube(west, run[1], run[1], 28.0, pipe, Vector3(-18.88, run[0] - 0.5, 0), Vector3(PI / 2, 0, 0), 10)
 	for i in 12:
 		C.box(north, Vector3(0.12, 0.75, 0.3), C.steel(), Vector3(-19.0 + i * 3.4, 3.9, -13.95))
+	# Caged work lamps bolted to the walls, so the concrete has something to catch.
+	var bulb := B.mat(Color(1.0, 0.8, 0.55), 0.0, 0.5, Color(1.0, 0.72, 0.4), 4.0)
+	for spot in [[Vector3(-14.0, 2.7, -13.9), 2.4, -2.0], [Vector3(-6.0, 2.7, -13.9), 2.0, 5.0], [Vector3(4.0, 2.7, -13.9), 2.4, -2.0], [Vector3(14.0, 2.7, -13.9), 1.8, -1.0],
+			[Vector3(-18.9, 2.6, -6.0), 2.2, 2.0], [Vector3(-18.9, 2.6, 8.0), 2.0, -2.0]]:
+		var side: Node3D = west if spot[0].x < -18.0 else north
+		var out := Vector3(0.14, 0, 0) if side == west else Vector3(0, 0, 0.14)
+		C.box(side, Vector3(0.34, 0.3, 0.34), C.steel(), spot[0] - out * 0.6 + Vector3(0, 0.2, 0))
+		B.ball(side, 0.09, bulb, spot[0] + out * 0.3)
+		var l := B.lamp(self, Color(1.0, 0.74, 0.46), spot[1], 6.5, spot[0] + out * 2.6)
+		lamps.append({"l": l, "e": spot[1], "seed": spot[2]})
 	# Where it has come away: lumps at the foot of the walls.
 	for spot in [Vector3(-12.5, 0, -13.5), Vector3(3.0, 0, -13.6), Vector3(12.5, 0, -13.4), Vector3(-18.4, 0, -7.0), Vector3(-18.5, 0, 9.5)]:
 		C.strew(north if spot.z < -13.0 else west, spot, 0.9, 14, 0.38, int(spot.x * 3.0 + spot.z) + 100)
