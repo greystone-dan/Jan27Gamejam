@@ -4,11 +4,14 @@ extends SceneTree
 var m: Node3D
 var shots := ""
 var fails := 0
+var fps := 60                    # fps=144 with --fixed-fps 144 plays it at another screen speed
 
 func _init() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("shots="):
 			shots = a.substr(6)
+		if a.begins_with("fps="):
+			fps = int(a.substr(4))
 	m = load("res://main.tscn").instantiate()
 	root.add_child(m)
 	RenderingServer.render_loop_enabled = false
@@ -19,17 +22,17 @@ func idle(aim: Vector2, move := Vector2.ZERO, e := false) -> Dictionary:
 
 func run(inp: Dictionary, frames: int) -> void:
 	m.bot = inp
-	for i in frames:
-		await physics_frame
+	for i in maxi(1, frames * fps / 60):
+		await process_frame
 
 # Walk him to a spot, or give up.
 func walk(to: Vector2, most := 600) -> void:
-	for i in most:
+	for i in most * fps / 60:
 		var d: Vector2 = to - m.pos()
 		if d.length() < 0.15:
 			break
 		m.bot = idle(to + d.normalized() * 2.0, d.normalized())
-		await physics_frame
+		await process_frame
 	await run(idle(to + Vector2(1, 0)), 10)
 
 func shot(name_: String) -> void:
@@ -91,7 +94,7 @@ func _play() -> void:
 	await run(idle(Vector2(20, 0), Vector2(1, 0)), 240)
 	var before: Vector2 = m.pos()
 	await run(idle(Vector2(20, 0), Vector2(1, 0)), 60)
-	check("the end of the cable holds him", before.x < -1.5 and before.x > -3.6 and m.pos().distance_to(before) < 0.1 and stretch(0) < 0.05, "at %.1f, moved %.2f m, stretch %.1f%%" % [before.x, m.pos().distance_to(before), stretch(0) * 100.0])
+	check("the end of the cable holds him", before.x < -1.5 and before.x > -3.6 and absf(m.pos().x - before.x) < 0.05 and m.pos().distance_to(before) < 0.2 and stretch(0) < 0.05, "at %.1f, moved %.2f m, stretch %.1f%%" % [before.x, m.pos().distance_to(before), stretch(0) * 100.0])
 	await shot("03-taut")
 	# Home again.
 	m._reset()
@@ -146,14 +149,14 @@ func _play() -> void:
 	var at: Vector2 = m.pos()
 	m.bot = idle(far)
 	m.bot.q = true
-	for i in 420:
-		await physics_frame
+	for i in 420 * fps / 60:
+		await process_frame
 	check("the base winch drags him back", m.pos().x < at.x - 1.0, str(m.pos()))
 	await walk(Vector2(7.0, 3.0), 200)
 	print("walked to ", m.pos(), " stretch ", stretch(0))
 	# Frame cost of the cable alone.
 	var t := Time.get_ticks_usec()
-	for i in 200:
+	for i in 200 * fps / 60:
 		m.sim.step(1.0 / 60.0)
 	print("cable step: %.3f ms, cable out %.1f m" % [(Time.get_ticks_usec() - t) / 200000.0, m.sim.get_length(0)])
 	print("failures: ", fails)

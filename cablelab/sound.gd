@@ -1,0 +1,43 @@
+extends Node
+# What the cable sounds like. Everything follows the simulation: how fast each reel turns, how hard
+# the cable is pulled, when the loop bites. Clips are Daniel's picks; credits in docs/JAM_RULES.md.
+var _p := {}
+var _level := {}                 # how loud each loop is now, 0 to 1
+var _step := 0
+var on := true
+
+func _ready() -> void:
+	for n in ["reel_loop", "haul_loop", "creak_loop", "throw", "bite", "bite_soft", "let_go", "step_1", "step_2", "step_3"]:
+		var s: AudioStreamWAV = load("res://assets/sound/%s.wav" % n)
+		if n.ends_with("_loop"):
+			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			s.loop_begin = 0
+			s.loop_end = int(s.get_length() * s.mix_rate)
+			_level[n] = 0.0
+		var a := AudioStreamPlayer.new()
+		a.stream = s
+		add_child(a)
+		_p[n] = a
+
+func once(n: String, db := 0.0, pitch := 1.0) -> void:
+	if on:
+		_p[n].volume_db = db
+		_p[n].pitch_scale = pitch * randf_range(0.95, 1.05)
+		_p[n].play()
+
+func step(hard: float) -> void:
+	_step = (_step + 1 + randi() % 2) % 3
+	once("step_%d" % (_step + 1), lerpf(-20.0, -14.0, hard), 0.85)
+
+# Called every frame: `level` 0 to 1 is how loud, eased so nothing clicks on or off.
+func hum(n: String, level: float, pitch: float, db: float, delta: float) -> void:
+	_level[n] = lerpf(_level[n], level if on else 0.0, 1.0 - exp(-delta * 12.0))
+	var a: AudioStreamPlayer = _p[n]
+	if _level[n] < 0.02:
+		if a.playing:
+			a.stop()
+		return
+	a.volume_db = db + linear_to_db(_level[n])
+	a.pitch_scale = clampf(pitch, 0.3, 3.0)
+	if not a.playing:
+		a.play()

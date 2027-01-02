@@ -6,6 +6,7 @@ extends Node3D
 const Robot := preload("res://scripts/robot_body.gd")
 const Winch := preload("res://scripts/base_winch.gd")
 const Arm := preload("res://cable_arm.gd")
+const Sound := preload("res://sound.gd")
 
 const R := 0.036                 # cable radius
 const SEG := 0.17                # link length behind him
@@ -14,10 +15,13 @@ const REACH := 8.0               # farthest throw
 const START := Vector2(-8.6, 0.0)
 const PIT := Rect2(2.2, -8.0, 2.8, 16.0)
 const BODY_Y := 0.5
+const OVER_POST := 1.72          # how high the loop comes in
+const OVER_CRATE := 0.92
+const CINCH := 0.24              # seconds to drop round it and close
 
 # What can be tuned from the panel (Tab).
 var tune := {"weight": 0.22, "stiffness": 0.25, "floor_grip": 10.0, "wrap_grip": 0.06, "walk": 3.6,
-	"throw_time": 1.0, "reel": 3.2, "length": 26.0}
+	"throw_time": 1.0, "reel": 3.2, "length": 26.0, "heavy_from": 90.0}
 const RANGES := {"weight": [0.06, 0.8, "Cable weight"], "stiffness": [0.0, 1.0, "Stiffness"], "floor_grip": [0.0, 20.0, "Floor drag"],
 	"wrap_grip": [0.0, 0.4, "Grip on posts and corners"], "walk": [2.0, 6.0, "Walk speed"], "throw_time": [0.5, 2.0, "Throw: time in the air"],
 	"reel": [1.0, 7.0, "Winch speed"], "length": [8.0, 40.0, "Cable on the base winch (m)"]}
@@ -32,6 +36,7 @@ var robot: Node3D
 var arm: Node3D
 var winch: Node3D
 var cam: Camera3D
+var snd: Node
 var posts: Array = []            # {p, r, top, ring}
 var boxes: Array = []            # {rect, top}
 var door := -1
@@ -66,12 +71,25 @@ var _lean := Vector2.ZERO
 var _stance := 1.0
 var _open := 0.0                 # which way the loop's open side faces
 var _clock := 0.0
+var _dt := 1.0 / 60.0
+var _load := 0.0                 # how hard the cable holds him back, newtons, smoothed
+var _lug := Vector2.ZERO         # the pull on him, smoothed, for how he leans
+var _knock := 0.0                # a small jolt of the picture when something bites
+var _was_out := 0.0
+var _was_loop := 0.0
+var _reel_speed := 0.0
+var _strain := 0.0               # the hardest pull on either cable, newtons, smoothed
+var _was_q := false
+var _beat := 0
+var _cinch := 0.0                # 0 as the loop drops over what it caught, 1 once it has closed
 
 # A test can drive it: {"move": Vector2, "aim": Vector2 (a spot on the floor), "e": bool, "q": bool, "z": bool}
 var bot = null
 
 func _ready() -> void:
 	sim = ClassDB.instantiate("CableSim")
+	snd = Sound.new()
+	add_child(snd)
 	_room()
 	_robot()
 	_reset()
@@ -254,6 +272,7 @@ func _reset() -> void:
 		sim.add_post(p.p, p.r, p.top)
 	me = sim.add_body(Vector3(START.x, BODY_Y, START.y), 60.0, 0.34, 40.0)
 	crate = sim.add_body(Vector3(-1.2, 0.35, 4.6), 40.0, 0.46, 12.0)
+	sim.set_body_torso(me, 0.35, 1.5, 0.24)
 	sim.set_body_limits(me, 8000.0, 6.0)
 	sim.set_body_limits(crate, 4000.0, 4.5)
 	sim.set_body_solid(crate, 0.62)
@@ -328,19 +347,27 @@ func pos() -> Vector2:
 	var p: Vector3 = sim.body_pos(me)
 	return Vector2(p.x, p.z)
 
-func _physics_process(delta: float) -> void:
+# Every drawn frame, not 60 times a second, so it is as smooth as the screen it is on.
+func _process(delta: float) -> void:
+	delta = minf(delta, 0.05)
 	_clock += delta
+	_dt = delta
 	var inp := _input_now()
 	aim_at = inp.aim
 	var here := pos()
 	_face(here, delta)
 	_throwing(inp, delta)
 
-	var walk: Vector2 = inp.move * float(tune.walk) * (0.55 if state == "draw" else 1.0)
+	# What the cable pulls back with, he feels: dragging a lot of it, or a crate, he slows and leans.
+	var drag: float = sim.body_pull(me) * maxf(0.0, -Vector2(sim.body_pull_dir(me).x, sim.body_pull_dir(me).z).dot(inp.move))
+	_load = lerpf(_load, drag, 1.0 - exp(-delta * 4.0))
+	var slow := lerpf(1.0, 0.55, smoothstep(float(tune.heavy_from), float(tune.heavy_from) * 6.0, _load))
+	var walk: Vector2 = inp.move * float(tune.walk) * slow * (0.55 if state == "draw" else 1.0)
 	sim.drive_body(me, walk)
 	# Hauling something loose, he digs his heels in.
 	sim.set_body_push(me, 110.0 if state == "hooked" and hooked.kind == "crate" else 40.0)
 	_base_winch(inp, delta)
+	_was_q = inp.q
 
 	# Tie the cable to where his hand and back are now.
 	var at := Vector3(here.x, BODY_Y, here.y)
@@ -408,8 +435,9 @@ func _clear(here: Vector2, fist: Vector3) -> Vector3:
 	return Vector3(at.x, fist.y, at.y)
 
 func _inside(at: Vector2, y: float) -> bool:
-	for b in boxes:
-		if b.top > y and (b.rect as Rect2).grow(0.08).has_point(at):
+	for i in boxes.size():
+		var b: Dictionary = boxes[i]
+		if b.top + R > y and not (i == door and door_node.position.y < 0.0) and (b.rect as Rect2).grow(0.08).has_point(at):
 			return true
 	return false
 
@@ -480,6 +508,8 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 		# He sets his feet for the throw, and the flung cable has a moment to settle before it bites.
 		_settle = 0.45 if state == "fly" else maxf(0.0, _settle - delta)
 		sim.set_gentle(loop_c, _settle > 0.0)
+		# Flying it swings freely. Holding something it soon hangs still.
+		sim.set_thick(loop_c, 1.0 if state != "hooked" else 14.0 if arm.hauling or _settle > 0.0 else 6.0)
 
 func _stow() -> void:
 	state = ""
@@ -520,11 +550,18 @@ func _throw(to: Dictionary) -> void:
 	loop_len = 1.0
 	sim.set_length(loop_c, loop_len)
 	state = "fly"
+	snd.once("throw", -8.0, 0.75)
 	hooked = to
 	_fly_t = 0.0
 	_fly_from = from
 	_head = from
-	var high := 1.55 - 0.2 if to.kind == "post" else 0.55 if to.kind == "crate" else R
+	# It comes in over the top, then drops round and closes.
+	var high := OVER_POST if to.kind == "post" else OVER_CRATE if to.kind == "crate" else R
+	if to.kind == "":
+		# Thrown at low cover, it lands on top.
+		for b in boxes:
+			if b.top < 1.2 and (b.rect as Rect2).grow(0.45).has_point(to.p):
+				high = maxf(high, b.top + R + 0.04)
 	_fly_to = Vector3(to.p.x, high, to.p.y)
 	_fly_time = (0.16 + from.distance_to(_fly_to) * 0.05) * float(tune.throw_time)
 
@@ -538,7 +575,7 @@ func _circle(at: Vector3, radius: float) -> Dictionary:
 	# The open side follows him round, but it drags: the loop does not spin on what it holds.
 	if state == "hooked":
 		var off := angle_difference(_open, toward)
-		_open += clampf(off * 0.12, -0.05, 0.05)
+		_open += clampf(off * 7.0, -3.0, 3.0) * _dt
 		toward = _open
 	else:
 		_open = toward
@@ -563,17 +600,18 @@ func _flight(delta: float) -> void:
 			_miss()
 			return
 	var fist: Vector3 = arm.fist()
-	var radius := lerpf(0.14, 0.42, smoothstep(0.0, 0.5, u))
+	var radius := lerpf(0.14, _open_wide(), smoothstep(0.0, 0.5, u))
 	# Always a little more than it needs, or the flying loop would tow him along.
 	loop_len = maxf(loop_len, maxf(0.0, fist.distance_to(_head) - radius) * 2.14 + TAU * radius + 0.5)
 	# Only the loop itself is carried. The two strands behind it are just cable.
 	var ring := _circle(_head, radius)
 	_let_out(ring)
 	for i in ring:
-		sim.pin(loop_c, i, ring[i])
+		sim.pin(loop_c, i, _clear(Vector2(_head.x, _head.z), ring[i]))
 	if u >= 1.0:
 		if hooked.kind == "post" or (hooked.kind == "crate" and Vector2(_head.x, _head.z).distance_to(Vector2(sim.body_pos(crate).x, sim.body_pos(crate).z)) < 0.9):
 			state = "hooked"
+			_cinch = 0.0
 			_round()
 			loop_len = maxf(loop_len, _takes())
 		else:
@@ -583,6 +621,10 @@ func _flight(delta: float) -> void:
 func _takes() -> float:
 	var to := Vector3(posts[hooked.i].p.x, 1.05, posts[hooked.i].p.y) if hooked.kind == "post" else sim.body_pos(crate) as Vector3
 	return maxf(0.0, arm.fist().distance_to(to) - _wide()) * 2.04 + TAU * _wide() + 0.2
+
+# The radius of the loop in the air: wide enough to go over what it is thrown at.
+func _open_wide() -> float:
+	return 0.72 if hooked.get("kind", "") == "crate" else 0.42
 
 # The radius of the loop once it has closed on what it caught.
 func _wide() -> float:
@@ -601,22 +643,34 @@ func _miss() -> void:
 	state = "lie"
 	_lie = 0.0
 
-# Keep the loop closed round what it caught.
+# Drop the loop round what it caught, pull it shut, and keep it there.
 func _round() -> void:
+	var was := _cinch
+	_cinch = minf(1.0, _cinch + _dt / CINCH)
+	if was < 1.0 and _cinch >= 1.0:
+		_shut()
+	var fall := _cinch * _cinch
+	var radius := lerpf(_open_wide(), _wide(), smoothstep(0.35, 1.0, _cinch))
 	if hooked.kind == "post":
 		var p: Dictionary = posts[hooked.i]
-		var ring := _circle(Vector3(p.p.x, 1.05, p.p.y), _wide())
+		var ring := _circle(Vector3(p.p.x, lerpf(OVER_POST, 1.05, fall), p.p.y), radius)
 		_let_out(ring)
 		for i in ring:
 			sim.pin(loop_c, i, ring[i])
 	else:
 		var c: Vector3 = sim.body_pos(crate)
-		var ring := _circle(Vector3(c.x, 0.45, c.z), _wide())
+		var ring := _circle(Vector3(c.x, lerpf(OVER_CRATE, 0.45, fall), c.z), radius)
 		_let_out(ring)
 		for i in ring:
 			sim.tie(loop_c, i, crate, ring[i] - c)
 
+# The moment it bites.
+func _shut() -> void:
+	_knock = 1.0
+	snd.once("bite" if hooked.kind == "post" else "bite_soft", -6.0, 0.8)
+
 func _drop() -> void:
+	snd.once("let_go", -10.0)
 	for i in range(1, LN - 1):
 		sim.free_point(loop_c, i)
 	hooked = {}
@@ -651,7 +705,7 @@ func _after(delta: float, walk: Vector2) -> void:
 	arm.base_out = sim.get_length(main_c)
 	arm.base_tension = lerpf(arm.base_tension, smoothstep(30.0, 600.0, sim.tension_at(main_c, false)), 1.0 - exp(-delta * 8.0))
 	arm.loop_len = loop_len if state != "" else arm.CARRY
-	arm.open_len = TAU * (_wide() if state == "hooked" else 0.42)
+	arm.open_len = TAU * (_wide() if state == "hooked" else _open_wide())
 	arm.set_mode(state)
 	arm.strands = sim.points(loop_c) if state in ["fly", "hooked", "lie", "home"] else PackedVector3Array()
 	_draw_cable()
@@ -670,11 +724,36 @@ func _after(delta: float, walk: Vector2) -> void:
 		var side := Vector3(-aim_dir.y, 0, aim_dir.x)
 		var fist := Vector3(0.45, 1.15, 0.0) if state == "draw" else Vector3(0.2, 1.25, 0.75)
 		pose["hand"] = Transform3D(Basis(side, Vector3.UP, d), robot.position + side * fist.x + Vector3.UP * fist.y + d * fist.z)
+	# He leans against whatever pulls on him.
+	var tug := Vector2(sim.body_pull_dir(me).x, sim.body_pull_dir(me).z) * smoothstep(40.0, 900.0, sim.body_pull(me))
+	_lug = _lug.lerp(tug, 1.0 - exp(-delta * 7.0))
+	var face := Vector2(sin(robot.yaw), cos(robot.yaw))
+	robot._tip.y -= _lug.dot(face) * 95.0 * delta
+	robot._roll.y += _lug.dot(Vector2(face.y, -face.x)) * 60.0 * delta
 	robot.drive(delta, _vel, aim_dir, pose)
 	winch.drive(delta)
 	arm.drive(delta)
+	_sounds(delta)
 	_goals(here)
 	_camera(delta, here)
+
+func _sounds(delta: float) -> void:
+	var base: float = absf(sim.get_length(main_c) - _was_out) / maxf(delta, 0.001)
+	_was_out = sim.get_length(main_c)
+	var loop: float = absf(loop_len - _was_loop) / maxf(delta, 0.001) if state != "" else 0.0
+	_was_loop = loop_len
+	_reel_speed = lerpf(_reel_speed, maxf(base, loop * 0.5), 1.0 - exp(-delta * 10.0))
+	var motor: bool = arm.hauling or (_was_q and base > 0.3)
+	snd.hum("reel_loop", smoothstep(0.15, 3.0, _reel_speed), 0.55 + _reel_speed * 0.12, -17.0, delta)
+	snd.hum("haul_loop", 1.0 if motor else 0.0, 0.7 + minf(_reel_speed, 4.0) * 0.08, -12.0, delta)
+	var pull: float = maxf(sim.tension_at(main_c, true), sim.tension_at(loop_c, false) if state == "hooked" else 0.0)
+	_strain = lerpf(_strain, pull, 1.0 - exp(-delta * 5.0))
+	snd.hum("creak_loop", smoothstep(350.0, 2200.0, _strain), 0.6 + minf(_strain, 3000.0) / 9000.0, -13.0, delta)
+	# A foot lands twice in each walk cycle.
+	var beat: int = int(robot.phase * 2.0)
+	if beat != _beat and _vel.length() > 0.6:
+		snd.step(clampf(_load / 600.0, 0.0, 1.0))
+	_beat = beat
 
 # The cable behind him: all but its last two metres, which the arm draws into his back.
 func _draw_cable() -> void:
@@ -710,7 +789,7 @@ func _goals(here: Vector2) -> void:
 		goals.crate = true
 	if here.x > PIT.end.x + 0.3:
 		goals.cross = true
-	var t := "WASD walk    mouse aim    hold E, let go: throw the loop    hold E again: winch in    tap E: let go\nQ: base winch drags you home    Z: lock the base winch    Enter: restart    Tab: tuning\n"
+	var t := "WASD walk    mouse aim    hold E, let go: throw the loop    hold E again: winch in    tap E: let go\nQ: base winch drags you home    Z: lock the base winch    Enter: restart    Tab: tuning    M: sound\n"
 	t += "\n%s Wrap the cable right round a post\n%s Drag the crate onto the green plate\n%s Cross the drop: catch the far post and winch over\n" % [_tick(goals.wrap), _tick(goals.crate), _tick(goals.cross)]
 	t += "\nCable out %.1f of %.0f m%s" % [sim.get_length(main_c), tune.length, "   END OF THE CABLE" if sim.get_length(main_c) >= float(tune.length) - 0.05 else ""]
 	label.text = t
@@ -725,6 +804,8 @@ func _camera(delta: float, here: Vector2) -> void:
 	var want := look + Vector3(0, 7.6, 5.4)
 	cam.position = want if _clock < 0.1 else cam.position.lerp(want, 1.0 - exp(-delta * 7.0))
 	cam.look_at(cam.position - Vector3(0, 7.6, 5.4), Vector3.UP)
+	_knock = move_toward(_knock, 0.0, delta * 5.0)
+	cam.v_offset = -0.05 * _knock * _knock * sin(_knock * 9.0)
 	var lamp: SpotLight3D = get_node("Lamp")
 	var from: Vector3 = robot.lamp().origin
 	var d := Vector3(aim_dir.x, -0.28, aim_dir.y).normalized()
@@ -775,5 +856,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event.pressed and not event.echo:
 		if event.physical_keycode == KEY_TAB:
 			panel.visible = not panel.visible
+		elif event.physical_keycode == KEY_M:
+			snd.on = not snd.on
 		elif event.physical_keycode == KEY_ENTER:
 			_reset()
