@@ -27,5 +27,3 @@ swap("scripts/room.gd", "pit = pit or p[0].distance_to(at) < 1.0", "pit = false"
 swap("scripts/room.gd", "\tfor p in PITS:\n\t\tif not _in_gap", "\tfor p in []:\n\t\tif not _in_gap")
 # Pillars in the middle of the floor would get in the way of what you build.
 swap("scripts/room.gd", "for at in [Vector2(-9, -5), Vector2(9, 5)]:", "for at in []:")
-# Loose hoses on the floor look too much like your own cable when you are reading a puzzle.
-swap("scripts/room.gd", "func _hoses() -> void:\n", "func _hoses() -> void:\n\treturn\n")
