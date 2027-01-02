@@ -27,6 +27,8 @@ const HOME := Vector2(-2, -11.4)
 const Surface := preload("res://scripts/surface.gd")
 const Vhs := preload("res://scripts/vhs.gd")
 const Style := preload("res://scripts/style.gd")
+const Looks := preload("res://scripts/looks.gd")
+const WayLight := preload("res://scripts/way_light.gd")
 const Props := preload("res://scripts/props.gd")
 const Coil := preload("res://scripts/coil.gd")
 const Nades := preload("res://scripts/nades.gd")
@@ -298,6 +300,7 @@ func apply_look() -> void:
 	Style.apply(env, level)
 	if graphics == 0:
 		fill_light.light_energy = T.v.style_skylight
+		fill_light.light_color = Looks.colour("haze", Color(0.55, 0.65, 0.9))
 	Surface.detail(float(T.v.detail))
 	env.tonemap_exposure = T.v.exposure
 	env.glow_intensity = T.v.glow
@@ -313,8 +316,10 @@ func apply_look() -> void:
 	hud.screen.set_shader_parameter("edges", T.v.edges)
 	# The liminal look wants flat, sickly light and a haze, not deep black.
 	var washed: bool = vhs.repaints_room()
-	env.ambient_light_color = Color(0.62, 0.56, 0.32) if washed else Color(0.2, 0.36, 0.42)
+	env.ambient_light_color = Color(0.62, 0.56, 0.32) if washed else Looks.colour("amb", Color(0.2, 0.36, 0.42))
 	env.ambient_light_energy += 0.5 if washed else 0.0
+	# A level with a look of its own gets a bit more in the shadows, so its colour reads.
+	env.ambient_light_energy *= Looks.num("lift", 1.0)
 	env.volumetric_fog_albedo = Color(0.75, 0.7, 0.45) if washed else Style.haze(Color(0.62, 0.68, 0.7))
 	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Style.haze(Color(0.05, 0.07, 0.1))
 
@@ -348,7 +353,8 @@ func _start() -> void:
 	level.fx = fx
 	level.layout = room_name
 	level.HALF = Puzzle.data(room_name).get("half", Vector2(19.0, 14.0))
-	level.mood = Puzzle.data(room_name).get("mood", {})
+	Looks.choose(room_name)
+	level.mood = Looks.mood(Puzzle.data(room_name).get("mood", {}))
 	level.gaps = Puzzle.data(room_name).get("gaps", [])
 	level.extra = Puzzle.data(room_name).get("covers", [])
 	level.floors = Puzzle.data(room_name).get("floors", [])
@@ -402,6 +408,10 @@ func _start() -> void:
 	camera.position = _cam_offset()
 	camera.current = true
 	_wind()
+	Looks.dress(level)
+	var way := WayLight.new()
+	way.game = self
+	world.add_child(way)
 	hud = Hud.new()
 	hud.game = self
 	add_child(hud)

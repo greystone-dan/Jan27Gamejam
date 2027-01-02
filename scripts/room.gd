@@ -5,6 +5,7 @@ const Winch := preload("res://scripts/base_winch.gd")
 const B := preload("res://scripts/build.gd")
 const S := preload("res://scripts/surface.gd")
 const C := preload("res://scripts/concrete.gd")
+const Looks := preload("res://scripts/looks.gd")
 const T := preload("res://scripts/tune.gd")
 const Weld := preload("res://scripts/weld.gd")
 const HALF := Vector2(19.0, 14.0)
@@ -86,8 +87,12 @@ func _chasm(g: Rect2) -> void:
 	var wall: Material = C.mat(0.6) if concrete else S.worn("chasm", Color(0.16, 0.16, 0.17), 0.5, 0.6, {"rust": 0.8})
 	for s in [-1.0, 1.0]:
 		var z: float = c.y + s * g.size.y / 2.0
-		var n := B.node(self, strip, tape, Vector3(c.x, 0.012, z + s * 0.2))
-		n.scale = Vector3(g.size.x, 1, 0.3)
+		# A pale broken lip marks the edge. No striped tape: it read as the cable.
+		if concrete:
+			C.box(self, Vector3(g.size.x, 0.14, 0.34), C.mat(1.2, 0.0), Vector3(c.x, -0.05, z + s * 0.17))
+		else:
+			var n := B.node(self, strip, tape, Vector3(c.x, 0.012, z + s * 0.2))
+			n.scale = Vector3(g.size.x, 1, 0.3)
 		B.box(self, Vector3(g.size.x, 12.0, 0.2), wall, Vector3(c.x, -6.04, z + s * 0.1))
 		for i in 9:
 			B.box(self, Vector3(0.25, 12.0, 0.3), dark, Vector3(c.x - 18.0 + i * 4.5, -6.1, z + s * 0.02))
@@ -192,14 +197,14 @@ func _concrete_walls() -> void:
 	for i in 12:
 		C.box(north, Vector3(0.12, 0.75, 0.3), C.steel(), Vector3(-19.0 + i * 3.4, 3.9, -13.95))
 	# Caged work lamps bolted to the walls, so the concrete has something to catch.
-	var bulb := B.mat(Color(1.0, 0.8, 0.55), 0.0, 0.5, Color(1.0, 0.72, 0.4), 4.0)
+	var bulb := B.mat(Looks.colour("bulb", Color(1.0, 0.8, 0.55)), 0.0, 0.5, Looks.colour("bulb", Color(1.0, 0.72, 0.4)), 4.0)
 	for spot in [[Vector3(-14.0, 2.7, -13.9), 2.4, -2.0], [Vector3(-6.0, 2.7, -13.9), 2.0, 5.0], [Vector3(4.0, 2.7, -13.9), 2.4, -2.0], [Vector3(14.0, 2.7, -13.9), 1.8, -1.0],
 			[Vector3(-18.9, 2.6, -6.0), 2.2, 2.0], [Vector3(-18.9, 2.6, 8.0), 2.0, -2.0]]:
 		var side: Node3D = west if spot[0].x < -18.0 else north
 		var out := Vector3(0.14, 0, 0) if side == west else Vector3(0, 0, 0.14)
 		C.box(side, Vector3(0.34, 0.3, 0.34), C.steel(), spot[0] - out * 0.6 + Vector3(0, 0.2, 0))
 		B.ball(side, 0.09, bulb, spot[0] + out * 0.3)
-		var l := B.lamp(self, Color(1.0, 0.74, 0.46), spot[1], 6.5, spot[0] + out * 2.6)
+		var l := B.lamp(self, Looks.colour("bulb", Color(1.0, 0.74, 0.46)), spot[1], 6.5, spot[0] + out * 2.6)
 		lamps.append({"l": l, "e": spot[1], "seed": spot[2]})
 	# Where it has come away: lumps at the foot of the walls.
 	for spot in [Vector3(-12.5, 0, -13.5), Vector3(3.0, 0, -13.6), Vector3(12.5, 0, -13.4), Vector3(-18.4, 0, -7.0), Vector3(-18.5, 0, 9.5)]:
@@ -296,10 +301,13 @@ func _props() -> void:
 	_solid(Vector2(-3.6, -13.4), Vector2(1.5, 1.1))
 	# Cables and hatches lie flat, so you walk over them.
 	for c in [["Prop_Cable_3", Vector3(-6, 0.03, -11), 70.0], ["Prop_Cable_3", Vector3(9.5, 0.03, -10.5), -40.0], ["Prop_Cable_1", Vector3(-11, 0.03, 4.5), 20.0], ["Prop_Cable_3", Vector3(-16.6, 0.03, 1.5), 8.0], ["Prop_Cable_1", Vector3(11.5, 0.03, 7), 120.0], ["Prop_Cable_3", Vector3(3, 0.03, 11.4), 95.0], ["Prop_Clamp", Vector3(-1.5, 0.01, 6.8), 40.0]]:
+		# Loose cables on the floor read as the player's own.
+		if concrete and c[0].begins_with("Prop_Cable"):
+			continue
 		S.piece(self, c[0], c[1], c[2], Vector3.ONE * 1.25)
 	for c in [["Prop_Vent_Big", Vector3(-2, 0.07, -11.4), 0.0], ["Prop_Vent_Small", Vector3(10.2, 0.01, 11), 90.0], ["Prop_Vent_Wide", Vector3(-10.5, 0.01, -11.0), 0.0]]:
 		S.piece(self, c[0], c[1], c[2])
-	if gaps.is_empty():
+	if gaps.is_empty() and not concrete:
 		_hazard()
 
 # Worn hazard tape around the grates and along the lane.
