@@ -496,6 +496,7 @@ func _lab(delta: float) -> void:
 func connect_link() -> void:
 	mode = "play"
 	hud.title.visible = false
+	hud.menu.open(false)
 	if touch.active:
 		# The panel covers too much of a phone to start open.
 		panel_open = false
@@ -818,18 +819,23 @@ func _input(event: InputEvent) -> void:
 		next_feel()
 	if key == KEY_P:
 		next_tape()
-	if hud.menu.page.visible:
+	# Pads press whatever the menus have lit.
+	if pad == JOY_BUTTON_A and (mode in ["title", "paused"] or hud.menu.sheet_up()):
+		get_viewport().set_input_as_handled()
+		hud.menu.press_lit()
+		return
+	if hud.menu.sheet_up():
 		if key == KEY_ESCAPE or pad in [JOY_BUTTON_B, JOY_BUTTON_START]:
 			hud.menu.close_page()
 		return
 	if mode == "title":
 		if click and event.device == InputEvent.DEVICE_ID_EMULATION:
 			touch.active = true
-		if pad == JOY_BUTTON_A or key == KEY_ENTER or key == KEY_1:
+		if key == KEY_1:
 			start_at(Puzzle.Levels.ORDER[0])
 		elif key >= KEY_2 and key <= KEY_4:
 			start_at(Puzzle.Levels.ORDER[key - KEY_1])
-		elif pad == JOY_BUTTON_B or key == KEY_0:
+		elif key == KEY_0:
 			start_at("arena")
 		elif key == KEY_5 and can_simulate():
 			start_lab()
@@ -860,6 +866,8 @@ func _input(event: InputEvent) -> void:
 	if key == KEY_ESCAPE or pad == JOY_BUTTON_START:
 		set_paused(mode == "play")
 	if mode == "paused":
+		if pad == JOY_BUTTON_B:
+			set_paused(false)
 		return
 	if mode == "play":
 		if key >= KEY_3 and key <= KEY_9:

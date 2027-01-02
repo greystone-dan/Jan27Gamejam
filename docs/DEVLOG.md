@@ -4,6 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Menus and HUD redone, since Daniel found them clunky: new start screen, level picker, settings, pause, controls page (keys or gamepad), sandbox panel with its pages down the side, and framed readouts in three new fonts. One shared style in `scripts/ui.gd`.
 - Enemies find their way round cover now. Before, gunners often stood pushing against a corner, for up to 50 seconds.
 - Puzzles need fewer steps: E works a lever, crank or cleat you stand beside, sockets plug in as you walk over them, and you can shove a loose battery.
 - New blood and flying meat on human enemies.
