@@ -129,7 +129,7 @@ func _collect(n: Node) -> void:
 
 # Every robot draws itself: see machine.gd.
 func _build_rig() -> void:
-	eye_mat = B.mat(Color(0.2, 0.0, 0.0), 0, 1, Color(1.0, 0.35, 0.05) if type == "drone" else Color(1.0, 0.1, 0.05), 3.0)
+	eye_mat = B.mat(Color(0.2, 0.0, 0.0), 0, 1, Color(1.0, 0.035, 0.015), 2.2 if type == "drone" else 3.0)
 	rig = Machine.new()
 	body.add_child(rig)
 	rig.position.y = 0.0 if type == "drone" else -height
@@ -239,6 +239,7 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 					# Lead a moving target.
 					var ahead: Vector2 = game.player.pos2 + game.player.vel * (dist / float(T.v.enemy_bullet)) * 0.8
 					var at_you := (ahead - pos2).normalized()
+					rig.kick()
 					game.enemy_shot(pos2 + at_you * 0.7, at_you.rotated(deg_to_rad(float(T.v.enemy_miss)) * randf_range(-1.0, 1.0)), game.level.near_cover(pos2))
 				else:
 					eye_mat.emission_energy_multiplier = 3.0
@@ -424,6 +425,8 @@ func _lie(delta: float, game: Node) -> void:
 		game.fx.spray(Vector3(pos2.x + down_way.x * 0.7, 0.1, pos2.y + down_way.y * 0.7), Vector3(down_way.x, 0.6, down_way.y), Color(1.0, 0.7, 0.35), 14 if heavy else 7, 5.0, 1.1, 0.25)
 		if heavy:
 			game.camera_kick(down_way * 0.2, 0.3)
+	if rig:
+		rig.downed = k if down > 0.0 else 0.0
 	vel = vel.lerp(Vector2.ZERO, minf(1.0, delta * (3.0 if gone < 0.26 else 10.0)))
 	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
 	var was := pos2
@@ -514,6 +517,8 @@ func damage(amount: float, dir: Vector2, force: float) -> bool:
 	hp -= amount / (1.0 if type == "barrel" else float(T.v.enemy_health))
 	hit_flash = 0.07
 	push += dir * force / mass
+	if rig:
+		rig.hit(dir, rotation.y, amount)
 	if type != "barrel" and type != "assembler" and (type != "loader" or amount > 30.0):
 		stagger = maxf(stagger, 0.08)
 	return hp <= 0.0
@@ -533,6 +538,8 @@ func think(delta: float, game: Node) -> void:
 
 	if grabbed:
 		down = 0.0
+		if rig:
+			rig.downed = 1.0
 		return
 	if born > 0.0:
 		born -= delta
@@ -546,6 +553,8 @@ func think(delta: float, game: Node) -> void:
 	if practice():
 		_practice(delta, game)
 		return
+	if rig and down <= 0.0:
+		rig.downed = 0.0
 	# It snaps over with the blow, then rights itself.
 	flinch = flinch.lerp(Vector2.ZERO, minf(1.0, delta * 6.0))
 	var tip := (-flinch).rotated(rotation.y)
@@ -594,6 +603,7 @@ func think(delta: float, game: Node) -> void:
 					cooldown = randf_range(1.6, 2.6)
 					strafe = -strafe
 					eye_mat.emission_energy_multiplier = 3.0
+					rig.kick()
 					game.enemy_shot(pos2 + dir * 0.7, dir)
 		"scrapper":
 			# Scuttles in bursts, and is slower with every limb it loses.
