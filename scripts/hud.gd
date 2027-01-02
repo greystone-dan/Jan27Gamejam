@@ -2,6 +2,7 @@ extends CanvasLayer
 # Crosshair, readouts, title card, and the sandbox panel.
 const T := preload("res://scripts/tune.gd")
 const Hook := preload("res://scripts/hook.gd")
+const MENU := "res://scripts/menu.gd"
 const PANEL_WIDTH := 640.0
 const CYAN := Color(0.4, 1.0, 0.92)
 const AMBER := Color(1.0, 0.72, 0.25)
@@ -9,17 +10,14 @@ const WHITE := Color(0.85, 0.88, 0.88)
 const GREY := Color(0.55, 0.65, 0.66)
 const SWITCHES := [["still", "Freeze enemies  (H)"], ["slow", "Slow motion  (J)"], ["god", "Cannot die  (K)"], ["endless_ammo", "Endless ammo"], ["drag_throw", "Throw by dragging back (E)"], ["waves_on", "Enemy waves"], ["cord_on", "Power cable"], ["simple", "Graphics level  (L)"]]
 
+# Enough to start with. The rest is taught as you play, and on the controls page.
 const KEYS := [
-	["WASD  +  mouse", "move and aim"],
-	["Right button", "aim and shoot, for as long as you hold it"],
-	["Left button", "club: tap for a string, drag and let go for a heavy blow. Click a stunned robot to finish it"],
-	["X     F", "lock on (wheel changes target)      block, just in time to parry"],
-	["E", "throw the cable: hold it, point with the mouse, let go. A tap throws right away"],
-	["E  again", "hold to wind in what it caught, or yourself to it. Tap to let go. Near a socket, plug in"],
-	["V", "grenade: tap to throw, hold to charge it with plasma"],
-	["F", "coil shield: raise it just in time and shots go back"],
-	["Q", "reel yourself back along your cable"],
-	["Space   Shift   C   R", "jump      dash      cover      reload"]]
+	["WASD  +  mouse", "move and look"],
+	["Right button", "hold to aim and shoot"],
+	["Left button", "club: click for a string, drag and let go for a heavy blow"],
+	["E", "throw the cable: hold, point, let go. Hold again to wind in"],
+	["F", "block"],
+	["Space     Shift", "jump     dash"]]
 
 var game: Node
 var draw: Control
@@ -29,6 +27,8 @@ var lab_costs: Array = []
 var screen: ShaderMaterial
 var screen_rect: Control
 var title: Control
+var menu: Control
+var healed := 0.0
 var panel: PanelContainer
 var hurt := 0.0
 var hit_mark := 0.0
@@ -58,6 +58,9 @@ func _ready() -> void:
 	_build_title()
 	_build_panel()
 	_build_view()
+	menu = load(MENU).new()
+	menu.game = game
+	add_child(menu)
 
 func _text(parent: Node, text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
@@ -77,7 +80,7 @@ func _build_title() -> void:
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 18)
+	box.add_theme_constant_override("separation", 22)
 	title.add_child(box)
 	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
 	_text(box, "an old analog robot, wired to the wall by one long cable", 30, Color(0.6, 0.7, 0.72))
@@ -95,7 +98,11 @@ func _build_title() -> void:
 		for i in 2:
 			var l := _text(keys, row[i], 30, AMBER if i == 0 else Color(0.88, 0.9, 0.9))
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if i == 0 else HORIZONTAL_ALIGNMENT_LEFT
-	_text(box, "Melee: click = light string (pause a beat to branch), hold + drag up/down/sideways then let go = heavy, hold still = thrust, F block, F then click = bash, Shift dodge, overload = hold F then hold click\nMore: G power down the cable     Z lock it tight     1 2 or wheel swap gun     Alt + A D lean     Tab sandbox panel     L graphics\nY how the throw feels     P video tape look     O camera     N next room     Esc pause\nGamepad: RT shoot, LT aim, RB club, LB cable (right stick sets the throw), A jump, B dash, X reload, Y swap, right stick press cover, D-pad down reel, up power", 22, GREY)
+	var more := _button(box, "ALL CONTROLS AND GAMEPAD", func() -> void: menu.show_page(title))
+	more.add_theme_font_size_override("font_size", 26)
+	more.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	more.custom_minimum_size = Vector2(460, 60)
+	_text(box, "Esc pauses, with sound and graphics settings", 22, GREY)
 
 # Where to begin.
 func _menu(box: Node) -> void:
@@ -452,6 +459,7 @@ func say(text: String, seconds := 2.0) -> void:
 
 func _process(delta: float) -> void:
 	hurt = maxf(0.0, hurt - delta * 3.5)
+	healed = maxf(0.0, healed - delta * 1.5)
 	hit_mark -= delta
 	kill_mark -= delta
 	banner_time -= delta
@@ -471,7 +479,7 @@ func _process(delta: float) -> void:
 	draw.queue_redraw()
 
 func _paint() -> void:
-	if title.visible:
+	if title.visible or menu.page.visible or menu.pause.visible:
 		return
 	var font := ThemeDB.fallback_font
 	var size := draw.size
@@ -488,7 +496,7 @@ func _paint() -> void:
 	draw.draw_rect(Rect2(36, 64, 364, 22), Color(0, 0, 0, 0.55))
 	game.fight.paint(draw, font)
 	var frac := clampf(p.hp / 100.0, 0.0, 1.0)
-	draw.draw_rect(Rect2(38, 66, 360 * frac, 18), cyan if frac > 0.3 else Color(1.0, 0.25, 0.2))
+	draw.draw_rect(Rect2(38, 66, 360 * frac, 18), (cyan if frac > 0.3 else Color(1.0, 0.25, 0.2)).lerp(Color(0.25, 1.0, 0.55), healed))
 	draw.draw_string(font, Vector2(size.x - 760, 52), ("WAVE %d    KILLS %d" % [game.wave, game.kills]) if game.waves_on else "%s    KILLS %d" % [game.puzzle.info.name.to_upper(), game.kills], HORIZONTAL_ALIGNMENT_RIGHT, 724, 28, cyan)
 
 	if game.cord_on:
@@ -502,14 +510,18 @@ func _paint() -> void:
 	for i in p.mag[p.gun]:
 		var c := amber if i < p.ammo[p.gun] else Color(0.25, 0.2, 0.12, 0.8)
 		draw.draw_rect(Rect2(base.x + i * (width + 3), base.y - 28, width, 28), c)
+	# Grenades left, and the next one filling.
+	for i in game.nades.most():
+		var c: Vector2 = base + Vector2(452 + i * 34, -14)
+		draw.draw_circle(c, 11.0, Color(0, 0, 0, 0.55))
+		draw.draw_circle(c, 9.0 * clampf(game.nades.left - i, 0.0, 1.0), amber if game.nades.left >= i + 1 else Color(amber, 0.35))
+	draw.draw_string(font, base + Vector2(440, -44), "V", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, amber)
 	if p.reload_time > 0.0:
 		draw.draw_string(font, base + Vector2(0, 30), "RELOADING", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
 
 	if banner_time > 0.0:
 		var a := minf(1.0, banner_time * 2.0)
 		draw.draw_string(font, Vector2(left, size.y * 0.22), banner, HORIZONTAL_ALIGNMENT_CENTER, room, 56, Color(amber, a))
-	if game.mode == "paused":
-		draw.draw_string(font, Vector2(left, size.y * 0.45), "PAUSED  -  tap to resume" if game.touch.active else "PAUSED  -  Esc or click to resume", HORIZONTAL_ALIGNMENT_CENTER, room, 44, cyan)
 	if game.mode == "dead":
 		draw.draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0, 0, 0.25))
 		draw.draw_string(font, Vector2(left, size.y * 0.16), "SIGNAL LOST", HORIZONTAL_ALIGNMENT_CENTER, room, 84, Color(1.0, 0.3, 0.25))
@@ -519,6 +531,7 @@ func _paint() -> void:
 		_paint_cover(font, p, cyan)
 		_paint_puzzle(font, left, room)
 		_paint_damage(font)
+		game.tips.paint(draw, font)
 
 	if game.mode == "play" and game.hook.state == "ready" and game.hook.power > 0.06:
 		_paint_sling(font, p)
@@ -667,7 +680,7 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 		goal = z.steps()[z.stage].say
 	if game.touch.active:
 		goal = goal.replace("Hold E", "Hold THROW").replace("hold E", "hold THROW").replace("press E", "tap THROW").replace("(Q)", "(REEL IN)").replace("(G)", "(POWER)").replace("point, let go", "pull back, let go")
-		for swap in [["(E", "(THROW"], ["tap the left button", "tap CLUB"], ["(hold Z)", "(LOCK)"], ["(WASD)", "(left thumb)"], ["hold the right button, R reloads", "push the right thumb out"], ["Cover is C", "Cover is COVER"]]:
+		for swap in [["(E", "(THROW"], ["click the left button, or hold it, drag and let go for a heavy blow", "tap CLUB"], ["(hold Z)", "(LOCK)"], ["(WASD)", "(left thumb)"], ["hold the right button, R reloads", "push the right thumb out"], ["Cover is C", "Cover is COVER"]]:
 			goal = goal.replace(swap[0], swap[1])
 	if goal != "":
 		if z.total() > 0 and (z.stage < 0 or z.steps()[z.stage].has("live")):

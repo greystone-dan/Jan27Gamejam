@@ -64,6 +64,9 @@ func spare(on: bool) -> void:
 	spared = on
 	_show()
 
+func title() -> String:
+	return "Off" if spared else String(LOOKS[look].name)
+
 func next() -> void:
 	spared = false
 	look = (look + 1) % LOOKS.size()

@@ -2,6 +2,8 @@ extends Node
 # Runs the sandbox: world, camera, bullets, spawning, optional waves and input.
 const T := preload("res://scripts/tune.gd")
 const B := preload("res://scripts/build.gd")
+const Repair := preload("res://scripts/repair.gd")
+const Tips := preload("res://scripts/tips.gd")
 const Level := preload("res://scripts/level.gd")
 const Player := preload("res://scripts/player.gd")
 const Enemy := preload("res://scripts/enemy.gd")
@@ -114,6 +116,9 @@ var cable_spent := false
 var aim_kept := Vector2.ZERO
 var aim_moved := 0.0
 var hook: Node3D
+var repairs: Node3D
+# What he has been told and has used, kept from room to room.
+var tips := Tips.new()
 var club: Node3D
 var slow_time := 0.0
 # A press that began on the panel never fires the gun.
@@ -127,6 +132,7 @@ var tracer_mat: StandardMaterial3D
 var bolt_mat: StandardMaterial3D
 
 func _ready() -> void:
+	tips.game = self
 	T.restore()
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -140,6 +146,8 @@ func _ready() -> void:
 	graphics = 2 if OS.has_feature("web") else 0
 	if saved.load("user://graphics.cfg") == OK:
 		graphics = saved.get_value("graphics", "level", graphics)
+		# One step better than last time, in case something else was slowing the computer down.
+		eased = clampi(int(saved.get_value("graphics", "eased", 0)) - 1, 0, EASE.size())
 	simple = graphics > 0
 	Surface.simplify(simple, graphics == 2)
 	B.lamps_off = graphics == 2
@@ -235,6 +243,7 @@ func apply_graphics() -> void:
 	env.fog_enabled = full and not desktop
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if full else Environment.REFLECTION_SOURCE_DISABLED
 	get_viewport().msaa_3d = ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d") if full else Viewport.MSAA_DISABLED
+	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	_wind()
 	for f in level.fogs:
 		f.visible = full
@@ -252,6 +261,8 @@ func apply_graphics() -> void:
 	fill_light.light_energy = 0.035 if full else (1.5 if plain else 0.45)
 	fill_light.light_color = Color(0.9, 0.9, 0.95) if plain else Color(0.55, 0.65, 0.9)
 	apply_look()
+	if not plain:
+		_ease()
 
 # Settings that are not read every frame. Called when a slider moves.
 func apply_look() -> void:
@@ -329,6 +340,9 @@ func _start() -> void:
 	coil = Coil.new()
 	coil.game = self
 	world.add_child(coil)
+	repairs = Repair.new()
+	repairs.game = self
+	world.add_child(repairs)
 	nades = Nades.new()
 	nades.game = self
 	world.add_child(nades)
@@ -605,11 +619,10 @@ func toggle(what: String) -> void:
 		set(what, not get(what))
 	if what == "simple":
 		graphics = (graphics + 1) % 3
+		eased = 0
 		simple = graphics > 0
 		apply_graphics()
-		var saved := ConfigFile.new()
-		saved.set_value("graphics", "level", graphics)
-		saved.save("user://graphics.cfg")
+		_save_graphics()
 		hud.say(["FULL GRAPHICS", "SIMPLE GRAPHICS", "BARE GRAPHICS"][graphics], 1.2)
 	if what == "cord_on":
 		cord.reset(player.pos2)
@@ -692,6 +705,31 @@ func spawn_at(type: String, at: Vector2) -> void:
 
 # ---------------- input ----------------
 
+func next_tape() -> void:
+	vhs.next()
+	apply_look()
+
+func set_paused(on: bool) -> void:
+	mode = "paused" if on else "play"
+	# Keys pressed in the menu do nothing in the room.
+	pressed.clear()
+	hud.menu.open(on)
+	_cursor()
+
+func restart_level() -> void:
+	var waves := waves_on
+	go_to_room(room_name)
+	if waves:
+		set_waves(true)
+
+func to_title() -> void:
+	set_waves(false)
+	panel_open = false
+	room_name = "arena"
+	_start()
+	mode = "title"
+	_cursor()
+
 # The two buttons at the top of a touch screen.
 func use_line() -> void:
 	if puzzle.near_socket.size() and cord_on and hook.state != "held":
@@ -719,12 +757,12 @@ func touch_button(what: String) -> void:
 		panel_open = not panel_open
 		hud.panel.visible = panel_open
 		if mode == "paused":
-			mode = "play"
+			set_paused(false)
 		touch.release()
 	elif what == "camera":
 		set_view()
 	elif what == "pause" and mode != "dead":
-		mode = "paused" if mode == "play" else "play"
+		set_paused(mode == "play")
 		touch.release()
 
 # The game holds still while you set the camera with its sliders.
@@ -732,6 +770,7 @@ func set_view() -> void:
 	if mode == "view":
 		mode = "play"
 	elif mode == "play" or mode == "paused":
+		hud.menu.open(false)
 		mode = "view"
 		panel_open = false
 		hud.panel.visible = false
@@ -756,8 +795,11 @@ func _input(event: InputEvent) -> void:
 	if key == KEY_Y:
 		next_feel()
 	if key == KEY_P:
-		vhs.next()
-		apply_look()
+		next_tape()
+	if hud.menu.page.visible:
+		if key == KEY_ESCAPE or pad in [JOY_BUTTON_B, JOY_BUTTON_START]:
+			hud.menu.close_page()
+		return
 	if mode == "title":
 		if click and event.device == InputEvent.DEVICE_ID_EMULATION:
 			touch.active = true
@@ -794,9 +836,9 @@ func _input(event: InputEvent) -> void:
 			hurry = true
 		return
 	if key == KEY_ESCAPE or pad == JOY_BUTTON_START:
-		mode = "paused" if mode == "play" else "play"
-	elif mode == "paused" and click:
-		mode = "play"
+		set_paused(mode == "play")
+	if mode == "paused":
+		return
 	if mode == "play":
 		if key >= KEY_3 and key <= KEY_9:
 			spawn_at_cursor(SPAWNS[key - KEY_3][0])
@@ -823,7 +865,7 @@ func _input(event: InputEvent) -> void:
 		elif key == KEY_G:
 			cord.power()
 	var rolled: bool = click and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]
-	if mode == "play" and key == KEY_X:
+	if mode == "play" and (key == KEY_X or pad == JOY_BUTTON_LEFT_STICK):
 		fight.toggle()
 	if mode == "play" and rolled and Fight.foe(fight.target):
 		# Locked on, the wheel goes round the targets.
@@ -838,7 +880,7 @@ func _input(event: InputEvent) -> void:
 		pressed["whip"] = true
 	if mode == "play" and key == KEY_Q:
 		pressed["drop"] = true
-	if pad == JOY_BUTTON_RIGHT_SHOULDER:
+	if pad == JOY_BUTTON_RIGHT_SHOULDER and Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) <= 0.35:
 		pressed["whip"] = true
 	if key == KEY_R or pad == JOY_BUTTON_X:
 		pressed["reload"] = true
@@ -902,10 +944,9 @@ func _read_input() -> Dictionary:
 	if leaning and move.x != 0.0 and not using_pad:
 		lean = signf(move.x)
 		move.x = 0.0
-	if Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_LEFT):
-		lean -= 1.0
-	if Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT):
-		lean += 1.0
+	# On a gamepad, the club button blocks while you aim.
+	var pad_club := Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER)
+	var pad_block := pad_club and Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.35
 	if touch.active:
 		move = touch.move
 		pad_aim = _assist(touch.aim.rotated(-_turn()))
@@ -985,7 +1026,7 @@ func _read_input() -> Dictionary:
 			if aim_moved > 20.0:
 				aim_kept = Vector2.ZERO
 	pulling_back = throwing
-	return {"nade": Input.is_physical_key_pressed(KEY_V), "lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "jump": pressed.has("jump"), "low": pressed.has("low"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "drag": _melee_drag(), "block": Input.is_physical_key_pressed(KEY_F) or touch.held("block"), "whip_held": Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not held_by_panel and not touch.active or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER) or touch.held("whip"), "reel": Input.is_physical_key_pressed(KEY_Q) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or touch.held("brace"), "throw": throwing, "pull": pull, "far": far, "drop": pressed.has("drop"), "flick": flick}
+	return {"nade": Input.is_physical_key_pressed(KEY_V) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT), "lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "jump": pressed.has("jump"), "low": pressed.has("low"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "drag": _melee_drag(), "block": Input.is_physical_key_pressed(KEY_F) or pad_block or touch.held("block"), "whip_held": Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not held_by_panel and not touch.active or pad_club and not pad_block or touch.held("whip"), "reel": Input.is_physical_key_pressed(KEY_Q) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_LEFT) or touch.held("brace"), "throw": throwing, "pull": pull, "far": far, "drop": pressed.has("drop"), "flick": flick}
 
 # A gentle pull toward enemies close to where the right stick points.
 func _assist(dir: Vector2) -> Vector2:
@@ -1232,6 +1273,7 @@ func _kill(e: Node, dir: Vector2) -> void:
 		_blast(at, 3.6, 90.0, 20.0)
 		return
 	kills += 1
+	repairs.drop(type, e.pos2)
 	hud.kill_mark = 0.16
 	match type:
 		"drone", "gunner":
@@ -1602,15 +1644,52 @@ func _separate() -> void:
 				a.pos2 -= fix * (1.0 - share)
 				b.pos2 += fix * share
 
-# If the picture runs slow for a few seconds, draw it a little smaller and scale it up.
+# What goes when the picture runs slow, cheapest to lose first. The smoke steps itself down before this.
+# One step at a time, each given a few seconds to help.
+const EASE := ["ssr", "scale", "msaa", "scale", "ssao", "scale", "shadows"]
+var eased := 0
+
 func _keep_smooth(real: float) -> void:
-	slow_time = slow_time + real if Engine.get_frames_per_second() < 48.0 else 0.0
+	slow_time = slow_time + real if Engine.get_frames_per_second() < 52.0 else maxf(0.0, slow_time - real * 2.0)
+	if slow_time < 4.0:
+		return
+	slow_time = 0.0
+	if graphics == 2:
+		get_viewport().scaling_3d_scale = maxf(0.35, get_viewport().scaling_3d_scale - 0.13)
+	elif eased < EASE.size():
+		eased += 1
+		_ease()
+		_save_graphics()
+
+# Puts the current steps in place. Called again after anything that sets the graphics up afresh.
+func _ease() -> void:
 	var view := get_viewport()
-	if slow_time > 4.0 and view.scaling_3d_scale > 0.6:
-		slow_time = 0.0
-		view.scaling_3d_scale -= 0.13
-		if RenderingServer.get_current_rendering_method() == "forward_plus":
-			view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+	var small := 1.0
+	for what in EASE.slice(0, eased):
+		match what:
+			"ssr":
+				env.ssr_enabled = false
+			"ssao":
+				env.ssao_enabled = false
+			"msaa":
+				view.msaa_3d = Viewport.MSAA_DISABLED
+				view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+			"scale":
+				small -= 0.13
+			"shadows":
+				# The lamp on his head keeps its shadows, the room's lights lose theirs.
+				for l in world.find_children("*", "Light3D", true, false):
+					if l != player.torch:
+						l.shadow_enabled = false
+	view.scaling_3d_scale = small
+	if small < 1.0 and RenderingServer.get_current_rendering_method() == "forward_plus":
+		view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+
+func _save_graphics() -> void:
+	var saved := ConfigFile.new()
+	saved.set_value("graphics", "level", graphics)
+	saved.set_value("graphics", "eased", eased)
+	saved.save("user://graphics.cfg")
 
 func _process(delta: float) -> void:
 	var real := minf(0.05, delta / maxf(Engine.time_scale, 0.001))
@@ -1642,6 +1721,7 @@ func _process(delta: float) -> void:
 			puzzle.step(delta)
 			if world != here:
 				return
+			tips.step(delta)
 		cord.draw(delta, player.plug())
 		hook.draw()
 		club.draw()
@@ -1656,6 +1736,7 @@ func _process(delta: float) -> void:
 		_move_bolts(delta)
 		_move_grenades(delta)
 		nades.step(delta)
+		repairs.step(delta)
 		_move_plasmas(delta)
 		_lab(delta)
 		grenade_wait -= delta

@@ -29,7 +29,7 @@ const ROOMS := {
 			{"say": "You run on the cable behind you. Walk to the light   (WASD)", "near": Vector2(2, -8)},
 			{"say": "Rogue robots. Shoot them   (hold the right button, R reloads)", "kill": true, "foes": [["scrapper", Vector2(12, -9)], ["scrapper", Vector2(15, -6.5)]]},
 			{"say": "The door is open. Go through", "near": Vector2(6, -1.8)},
-			{"say": "Close work. Club them   (tap the left button, or hold it for a heavy blow)", "kill": true, "foes": [["scrapper", Vector2(-1, 3)], ["scrapper", Vector2(-4, 1)], ["scrapper", Vector2(-7, 3)]]},
+			{"say": "Close work. Club them   (click the left button, or hold it, drag and let go for a heavy blow)", "kill": true, "foes": [["scrapper", Vector2(-1, 3)], ["scrapper", Vector2(-4, 1)], ["scrapper", Vector2(-7, 3)]]},
 			{"say": "A gunner in cover. Throw the loop at it   (hold E, point, let go)   and hit what you caught", "kill": true, "foes": [["gunner", Vector2(-13, 0.5)]]},
 			{"say": "Through the next door. Mind what your cable catches on", "near": Vector2(-13.5, 8)},
 			{"say": "Stand past the plate, throw the loop round the battery, then hold E to drag it onto the plate", "live": 1},

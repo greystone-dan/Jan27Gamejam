@@ -4,6 +4,9 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Cleaner start screen, a full controls page (with gamepad), and a pause menu: resume, restart, graphics, tape look, volume, back to the start.
+- Moves are taught by a short hint the first time they would help. Wrecked robots drop repair cells when you are hurt.
+- Slow graphics cards: reflections, sharpness, edge smoothing and shadows now step down one at a time until the game runs smoothly.
 - Our own fire and smoke: one small simulated wind runs on the graphics card, and blasts, bullets and the shield all push it. No two explosions are alike, smoke flows round cover, and sparks ride the blast. All written from scratch. PC full graphics only; the browser keeps the simple effects.
 - New to fight with: grenades (V, hold for plasma), a plasma coil shield on block that sends well-timed shots back, ricochets off armor, and bullet holes that glow and cool.
 - Explosion lab on the start screen: a blast that repeats while you move the sliders, with six ready-made looks.
