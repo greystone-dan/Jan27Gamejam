@@ -16,7 +16,7 @@ func meas(name_, c, i_, frames):
 	var tail := 0.0; var tn := 0
 	for f in frames:
 		var a: PackedVector3Array = m.sim.points(c)
-		await physics_frame
+		await process_frame
 		var b: PackedVector3Array = m.sim.points(c)
 		var me_v: float = m._vel.length()
 		fr += 1
@@ -52,11 +52,11 @@ func go():
 		while m.pos().distance_to(q) > .15:
 			var d = (q - m.pos()).normalized()
 			m.bot = inp(d, q + d)
-			await physics_frame
+			await process_frame
 	await meas("settle", 0, inp(Vector2.ZERO, Vector2(-1.2,4.6)), 60)
 	await meas("draw", 0, inp(Vector2.ZERO, Vector2(-1.2,4.6), true), 25)
 	m.bot = inp(Vector2.ZERO, Vector2(-1.2,4.6))
-	await physics_frame
+	await process_frame
 	await meas("loop in flight", 1, inp(Vector2.ZERO, Vector2(-1.2,4.6)), 16)
 	await meas("loop just caught", 1, inp(Vector2.ZERO, Vector2(-1.2,4.6)), 30)
 	await meas("loop holding", 1, inp(Vector2.ZERO, Vector2(-1.2,4.6)), 60)

@@ -51,6 +51,9 @@ struct Body {
 	V pull_dir;
 	double most = 20000.0; // no cable pulls it harder than this, newtons
 	double fast = 20.0;    // nor drags it along faster than this, m/s
+	double low = 0.0;     // ...from this height
+	double torso = 0.3;   // how wide that is, if it wears cable
+	bool own = false;     // it wears cable: that does not push it, and the last bit by where it is tied passes
 	double top = 0.0;     // if above 0, it is in the cable's way up to this height, and in other bodies' way
 };
 
@@ -75,6 +78,7 @@ struct Chain {
 	bool active = true;
 	bool ghost = false;   // passes through everything but the floor
 	bool gentle = false;  // things tied to it are braced and do not feel it
+	double thick = 1.0;   // how many times the usual drag slows it
 	double slip = 0.0;    // above 0, the winch's brake gives at this pull (newtons), up to slip_to metres out
 	double slip_to = 0.0;
 	double held = 0.0;    // how fast the quickest held point moves, m/s
@@ -159,8 +163,10 @@ public:
 		c.slip_to = to;
 	}
 	void set_body_solid(int b, double top) { bodies[b].top = top; }
+	void set_body_torso(int b, double low, double top, double radius) { bodies[b].low = low; bodies[b].top = top; bodies[b].torso = radius; bodies[b].own = true; }
 	void set_active(int c, bool on) { chains[c].active = on; }
 	void set_ghost(int c, bool on) { chains[c].ghost = on; }
+	void set_thick(int c, double times) { chains[c].thick = times; }
 	void set_gentle(int c, bool on) { chains[c].gentle = on; }
 	void kick_body(int b, const Vector3 &v) { bodies[b].q -= V(v) * h_; }
 	double body_pull(int b) const { return bodies[b].pull; }
@@ -267,8 +273,12 @@ public:
 	// ---- one frame ----
 	double h_ = 1.0 / 960.0;
 
+	// `substeps` is for a 60th of a second. Any screen speed gets steps of about the same size,
+	// so the cable behaves the same at 30 frames a second and at 240.
 	void step(double delta) {
-		double h = std::min(std::max(delta, 0.002), 0.034) / substeps;
+		delta = std::min(std::max(delta, 0.001), 0.05);
+		int many = std::max(2, int(std::lround(delta * 60.0 * substeps)));
+		double h = delta / many;
 		if (std::abs(h - h_) > 1e-9) {
 			double k = h / h_;
 			for (Body &b : bodies) b.q = b.p - (b.p - b.q) * k;
@@ -281,13 +291,13 @@ public:
 		for (Chain &c : chains) {
 			c.held = 0;
 			for (Point &p : c.pt) {
-				if (p.body >= 0) c.held = std::max(c.held, ((p.to - p.off) * (1.0 / (h * substeps)) + (bodies[p.body].p - bodies[p.body].q) * (1.0 / h)).len());
-				else if (p.pin) c.held = std::max(c.held, (p.to - p.at).len() / (h * substeps));
+				if (p.body >= 0) c.held = std::max(c.held, ((p.to - p.off) * (1.0 / (h * many)) + (bodies[p.body].p - bodies[p.body].q) * (1.0 / h)).len());
+				else if (p.pin) c.held = std::max(c.held, (p.to - p.at).len() / (h * many));
 			}
 			c.held = std::min(c.held, 20.0);
 		}
-		for (int s = 0; s < substeps; s++) {
-			double t = 1.0 / (substeps - s);
+		for (int s = 0; s < many; s++) {
+			double t = 1.0 / (many - s);
 			for (Chain &c : chains)
 				for (Point &p : c.pt) {
 					if (p.body >= 0) p.off += (p.to - p.off) * t;
@@ -295,7 +305,7 @@ public:
 				}
 			substep(h);
 		}
-		double per = 1.0 / substeps;
+		double per = 1.0 / many;
 		for (Chain &c : chains) { c.end_tension[0] *= per; c.end_tension[1] *= per; }
 		for (Body &b : bodies) {
 			double l = b.pull_dir.len();
@@ -339,7 +349,6 @@ private:
 	}
 
 	void substep(double h) {
-		double keep = std::exp(-drag * h);
 		V fall(0, -gravity * h * h, 0);
 		for (Body &b : bodies) {
 			V v = b.p - b.q;
@@ -357,6 +366,7 @@ private:
 		for (Chain &c : chains) {
 			// Cable never coasts much faster than what is moving it: it is heavy, it does not crack about.
 			double limit = (c.held * 1.2 + loose_speed) * h;
+			double keep = std::exp(-drag * c.thick * h);
 			for (Point &p : c.pt) {
 				if (p.body >= 0 || p.pin) { p.q = p.p; continue; }
 				V v = (p.p - p.q) * keep;
@@ -550,7 +560,27 @@ private:
 		}
 	}
 
+	// Which solids are near enough to a cable to matter this frame.
+	std::vector<Box> near_boxes_;
+	std::vector<Post> near_posts_;
+	void find_near(const Chain &c) {
+		near_boxes_.clear();
+		near_posts_.clear();
+		if (c.ghost) return;
+		double x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+		for (const Point &p : c.pt) {
+			x0 = std::min(x0, p.p.x); x1 = std::max(x1, p.p.x);
+			z0 = std::min(z0, p.p.z); z1 = std::max(z1, p.p.z);
+		}
+		double m = RADIUS + 0.1;
+		for (const Box &b : boxes) if (b.on && b.x0 < x1 + m && b.x1 > x0 - m && b.z0 < z1 + m && b.z1 > z0 - m) near_boxes_.push_back(b);
+		for (const Post &o : posts) if (o.on && o.x - o.r < x1 + m && o.x + o.r > x0 - m && o.z - o.r < z1 + m && o.z + o.r > z0 - m) near_posts_.push_back(o);
+	}
+
 	void solve_solids(Chain &c, bool grip) {
+		find_near(c);
+		const std::vector<Box> &boxes = near_boxes_;
+		const std::vector<Post> &posts = near_posts_;
 		int n = int(c.pt.size());
 		for (Point &p : c.pt) {
 			p.floor_touch = false;
@@ -569,9 +599,17 @@ private:
 			}
 			for (size_t k = 0; k < bodies.size(); k++) {
 				Body &bd = bodies[k];
-				if (bd.top <= 0 || p.p.y > bd.top) continue;
-				double dx = p.p.x - bd.p.x, dz = p.p.z - bd.p.z, d = std::sqrt(dx * dx + dz * dz), r = bd.r + RADIUS;
+				if (bd.top <= 0 || p.p.y > bd.top || p.p.y < bd.low) continue;
+				double dx = p.p.x - bd.p.x, dz = p.p.z - bd.p.z, d = std::sqrt(dx * dx + dz * dz), r = (bd.own ? bd.torso : bd.r) + RADIUS;
 				if (d >= r || d < 1e-6) continue;
+				if (bd.own) {
+					int i = int(&p - &c.pt[0]), skip = int(0.55 / std::max(0.01, c.rest_of(1)));
+					if ((c.pt[0].body == int(k) && i <= skip) || (c.pt[n - 1].body == int(k) && i >= n - 1 - skip)) continue;
+					// Eased out, so stepping into it does not fling it.
+					double k_ = (r - d) / d * 0.2;
+					p.p.x += dx * k_; p.p.z += dz * k_;
+					continue;
+				}
 				// The lighter gives way more.
 				double wp = p.w, wb = bd.w, share_ = (r - d) / (wp + wb) / d;
 				p.p.x += dx * share_ * wp; p.p.z += dz * share_ * wp;
@@ -591,7 +629,8 @@ private:
 		for (int i = 0; i + 1 < n; i++) {
 			Point &a = c.pt[i], &b = c.pt[i + 1];
 			for (const Post &o : posts) {
-				if (!o.on) continue;
+				double reach = o.r + RADIUS;
+				if (std::min(a.p.x, b.p.x) > o.x + reach || std::max(a.p.x, b.p.x) < o.x - reach || std::min(a.p.z, b.p.z) > o.z + reach || std::max(a.p.z, b.p.z) < o.z - reach) continue;
 				double ex = b.p.x - a.p.x, ez = b.p.z - a.p.z, l2 = ex * ex + ez * ez;
 				if (l2 < 1e-9) continue;
 				double t = std::min(1.0, std::max(0.0, ((o.x - a.p.x) * ex + (o.z - a.p.z) * ez) / l2));
@@ -603,7 +642,7 @@ private:
 				share(a, b, t, V(dx / d * (r - d), 0, dz / d * (r - d)));
 			}
 			for (const Box &bx : boxes) {
-				if (!bx.on) continue;
+				if (std::min(a.p.x, b.p.x) > bx.x1 + RADIUS || std::max(a.p.x, b.p.x) < bx.x0 - RADIUS || std::min(a.p.z, b.p.z) > bx.z1 + RADIUS || std::max(a.p.z, b.p.z) < bx.z0 - RADIUS) continue;
 				// The stretch of the link that is inside the box's footprint.
 				double t0 = 0.0, t1 = 1.0;
 				if (!clip(a.p.x, b.p.x - a.p.x, bx.x0 - RADIUS, bx.x1 + RADIUS, t0, t1)) continue;
@@ -661,10 +700,12 @@ protected:
 		ClassDB::bind_method(D_METHOD("kick_body", "b", "velocity"), &CableSim::kick_body);
 		ClassDB::bind_method(D_METHOD("body_pull", "b"), &CableSim::body_pull);
 		ClassDB::bind_method(D_METHOD("body_pull_dir", "b"), &CableSim::body_pull_dir);
+		ClassDB::bind_method(D_METHOD("set_body_torso", "b", "low", "top", "radius"), &CableSim::set_body_torso);
 		ClassDB::bind_method(D_METHOD("set_body_limits", "b", "newtons", "speed"), &CableSim::set_body_limits);
 		ClassDB::bind_method(D_METHOD("set_slip", "chain", "newtons", "to"), &CableSim::set_slip);
 		ClassDB::bind_method(D_METHOD("set_body_solid", "b", "top"), &CableSim::set_body_solid);
 		ClassDB::bind_method(D_METHOD("set_ghost", "chain", "on"), &CableSim::set_ghost);
+		ClassDB::bind_method(D_METHOD("set_thick", "chain", "times"), &CableSim::set_thick);
 		ClassDB::bind_method(D_METHOD("set_gentle", "chain", "on"), &CableSim::set_gentle);
 		ClassDB::bind_method(D_METHOD("set_active", "chain", "on"), &CableSim::set_active);
 		ClassDB::bind_method(D_METHOD("add_chain", "line", "length", "seg", "winch"), &CableSim::add_chain);

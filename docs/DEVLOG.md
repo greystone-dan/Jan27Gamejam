@@ -10,6 +10,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Rope room (`riglab/`, /ropeonly/): a try-out with no guns. Hip carabiners join things on the cable and four clip-ons go on the loop. The demo is unchanged.
 - Decided to stay on Godot and rebuild the rope as one real cable. New test room in `cablelab/` (web: /cable/): a C++ cable holds the robot, wraps posts, drags a crate and winches him over a drop. It replaces the demo rope only if it feels right.
 - Calmed that cable after the first look ("too excited"): he turns smoothly, the base winch has a brake that gives, and the cable and crate are heavier.
+- Cable room, round 2: he slows and leans under the cable's real pull, the loop drops over its target and cinches shut, the cable goes round his body, it runs at the screen's full speed, and the picked reel, creak, clank and step sounds are in.
 - Added the picked factory stains, wall wear, vents and ambient loops (`assets/factory`, `scripts/dressing.gd`). Not placed in any level.
 - Put free decals, effects, critters and ambient sounds for the factory on a page to pick from. None added yet.
 - Hanging blocks are a puzzle sandbox piece now, and in the demo their floor ring turns green while a robot stands under one.
