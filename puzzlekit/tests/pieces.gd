@@ -86,6 +86,20 @@ func _run() -> void:
 	await frames(90)
 	check("door shuts when you step off", g.puzzle.machines[0].k < 0.1)
 
+	await room([it("load", 0, 2), it("door", 6, 0)])
+	await put(Vector2(0, 7))
+	var robot: Node = g._spawn("scrapper", Vector2(0, 2))
+	await throw_at(Vector2(0, 2), 0)
+	robot.pos2 = Vector2(0, 2)
+	want = {"throw": true, "aim": Vector2(0, -1), "pull": Vector2(0, -5)}
+	await frames(25)
+	want = {}
+	await frames(60)
+	check("a hanging block comes down and crushes the robot under it", not is_instance_valid(robot) or robot.dead)
+	g._play()
+	await frames(20)
+	check("starting again hangs the block back up", g.hook._loads.hung.size() == 1)
+
 	await room([it("lever", 0, 2), it("door", 6, 0), it("latch", -6, 0)])
 	await put(Vector2(0, 6))
 	await throw_at(Vector2(0, 2), 0)

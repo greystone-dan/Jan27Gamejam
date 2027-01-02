@@ -12,6 +12,7 @@ var pickups: Array = []
 var on_colour := {}
 var ran := 0.0
 var labels: Array[Label3D] = []
+var stands: Array[Node3D] = []
 var wires := {} # colour -> the material of its floor wiring
 var solved := 0.0
 
@@ -42,6 +43,19 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 				switches.append(_switch(d, steel, black))
 			"door", "latch", "shutter", "bridge", "ferry", "fence", "exit":
 				machines.append(_work(d, steel, black))
+			"load":
+				# Only while building: in play the chain says what it is, and it does not stay up there.
+				_text(self, "BLOCK", Vector3(at.x, 4.6, at.y), Color(0.85, 0.9, 0.9), 48).name = "block_name%d" % labels.size()
+				labels[-1].visible = false
+				# The block itself is only hung once you play, so stand something in for it.
+				var stand := _spot(at)
+				B.box(stand, Vector3(1.3, 0.6, 1.1), B.mat(Color(0.55, 0.53, 0.48), 0.0, 0.9), Vector3(0, 0.3, 0))
+				var ring := TorusMesh.new()
+				ring.inner_radius = 0.85
+				ring.outer_radius = 0.95
+				B.node(stand, ring, B.mat(Color(0.3, 0.16, 0.02), 0.0, 0.8, Color(1.0, 0.6, 0.1), 0.7), Vector3(0, 0.03, 0))
+				stand.visible = false
+				stands.append(stand)
 			"battery", "socket", "ring":
 				_text(self, str(d.t).to_upper(), Vector3(at.x, 2.4 if d.t == "ring" else 1.7, at.y), Color(0.85, 0.9, 0.9), 48)
 			"reel":
@@ -59,7 +73,10 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 
 # Seen from high up while building, the names need to be bigger.
 func big_names() -> void:
+	for s in stands:
+		s.visible = true
 	for l in labels:
+		l.visible = true
 		l.pixel_size = 0.014
 
 # A thin line on the floor from each switch to each thing it works, in their colour.

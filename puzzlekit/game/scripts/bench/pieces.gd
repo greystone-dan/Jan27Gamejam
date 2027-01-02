@@ -29,6 +29,7 @@ const KINDS := {
 	"reel": [2, "Cable reel", Vector2(1.0, 1.0), false, "Walk over it for 8 m more cable."],
 	"ring": [2, "Hook ring", Vector2(0.8, 0.8), false, "Loop it and hold E to winch across to it."],
 	"battery": [2, "Battery", Vector2(1.5, 1.5), false, "Heavy. Loop the cable round it and hold Q to drag it."],
+	"load": [2, "Hanging block", Vector2(1.8, 1.8), false, "Loop it, wait for robots to walk under, hold E to drop it on them."],
 	"wall": [3, "Wall", Vector2(3.0, 0.6), false, "Tall. The cable snags on it and throws stop at it."],
 	"rail": [3, "Low wall", Vector2(3.0, 0.7), false, "Waist high: throw over it, or jump it."],
 	"pit": [3, "Pit", Vector2(4.0, 4.0), false, "A drop. Fall in and the cable hauls you home."],
@@ -85,7 +86,7 @@ static func _pits(items: Array) -> Array:
 static func to_room(layout: Dictionary) -> Dictionary:
 	var room := {"name": "Puzzle sandbox", "goal": str(layout.get("goal", "")), "cable": float(layout.get("cable", 40.0)),
 		"light": true, "gaps": _pits(layout.items), "posts": [], "cleats": [], "blocks": [], "sockets": [], "rings": [],
-		"pulleys": [], "bulkheads": [], "covers": [], "foes": [], "items": layout.items}
+		"pulleys": [], "bulkheads": [], "covers": [], "foes": [], "loads": [], "items": layout.items}
 	for d: Dictionary in layout.items:
 		var at := Vector2(d.x, d.y)
 		match d.t:
@@ -94,6 +95,7 @@ static func to_room(layout: Dictionary) -> Dictionary:
 			"battery": room.blocks.append(at)
 			"socket": room.sockets.append(at)
 			"ring": room.rings.append(at)
+			"load": room.loads.append(at)
 			"lever", "crank": room.pulleys.append({"p": at, "kind": d.t, "c": int(d.get("c", 1)), "r": Rect2(at, Vector2.ONE), "label": "LEVER" if d.t == "lever" else "CRANK"})
 			"wall": room.bulkheads.append(rect(d))
 			"rail": room.covers.append(["concrete", at, size_of(d)])
@@ -132,7 +134,7 @@ static func examples() -> Array:
 		_i("far", -2, 1, 9), _i("near", 2, 1, 10),
 		_i("door", -10, 3.5, 7), _i("door", -6, 3.5, 8), _i("door", -2, 3.5, 9), _i("door", 2, 3.5, 10),
 		_i("socket", -6, 6), _i("reel", -3, 6), _i("ring", 0, 6), _i("battery", 4, 5),
-		_i("rail", 8, 3.5), _i("exit", 16, 2, 1)]
+		_i("rail", 8, 3.5), _i("load", 12, 2), _i("exit", 16, 2, 1)]
 	for x in [-10, -6, -2, 2, 6, 10, 14, 18]:
 		sampler.append(_i("pit", x, 10))
 	sampler += [_i("bridge", 8, 10, 3), _i("ferry", 14, 8, 4, 1)]
@@ -143,7 +145,7 @@ static func examples() -> Array:
 		bridge.append(_i("pit", x, -2))
 	bridge += [_i("lever", -8, 2.5, 1), _i("bridge", -2, -2, 1)]
 	bridge += _walls(4.5, 10.0)
-	bridge += [_i("latch", 10, 4.5, 2), _i("cleat", 15, 2.5, 2), _i("exit", 10, 9, 2), _i("scrapper", 3, 9)]
+	bridge += [_i("latch", 10, 4.5, 2), _i("cleat", 15, 2.5, 2), _i("exit", 10, 9, 2), _i("load", 5, 9), _i("scrapper", -2, 9)]
 
 	# The far-side door wants a lot of cable out; the posts are there to use it up.
 	var long: Array = _walls(3.0, 10.0)

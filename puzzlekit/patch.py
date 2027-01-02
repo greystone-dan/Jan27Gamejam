@@ -18,7 +18,7 @@ swap("scripts/puzzle.gd", "static func data(name: String) -> Dictionary:\n",
      'static var bench_data := {}\n\nstatic func data(name: String) -> Dictionary:\n\tif name == "bench":\n\t\treturn bench_data\n')
 swap("scripts/main.gd", "puzzle = Puzzle.new()", "puzzle = _new_puzzle()")
 swap("scripts/main.gd", "func _environment() -> void:", "func _new_puzzle() -> Node3D:\n\treturn Puzzle.new()\n\nfunc _environment() -> void:")
-swap("scripts/hud.gd", '"PULLEY", Color', 'q.get("label", "PULLEY"), Color')
+swap("scripts/hud.gd", '"PULLEY", CYAN', 'q.get("label", "PULLEY"), CYAN')
 swap("scripts/hud.gd", 'if z.pad.live and', 'if z.pad.get("live", false) and')
 # The sandbox reads its own list of pieces, not the levels' one.
 swap("scripts/puzzle.gd", 'if info.has("items"):\n\t\tworks = Works.new()', 'if info.has("items") and which != "bench":\n\t\tworks = Works.new()')
