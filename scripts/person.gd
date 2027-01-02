@@ -117,8 +117,14 @@ func kick() -> void:
 
 func hit(_dir: Vector2, _turn: float, amount: float) -> void:
 	_last = amount
-	if amount > 6.0:
+	# The club does little harm with some of its blows, but every one of them should draw blood.
+	var club: bool = game.club.busy() and h.global_position.distance_to(game.player.position) < 3.6
+	if amount > 6.0 or club:
 		_jolt = 0.25
+		var way := Vector3(_dir.x, 0, _dir.y)
+		var at := h.global_position + Vector3.UP * randf_range(1.0, 1.35)
+		game.gore().struck(at, way, maxf(amount, 20.0) if club else amount)
+		h.hit(at - way * 0.16, way, 0.09)
 
 # Blood where a shot went in.
 func scar(at: Vector3, way: Vector3, strength: float, _groove: bool, _inward := Vector3.ZERO) -> Vector3:
@@ -149,14 +155,14 @@ func burst(dir: Vector2, _world: Node3D) -> void:
 	var d := Vector3(dir.x, 0, dir.y)
 	var at := h.global_position
 	var chest := at + Vector3.UP * randf_range(1.0, 1.35)
-	var clubbed: bool = game.club.busy() and Vector2(at.x, at.z).distance_to(game.player.pos2) < 3.6
+	var clubbed: bool = (game.club.busy() or game.fight.victim != null) and Vector2(at.x, at.z).distance_to(game.player.pos2) < 3.6
 	# With a wall near enough behind, the blow is made to carry them into it: that is the thing to see.
 	var wall: Dictionary = game.level.strike(Vector2(at.x, at.z), Vector2(at.x, at.z) + dir.normalized() * 5.0, []) if clubbed else {}
 	var reach: bool = not wall.is_empty() and (wall.i < 0 or not game.level.low[wall.i])
 	if clubbed:
 		game.gore().lamp(at + d * (wall.t * 5.0 - 0.6 if reach else 1.0))
 	if clubbed and (game.club.was_heavy or game.fight.victim != null):
-		h.impact(chest - d * 0.1, d * (14.0 if reach else 11.0), 3.0 if randf() < 0.5 else 2.0)
+		h.impact(chest - d * 0.1, d * (14.0 if reach else 4.5), 3.0 if randf() < 0.5 else 2.0)
 	elif clubbed:
 		# The live loop goes through: across the body, or through the neck or an arm on the way.
 		var side := Vector3(-d.z, 0, d.x)
@@ -164,8 +170,10 @@ func burst(dir: Vector2, _world: Node3D) -> void:
 		h.slice(at + Vector3.UP * ([1.1, 1.25, 1.58].pick_random() as float), tilt, d * (9.0 if reach else 3.0) + Vector3.UP * 1.5, true)
 		h.ragdoll(d * (10.0 if reach else 4.5) + Vector3.UP * (2.0 if reach else 1.0))
 	elif _last >= 40.0:
-		h.impact(chest, d * 11.0 + Vector3.UP * 2.0, 3.0 if _last > 60.0 else 2.0)
+		h.impact(chest, d * 5.0, 3.0 if _last > 60.0 else 2.0)
 	else:
+		if not clubbed:
+			game.gore().lamp(chest + d * 0.9)  # lit at once, or the first second of it is lost in the dark
 		var roll := randf()
 		if roll < 0.18:
 			h.burst_head(d * 4.0)
