@@ -24,11 +24,11 @@ void vertex() {
 		vec3 side = normalize(cross(dir, CAMERA_POSITION_WORLD - at) + vec3(1e-5));
 		float size = COLOR.a;
 		float wide = 0.0052 * size * thin * (0.55 + 0.45 * clamp(hot, 0.0, 1.2));
-		// Never thinner than about a pixel: fade it instead, so far sparks do not crawl.
-		float least = far * 0.00055;
+		// Never thinner than about a pixel and a half: fade it instead, or far sparks break up into dots.
+		float least = 1.5 * far / max(abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y, 1.0);
 		float fade = clamp(wide / least, 0.35, 1.0);
 		wide = max(wide, least);
-		float len = clamp(speed * 0.019 * size, wide * 1.2, 0.75);
+		float len = clamp(speed * 0.027 * (0.55 + 0.45 * size), wide * 1.2, 1.0);
 		across = VERTEX.x * 2.0;
 		along = VERTEX.y + 0.5;
 		tint *= fade;
@@ -48,5 +48,5 @@ void fragment() {
 	float smoke = texture(picture, SCREEN_UV).a * smoothstep(-0.3, 0.6, away - texture(picture_depth, SCREEN_UV).g);
 	ALBEDO = c * (0.8 + t * t * 4.0) * bright * (1.0 - smoke * 0.85);
 	// With smoothed edges the card can ask about a point just outside the spark, hence the clamp.
-	ALPHA = clamp(1.0 - across * across, 0.0, 1.0) * smoothstep(0.0, 0.5, along) * smoothstep(0.0, 0.1, t);
+	ALPHA = clamp(1.0 - across * across, 0.0, 1.0) * mix(0.0, 1.0, along * along * 0.75 + 0.25 * along) * smoothstep(0.0, 0.1, t);
 }

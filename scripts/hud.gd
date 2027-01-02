@@ -130,10 +130,18 @@ func _build_panel() -> void:
 
 	pages.append(_sandbox_page(holder))
 	for group in T.GROUPS:
-		if group[0] in ["Explosions", "Smoke + fire", "Grenades"]:
+		if group[0] in ["Explosions", "Blast parts", "Smoke + fire", "Grenades"]:
 			pages.append(_lab_page(holder, group))
 			continue
 		pages.append(_slider_page(holder, group[1]))
+		if group[0] == "Style":
+			pages[-1].add_theme_constant_override("separation", 1)
+			_caption(pages[-1], "READY-MADE LOOKS")
+			var moods := _grid(pages[-1], 5)
+			for name in T.STYLES:
+				_button(moods, name, func() -> void:
+					T.style_look(name)
+					_refresh(name))
 		if group[0] == "Electric":
 			# Whole looks for the electric club, above its sliders' numbers.
 			_caption(pages[-1], "READY-MADE LOOKS")
@@ -676,7 +684,7 @@ func _paint_banner(left: float, room: float) -> void:
 		wide = maxf(wide, UI.wide_of(lines[i], 30))
 	wide = minf(wide + 120.0, room - 40.0)
 	var high := 104.0 + (lines.size() - 1) * 44.0 + (8.0 if lines.size() > 1 else 0.0)
-	var r := Rect2(left + (room - wide) / 2.0, draw.size.y * 0.22, wide, high)
+	var r := Rect2(left + (room - wide) / 2.0, draw.size.y * 0.655, wide, high)
 	draw.draw_rect(r, Color(UI.PANEL, 0.8 * a))
 	draw.draw_rect(Rect2(r.position, Vector2(wide, 3)), Color(AMBER, a))
 	draw.draw_rect(Rect2(r.position + Vector2(0, high - 3), Vector2(wide, 3)), Color(AMBER, a))
@@ -698,7 +706,7 @@ func _paint_cord() -> void:
 	elif game.player.reeling:
 		text = "DRAGGING" if game.puzzle.towing > 0.0 else "REELING IN"
 	elif caught > 0:
-		text = "CABLE  CAUGHT ON %d" % caught
+		text = "CAUGHT ON %d" % caught
 	UI.text(draw, Vector2(430, 55), text, 24, tone, UI.HEAD)
 	UI.text(draw, Vector2(430, 55), count, 28, WHITE, UI.MONO, 302, HORIZONTAL_ALIGNMENT_RIGHT)
 	UI.bar(draw, Rect2(430, 64, 304, 22), left / full, tone)
@@ -707,16 +715,25 @@ func _paint_cord() -> void:
 func _paint_task(goal: String, count: String, left: float, room: float) -> void:
 	var keys := PackedStringArray()
 	var words := goal
-	while words.contains("(") and words.find(")", words.find("(")) > 0:
-		var from := words.find("(")
-		var to := words.find(")", from)
-		keys.append(words.substr(from + 1, to - from - 1))
-		words = words.substr(0, from).strip_edges() + " " + words.substr(to + 1).strip_edges()
+	# A bare key like (E) stays in the sentence; a longer note in brackets goes underneath.
+	var at := words.find("(")
+	while at >= 0 and words.find(")", at) > 0:
+		var to := words.find(")", at)
+		if to - at > 3:
+			keys.append(words.substr(at + 1, to - at - 1))
+			words = words.substr(0, at).strip_edges() + " " + words.substr(to + 1).strip_edges()
+			at = words.find("(", at)
+		else:
+			at = words.find("(", to)
 	words = words.replace("   ", " ").strip_edges()
 	if count != "":
 		words += "   " + count
 	var hint := "   ".join(keys)
 	var most := minf(940.0, room - 80.0)
+	# Two lines of about the same length read better than a long one and a stray word.
+	var line := UI.BODY.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+	if line > most and line < most * 1.7:
+		most = line * 0.6
 	var body := UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, most, 30)
 	var under := Vector2.ZERO
 	if hint != "":

@@ -9,6 +9,8 @@ uniform float flash = 0.0;
 uniform vec4 cut_plane[8];
 uniform vec4 cut_data[8];
 uniform int cuts = 0;
+uniform vec4 holes[3];         // rest position, radius: pieces blown clean out
+uniform bool crater = false;    // this mesh is the inside of one, which the hole must not eat
 uniform int own = -1;          // the cut this raw end belongs to, which must not trim it
 uniform vec4 limits;
 uniform vec3 arm_at;
@@ -83,6 +85,20 @@ void fragment() {
 	float glow = 0.0;
 	float opened = 0.0;   // near enough to a cut to see inside
 	int r = region(rest);
+	float lip = 0.0;
+	if (!crater) {
+		for (int i = 0; i < 3; i++) {
+			if (holes[i].w <= 0.0) {
+				continue;
+			}
+			float away = length(rest - holes[i].xyz) + (vnoise(rest * 42.0) - 0.5) * 0.07 + (vnoise(rest * 110.0) - 0.5) * 0.025 - holes[i].w;
+			if (away < 0.0) {
+				discard;
+			}
+			opened = max(opened, smoothstep(0.2, 0.1, away));
+			lip = max(lip, smoothstep(0.05, 0.0, away));
+		}
+	}
 	for (int i = 0; i < cuts; i++) {
 		if (i == own) {
 			continue;
@@ -207,6 +223,8 @@ void fragment() {
 		metal = 0.0;
 		spec = 0.6;
 	}
+	col = mix(col, vec3(0.1, 0.004, 0.002), lip * 0.9);
+	rough = mix(rough, 0.18, lip);
 	col = mix(col, vec3(0.008, 0.005, 0.004), charred * 0.92);
 	rough = mix(rough, 0.75, charred);
 	// raise the surface by the detail height, using screen derivatives
@@ -224,6 +242,8 @@ void fragment() {
 	// opened flesh and soaked cloth keep a little of their own red, so wounds read from far off
 	vec3 raw = (m == 4 || (!FRONT_FACING && m != 5 && opened > 0.5)) ? col * 0.9 : vec3(max(col.r - col.g * 2.0, 0.0) * 0.8, 0.0, 0.0) * step(col.g, 0.01);
 	EMISSION = vec3(1.0, 0.25, 0.15) * flash * 0.5 + arc_color * glow * 3.5 + raw;
+	// A thin cold edge, so dark clothes still stand out from a dark floor.
+	if (FRONT_FACING && m != 4) { EMISSION += vec3(0.26, 0.33, 0.40) * 0.55 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.4); }
 	RIM = 0.12;
 	RIM_TINT = 0.6;
 }

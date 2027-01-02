@@ -169,7 +169,7 @@ func _pose_body(delta: float) -> void:
 			var side := Vector3(-aim.y, 0, aim.x)
 			pose["hand"] = Transform3D(Basis(side, Vector3.UP, d), position + side * _fist.x + Vector3.UP * _fist.y + d * _fist.z)
 		pose.merge(arm.pose(atan2(aim.x, aim.y)), true)
-	body.position.y = game.club.lift()
+	body.position = Vector3(game.club.back.x, game.club.lift(), game.club.back.y)
 	body.drive(delta, vel, aim, pose)
 	arm.drive(delta)
 	game.club.follow(delta)

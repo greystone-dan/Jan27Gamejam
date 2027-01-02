@@ -24,7 +24,8 @@ void main() {
 	vec3 uvw = (b.at.xyz - origin.xyz) / size;
 	bool in_ = all(greaterThan(uvw, vec3(0.0))) && all(lessThan(uvw, vec3(1.0)));
 	vec3 wind = in_ ? textureLod(vel, uvw, 0.0).xyz : vec3(0.0);
-	float grip = 1.0 - exp(-dt * b.kind.y);
+	// The faster it goes, the harder the air holds it back: out like a shot, then it hangs and drops.
+	float grip = 1.0 - exp(-dt * (b.kind.y + 0.07 * max(length(b.vel.xyz) - 6.0, 0.0)));
 	b.vel.xyz = mix(b.vel.xyz, wind, grip);
 	// Light things hardly fall.
 	b.vel.y -= 9.8 * dt * clamp(1.6 - b.kind.y * 0.28, 0.02, 1.0);
@@ -54,6 +55,15 @@ void main() {
 			b.color.w = 0.0;
 			b.kind.w *= 0.85;
 		}
+	}
+	// Some hot ones burst in the air into three, as steel does. All of a three share a number, so they go together.
+	uint three = (i / 3u) * 747796405u + 2891336453u;
+	float luck = float((three >> 9) & 1023u) / 1023.0;
+	if (luck < 0.3 && b.color.w > 0.5 && b.kind.x > 1.3 && b.at.w < b.vel.w * (0.45 + luck)) {
+		b.color.w = 0.0;
+		b.vel.xyz = b.vel.xyz * 0.75 + ball() * (2.0 + 0.16 * length(b.vel.xyz));
+		b.at.w *= 0.4 + 0.6 * rand();
+		b.kind.w *= 0.8;
 	}
 	b.at.xyz = next;
 	bits[i] = b;

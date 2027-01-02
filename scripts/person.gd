@@ -166,9 +166,14 @@ func burst(dir: Vector2, _world: Node3D) -> void:
 			h.burst_head(d * 4.0)
 		elif roll < 0.45:
 			h.sever(["elbow_L", "elbow_R", "knee_L", "knee_R", "shoulder_L"].pick_random(), d * 3.0)
+		elif roll < 0.75:
+			h.blow_out(chest - d * 0.12, randf_range(0.095, 0.125))
 		# Flung by the cable or into a wall, it keeps the speed it had.
 		var e: Node = get_parent().get_parent()
-		var flying: Vector2 = e.push if e.push.length() > 6.0 else dir * (3.0 + _last * 0.08)
-		h.ragdoll(Vector3(flying.x, 0.6 + flying.length() * 0.12, flying.y).limit_length(13.0), chest)
+		# Only a real throw carries it far. Shot dead, it drops close by, where you can see what was done.
+		var flung: bool = e.push.length() > 9.0
+		var flying: Vector2 = e.push if flung else dir * (2.2 + minf(_last * 0.05, 1.8))
+		h.ragdoll(Vector3(flying.x, 0.6 + flying.length() * 0.12, flying.y).limit_length(13.0 if flung else 5.0), chest)
+		game.gore().through(chest, d)
 	game.gore().pool(h)
 	h = null

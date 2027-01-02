@@ -18,7 +18,7 @@ const T := preload("res://scripts/tune.gd")
 const Levels := preload("res://scripts/levels.gd")
 const Works := preload("res://scripts/works.gd")
 # The sandbox, the levels, then the practice rooms.
-const ORDER := ["arena", "wake", "drop", "dark", "hold", "shift", "crossing", "round", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
+const ORDER := ["arena", "wake", "drop", "dark", "hold", "shift", "crossing", "round", "factory", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
 const LIVE := Color(0.25, 1.0, 0.75)
 const DEAD := Color(1.0, 0.16, 0.05)
 const WARM := Color(1.0, 0.6, 0.2)
@@ -86,6 +86,8 @@ var cleats: Array = []
 var gates: Array = []
 var pad := {}
 var near_socket := {}
+# Places in "mends" whose repair cell has been put out.
+var _mended := {}
 var towing := 0.0
 var was_done := false
 # How far you are through a level's steps, and the robots this step sent.
@@ -103,7 +105,7 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 	var black := S.worn("post_dark", Color(0.08, 0.08, 0.08), 0.4, 0.5, {"scale": 2.0})
 	var tape := S.worn("post_tape", Color(0.6, 0.36, 0.05), 0.0, 0.75, {"grime": 0.8, "scuffs": 1.0, "scale": 2.5})
 	# The winch at the base is the first socket.
-	sockets.append({"p": level.room.BASE, "home": game.HOME, "base": true})
+	sockets.append({"p": level.room.BASE, "home": game.home_at, "base": true})
 	for r: Rect2 in info.get("bulkheads", []):
 		_solid(r)
 		var c := r.get_center()
@@ -572,13 +574,18 @@ func step(delta: float) -> void:
 	if now != before or Engine.get_process_frames() % 15 == 0:
 		_recolour()
 	_push_blocks(delta)
+	# Repair cells left lying in side rooms: put out as he comes up to them, once each.
+	for at: Vector2 in info.get("mends", []):
+		if not _mended.has(at) and game.player.hp < 100.0 and at.distance_to(p) < 3.5:
+			_mended[at] = true
+			game.repairs.put(at)
 	near_socket = {}
 	for s in sockets:
-		var reach := 1.9 if s.has("base") else 1.5
+		var reach := 1.9 if s.has("base") else maxf(1.5, float(info.get("snap", 0.0)))
 		if s.p.distance_to(p) < reach and s.p != game.cord.socket:
 			near_socket = s
 	# Walking over a socket is enough. The winch at the base still asks, so nobody loses a far plug by passing it.
-	if near_socket.size() and not near_socket.has("base") and near_socket.p.distance_to(p) < 0.9 and game.cord_on and game.hook.state != "held":
+	if near_socket.size() and not near_socket.has("base") and near_socket.p.distance_to(p) < float(info.get("snap", 0.9)) and game.cord_on and game.hook.state != "held":
 		plug()
 	if near_socket.is_empty():
 		near_socket = _by_hand(p)
@@ -696,7 +703,10 @@ func drag(b: Dictionary, by: Vector2) -> void:
 	for axis in [Vector2(by.x, 0), Vector2(0, by.y)]:
 		if _free(b, moved + axis):
 			moved += axis
-	if moved.length() > 0.0001 and _corners_on(b).is_empty():
+	if moved.length() > 0.0001:
+		# A wrap round it goes along with it, so a wound cable never holds it fast.
+		for k in _corners_on(b):
+			game.cord.corners[k] += moved
 		_shift(b, moved)
 		towing = 0.15
 		game.sfx.play("stone", -12.0, 0.5, 0.15, 90)

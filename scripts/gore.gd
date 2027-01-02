@@ -1,7 +1,7 @@
 extends Node3D
 # Blood, limp bodies and the solid shapes they fall on. Only rooms with people in them have one.
 # Blood drops and splats began as the stand-in from the human enemy lab.
-const BODIES := 14
+const BODIES := 22   # guts count too
 const Blood := preload("res://scripts/human/blood.gd")
 
 var game: Node
@@ -9,6 +9,8 @@ var blood: Node3D
 var _solid: StaticBody3D
 var _solid_of := 0
 var _check := 0.0
+var _lamps: Array[OmniLight3D] = []   # a dim light left over the latest dead, or the dark swallows them
+var _lamp := 0
 
 func _ready() -> void:
 	blood = Blood.new()
@@ -18,6 +20,15 @@ func _ready() -> void:
 	blood.shine = 0.25
 	blood.self_lit = 1.4
 	add_child(blood)
+	for i in 3:
+		var lamp := OmniLight3D.new()
+		lamp.light_color = Color(1.0, 0.78, 0.66)
+		lamp.light_energy = 0.0
+		lamp.omni_range = 3.2
+		lamp.light_volumetric_fog_energy = 0.0
+		lamp.visible = false
+		add_child(lamp)
+		_lamps.append(lamp)
 	_solidify()
 
 # ---------------- what bodies fall on ----------------
@@ -79,14 +90,31 @@ func take(h: Node3D) -> void:
 	h.add_to_group("gore")
 
 func pool(h: Node3D) -> void:
-	get_tree().create_timer(1.6, false).timeout.connect(_pool_now.bind(h.get_instance_id()))
+	get_tree().create_timer(0.8, false).timeout.connect(_pool_now.bind(h.get_instance_id()))
 
 func _pool_now(id: int) -> void:
 	var h: Object = instance_from_id(id)
 	if h and h.is_inside_tree():
 		var at: Vector3 = h.skeleton.global_transform * h._pose(h.bone("hips")).origin
 		if at.y < 1.0 and at.y > -0.5:
-			blood.pool(Vector3(at.x, 0.0, at.z), 0.9, 6.0)
+			_light(Vector3(at.x, 1.2, at.z))
+			blood.pool(Vector3(at.x, 0.0, at.z), 1.25, 5.0)
+
+# It comes up softly, holds while there is something to see, and dies away.
+func _light(at: Vector3) -> void:
+	var lamp := _lamps[_lamp % _lamps.size()]
+	_lamp += 1
+	if lamp.has_meta("fade"):
+		(lamp.get_meta("fade") as Tween).kill()
+	lamp.position = at
+	lamp.light_energy = 0.0
+	lamp.visible = true
+	var fade := lamp.create_tween()
+	fade.tween_property(lamp, "light_energy", 5.0, 0.4)
+	fade.tween_interval(5.0)
+	fade.tween_property(lamp, "light_energy", 0.0, 4.0)
+	fade.tween_callback(lamp.hide)
+	lamp.set_meta("fade", fade)
 
 # The oldest remains go first.
 func _clear_old() -> void:
@@ -100,6 +128,22 @@ func _clear_old() -> void:
 
 func spray(at: Vector3, direction: Vector3, amount: float) -> void:
 	blood.spray(at, direction, amount)
+
+# A killing shot goes out the back: a fan of it thrown across the floor behind.
+func through(at: Vector3, way: Vector3) -> void:
+	way = Vector3(way.x, 0, way.z).normalized()
+	var side := Vector3(-way.z, 0, way.x)
+	blood.spray(at + way * 0.15, way + Vector3.UP * 0.25, 4.0)
+	blood.chunks(at + way * 0.15, way + Vector3.UP * 0.4, 7, 2.6)
+	var from := Vector3(at.x, 0.0, at.z)
+	for i in 4:
+		var far := 0.5 + i * 0.5
+		splat(from + way * far + side * randfn(0, 0.12 + 0.06 * i), randf_range(0.75, 1.0) - i * 0.13, 0.12)
+	for i in 14:
+		var far := randf_range(0.4, 3.0)
+		var p := from + way * far + side * randfn(0, 0.14 * far)
+		if not game.level.gap_at(Vector2(p.x, p.z)):
+			blood.streak(p, randf_range(0.07, 0.17), Vector3.UP, (way * 5.0 + side * randfn(0, 1.0)))
 
 func splatter(at: Vector3, normal: Vector3, speed: float) -> void:
 	if speed <= 0.0:

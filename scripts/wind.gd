@@ -6,6 +6,7 @@ extends Node3D
 # Needs the Forward+ renderer. Everywhere else `can()` is false and fx.gd keeps its plain effects.
 const Pass := preload("res://scripts/wind_pass.gd")
 const T := preload("res://scripts/tune.gd")
+const Boom := preload("res://scripts/boom.gd")
 
 # Cells across, up and deep, their size in metres, pressure passes, steps per second, picture size divider.
 const LEVELS := [
@@ -49,6 +50,7 @@ var _frame_no := 0
 var _sources: Array[PackedByteArray] = []
 var _throws: Array[PackedByteArray] = []
 var _burners: Array[Dictionary] = []
+var _fronts: Array[Dictionary] = []
 var _fires: Array[OmniLight3D] = []
 var _fire_now: Array[Dictionary] = []
 var _later: Array = []
@@ -167,6 +169,33 @@ func puff(a: Vector3, b: Vector3, radius: float, add: Vector4, more := {}) -> vo
 	if add != Vector4.ZERO or more.get("ions", 0.0) > 0.0:
 		_until = maxf(_until, clock + LINGER)
 
+# A pressure front: `reach` metres in `seconds`, throwing the air at up to `speed` and lifting `dust`.
+func front(at: Vector3, reach: float, seconds: float, speed: float, dust: float) -> void:
+	_fronts.append({"at": at, "reach": reach, "all": seconds, "speed": speed, "dust": dust, "from": clock, "was": 0.0, "seed": rng.randf() * 5.0})
+	_until = maxf(_until, clock + (LINGER if dust > 0.0 else seconds + 0.5))
+
+func _advance() -> Array[PackedByteArray]:
+	var out: Array[PackedByteArray] = []
+	var cell: float = air.cell
+	for i in range(_fronts.size() - 1, -1, -1):
+		var f := _fronts[i]
+		var k: float = (clock - f.from + 0.012) / f.all
+		var now: float = f.reach * Boom.front_at(k)
+		var p: Vector3 = into * (f.at as Vector3)
+		var low := Vector3i(((p - Vector3.ONE * (now + cell) - corner) / cell).floor()).clamp(Vector3i.ZERO, air.dims)
+		var high := Vector3i(((p + Vector3.ONE * (now + cell) - corner) / cell).ceil()).clamp(Vector3i.ZERO, air.dims)
+		if high.x > low.x and high.y > low.y and high.z > low.z:
+			var s := PackedInt32Array([low.x, low.y, low.z, 0]).to_byte_array()
+			# The wind behind it dies down as the front slows.
+			s.append_array(PackedFloat32Array([p.x, p.y, p.z, f.was, now, f.speed * (1.0 - 0.8 * minf(k, 1.0)), f.dust, f.seed, 0.35 + now * 0.3, f.reach, 0.0, 0.0]).to_byte_array())
+			var groups := (high - low + Vector3i(3, 3, 3)) / 4
+			s.append_array(PackedInt32Array([groups.x, groups.y, groups.z]).to_byte_array())
+			out.append(s)
+		f.was = now
+		if k >= 1.0:
+			_fronts.remove_at(i)
+	return out
+
 # Sparks. `more` may hold: wind (how much the air carries them), size, vel (added to all), bounce, radius.
 func sparks(at: Vector3, dir: Vector3, count: int, speed: float, spread: float, life: float, heat := 1.3, tint := Color(1, 1, 1), more := {}) -> void:
 	count = mini(roundi(count * float(T.v.sparks)) * 3, 4096)
@@ -230,6 +259,7 @@ func _burn(delta: float) -> void:
 func stop() -> void:
 	_burners.clear()
 	_later.clear()
+	_fronts.clear()
 	_sources.clear()
 	_throws.clear()
 	_until = -1.0
@@ -293,6 +323,7 @@ func _process(delta: float) -> void:
 		air.shapes = _solids()
 		air.sources = _sources
 		_sources = []
+		air.fronts = _advance()
 		_send(minf(_left, 1.0 / 28.0), delta)
 		_left = 0.0
 		_moved = Vector3i.ZERO

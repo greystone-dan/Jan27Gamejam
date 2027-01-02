@@ -9,7 +9,7 @@ extends RefCounted
 #  mood:  the light. "spots" are big lamps [colour, strength, from, to, width], "lamps" small pools
 #         [place, colour, strength, reach, flicker], "pit" the glow under the grates, and "mains"
 #         how much of it all has power from which step on.
-const ORDER := ["wake", "drop", "dark", "hold", "shift", "crossing", "round"]
+const ORDER := ["wake", "drop", "dark", "hold", "shift", "crossing", "round", "factory"]
 const AMBER := Color(1.0, 0.56, 0.2)
 const COLD := Color(0.24, 0.66, 0.85)
 const WHITE := Color(0.85, 0.92, 1.0)
@@ -159,4 +159,85 @@ const ROOMS := {
 		"mood": {"pit": RED, "mains": [0.6, 0.6, 0.7, 0.7, 0.7, 1.0, 1.0],
 			"spots": [[RED, 11.0, Vector3(-18, 9, -14), Vector3(-12, 0, -6), 30.0], [WHITE, 10.0, Vector3(5, 11, -10), Vector3(5, 0, 0.5), 26.0],
 				[AMBER, 11.0, Vector3(13, 11, -4), Vector3(10, 0, 5), 24.0], [COLD, 11.0, Vector3(0, 11, 18), Vector3(0, 0, 9), 30.0], [GREEN, 8.0, Vector3(-20, 9, 13), Vector3(-14, 0, 10.5), 24.0]],
-			"lamps": [[Vector3(12.5, 2.8, 3.8), AMBER, 2.2, 5.0, 3.0], [Vector3(5, 2.4, 0.5), WHITE, 1.4, 4.0, -1.0], [Vector3(-14, 2.8, 10.5), GREEN, 2.0, 5.0, -1.0]]}}}
+			"lamps": [[Vector3(12.5, 2.8, 3.8), AMBER, 2.2, 5.0, 3.0], [Vector3(5, 2.4, 0.5), WHITE, 1.4, 4.0, -1.0], [Vector3(-14, 2.8, 10.5), GREEN, 2.0, 5.0, -1.0]]}},
+	"factory": {
+		"name": "Level 8: The factory", "goal": "", "cable": 55.0,
+		# 80 x 60 m: a home hub, four wings off it and side rooms off those. North is up.
+		"half": Vector2(40, 30), "home": Vector2(-6, -4), "base": Vector2(-6, -5.35),
+		"floors": [
+			Rect2(-10, -7, 20, 14), # home
+			Rect2(-16, -28, 32, 13), Rect2(20, -14, 18, 22), Rect2(-38, -14, 18, 22), Rect2(-14, 15, 28, 13), # assembly, foundry, stores, dock
+			Rect2(20, -28, 14, 9), Rect2(-34, 14, 12, 11), Rect2(22, 14, 13, 10), # paint bay, workshop, control room
+			Rect2(-3, -15, 6, 8), Rect2(10, -3, 10, 6), Rect2(-20, -3, 10, 6), Rect2(-3, 7, 6, 8), # the four halls off home
+			Rect2(16, -26, 4, 5), Rect2(-32, 8, 5, 6), Rect2(14, 18, 8, 5), Rect2(26, 8, 5, 6), # to the side rooms
+			Rect2(-30, -24, 14, 5), Rect2(-30, -19, 5, 5)], # the way round from assembly to stores
+		"gaps": [Rect2(19.5, -7, 19, 4)],
+		"gates": [{"r": Rect2(-30, -15, 5, 1), "step": 6}, {"r": Rect2(-32, 13, 5, 1), "step": 6},
+			{"r": Rect2(26, 8, 5, 1), "step": 11}, {"r": Rect2(-3, 8, 6, 1), "step": 11}],
+		"cleats": [Vector2(8, -24), Vector2(-33, -9), Vector2(32, -11)],
+		# The doorway of every hall has a socket wide enough that walking through plugs you in.
+		"sockets": [Vector2(0, -11), Vector2(-18.5, 0), Vector2(15, 0), Vector2(0, 12)], "snap": 3.0, "pad": Vector2(0, 24), "light": true,
+		"mends": [Vector2(25, -24), Vector2(29, -24), Vector2(-30, 21), Vector2(-26, 21), Vector2(26, 21), Vector2(31, 19)],
+		"items": [["crank", Vector2(-8, 3.5), 1], ["door", Rect2(-16, -3, 1, 6), 1],
+			["lever", Vector2(33, -0.5), 3], ["bridge", Rect2(26.5, -7.2, 4, 4.4), 3],
+			["reel", Vector2(-28, 20), 8.0], ["reel", Vector2(29, 20), 8.0]],
+		"covers": [
+			# home
+			["concrete", Vector2(3, -2.5), Vector2(2.5, 0.7)],
+			# conveyor lines down the assembly hall
+			["metal", Vector2(-9, -22), Vector2(3.0, 0.7)], ["metal", Vector2(-3, -22), Vector2(3.0, 0.7)], ["metal", Vector2(4, -20), Vector2(3.0, 0.7)],
+			["concrete", Vector2(11, -20), Vector2(3.0, 0.7)], ["pillar", Vector2(-12, -19), Vector2(0.9, 0.9)], ["pillar", Vector2(12, -25), Vector2(0.9, 0.9)], ["glass", Vector2(3, -25.5), Vector2(0.14, 3.0)],
+			# stores: rows of shelving
+			["wood", Vector2(-33, -3), Vector2(0.5, 2.72)], ["wood", Vector2(-29, -3), Vector2(0.5, 2.72)], ["wood", Vector2(-25, -3), Vector2(0.5, 2.72)],
+			["wood", Vector2(-29, 3.5), Vector2(0.5, 2.72)], ["wood", Vector2(-33, 3.5), Vector2(0.5, 2.72)], ["metal", Vector2(-27, -10), Vector2(0.7, 3.0)],
+			# foundry
+			["concrete", Vector2(25, 4), Vector2(3.0, 0.7)], ["concrete", Vector2(31, 2), Vector2(0.7, 2.5)], ["metal", Vector2(25, -10), Vector2(3.0, 0.7)], ["pillar", Vector2(34, -8.5), Vector2(0.9, 0.9)],
+			# loading dock
+			["concrete", Vector2(-7, 20), Vector2(3.0, 0.7)], ["concrete", Vector2(7, 20), Vector2(3.0, 0.7)], ["metal", Vector2(-3.5, 23.5), Vector2(0.7, 2.5)], ["wood", Vector2(8, 25), Vector2(2.72, 0.5)],
+			# side rooms
+			["metal", Vector2(26, -23), Vector2(0.7, 3.0)], ["wood", Vector2(-28, 17), Vector2(2.72, 0.5)], ["metal", Vector2(27, 19), Vector2(0.7, 2.5)]],
+		"foes": [["barrel", Vector2(-13, -25)], ["barrel", Vector2(13, -17)], ["barrel", Vector2(-35, 5)], ["barrel", Vector2(-23, -12)],
+			["barrel", Vector2(35, 5)], ["barrel", Vector2(-11, 25)], ["barrel", Vector2(11, 17)]],
+		"steps": [
+			{"say": "The factory is dead. Three breakers, then the lift. Start north: the assembly hall", "near": Vector2(0, -16.5), "r": 3.0},
+			{"say": "They are still building down here. Clear the hall", "kill": true, "foes": [["scrapper", Vector2(-13, -23)], ["scrapper", Vector2(13, -22)], ["gunner", Vector2(-6, -26)]]},
+			{"say": "Breaker one. Walk your cable round it, or press E beside it to tie it", "fast": 0},
+			{"say": "West is shut. Its door runs off the crank at home: walk up to it and press E", "on": 1, "at": Vector2(-8, 3.5), "foes": [["drone", Vector2(0, -2)]]},
+			{"say": "Get through before it drops", "near": Vector2(-22.5, 0), "r": 2.5},
+			{"say": "Stores. They were waiting", "kill": true, "more": 4.0, "foes": [["scrapper", Vector2(-35, -12)], ["scrapper", Vector2(-23, 5)], ["gunner", Vector2(-31, 0.5)], ["drone", Vector2(-30, -8)]]},
+			{"say": "Breaker two, at the back of the stores", "fast": 1, "more": 4.0},
+			{"say": "Doors north and south are open. Breaker three is east, in the foundry", "near": Vector2(23, 0), "r": 3.0, "more": 10.0},
+			{"say": "The floor is a furnace. A lever runs the bridge out: walk up to it and press E", "on": 3, "at": Vector2(33, -0.5), "more": 10.0, "foes": [["gunner", Vector2(35, -10)], ["scrapper", Vector2(23, 6)]]},
+			{"say": "Cross", "near": Vector2(28.5, -9), "more": 10.0},
+			{"say": "Clear the casting floor", "kill": true, "more": 10.0, "foes": [["scrapper", Vector2(22, -12)], ["scrapper", Vector2(36, -12)], ["drone", Vector2(27, -12)]]},
+			{"say": "Breaker three", "fast": 2, "more": 14.0},
+			{"say": "All three are live. The dock door is open: south of home", "near": Vector2(0, 18), "r": 3.0, "more": 20.0},
+			{"say": "The loader has the lift. Take it off them", "kill": true, "more": 20.0, "foes": [["loader", Vector2(6, 25)], ["scrapper", Vector2(-11, 18)], ["gunner", Vector2(11, 26)]]},
+			{"say": "The lift has power", "pad": true, "more": 24.0}],
+		"mood": {"pit": Color(1.0, 0.3, 0.05), "mains": [1.0, 1.0, 1.0, 1.1, 1.1, 1.1, 1.1, 1.2, 1.2, 1.2, 1.2, 1.2, 1.35, 1.35, 1.35],
+			"props": [
+				# broken columns, heaps of what came down, and dead assembly lines
+				["pillar_broken", Vector2(-12, -6), 0.0, Vector2(1.2, 1.2)], ["rubble", Vector2(-36, -2), 0.0], ["rubble", Vector2(13, -27), 40.0], ["rubble", Vector2(36.5, -1), 0.0], ["rubble", Vector2(-12.5, 16.5), 70.0],
+				["pillar_broken", Vector2(22, -12), 0.0, Vector2(1.2, 1.2)], ["fallen", Vector2(-35, 10), 20.0], ["slab_cracked", Vector2(12, 17), 10.0], ["gantry", Vector2(0, 26), 0.0],
+				["great_pillar", Vector2(8.2, 5.2), 0.0, Vector2(3.0, 3.0), {"high": 2.7, "wide": 2.4}],
+				["door_frame", Vector2(0, -7), 0.0, Vector2.ZERO, {"gap": 6.0}], ["door_frame", Vector2(0, 7), 0.0, Vector2.ZERO, {"gap": 6.0}], ["door_frame", Vector2(-10, 0), 90.0, Vector2.ZERO, {"gap": 6.0}], ["door_frame", Vector2(10, 0), 90.0, Vector2.ZERO, {"gap": 6.0}],
+				["Prop_Computer", Vector2(4, -6.3), 0.0, Vector2(1.0, 1.0)], ["Prop_Computer", Vector2(5, -6.3), 0.0, Vector2(1.0, 1.0)], ["Prop_Chest", Vector2(-3, -6.3), 0.0, Vector2(1.5, 1.1)],
+				["Prop_Crate3", Vector2(8.8, -6), 8.0, Vector2(1.2, 1.2)], ["Prop_Cable_3", Vector2(-4, -1), 60.0], ["Prop_Cable_1", Vector2(1, -11), 10.0], ["Prop_Vent_Big", Vector2(0, 2), 0.0],
+				["pillar", Vector2(-14.5, -26.5), 0.0, Vector2(1.2, 1.2)], ["pillar", Vector2(14.5, -26.5), 0.0, Vector2(1.2, 1.2)],
+				["Prop_Computer", Vector2(-1, -27.3), 0.0, Vector2(1.0, 1.0)], ["Prop_Computer", Vector2(0, -27.3), 0.0, Vector2(1.0, 1.0)], ["Prop_Computer", Vector2(1, -27.3), 0.0, Vector2(1.0, 1.0)],
+				["Prop_Crate3", Vector2(-36.5, -12.5), 5.0, Vector2(1.2, 1.2)], ["Prop_Crate4", Vector2(-35.2, -12.6), -6.0, Vector2(1.2, 1.2)], ["Prop_Crate3", Vector2(-36.6, 6.5), 12.0, Vector2(1.2, 1.2)], ["Prop_Crate4", Vector2(-21.5, -12.5), 3.0, Vector2(1.2, 1.2)],
+				["pillar", Vector2(36.5, -12.5), 0.0, Vector2(1.2, 1.2)], ["pillar", Vector2(36.5, 6.5), 0.0, Vector2(1.2, 1.2)],
+				["Prop_Crate3", Vector2(-12.5, 26.5), 9.0, Vector2(1.2, 1.2)], ["Prop_Crate4", Vector2(-11.2, 26.6), -4.0, Vector2(1.2, 1.2)], ["Prop_Crate3", Vector2(12.5, 26.5), 14.0, Vector2(1.2, 1.2)], ["Prop_Cable_3", Vector2(3, 22), 100.0],
+				["Prop_Computer", Vector2(32, 15), 0.0, Vector2(1.0, 1.0)], ["Prop_Computer", Vector2(33, 15), 0.0, Vector2(1.0, 1.0)], ["Prop_Chest", Vector2(-32, 15.5), 0.0, Vector2(1.5, 1.1)], ["Prop_Crate3", Vector2(32, -26.5), 7.0, Vector2(1.2, 1.2)]],
+			"spots": [[AMBER, 11.0, Vector3(1, 11, -9), Vector3(-3, 0, -3), 32.0], [COLD, 13.0, Vector3(4, 12, -31), Vector3(2, 0, -22), 34.0],
+				[COLD, 12.0, Vector3(-36, 11, -14), Vector3(-30, 0, -4), 30.0], [RED, 12.0, Vector3(36, 10, -17), Vector3(29, 0, -9), 34.0],
+				[WHITE, 11.0, Vector3(-6, 12, 14), Vector3(0, 0, 22), 32.0]],
+			"lamps": [
+				[Vector3(5, 2.8, -6.4), AMBER, 3.2, 8.4, -1.0], [Vector3(-9, 2.6, 5), AMBER, 2.9, 8.4, 4.0], [Vector3(7, 2.8, 4), WHITE, 2.2, 9.6, -2.0],
+				[Vector3(0, 2.6, -11), WHITE, 2.5, 7.2, 3.0], [Vector3(15, 2.6, 0), AMBER, 2.5, 7.2, -2.0], [Vector3(-15, 2.6, 0), AMBER, 2.5, 7.2, 5.0], [Vector3(0, 2.6, 11), COLD, 2.5, 7.2, -2.0],
+				[Vector3(-11, 2.8, -23), WHITE, 3.2, 10.8, -2.0], [Vector3(11, 2.8, -23), WHITE, 3.2, 10.8, 2.0], [Vector3(8, 2.2, -24), AMBER, 2.9, 4.8, -1.0],
+				[Vector3(-31, 2.8, 0), WHITE, 2.9, 10.8, 6.0], [Vector3(-25, 2.8, -10), WHITE, 2.5, 9.6, -2.0], [Vector3(-33, 2.2, -9), AMBER, 2.9, 4.8, -1.0],
+				[Vector3(24, 2.8, 5), AMBER, 2.9, 9.6, -2.0], [Vector3(32, 2.2, -11), AMBER, 2.9, 4.8, -1.0],
+				[Vector3(-23, 2.6, -21.5), RED, 2.2, 7.2, -1.0], [Vector3(-27.5, 2.6, 11), RED, 1.8, 6.0, -1.0], [Vector3(28.5, 2.6, 11), RED, 1.8, 6.0, -1.0], [Vector3(18, 2.6, -23.5), WHITE, 1.8, 6.0, 4.0], [Vector3(18, 2.6, 20.5), WHITE, 1.8, 6.0, -2.0],
+				[Vector3(27, 2.8, -24), GREEN, 2.5, 9.6, -2.0], [Vector3(-28, 2.8, 19), AMBER, 2.5, 9.6, 3.0], [Vector3(29, 2.8, 18), COLD, 2.5, 9.6, -2.0],
+				[Vector3(-9, 2.8, 24), AMBER, 2.9, 10.8, -2.0], [Vector3(9, 2.8, 24), AMBER, 2.9, 10.8, 2.0], [Vector3(0, 3.0, 24), GREEN, 3.6, 6.0, -1.0]]}}}

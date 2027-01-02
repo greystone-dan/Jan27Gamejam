@@ -17,6 +17,7 @@ var grid := PackedByteArray()         # the Grid block, all but the camera, in t
 var shapes := PackedByteArray()
 var sources: Array[PackedByteArray] = []
 var throws: Array[PackedByteArray] = []
+var fronts: Array[PackedByteArray] = []
 var step_now := false                 # the air moves this frame
 var fly_now := false                  # the sparks move this frame (not while the game is paused)
 var awake := false
@@ -268,19 +269,8 @@ func _step() -> void:
 		rd.buffer_update(_shape_buf, 0, mini(shapes.size(), SHAPES * 48), shapes)
 	_run("solid", _kept("solid", func() -> Array: return [_grid(), _buffer(1, _shape_buf), _image(2, "solid")]), g)
 	if not sources.is_empty():
-		var k := _kernel("source")
-		var list := rd.compute_list_begin()
-		rd.compute_list_bind_compute_pipeline(list, k[1])
-		rd.compute_list_bind_uniform_set(list, UniformSetCacheRD.get_cache(k[0], 0, _kept("source", func() -> Array:
-			return [_grid(), _image(1, v[0]), _image(2, m[0]), _image(3, x[0]), _image(4, "gas"), _look(5, "noise", _tile)])), 0)
-		for s in sources:
-			# What follows the push block says how many groups it covers.
-			var n := s.slice(96, 108).to_int32_array()
-			rd.compute_list_set_push_constant(list, s.slice(0, 96), 96)
-			rd.compute_list_dispatch(list, n[0], n[1], n[2])
-			rd.compute_list_add_barrier(list)
-		rd.compute_list_end()
-		sources.clear()
+		_many("source", sources, 96, _kept("source", func() -> Array:
+			return [_grid(), _image(1, v[0]), _image(2, m[0]), _image(3, x[0]), _image(4, "gas"), _look(5, "noise", _tile)]))
 	_run("carry", _kept("carry", func() -> Array: return [_grid(), _look(1, v[0]), _look(2, m[0]), _look(3, x[0]), _look(4, "solid"), _image(5, v[1]), _image(6, "matter1"), _image(7, x[1])]), g)
 	_run("curl", _kept("curl", func() -> Array: return [_grid(), _look(1, v[1]), _image(2, "curl")]), g)
 	_run("react", _kept("react", func() -> Array: return [_grid(), _look(1, v[1]), _look(2, "curl"), _look(3, "matter1"), _look(4, m[0]), _look(5, "solid"), _image(6, v[0]), _image(7, m[1]), _image(8, "gas")]), g)
@@ -295,6 +285,9 @@ func _step() -> void:
 		rd.compute_list_add_barrier(turns)
 	rd.compute_list_end()
 	_run("push", _kept("push", func() -> Array: return [_grid(), _look(1, v[0]), _look(2, "press"), _look(3, "solid"), _image(4, v[1])]), g)
+	if not fronts.is_empty():
+		# Pressure fronts cross the finished air, and the smoke that moves with it on the next step.
+		_many("front", fronts, 64, _kept("front", func() -> Array: return [_grid(), _image(1, v[1]), _image(2, m[1]), _look(3, "solid"), _look(4, "noise", _tile)]))
 	_turn = 1 - _turn
 	# From here on the newest air is the first of each pair again.
 	v = ["vel0", "vel1"] if _turn == 0 else ["vel1", "vel0"]
@@ -313,6 +306,20 @@ func _step() -> void:
 		rd.buffer_get_data_async(_lamp_buf, func(b: PackedByteArray) -> void:
 			_asked = 0
 			on_lamps.call(b.to_float32_array()))
+
+# The same kernel over several small boxes. What follows each push block of `bytes` says how many groups it covers.
+func _many(name: String, all: Array[PackedByteArray], bytes: int, uniforms: Array) -> void:
+	var k := _kernel(name)
+	var list := rd.compute_list_begin()
+	rd.compute_list_bind_compute_pipeline(list, k[1])
+	rd.compute_list_bind_uniform_set(list, UniformSetCacheRD.get_cache(k[0], 0, uniforms), 0)
+	for s in all:
+		var n := s.slice(bytes, bytes + 12).to_int32_array()
+		rd.compute_list_set_push_constant(list, s.slice(0, bytes), bytes)
+		rd.compute_list_dispatch(list, n[0], n[1], n[2])
+		rd.compute_list_add_barrier(list)
+	rd.compute_list_end()
+	all.clear()
 
 func _sparks() -> void:
 	for t in throws:

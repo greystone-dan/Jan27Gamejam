@@ -31,6 +31,7 @@ signal burst(at: Vector3, direction: Vector3, count: int, speed: float)   # meat
 const DIR := "res://assets/humans/"
 const Cuts := preload("res://scripts/human/cuts.gd")
 const Ragdoll := preload("res://scripts/human/ragdoll.gd")
+const Guts := preload("res://scripts/human/guts.gd")
 const MOST_CUTS := 8
 ## What a blade can meet: a bone from its joint to the next one, how thick, and which part it is.
 const CAPSULES := [["head", "", 0.11, Cuts.HEAD], ["neck", "head", 0.07, Cuts.HEAD],
@@ -40,6 +41,7 @@ const CAPSULES := [["head", "", 0.11, Cuts.HEAD], ["neck", "head", 0.07, Cuts.HE
 	["thigh.L", "shin.L", 0.095, Cuts.LEG_L], ["shin.L", "foot.L", 0.07, Cuts.LEG_L],
 	["thigh.R", "shin.R", 0.095, Cuts.LEG_R], ["shin.R", "foot.R", 0.07, Cuts.LEG_R]]
 
+static var _kept := {}    # who: the loaded model, held so that the next one of a kind comes at once
 static var _anims := {}
 static var _cores := {}   # who: the bare body, ready for slicing
 
@@ -59,6 +61,8 @@ var _heat: Array = []     # seconds of glow left, per cut
 var _wounds := PackedVector4Array()
 var _wound_at := 0
 var _flash := 0.0
+var _holes := PackedVector4Array()   # pieces blown out: rest position, radius
+var _owed: Array = []    # a wound still to be built: [cut, outlines, its number, the other half]
 var _spurts: Array = []   # [bone, local point, local direction, seconds left]
 var _tick := 0.0
 var _blade_rest := 0.0
@@ -77,7 +81,9 @@ static func make(who: String, lite := false) -> Human:
 
 func _build(who: String) -> void:
 	who_ = who
-	model = (load(DIR + who + ".glb") as PackedScene).instantiate()
+	if not _kept.has(who):
+		_kept[who] = load(DIR + who + ".glb")
+	model = _kept[who].instantiate()
 	add_child(model)
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
 	info = _read_extras(who)
@@ -85,6 +91,7 @@ func _build(who: String) -> void:
 	material = ShaderMaterial.new()
 	material.shader = load("res://shaders/human.gdshader")
 	_wounds.resize(16)
+	_holes.resize(3)
 	material.set_shader_parameter("wounds", _wounds)
 	material.set_shader_parameter("limits", _math.limits())
 	material.set_shader_parameter("arm_at", _math.arm)
@@ -356,6 +363,10 @@ func _apply(c: Dictionary, push: Vector3) -> Human:
 		return null
 	var core: Dictionary = _cores[who_]
 	var loops := _math.outlines(c, core.v, core.i, core.tri, cuts)
+	if loops.size() > 3:  # a cut through the head crosses eyes, mouth and teeth too
+		loops.sort_custom(func(x, y): return x.size() > y.size())
+		loops.resize(3)
+	_build_wound()  # one cut at a time
 	var far := c.duplicate()
 	var near := c.duplicate()
 	near.far = -1
@@ -366,14 +377,15 @@ func _apply(c: Dictionary, push: Vector3) -> Human:
 	_near_cut = PackedInt32Array()
 
 	# what comes away is a second body, limp, with only the far side showing
-	var ends := _raw_ends(c, loops, -(c.n as Vector3), index + 101)
-	var piece := _split(theirs, ends, index, push)
+	var piece := _split(theirs, index, push)
 
 	cuts.append(near)
 	_heat.append(1.6 if c.burnt else 0.0)
-	var stump := _raw_ends(c, loops, c.n, index + 1)
-	if not stump.is_empty():
-		_add_cap(stump, index)
+	# the raw ends are built a frame later, so the cut itself never stalls the game; until then the
+	# shader's meat-painted insides cover for them
+	_owed = [c, loops, index, piece, _near_cut]
+	if not get_tree().process_frame.is_connected(_build_wound):  # two cuts in one frame
+		get_tree().process_frame.connect(_build_wound, CONNECT_ONE_SHOT)
 	_push_cuts(material, cuts, -1)
 	for cap in _caps:
 		_push_cuts(cap[1], cuts, cap[2])
@@ -398,6 +410,8 @@ func _apply(c: Dictionary, push: Vector3) -> Human:
 	var thick: float = 1.0 if c.scope == Cuts.TRUNK else 0.4
 	burst.emit(world, out + push.normalized() * 0.5, int((10 if c.burnt else 34) * thick), 2.0 if c.burnt else 3.5)
 	bled.emit(world, (out + push.normalized() * 0.5 + Vector3.UP * 0.4).normalized(), 2.0 if c.burnt else 4.0)
+	if c.scope == Cuts.TRUNK and mid.y < _math.leg.y + 0.45 and mid.y > _math.leg.y - 0.05 and piece:
+		_spill(piece, mid)
 	var to_bone := skeleton.get_bone_global_rest(bone_at).affine_inverse()
 	_spurts.append([bone_at, to_bone * mid, to_bone.basis * (c.n as Vector3), 1.8 if c.burnt else 3.5])
 	# arms can go; the head, a leg or the trunk cannot
@@ -406,8 +420,19 @@ func _apply(c: Dictionary, push: Vector3) -> Human:
 	return piece
 
 
+## The middle has been opened: what was inside joins the halves, then trails from them.
+func _spill(piece: Human, mid: Vector3) -> void:
+	var up := _math.kept(cuts, Vector3(0, _math.neck.y, _math.neck.z))  # did this body keep the chest?
+	var top: Human = self if up else piece
+	var bottom: Human = piece if up else self
+	var guts := Guts.new()
+	get_parent().add_child(guts)
+	var inside := mid + Vector3(0, 0, 0.02)
+	guts.spill([top, _named("spine.001"), inside + Vector3(0, 0.04, 0)], [bottom, _named("hips"), inside - Vector3(0, 0.05, 0)])
+
+
 ## A copy of this body as it is posed now, showing only what these cuts leave, and limp.
-func _split(theirs: Array, ends: Dictionary, index: int, push: Vector3) -> Human:
+func _split(theirs: Array, index: int, push: Vector3) -> Human:
 	var other := Human.new()
 	other._build(who_)
 	get_parent().add_child(other)
@@ -428,17 +453,126 @@ func _split(theirs: Array, ends: Dictionary, index: int, push: Vector3) -> Human
 	other._push_cuts(other.material, other.cuts, -1)
 	for n: String in other.parts:
 		other.parts[n].visible = n != "gun" and n != "core" and parts[n].visible and _shows(n, theirs)
+	other._holes = _holes.duplicate()
+	other.material.set_shader_parameter("holes", other._holes)
 	for old in _caps:
 		if old[0].visible and _cap_shows(old[3], theirs):
 			other._add_cap(old[3], old[2])
-	if not ends.is_empty():
-		other._add_cap(ends, index)
 	other.bled.connect(func(at, dir, amount): bled.emit(at, dir, amount))
 	other.splattered.connect(func(at, normal, speed): splattered.emit(at, normal, speed))
 	other.burst.connect(func(at, dir, count, speed): burst.emit(at, dir, count, speed))
 	other.limp = Ragdoll.new()
 	other.limp.start(other, push + Vector3(randf_range(-0.3, 0.3), randf_range(0.8, 1.8), randf_range(-0.3, 0.3)))
 	return other
+
+
+## Blows a piece clean out of the body where it was struck: a ragged hole through clothes and skin,
+## and a crater of torn meat and broken ribs behind it.
+func blow_out(point: Vector3, radius := 0.11) -> bool:
+	var slot := -1
+	for i in _holes.size():
+		if _holes[i].w <= 0.0:
+			slot = i
+			break
+	if slot < 0:
+		return false
+	var core: Dictionary = _cores[who_]
+	var v: PackedVector3Array = core.v
+	var local := skeleton.global_transform.affine_inverse() * point
+	var b := 0
+	var far := INF
+	for i in skeleton.get_bone_count():
+		var n := skeleton.get_bone_name(i)
+		if n.contains("f_") or n.contains("thumb") or n == "root":
+			continue
+		var d := _pose(i).origin.distance_to(local)
+		if d < far:
+			far = d
+			b = i
+	var aim := _carry(b).affine_inverse() * local
+	var middle := Vector3.ZERO
+	far = INF
+	for i in range(0, v.size(), 3):
+		var d := v[i].distance_squared_to(aim)
+		if d < far and _math.region(v[i]) == Cuts.TRUNK and _math.kept(cuts, v[i]):
+			far = d
+			middle = v[i]
+	if far == INF or far > 0.09:
+		return false
+	var loops := _sphere_outline(middle, radius)
+	if loops.is_empty():
+		return false
+	_holes[slot] = Vector4(middle.x, middle.y, middle.z, radius)
+	for m: ShaderMaterial in [material] + _caps.map(func(c): return c[1]):
+		m.set_shader_parameter("holes", _holes)
+	var loop: PackedVector3Array = loops[0]
+	var a := _math.crater(loop, middle, radius, slot * 31 + 7)
+	a.cut = -1
+	a.side = 0
+	a.at = middle
+	_bind(a, [loop])
+	_add_cap(a, -1)
+	var bone_at := _near_bone(middle)
+	var out := (skeleton.global_transform.basis * (_carry(bone_at).basis * Vector3(0, 0, 1.0 if middle.z > 0.0 else -1.0))).normalized()
+	var world := skeleton.global_transform * (_carry(bone_at) * middle)
+	burst.emit(world, -out, 30, 4.0)
+	burst.emit(world, out, 10, 2.0)
+	bled.emit(world, -out, 5.0)
+	var to_bone := skeleton.get_bone_global_rest(bone_at).affine_inverse()
+	_spurts.append([bone_at, to_bone * middle, to_bone.basis * Vector3(0, 0, signf(middle.z)), 2.5])
+	return true
+
+
+## Where a ball at `middle` meets the body's surface, longest outline first.
+func _sphere_outline(middle: Vector3, radius: float) -> Array:
+	var core: Dictionary = _cores[who_]
+	var v: PackedVector3Array = core.v
+	var index: PackedInt32Array = core.i
+	_near_cut = PackedInt32Array()
+	for i in v.size():
+		if absf(v[i].distance_to(middle) - radius) < 0.035:
+			_near_cut.append(i)
+	var points := {}
+	var links := {}
+	for t in core.tri.size():
+		if core.tri[t] != Cuts.TRUNK:
+			continue
+		var ids := [index[t * 3], index[t * 3 + 1], index[t * 3 + 2]]
+		var s := [v[ids[0]].distance_to(middle) - radius, v[ids[1]].distance_to(middle) - radius, v[ids[2]].distance_to(middle) - radius]
+		if (s[0] > 0.0) == (s[1] > 0.0) and (s[1] > 0.0) == (s[2] > 0.0):
+			continue
+		var ends: Array[int] = []
+		for k in 3:
+			var j := (k + 1) % 3
+			if (s[k] > 0.0) != (s[j] > 0.0):
+				var key: int = mini(ids[k], ids[j]) * 100000 + maxi(ids[k], ids[j])
+				if not points.has(key):
+					points[key] = v[ids[k]].lerp(v[ids[j]], s[k] / (s[k] - s[j]))
+					links[key] = []
+				ends.append(key)
+		if ends.size() == 2:
+			links[ends[0]].append(ends[1])
+			links[ends[1]].append(ends[0])
+	var out := []
+	var seen := {}
+	for start: int in links:
+		if seen.has(start):
+			continue
+		var loop := PackedVector3Array()
+		var at := start
+		while at >= 0:
+			seen[at] = true
+			loop.append(points[at])
+			var next := -1
+			for o: int in links[at]:
+				if not seen.has(o):
+					next = o
+					break
+			at = next
+		if loop.size() >= 6:
+			out.append(loop)
+	out.sort_custom(func(x, y): return x.size() > y.size())
+	return out
 
 
 ## The bone that carries this rest-pose point (a fair guess: the nearest joint on the trunk side).
@@ -489,6 +623,8 @@ func _shows(name: String, list: Array) -> bool:
 
 
 func _cap_shows(arrays: Dictionary, list: Array) -> bool:
+	if arrays.cut < 0:  # the inside of a hole goes wherever its middle goes
+		return _math.kept(list, arrays.at)
 	var v: PackedVector3Array = arrays.v
 	var without := list.duplicate()
 	if arrays.cut < without.size():
@@ -538,20 +674,17 @@ func _raw_ends(c: Dictionary, loops: Array, outward: Vector3, seed_value: int) -
 		_math.raw_end(a, loops[k], c, outward, seed_value * 13 + k)
 	a.cut = cuts.size() if outward.dot(c.n) < 0.0 else cuts.size() - 1
 	a.side = 1 if outward.dot(c.n) < 0.0 else -1
-	# the whole wound moves with the skin round its edge
+	_bind(a, loops)
+	return a
+
+
+## Ties a wound to the skin round its edge, so that it moves with it.
+func _bind(a: Dictionary, loops: Array) -> void:
 	var core: Dictionary = _cores[who_]
 	var per: int = core.per
-	var rim := []
+	var at := PackedVector3Array()
+	var from := PackedInt32Array()
 	var v: PackedVector3Array = core.v
-	if _near_cut.is_empty():
-		# only the skin right by the cut can be its edge
-		var n: Vector3 = c.n
-		var d: float = c.d
-		for i in v.size():
-			if absf(n.dot(v[i]) - d) < 0.03:
-				_near_cut.append(i)
-		if _near_cut.is_empty():
-			_near_cut = PackedInt32Array(range(v.size()))
 	for loop: PackedVector3Array in loops:
 		for j in range(0, loop.size(), maxi(1, loop.size() / 10)):
 			var best := 0
@@ -561,21 +694,88 @@ func _raw_ends(c: Dictionary, loops: Array, outward: Vector3, seed_value: int) -
 				if d < far:
 					far = d
 					best = i
-			rim.append([loop[j], best])
+			at.append(loop[j])
+			from.append(best)
+	var points: PackedVector3Array = a.v
+	var skin_b: PackedInt32Array = core.b
+	var skin_w: PackedFloat32Array = core.w
 	var bones := PackedInt32Array()
 	var weights := PackedFloat32Array()
-	for p: Vector3 in a.v:
-		var best: Array = rim[0]
-		for r in rim:
-			if p.distance_squared_to(r[0]) < p.distance_squared_to(best[0]):
+	bones.resize(points.size() * per)
+	weights.resize(points.size() * per)
+	var slot := 0
+	for i in points.size():
+		var p := points[i]
+		var best := 0
+		var far := p.distance_squared_to(at[0])
+		for r in range(1, at.size()):
+			var d := p.distance_squared_to(at[r])
+			if d < far:
+				far = d
 				best = r
+		var start := from[best] * per
 		for k in per:
-			bones.append(core.b[best[1] * per + k])
-			weights.append(core.w[best[1] * per + k])
+			bones[slot] = skin_b[start + k]
+			weights[slot] = skin_w[start + k]
+			slot += 1
 	a.b = bones
 	a.w = weights
 	a.n = _normals(a.v, a.i)
-	return a
+
+
+## The raw ends of the last cut: on what is left, and (its mirror image) on what came away.
+func _build_wound() -> void:
+	if _owed.is_empty():
+		return
+	var owed := _owed
+	_owed = []
+	var c: Dictionary = owed[0]
+	var index: int = owed[2]
+	_near_cut = owed[4]
+	var stump := _raw_ends(c, owed[1], c.n, index + 1)
+	_near_cut = PackedInt32Array()
+	if stump.is_empty() or (stump.v as PackedVector3Array).is_empty():
+		return
+	stump.cut = index
+	stump.side = -1
+	_add_cap(stump, index)
+	_caps.back()[0].visible = _cap_shows(stump, cuts)
+	var piece: Variant = owed[3]
+	if is_instance_valid(piece):
+		var end := _mirrored(stump, c, index)
+		end.side = 1
+		piece._add_cap(end, index)
+
+
+## The other face of the same wound: the raw end flipped across the cut, so it is only worked out once.
+func _mirrored(a: Dictionary, c: Dictionary, index: int) -> Dictionary:
+	if a.is_empty() or a.v.is_empty():
+		return {}
+	var out := a.duplicate()
+	var n: Vector3 = c.n
+	var d: float = c.d
+	var v: PackedVector3Array = a.v.duplicate()
+	var normals: PackedVector3Array = a.n.duplicate()
+	var uv: PackedVector2Array = a.uv.duplicate()
+	var uv2: PackedVector2Array = a.uv2.duplicate()
+	var turned: PackedInt32Array = a.i.duplicate()
+	for i in v.size():
+		v[i] -= n * (2.0 * (n.dot(v[i]) - d))
+		normals[i] -= n * (2.0 * n.dot(normals[i]))
+		uv[i] = Vector2(v[i].x, v[i].y)
+		uv2[i] = Vector2(v[i].z, uv2[i].y)
+	for t in range(0, turned.size(), 3):
+		var swap := turned[t + 1]
+		turned[t + 1] = turned[t + 2]
+		turned[t + 2] = swap
+	out.v = v
+	out.n = normals
+	out.uv = uv
+	out.uv2 = uv2
+	out.i = turned
+	out.cut = index
+	out.side = -1
+	return out
 
 
 static func _normals(v: PackedVector3Array, index: PackedInt32Array) -> PackedVector3Array:
@@ -640,6 +840,7 @@ func _add_cap(a: Dictionary, cut_index: int) -> void:
 	m.skin = core.skin
 	m.transform = core.transform
 	var mat := _material_for(cuts, cut_index)
+	mat.set_shader_parameter("crater", a.cut < 0)
 	m.material_override = mat
 	core.get_parent().add_child(m)
 	m.skeleton = m.get_path_to(skeleton)
@@ -754,7 +955,10 @@ func impact(point: Vector3, velocity: Vector3, power := 1.0) -> void:
 		_throw_pieces(flung * 1.15)
 		ragdoll(flung * 0.35)
 		return
-	if power >= 2.0:
+	var holed := false
+	if power >= 2.0 and not high:
+		holed = blow_out(point, randf_range(0.095, 0.125))
+	if power >= 2.0 and not (holed and randf() < 0.5):
 		if high:
 			burst_head(velocity * 0.35)
 		else:
