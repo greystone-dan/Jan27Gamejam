@@ -33,6 +33,7 @@ const WayLight := preload("res://scripts/way_light.gd")
 const Props := preload("res://scripts/props.gd")
 const Coil := preload("res://scripts/coil.gd")
 const Nades := preload("res://scripts/nades.gd")
+const Lab := preload("res://scripts/lab.gd")
 
 var world: Node3D
 var level: Node3D
@@ -88,6 +89,8 @@ var cord_on := true
 var hurry := false
 var pulled_back := 0
 var puzzle: Node3D
+# The consoles and targets of the test lab, in that room only.
+var lab: Node3D
 var room_name := "arena"
 var home_at := HOME
 # Cable won by clearing rooms, and which rooms have paid out.
@@ -428,6 +431,11 @@ func _start() -> void:
 	hud.game = self
 	add_child(hud)
 	apply_graphics()
+	lab = null
+	if room_name == "lab":
+		lab = Lab.new()
+		world.add_child(lab)
+		lab.build(self)
 	for foe in Puzzle.data(room_name).get("foes", []):
 		_spawn(foe[0], foe[1])
 	if room_name != "arena":
@@ -589,7 +597,7 @@ func clear_room() -> void:
 		tally.was = Records.finish(tally.id, tally.time)
 	next_room()
 	if not tally.is_empty():
-		tally.next = room_name if room_name != "arena" else ""
+		tally.next = room_name if room_name != "lab" else ""
 		show_result(tally)
 	elif room_name != "arena":
 		hud.say("%s CLEARED\n%s%s" % [name, how, "\n+%d M OF CABLE" % int(T.v.cord_prize) if won and T.v.cord_prize > 0.0 else ""], 4.5)
@@ -615,7 +623,7 @@ func next_room() -> void:
 	var was := room_name
 	var i: int = Puzzle.ORDER.find(room_name) + 1
 	if was == Puzzle.Levels.ORDER[-1]:
-		go_to_room("arena")
+		go_to_room("lab")
 		hud.say("THAT IS THE DEMO\nTHANKS FOR PLAYING", 7.0)
 		return
 	go_to_room(Puzzle.ORDER[i % Puzzle.ORDER.size()])
@@ -628,6 +636,8 @@ func start_at(name: String) -> void:
 		panel_open = false
 		go_to_room(name)
 	connect_link()
+	if name == "lab":
+		hud.say("TEST LAB\nE USES A CONSOLE     TAB JUMPS BETWEEN ZONES", 4.5)
 
 # The tight cable catches something: trips it, burns it, and can take a limb off.
 func zap(e: Node, at: Vector2) -> void:
@@ -736,6 +746,38 @@ func toggle(what: String) -> void:
 func spawn_near(type: String) -> void:
 	spawn_at(type, _near_spot(1.0))
 
+# To one of the test lab's zones, plugged in at its socket so the cable is short and clear.
+func lab_go(zone: int) -> void:
+	if room_name != "lab":
+		go_to_room("lab")
+	var z: Array = Lab.ZONES[zone]
+	dangle = 0.0
+	player.pos2 = z[1]
+	player.vel = Vector2.ZERO
+	player.push = Vector2.ZERO
+	cord.socket = z[2]
+	home_at = z[1]
+	cord.reset(z[1])
+	hook.drop()
+	look = z[1]
+	hud.say(str(z[0]).to_upper(), 1.5)
+
+# Everything in the lab as it was, with him left where he stands.
+func lab_reset() -> void:
+	var at: Vector2 = player.pos2
+	var socket: Vector2 = cord.socket
+	var home := home_at
+	var waves := waves_on
+	go_to_room("lab")
+	player.pos2 = at
+	cord.socket = socket
+	home_at = home
+	cord.reset(at)
+	look = at
+	if waves:
+		set_waves(true)
+	hud.say("LAB RESET", 1.5)
+
 func _near_spot(gap: float) -> Vector2:
 	var view := get_viewport().get_visible_rect().grow(-90.0)
 	var at := _spawn_point()
@@ -837,7 +879,8 @@ func to_title() -> void:
 
 # The two buttons at the top of a touch screen.
 func use_line() -> void:
-	if puzzle.near_socket.size() and cord_on and hook.state != "held":
+	var near: Dictionary = puzzle.near_socket
+	if near.size() and (near.get("use", "") == "station" or (cord_on and hook.state != "held")):
 		puzzle.plug()
 	else:
 		return
@@ -923,7 +966,7 @@ func _input(event: InputEvent) -> void:
 		elif key >= KEY_2 and key <= KEY_4:
 			start_at(Puzzle.Levels.ORDER[key - KEY_1])
 		elif key == KEY_0:
-			start_at("arena")
+			start_at("lab")
 		elif key == KEY_5 and can_simulate():
 			start_lab()
 		return
@@ -1902,7 +1945,7 @@ func _waves(delta: float) -> void:
 	spawn_wait -= delta
 	if not queue.is_empty() and spawn_wait <= 0.0 and living < mini(6 + wave, 14):
 		spawn_wait = 0.4
-		var at := _spawn_point()
+		var at: Vector2 = lab.pit_spot() if is_instance_valid(lab) else _spawn_point()
 		_spawn(queue.pop_back(), at)
 		_spawn_flare(at)
 
