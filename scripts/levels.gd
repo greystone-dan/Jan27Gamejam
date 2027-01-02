@@ -178,7 +178,7 @@ const ROOMS := {
 		# The doorway of every hall has a socket wide enough that walking through plugs you in.
 		"sockets": [Vector2(0, -11), Vector2(-18.5, 0), Vector2(15, 0), Vector2(0, 12)], "snap": 3.0, "pad": Vector2(0, 24), "light": true,
 		"items": [["crank", Vector2(-8, 3.5), 1], ["door", Rect2(-16, -3, 1, 6), 1],
-			["lever", Vector2(33, -0.5), 3], ["bridge", Rect2(27, -7.2, 3, 4.4), 3],
+			["lever", Vector2(33, -0.5), 3], ["bridge", Rect2(26.5, -7.2, 4, 4.4), 3],
 			["reel", Vector2(-28, 20), 8.0], ["reel", Vector2(29, 20), 8.0]],
 		"covers": [
 			# home

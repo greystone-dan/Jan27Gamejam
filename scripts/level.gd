@@ -443,11 +443,17 @@ func _walkable(from: Vector2, to: Vector2, r: float) -> bool:
 			return false
 	for g: Rect2 in gaps:
 		if _slab(from, to - from, g.grow(0.1)) <= 1.0:
-			return false
+			if bridges.is_empty():
+				return false
+			# A bridge is the way over: look at the ground under each step of the line.
+			var steps := int(from.distance_to(to) / 0.25) + 1
+			for i in steps + 1:
+				if gap_at(from.lerp(to, float(i) / steps)):
+					return false
 	return true
 
 func _map(r: float) -> AStarGrid2D:
-	var made_of := hash([walls, gaps])
+	var made_of := hash([walls, gaps, bridges])
 	if made_of != _maps_of:
 		_maps_of = made_of
 		_maps.clear()
@@ -465,6 +471,15 @@ func _map(r: float) -> AStarGrid2D:
 		_block(map, w.grow(wide))
 	for g: Rect2 in gaps:
 		_block(map, g.grow(0.15))
+	# Squares on a bridge, clear of its edges, are floor again.
+	for b: Rect2 in bridges:
+		var over := b.grow_individual(-0.3, 0.3, -0.3, 0.3)
+		for x in range(int(ceil(over.position.x / CELL)), int(floor(over.end.x / CELL)) + 1):
+			for y in range(int(ceil(over.position.y / CELL)), int(floor(over.end.y / CELL)) + 1):
+				var c := Vector2i(x, y)
+				var p := Vector2(c) * CELL
+				if map.is_in_boundsv(c) and not walls.any(func(w: Rect2) -> bool: return w.grow(wide).has_point(p)):
+					map.set_point_solid(c, false)
 	_maps[wide] = map
 	return map
 
