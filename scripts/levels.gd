@@ -105,6 +105,15 @@ const ROOMS := {
 	"hold": {
 		"name": "Level 4: Hold the lift", "goal": "", "toys": true, "cable": 34.0,
 		"sockets": [Vector2(0, 4)], "pad": Vector2(0, 7.5), "rings": [Vector2(-14, 1), Vector2(14, 0)], "cleats": [Vector2(-6, 9.5), Vector2(6, 9.5)],
+		# A gantry over the lift and a broken ring of barriers round it, a walled side lane east and west,
+		# and two dead assembly lines to fall back along from the north.
+		"concrete": [["gantry", Vector2(0, 7.5), 0.0, {"long": 6.4}], ["barrier", Vector2(-3.4, 13), 0.0, {"long": 2.4}], ["barrier", Vector2(3.4, 13), 0.0, {"long": 2.4}],
+			["wall", Vector2(-11, 7), 90.0, {"long": 4.4, "high": 2.4}], ["wall", Vector2(11.4, -1.6), 90.0, {"long": 4.4, "high": 2.4}],
+			["conveyor", Vector2(-9, -10), 0.0, {"long": 6.0}], ["conveyor", Vector2(9, -10), 0.0, {"long": 6.0}],
+			["pillar_broken", Vector2(-16, -9)], ["pillar_broken", Vector2(16.5, 7.5)], ["rubble", Vector2(-17.5, 12.5)], ["fallen", Vector2(17, -12.5), 200.0]],
+		"loose": [["drum", Vector2(-12.5, 2.5)], ["drum", Vector2(-12, 3.2)], ["drum", Vector2(12.8, 2.5)], ["lump", Vector2(-2, -2)], ["lump", Vector2(2.5, -2.5)],
+			["crate", Vector2(-13, 10)], ["crate", Vector2(13, 9)], ["pipe", Vector2(-6.5, 13)], ["pipe", Vector2(8, 11)], ["case", Vector2(0, -8)]],
+		"mends": [Vector2(-13.5, 6), Vector2(13.5, -2)],
 		"covers": [["concrete", Vector2(-4, 1.5), Vector2(3.0, 0.7)], ["metal", Vector2(4, 1.5), Vector2(3.0, 0.7)], ["concrete", Vector2(-7.5, 6), Vector2(0.7, 3.0)], ["wood", Vector2(5.8, 6), Vector2(0.5, 2.72)],
 			["metal", Vector2(0, 11.5), Vector2(3.0, 0.7)], ["pillar", Vector2(-3, -5), Vector2(0.9, 0.9)], ["pillar", Vector2(4, -6), Vector2(0.9, 0.9)], ["wood", Vector2(12, -7), Vector2(2.72, 0.5)], ["glass", Vector2(-13, 7), Vector2(0.14, 3.0)]],
 		"foes": [["barrel", Vector2(-10, 2)], ["barrel", Vector2(10, -1)], ["barrel", Vector2(-3, 9.5)], ["barrel", Vector2(3.5, 10)]],

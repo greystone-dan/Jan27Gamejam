@@ -5,6 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Level 4, Hold the lift: a gantry over the lift, side lanes with nooks, two dead assembly lines to fall back along.
 - Less to read in a fight: health shows at the robot, low ammo at the crosshair, overload at his feet, and the corners fade. One style of prompt for E, cover, throw aim and finishers. Each level now ends on a result screen (time, kills, best hit run, pulled back, next level).
 - Levels 2 and 3 given more shape too: jumping-off points and a knock-them-off ledge in The drop; a dead assembly line, a loader bay with columns and side nooks in Lights out.
 - Robots are easier to read and take hits harder: a wedge of light that turns white before they act, parts torn off by heavy blows, flung ones smash through crates and drums, gunners flank more and light up before a grenade.
