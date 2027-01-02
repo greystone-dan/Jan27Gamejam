@@ -163,8 +163,8 @@ static func _mood(south: float) -> Dictionary:
 		[amber, 11.0, Vector3(0, 11, 24), Vector3(0, 0, 17), 32.0]]
 	var at := ASSETS_FROM + 3.0
 	while at < south:
-		for x in [-18.0, 18.0]:
-			spots.append([white, 12.0, Vector3(x, 12, at + 9.0), Vector3(x, 0, at), 44.0])
+		for x in [-24.0, 0.0, 24.0]:
+			spots.append([white, 15.0, Vector3(x, 13, at + 7.0), Vector3(x, 0, at), 50.0])
 		at += CELL.y * 2.0
 	return {"pit": Color(1.0, 0.3, 0.06), "spots": spots, "paint": paint,
 		"signs": [["PUZZLE YARD", Vector2(0, -2.6), Vector2(0, -1)], ["GUN RANGE", Vector2(-7.5, 6.6), Vector2(-1, 0)],
@@ -281,12 +281,20 @@ func _labels() -> void:
 # they are far more than any level would hold.
 var _shown: Array = []
 var _next_look := 0
+var _plain_lamps := false
 
 func _process(_delta: float) -> void:
 	_next_look -= 1
 	if _next_look > 0:
 		return
 	_next_look = 10
+	# The yard's lamps are there to see by. Shadows from all of them would double the work.
+	if not _plain_lamps:
+		_plain_lamps = true
+		for l: Dictionary in game.level.room.lamps:
+			if l.l is SpotLight3D and l.l.position.z > ASSETS_FROM:
+				l.l.shadow_enabled = false
+				l.l.set_meta("shadow", false)
 	for s: Array in _shown:
 		if is_instance_valid(s[0]):
 			var near: bool = s[1].distance_to(game.player.pos2) < 20.0
