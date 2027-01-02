@@ -70,6 +70,8 @@ func _ready() -> void:
 		["glass", Vector2(8.3, 1.2), Vector2(0.14, 3.0)], ["glass", Vector2(3.4, -10.2), Vector2(3.0, 0.14)],
 		["glass", Vector2(-7.8, 2.2), Vector2(3.0, 0.14)]]:
 		add_cover(c[0], c[1], c[2])
+	for s: Array in room.stone:
+		add_stone(s[0], s[1], s[2], s[3])
 
 	# Torn cables that spit sparks.
 	for at in [Vector3(-9, 2.9, -4), Vector3(9, 2.9, 4), Vector3(-3, 2.2, -13.3), Vector3(12, 2.0, -13.3), Vector3(-18.4, 1.8, 6)]:
@@ -106,6 +108,18 @@ func _fog() -> void:
 		add_child(v)
 		fogs.append(v)
 
+# A kit piece that breaks under fire and heavy blows, drawn and damaged as cover is.
+func add_stone(kind: String, at: Vector2, turn := 0.0, options := {}) -> void:
+	var along := {"pillar": 1.2, "pillar_round": 1.27, "wall": 4.0, "barrier": 2.4, "block": 1.5}
+	var size := Vector2(options.get("long", along[kind]), 0.76)
+	if kind.begins_with("pillar"):
+		size = Vector2.ONE * float(options.get("wide", 1.0 if kind == "pillar" else 1.1)) * (1.2 if kind == "pillar" else 1.15)
+	elif kind == "wall":
+		size.y = float(options.get("thick", 0.6)) + 0.16
+	if absf(fposmod(turn, 180.0) - 90.0) < 45.0:
+		size = Vector2(size.y, size.x)
+	add_cover(Cover.FORMS[kind].kind, at, size, kind, options)
+
 # A piece of the concrete kit that you cannot walk through. See concrete.gd for the kinds.
 func add_concrete(kind: String, at: Vector2, turn := 0.0, options := {}) -> Node3D:
 	var n := Concrete.piece(kind, self, Vector3(at.x, 0, at.y), turn, options)
@@ -115,11 +129,11 @@ func add_concrete(kind: String, at: Vector2, turn := 0.0, options := {}) -> Node
 		owners.append(null)
 	return n
 
-func add_cover(kind: String, at: Vector2, size: Vector2) -> void:
+func add_cover(kind: String, at: Vector2, size: Vector2, form := "", options := {}) -> void:
 	var c := Cover.new()
 	add_child(c)
 	c.fx = fx
-	c.setup(kind, at, size)
+	c.setup(kind, at, size, form, options)
 	covers.append(c)
 	_match(c)
 

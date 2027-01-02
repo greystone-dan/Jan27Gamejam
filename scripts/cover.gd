@@ -37,15 +37,37 @@ var pieces: Array[int] = []
 var fx: Node3D
 # While it is whole it is drawn as a few joined meshes, and its blocks are hidden.
 var whole: Array[MeshInstance3D] = []
+# A piece of the concrete kit that breaks like cover: "pillar", "pillar_round", "wall",
+# "barrier" or "block". Empty for the plain kinds. It takes its effects and sounds from kind.
+var form := ""
+var option := {}
+
+# What each kit form changes, and the kind it behaves as.
+const FORMS := {
+	"pillar": {"kind": "pillar", "length": 9.0, "high": 3.6, "low": false},
+	"pillar_round": {"kind": "pillar", "length": 9.0, "high": 3.6, "low": false},
+	"wall": {"kind": "concrete", "length": 1.0, "high": 3.2, "low": false, "hp": 300.0},
+	"barrier": {"kind": "concrete", "length": 0.8, "high": 1.05, "low": true},
+	"block": {"kind": "concrete", "length": 0.75, "high": 0.72, "low": true, "hp": 260.0},
+}
+
+# Can this kit piece break? Only the free-standing kinds, and only when it stands square or nearly.
+static func breaks(piece: String, turn: float) -> bool:
+	return FORMS.has(piece) and float(T.v.style_concrete) >= 0.5 and absf(fposmod(turn + 45.0, 90.0) - 45.0) <= 12.0
 
 static func _shared(name: String, make: Callable) -> Variant:
 	if not shared.has(name):
 		shared[name] = make.call()
 	return shared[name]
 
-func setup(kind_: String, at_: Vector2, size_: Vector2) -> void:
+func setup(kind_: String, at_: Vector2, size_: Vector2, form_ := "", option_ := {}) -> void:
 	kind = kind_
-	data = KINDS[kind]
+	form = form_
+	option = option_
+	data = KINDS[kind].duplicate()
+	if form != "":
+		data.merge(FORMS[form], true)
+		data.high = option.get("high", data.high)
 	at = at_
 	size = size_
 	wide = size.x > size.y
@@ -71,7 +93,7 @@ func build() -> void:
 		add_child(holder)
 		var s := {"node": holder, "worn": 0.0, "gone": false, "parts": [], "marks": [], "stage": 0, "end": i == 0 or i == count - 1}
 		sections.append(s)
-		call("_build_" + kind, s, step)
+		call("_build_" + ("kit_" + form if form != "" else kind), s, step)
 	if kind == "glass":
 		# The rail is left behind when the panes go.
 		var rail: Material = _shared("rail", func() -> Material: return S.worn("rail", Color(0.12, 0.12, 0.12), 0.8, 0.4, {"scale": 1.5}))
@@ -85,7 +107,14 @@ func _loosen() -> void:
 	for s in sections:
 		for p in s.parts:
 			if is_instance_valid(p):
-				p.visible = true
+				_show(p)
+
+# The welder hid every mesh, including those gathered under one chunk.
+static func _show(n: Node) -> void:
+	if n is Node3D:
+		n.visible = true
+	for c in n.get_children():
+		_show(c)
 
 # Broken stone and sawn wood have hard edges, unlike the rounded metal.
 static func _slab(dims: Vector3) -> BoxMesh:
@@ -112,6 +141,104 @@ func _build_pillar(s: Dictionary, w: float) -> void:
 	s.parts.append(Concrete.box(s.node, Vector3(w, 0.66, t), Concrete.mat(0.82, 0.0), Vector3(0, 0.33, 0), Vector3.ZERO, 0.07))
 	for y in [0.7, 1.9]:
 		s.parts.append(Concrete.box(s.node, Vector3(w * 1.02, 0.1, t * 1.02), Concrete.steel(), Vector3(0, y, 0), Vector3.ZERO, 0.015))
+
+# ---------------- kit pieces ----------------
+# Each is a few chunks listed from the top down, since the first three come away as it wears.
+
+static func _chunk(s: Dictionary, y: float) -> Node3D:
+	var c := Node3D.new()
+	c.position.y = y
+	s.node.add_child(c)
+	s.parts.append(c)
+	return c
+
+func _build_kit_pillar(s: Dictionary, _w: float) -> void:
+	var w: float = option.get("wide", 1.0)
+	var h := float(data.high)
+	var third := (h - 0.62) / 3.0
+	for i in 3:
+		var c := _chunk(s, 0.22 + third * (2.5 - i))
+		Concrete.prism(c, Concrete._octagon(w, w, w * 0.14), -third / 2.0, third / 2.0, Concrete.mat(1.0), 0.03)
+		if i == 0:
+			Concrete.prism(c, Concrete._octagon(w * 1.14, w * 1.14, w * 0.1), third / 2.0 - 0.06, third / 2.0 + 0.16, Concrete.mat(0.9, 0.0))
+			Concrete.prism(c, Concrete._octagon(w * 1.34, w * 1.34, w * 0.1), third / 2.0 + 0.14, third / 2.0 + 0.4, Concrete.mat(1.08, 0.0), 0.06)
+	Concrete.prism(_chunk(s, 0.0), Concrete._octagon(w * 1.3, w * 1.3, w * 0.12), 0.0, 0.24, Concrete.mat(0.82, 0.0), 0.06)
+
+func _build_kit_pillar_round(s: Dictionary, _w: float) -> void:
+	var w: float = option.get("wide", 1.1)
+	var h := float(data.high)
+	var third := (h - 0.47) / 3.0
+	for i in 3:
+		var c := _chunk(s, 0.2 + third * (2.5 - i))
+		Concrete.prism(c, Concrete._ring(w / 2.0, 18), -third / 2.0, third / 2.0, Concrete.mat(1.0, 0.0), 0.02)
+		if i != 1:
+			Concrete.prism(c, Concrete._ring(w / 2.0 + 0.035, 18), -0.06, 0.06, Concrete.steel(), 0.015)
+		if i == 0:
+			Concrete.prism(c, Concrete._octagon(w * 1.25, w * 1.25, w * 0.2), third / 2.0, third / 2.0 + 0.27, Concrete.mat(1.05, 0.0), 0.06)
+	Concrete.prism(_chunk(s, 0.0), Concrete._octagon(w * 1.25, w * 1.25, w * 0.2), 0.0, 0.22, Concrete.mat(0.82, 0.0), 0.06)
+
+func _build_kit_wall(s: Dictionary, w: float) -> void:
+	var h := float(data.high)
+	var t: float = option.get("thick", 0.6)
+	var third := (h - 0.42) / 3.0
+	for i in 3:
+		var c := _chunk(s, 0.22 + third * (2.5 - i))
+		Concrete.box(c, Vector3(w + 0.008, third + 0.008, t), Concrete.mat(1.0), Vector3.ZERO, Vector3.ZERO, 0.006)
+		if i == 0:
+			Concrete.box(c, Vector3(w + 0.004, 0.22, t + 0.14), Concrete.mat(1.12, 0.0), Vector3(0, third / 2.0 + 0.09, 0), Vector3.ZERO, 0.02)
+	Concrete.box(_chunk(s, 0.13), Vector3(w + 0.004, 0.26, t + 0.16), Concrete.mat(0.8, 0.0), Vector3.ZERO, Vector3.ZERO, 0.02)
+
+func _build_kit_barrier(s: Dictionary, w: float) -> void:
+	# The road-barrier outline, cut across into four courses.
+	for course: Array in [[0.72, 1.05, 0.147, 0.13], [0.42, 0.72, 0.18, 0.147], [0.18, 0.42, 0.38, 0.18], [0.0, 0.18, 0.38, 0.38]]:
+		var mid: float = (course[0] + course[1]) / 2.0
+		var low: float = course[0] - mid
+		var high: float = course[1] - mid
+		var poly := PackedVector2Array([Vector2(-course[2], low), Vector2(course[2], low), Vector2(course[3], high), Vector2(-course[3], high)])
+		Concrete._node(_chunk(s, mid), Concrete.extrude(poly, w + 0.006, 0.012), Concrete.mat(1.08, 0.0), Vector3.ZERO, Vector3(0, PI / 2, 0))
+
+func _build_kit_block(s: Dictionary, w: float) -> void:
+	var t := thick()
+	var m := Concrete.mat(1.0, 0.0)
+	for x in [0.25, -0.25]:
+		Concrete.box(_chunk(s, 0.54), Vector3(w * 0.5 + 0.006, 0.36, t), m, Vector3(w * x, 0, 0), Vector3.ZERO, 0.02)
+	for x in [0.25, -0.25]:
+		Concrete.box(_chunk(s, 0.18), Vector3(w * 0.5 + 0.006, 0.36, t), m, Vector3(w * x, 0, 0), Vector3.ZERO, 0.02)
+
+# Where a chunk came away the break is ragged, with its steel showing, not a clean course.
+func _torn_top(s: Dictionary, y: float) -> void:
+	if s.has("torn") and is_instance_valid(s.torn):
+		s.torn.queue_free()
+	var crown := Node3D.new()
+	crown.position.y = y - 0.06
+	s.node.add_child(crown)
+	s.torn = crown
+	var w := span() / sections.size()
+	var t: float = minf(thick(), option.get("thick", thick()))
+	if form.begins_with("pillar"):
+		w = minf(w, t) * 0.74
+		t = w
+	var seed_ := randi()
+	# Broken lumps still sitting on the break.
+	for i in 7:
+		var lump := Concrete._node(crown, Concrete.lump(i % 3), Concrete.mat(1.0, 0.0), Vector3(randf_range(-0.42, 0.42) * w, 0.1, randf_range(-0.36, 0.36) * t),
+			Vector3(randf_range(-0.6, 0.6), randf() * TAU, randf_range(-0.6, 0.6)))
+		lump.scale = Vector3.ONE * minf(w, t) * randf_range(0.3, 0.62)
+	var rise: float = 0.16 if bool(data.low) else 0.36
+	Concrete._node(crown, Concrete.extrude(Concrete._torn(w / 2.0, rise, rise * 0.75, 6, seed_), t * 0.86, 0.02), Concrete.mat(1.08, 0.0))
+	for i in 3:
+		var x := (i - 1) * w * 0.28
+		Concrete.bar(crown, Vector3(x, 0.05, randf_range(-0.25, 0.25) * t), Vector3(x * 0.6, 1.0, randf_range(-0.3, 0.3)), rise + randf_range(0.1, 0.3), seed_ + i)
+
+# What is left standing of a kit piece: a ragged butt, low enough to walk over, and its steel.
+func _stump(s: Dictionary, w: float, d3: Vector3) -> void:
+	var t: float = minf(thick(), option.get("thick", thick()))
+	var seed_ := randi()
+	var wide_ := minf(w, t * 1.3) if form.begins_with("pillar") else w
+	Concrete._node(s.node, Concrete.extrude(Concrete._torn(wide_ / 2.0, 0.46, 0.3, 6, seed_), t * 0.9, 0.03), Concrete.mat(0.92))
+	for i in 4:
+		var x := (i / 3.0 - 0.5) * wide_ * 0.7
+		Concrete.bar(s.node, Vector3(x, 0.15, randf_range(-0.2, 0.2) * t), Vector3(d3.x * 0.4 + x * 0.3, 1.0, d3.z * 0.4), randf_range(0.25, 0.65), seed_ + i)
 
 func _build_wood(s: Dictionary, w: float) -> void:
 	var tone := randi() % 3
@@ -244,6 +371,8 @@ func _wear(s: Dictionary, damage: float, dir: Vector2) -> bool:
 				_drop_marks(s, part.position.y - 0.25)
 				part.queue_free()
 				s.stage += 1
+				if form != "":
+					_torn_top(s, (part.position.y + s.parts[s.stage].position.y) / 2.0)
 		"wood":
 			if s.stage == 0 and s.worn > 0.5:
 				s.stage = 1
@@ -262,6 +391,8 @@ func _wear(s: Dictionary, damage: float, dir: Vector2) -> bool:
 func _break(s: Dictionary, where: Vector3, d3: Vector3) -> void:
 	s.gone = true
 	s.node.rotation = Vector3.ZERO
+	if s.has("torn") and is_instance_valid(s.torn):
+		s.torn.queue_free()
 	for p in s.parts:
 		if is_instance_valid(p):
 			p.queue_free()
@@ -272,8 +403,13 @@ func _break(s: Dictionary, where: Vector3, d3: Vector3) -> void:
 		"concrete", "pillar":
 			fx.debris(mid, d3, data.debris, 26, 6.0, 2.0)
 			fx.crumble(mid, d3)
+			if form != "":
+				_stump(s, span() / sections.size(), s.node.global_basis.inverse() * d3)
+				fx.smoke(mid + Vector3.UP * 0.5, 1.6, 2.0, Color(0.42, 0.4, 0.37, 0.45))
 			# Rubble, too low to hide behind.
 			var m: Material = Concrete.mat(1.0, 0.0)
+			if form != "":
+				Concrete.strew(s.node, Vector3.ZERO, 0.85, 12, 0.34, randi())
 			for i in 4:
 				B.box(s.node, Vector3.ONE * (0.16 + 0.06 * (i % 3)), m, Vector3(randf_range(-0.3, 0.3), 0.07, randf_range(-0.5, 0.5)), Vector3(randf() * 3, randf() * 3, randf() * 3))
 		"wood":

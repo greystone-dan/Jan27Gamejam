@@ -20,6 +20,7 @@ const Works := preload("res://scripts/works.gd")
 const Guide := preload("res://scripts/guide.gd")
 const C := preload("res://scripts/concrete.gd")
 const Weld := preload("res://scripts/weld.gd")
+const Cover := preload("res://scripts/cover.gd")
 # The sandbox, the levels, then the practice rooms.
 const ORDER := ["arena", "wake", "drop", "dark", "hold", "shift", "crossing", "round", "factory", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
 const LIVE := Color(0.25, 1.0, 0.75)
@@ -224,6 +225,10 @@ func _scenery(list: Array) -> void:
 	add_child(holder)
 	for d: Array in list:
 		var at: Vector2 = d[1]
+		var turn: float = d[2] if d.size() > 2 else 0.0
+		if Cover.breaks(d[0], turn):
+			level.add_stone(d[0], at, turn, d[3] if d.size() > 3 else {})
+			continue
 		var n := C.piece(d[0], holder, Vector3(at.x, 0, at.y), d[2] if d.size() > 2 else 0.0, d[3] if d.size() > 3 else {})
 		for r: Rect2 in C.rects(n):
 			_solid(r, d[0] in WAIST)
