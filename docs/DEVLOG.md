@@ -4,6 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Dividing walls in Levels 1 to 7 are now poured concrete instead of dark steel. Fewer black corners in Levels 1, 3, 4 and 7, calmer floor stains, and the browser's full graphics is no longer near black.
 - A soft pool of light goes with the player so he never sinks into the dark, the instruction box steps aside when he is under it, and gunners with no clear shot come looking for you.
 - Explosions, polish round: smoke has light and shape instead of being a black wall, clears in about 2.5 seconds, and thins out in front of the player. Glass bursts into shards that stay on the floor, wood throws splinters, concrete blows its dust outward, and the scattergun leaves smoke.
 - Speed: browser sparks, shards and splinters are flown by the graphics card, a small hitch every 0.4 s while smoke is about is gone, and a room full of smoke costs about 40% less to draw.

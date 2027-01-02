@@ -121,9 +121,14 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 	_scenery(info.get("concrete", []))
 	if info.has("floodlights"):
 		_build_floods(info.floodlights, steel, black)
+	var poured := Node3D.new()
+	add_child(poured)
 	for r: Rect2 in info.get("bulkheads", []):
 		_solid(r)
 		var c := r.get_center()
+		if float(T.v.style_concrete) >= 0.5:
+			_cast_wall(poured, r)
+			continue
 		if r.size.y > r.size.x:
 			# One running the other way.
 			B.box(self, Vector3(r.size.x * 0.7, 2.2, r.size.y), S.worn("bulkhead", Color(0.24, 0.25, 0.26), 0.6, 0.5, {"rust": 0.6, "scale": 1.2}), Vector3(c.x, 1.1, c.y))
@@ -137,6 +142,7 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 		B.box(self, Vector3(r.size.x, 0.3, r.size.y), black, Vector3(c.x, 0.15, c.y))
 		for i in int(r.size.x / 2.5):
 			B.box(self, Vector3(0.2, 2.2, r.size.y), steel, Vector3(r.position.x + 1.2 + i * 2.5, 1.1, c.y))
+	Weld.under(poured)
 	for at: Vector2 in info.get("posts", []):
 		_solid(Rect2(at - Vector2(0.35, 0.35), Vector2(0.7, 0.7)))
 		var n := _spot(at)
@@ -200,6 +206,15 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 		add_child(guide)
 		guide.build(self)
 	_recolour()
+
+# A dividing wall poured like the rest of the place: panel, kerb, capping, and a rib every few metres.
+func _cast_wall(parent: Node3D, r: Rect2) -> void:
+	C.wall_block(parent, r, 2.25)
+	var long := maxf(r.size.x, r.size.y)
+	var flat := r.size.x > r.size.y
+	for i in int(long / 2.5):
+		var p := r.position + (Vector2(1.2 + i * 2.5, r.size.y / 2.0) if flat else Vector2(r.size.x / 2.0, 1.2 + i * 2.5))
+		C.box(parent, Vector3(0.34, 2.2, r.size.y + 0.16) if flat else Vector3(r.size.x + 0.16, 2.2, 0.34), C.mat(0.84), Vector3(p.x, 1.1, p.y), Vector3.ZERO, 0.06)
 
 # "concrete": [kind, where, turn, options] from the kit (concrete.gd), each as solid as it looks.
 func _scenery(list: Array) -> void:
