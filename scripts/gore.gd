@@ -100,6 +100,9 @@ func _pool_now(id: int) -> void:
 			_light(Vector3(at.x, 1.2, at.z))
 			blood.pool(Vector3(at.x, 0.0, at.z), 1.25, 5.0)
 
+func lamp(at: Vector3) -> void:
+	_light(Vector3(at.x, 1.2, at.z))
+
 # It comes up softly, holds while there is something to see, and dies away.
 func _light(at: Vector3) -> void:
 	var lamp := _lamps[_lamp % _lamps.size()]
