@@ -21,6 +21,5 @@ void fragment() {
 	float face = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float body = smoothstep(age * 1.05 - 0.1, age * 1.05 + 0.18, n) * smoothstep(0.08, 0.8, face);
 	float heat = clamp(n * 1.3 + face * 0.5 - age * 1.1, 0.0, 1.0);
-	ALBEDO = vec3(1.0, 0.1 + heat * 0.72, heat * heat * 0.55) * (0.5 + 2.2 * heat) * (1.0 - age * age);
-	ALPHA = body;
+	ALBEDO = vec3(1.0, 0.1 + heat * 0.72, heat * heat * 0.55) * (0.5 + 2.2 * heat) * (1.0 - age * age) * body;
 }

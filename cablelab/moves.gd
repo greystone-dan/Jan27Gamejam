@@ -19,7 +19,7 @@ const SPEED := 26.0              # the tip leaves at this, m/s
 const TIPS := ["ram", "magnet", "charge", "hook"]
 const MODELS := {"ram": "Ram", "magnet": "Magnet", "charge": "Charge", "hook": "Hook"}
 const NAMES := {"ram": "Ram: punches", "magnet": "Magnet: sticks to steel and pulls it in", "charge": "Charge: blows up where it lands", "hook": "Grapple: bites and pulls him over"}
-const KILOS := {"ram": 7.0, "magnet": 4.0, "charge": 3.0, "hook": 3.5}
+const KILOS := {"ram": 10.0, "magnet": 4.0, "charge": 3.0, "hook": 3.5}
 
 # Right arm out straight at what he aims at, feet set.
 const AIM := {"hip": Vector3(0.03, 0.62, -0.02), "hip_turn": 0.35, "chest_turn": 0.45, "lean": 0.06, "roll": 0.0, "nod": 0.0,
@@ -68,6 +68,11 @@ var _kick := 0.0
 var _yank := 0.0
 var _ev := {"travel": 0.0}
 var _wind := 0.0
+var _past: Array = []
+var _ages: Array = []
+var _air: ShaderMaterial
+var _trail := MeshInstance3D.new()
+var _ring := MeshInstance3D.new()
 
 static func on(room_: Node3D) -> Node3D:
 	var me: Node3D = load("res://moves.gd").new()
@@ -84,6 +89,86 @@ static func on(room_: Node3D) -> Node3D:
 		me._kit[what] = n
 	kit.free()
 	return me
+
+func _ready() -> void:
+	_trail.mesh = _grid()
+	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/streak.gdshader")
+	_trail.material_override = m
+	_air = m
+	_trail.custom_aabb = AABB(Vector3(-30, -5, -30), Vector3(60, 12, 60))
+	add_child(_trail)
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.43
+	tor.outer_radius = 0.47
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.albedo_color = Color(1.0, 0.45, 0.12, 0.75)
+	_ring.mesh = tor
+	_ring.material_override = glow
+	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ring.visible = false
+	add_child(_ring)
+
+# Air torn by a fast club: a thin sheet between where its outer half is and where it just was.
+func _streak(line: PackedVector3Array, delta: float) -> void:
+	_past.push_front([line[20], line[26], line[31], line[35]])
+	_ages.push_front(clampf((swing_speed - 7.0) / 16.0, 0.0, 1.0) if mode == "club" and combo.busy() else 0.0)
+	while _past.size() > 2 and _past.size() * delta > 0.5:
+		_past.pop_back()
+		_ages.pop_back()
+	_trail.visible = _ages.max() > 0.01
+	if not _trail.visible:
+		return
+	var pts := PackedVector4Array()
+	for i in 8:
+		# Evenly over the last ninth of a second, whatever the frame rate.
+		var f := minf(i / 7.0 * 0.11 / delta, _past.size() - 1.0)
+		var k := mini(int(f), _past.size() - 1)
+		var k1 := mini(k + 1, _past.size() - 1)
+		var lit: float = lerpf(_ages[k], _ages[k1], f - k) * pow(1.0 - i / 7.0, 1.5)
+		for c in 4:
+			var q: Vector3 = (_past[k][c] as Vector3).lerp(_past[k1][c], f - k)
+			pts.append(Vector4(q.x, q.y, q.z, lit * [0.0, 0.07, 0.16, 0.34][c]))
+	_air.set_shader_parameter("pts", pts)
+
+static func _grid() -> ArrayMesh:
+	var uv := PackedVector2Array()
+	var at := PackedVector3Array()
+	var ix := PackedInt32Array()
+	for i in 32:
+		uv.append(Vector2(i / 31.0, 0))
+		at.append(Vector3(i % 4, i / 4, 0))
+	for r in 7:
+		for c in 3:
+			var q := r * 4 + c
+			ix.append_array([q, q + 1, q + 4, q + 4, q + 1, q + 5])
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = at
+	a[Mesh.ARRAY_TEX_UV] = uv
+	a[Mesh.ARRAY_INDEX] = ix
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
+
+# A ring on the floor under what the shot would hit.
+func _mark_target() -> void:
+	var at := Vector2.INF
+	if mode in ["", "club", "shoot"] and room.state == "":
+		var t := _target()
+		for c in room.crates:
+			var p: Vector3 = room.sim.body_pos(c.body)
+			if absf(p.x - t.x) + absf(p.z - t.z) < 0.01:
+				at = Vector2(p.x, p.z)
+		for p in room.posts:
+			if p.p.distance_to(Vector2(t.x, t.z)) < 0.01:
+				at = p.p
+	_ring.visible = at != Vector2.INF and at.distance_to(room.pos()) < RANGE
+	if _ring.visible:
+		_ring.position = Vector3(at.x, 0.05, at.y)
 
 func reset() -> void:
 	mode = ""
@@ -404,7 +489,7 @@ func _blow_up(at: Vector3) -> void:
 		var d := Vector3(p.x - at.x, 0, p.z - at.z)
 		var far := d.length()
 		if far < 2.6:
-			_shove(c, d.normalized() if far > 0.05 else Vector3(_speed.x, 0, _speed.z).normalized(), 330.0 * (1.0 - far / 2.9), Vector3(p.x, 0.9, p.z))
+			_shove(c, d.normalized() if far > 0.05 else Vector3(_speed.x, 0, _speed.z).normalized(), 420.0 * (1.0 - far / 2.9), Vector3(p.x, 0.9, p.z))
 	# The tip is gone. The fold is thrown back.
 	_fit = 0.0
 	_let_fall(-Vector3(_speed.x, 0, _speed.z).normalized() * 5.0 + Vector3.UP * 3.0)
@@ -610,7 +695,7 @@ func _spring(goal: Dictionary, quick: float, dt: float) -> void:
 # What he is swinging at: the nearest one in front within a couple of steps.
 func _prey() -> Vector2:
 	var best := Vector2.INF
-	var near := 2.9
+	var near := 3.6
 	for c in room.crates:
 		var p: Vector3 = room.sim.body_pos(c.body)
 		var d := Vector2(p.x, p.z) - (room.pos() as Vector2)
@@ -626,8 +711,8 @@ func walk(wish: Vector2, delta: float) -> Vector2:
 		var to := _prey()
 		var go: Vector2 = room.aim_dir * float(_ev.travel) / maxf(delta, 0.001)
 		if to != Vector2.INF and combo.t > 0.1 and combo.t < float(combo.MOVES[combo.move].hit[1]) and not _long:
-			var far := (to - room.pos() as Vector2).length() - 1.25
-			go = (to - room.pos() as Vector2).normalized() * clampf(far * 9.0, 0.0, 5.5)
+			var far := (to - room.pos() as Vector2).length() - (1.05 if combo.move == "l2" else 1.35)
+			go = (to - room.pos() as Vector2).normalized() * clampf(far * 11.0, 0.0, 7.0)
 		return wish * 0.25 + go
 	if mode in ["shoot", "fly"]:
 		return wish * 0.55
@@ -640,6 +725,8 @@ func after(delta: float) -> void:
 	if mode == "club":
 		_strike(line, delta)
 	_before = line
+	_streak(line, delta)
+	_mark_target()
 	var what: String = TIPS[tip]
 	var shown := mode in ["shoot", "fly", "stuck", "back"] and not (mode == "back" and _fit < 0.5)
 	for n in _kit:
@@ -656,7 +743,7 @@ func after(delta: float) -> void:
 
 # Kilos behind the blow: the last of a string and the long one have all of him in them.
 func _blow() -> float:
-	return 9.0 if _long else 8.0 if combo.move == "l3" else 3.6
+	return 9.0 if _long else 8.0 if combo.move == "l3" else 1.0
 
 # What the club meets, and how hard: the speed is the cable's own.
 func _strike(line: PackedVector3Array, delta: float) -> void:
@@ -683,10 +770,12 @@ func _strike(line: PackedVector3Array, delta: float) -> void:
 				continue
 			# About three kilos of cable lands there, more behind a long one.
 			var into := Vector3(p.x - room.pos().x, 0, p.z - room.pos().y).normalized()
-			var way := (Vector3(v.x, 0, v.z).normalized() + into * 0.7).normalized()
+			var way := (Vector3(v.x, 0, v.z).normalized() * 0.55 + into).normalized()
 			_struck[i] = true
 			hits += 1
 			_shove(c, way, v.length() * _blow(), Vector3(near.x, q.y, near.y))
+			if c.has("tip_v"):
+				c.tip_v += Vector2(way.x, way.z) * v.length() * 0.14
 			bang.sparks(Vector3(near.x, q.y, near.y), -way + Vector3.UP * 0.4, 0.6 + 0.5 * float(_long))
 			room._knock = 0.9 if not _long else 1.3
 			room.snd.once("bite", -2.0, 0.75)

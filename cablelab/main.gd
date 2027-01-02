@@ -94,6 +94,7 @@ var _clock := 0.0
 var _dt := 1.0 / 60.0
 var _load := 0.0                 # how hard the cable holds him back, newtons, smoothed
 var _lug := Vector2.ZERO         # the pull on him, smoothed, for how he leans
+var _near := 0.84
 var _knock := 0.0                # a small jolt of the picture when something bites
 var _was_out := 0.0
 var _was_loop := 0.0
@@ -257,7 +258,7 @@ func _room() -> void:
 			b.position.y = 0.2 if part == "Body" else 0.0
 			n.add_child(b)
 		add_child(n)
-		crates.append({"node": n, "home": home, "body": crates.size() + 1, "y": 0.0, "stand": 0.0, "kilos": 34.0, "tall": 1.32, "wide": 0.30, "over": 1.5, "round": 0.36, "open": 0.55, "tip": Vector2.ZERO, "tip_v": Vector2.ZERO})
+		crates.append({"node": n, "home": home, "body": crates.size() + 1, "y": 0.0, "stand": 0.0, "kilos": 34.0, "tall": 1.32, "wide": 0.30, "over": 1.5, "round": 0.36, "open": 0.55, "push": 30.0, "tip": Vector2.ZERO, "tip_v": Vector2.ZERO})
 	kit.free()
 	var tor := TorusMesh.new()
 	tor.inner_radius = 0.36
@@ -1133,7 +1134,7 @@ func _crates(delta: float) -> void:
 		else:
 			c.y = lerpf(c.y, -0.45 if inside else 0.0, 1.0 - exp(-delta * 9.0))
 		# On the floor it drags. Hanging, nothing slows it.
-		sim.set_body_push(c.body, 1.5 if inside else 12.0)
+		sim.set_body_push(c.body, 1.5 if inside else float(c.get("push", 12.0)))
 		c.node.position = Vector3(at.x, float(c.stand) + c.y, at.z)
 		if c.has("tip"):
 			_rock(c, delta)
@@ -1205,7 +1206,9 @@ func _camera(delta: float, here: Vector2) -> void:
 	_lean = _lean.lerp((aim_at - here).limit_length(5.0) * 0.28, 1.0 - exp(-delta * 3.0))
 	var lean := _lean
 	var look := Vector3(here.x + lean.x, 0.5, here.y + lean.y)
-	var want := look + Vector3(0, 7.6, 5.4)
+	# Closer in while nothing is thrown.
+	_near = lerpf(_near, 1.0 if state != "" or moves.mode in ["fly", "stuck"] else 0.84, 1.0 - exp(-delta * 1.6))
+	var want := look + Vector3(0, 7.6, 5.4) * _near
 	cam.position = want if _clock < 0.1 else cam.position.lerp(want, 1.0 - exp(-delta * 7.0))
 	cam.look_at(cam.position - Vector3(0, 7.6, 5.4), Vector3.UP)
 	_knock = move_toward(_knock, 0.0, delta * 5.0)
