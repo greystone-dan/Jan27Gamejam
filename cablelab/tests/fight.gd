@@ -1,0 +1,132 @@
+extends "res://tests/run.gd"
+# The club, the long swing and every tip, played by script.
+#   godot --headless --path cablelab --fixed-fps 60 -s tests/fight.gd
+# With a display, -- strip=/folder every=3 saves small pictures of the whole thing; only=long plays one part.
+var strip := ""
+var every := 3
+var only := ""
+var n := 0
+var tag := ""
+var close := true
+
+func _init() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("strip="): strip = a.substr(6)
+		if a.begins_with("every="): every = int(a.substr(6))
+		if a.begins_with("only="): only = a.substr(5)
+	super()
+
+func _process(_d: float) -> bool:
+	if strip != "" and tag != "":
+		if RenderingServer.render_loop_enabled:
+			var i := root.get_texture().get_image()
+			i.save_jpg("%s/%s%03d.jpg" % [strip, tag, n / every], 0.9)
+		n += 1
+		RenderingServer.render_loop_enabled = n % every == 0
+		if close:
+			_look()
+	return false
+
+func _look() -> void:
+	var p: Vector3 = m.robot.position
+	var d := Vector3(m.aim_dir.x, 0, m.aim_dir.y)
+	var side := Vector3(-d.z, 0, d.x)
+	m.cam.look_at_from_position(p + side * 3.4 + Vector3(0, 2.3, 0) + d * 0.6, p + d * 1.1 + Vector3(0, 0.75, 0))
+
+func act(aim: Vector2, frames: int, l := false, r := false, move := Vector2.ZERO) -> void:
+	var i := idle(aim, move)
+	i["l"] = l
+	i["r"] = r
+	await run(i, frames)
+
+func begin(what: String) -> bool:
+	if only != "" and only != what:
+		return false
+	m._reset()
+	tag = ""
+	return true
+
+# Stand him `off` from a practice robot, facing it.
+func face_up(off: float, which := 2) -> Vector2:
+	var b: int = m.crates[which].body
+	var at := Vector2(-6.5, 0.6)
+	m.sim.set_body(b, Vector3(at.x + off, 0.35, at.y))
+	m.sim.set_body(m.me, Vector3(at.x, 0.5, at.y))
+	var to := at + Vector2(off, 0)
+	await act(to, 50)
+	return to
+
+func sane(what: String) -> void:
+	var line: PackedVector3Array = m.sim.points(m.loop_c)
+	var far := 0.0
+	for p in line:
+		if not p.is_finite():
+			far = INF
+		far = maxf(far, p.distance_to(m.robot.position))
+	check(what + ": both hands again, cable whole", m.moves.mode == "" and far < 2.5 and stretch(m.loop_c) < 0.1, "%s far %.1f stretch %.2f" % [m.moves.mode, far, stretch(m.loop_c)])
+
+func _play() -> void:
+	m.label.visible = false
+	if begin("swing"):
+		var to: Vector2 = await face_up(1.35)
+		var from: Vector3 = m.sim.body_pos(3)
+		tag = "swing"; n = 0
+		await act(to, 6)
+		var top := 0.0
+		for k in 3:
+			await act(to, 5, true)
+			for i in 30:
+				await act(to, 1)
+				top = maxf(top, m.moves.swing_speed)
+		await act(to, 70)
+		tag = ""
+		check("three swings land", m.moves.hits >= 2, "%d hits, end of the club %.0f m/s" % [m.moves.hits, top])
+		check("the blows push it back", m.sim.body_pos(3).distance_to(from) > 0.3, "%.2f m" % m.sim.body_pos(3).distance_to(from))
+		await act(to, 150)
+		sane("club")
+	if begin("long"):
+		var to: Vector2 = await face_up(2.9)
+		var was: int = m.moves.hits
+		tag = "long"; n = 0
+		await act(to, 60, true)
+		var far := 0.0
+		for i in 70:
+			await act(to, 1)
+			var line: PackedVector3Array = m.sim.points(m.loop_c)
+			far = maxf(far, line[35].distance_to(m.arm.fist()))
+		tag = ""
+		check("the long swing reaches out", far > 2.0 and m.moves.hits > was, "%.1f m from his fist, %d hits" % [far, m.moves.hits - was])
+		await act(to, 200)
+		sane("long swing")
+	for k in 4:
+		var what: String = m.moves.TIPS[k]
+		if not begin(what):
+			continue
+		m.moves.tip = k
+		var to: Vector2 = await face_up(4.5)
+		var from: Vector3 = m.sim.body_pos(3)
+		var was: int = m.moves.hits
+		tag = what; n = 0
+		await act(to, 4)
+		await act(to, 70 if k in [1, 3] else 8, false, true)
+		await act(to, 60)
+		tag = ""
+		var now: Vector3 = m.sim.body_pos(3)
+		var gone := now.x - from.x
+		check("%s hits" % what, m.moves.hits > was, "moved it %.2f m" % gone)
+		check("%s does its job" % what, gone < -1.5 if k in [1, 3] else gone > 0.4, "")
+		await act(to, 120)
+		sane(what)
+	if begin("post"):
+		m.moves.tip = 3
+		await walk(Vector2(-1.0, 0.6))
+		var far: Vector2 = m.posts[4].p
+		await act(far, 20)
+		tag = "post"; n = 0
+		await act(far, 110, false, true)
+		tag = ""
+		check("the grapple pulls him over the drop", m.pos().x > 5.0, str(m.pos()))
+		await act(far, 120)
+		sane("grapple")
+	print("fails ", fails)
+	quit(mini(fails, 1))

@@ -18,6 +18,30 @@ func _ready() -> void:
 		a.stream = s
 		add_child(a)
 		_p[n] = a
+	var b := AudioStreamPlayer.new()
+	b.stream = _boom()
+	add_child(b)
+	_p["boom"] = b
+
+# A blast, made from noise, so there is no file for it.
+func _boom() -> AudioStreamWAV:
+	var rate := 22050
+	var n := int(1.1 * rate)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var low := 0.0
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / rate
+		low += (randf_range(-1.0, 1.0) - low) * lerpf(0.5, 0.06, minf(1.0, t * 6.0))
+		phase += TAU * (28.0 + 75.0 * exp(-t * 12.0)) / rate
+		var s := low * 1.6 * exp(-t * 5.0) + sin(phase) * 1.1 * exp(-t * 5.5)
+		data.encode_s16(i * 2, int(tanh(s * 2.2) * 0.8 * minf(1.0, float(n - i) / 400.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.data = data
+	return w
 
 func once(n: String, db := 0.0, pitch := 1.0) -> void:
 	if on:

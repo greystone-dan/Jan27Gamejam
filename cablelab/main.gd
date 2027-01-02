@@ -8,6 +8,7 @@ const Winch := preload("res://scripts/base_winch.gd")
 const Arm := preload("res://cable_arm.gd")
 const Sound := preload("res://sound.gd")
 const Tube := preload("res://loop_tube.gd")
+const Moves := preload("res://moves.gd")   # the club, the rope gun and its tips
 
 const R := 0.036                 # cable radius
 const SEG := 0.17                # link length behind him
@@ -19,15 +20,17 @@ const PIT := Rect2(2.2, -8.0, 2.8, 16.0)
 const BODY_Y := 0.5
 const OVER_POST := 1.72          # how high the loop comes in
 const OVER_CRATE := 0.92
+const DUMMIES := [Vector2(-5.6, -5.9), Vector2(-3.6, -6.6), Vector2(-1.4, -5.6)]
 const GRAB := 0.62               # seconds for his left hand to pull out the next loop after a hook shuts
 const CINCH := 0.24              # seconds to drop round it and close
 
 # What can be tuned from the panel (Tab).
 var tune := {"weight": 0.22, "stiffness": 0.25, "floor_grip": 10.0, "wrap_grip": 0.06, "walk": 3.6,
-	"throw_time": 1.0, "reel": 3.2, "length": 26.0, "heavy_from": 90.0, "pack": 30.0}
+	"throw_time": 1.0, "reel": 3.2, "length": 26.0, "heavy_from": 90.0, "pack": 30.0, "club_stiff": 60.0}
 const RANGES := {"weight": [0.06, 0.8, "Cable weight"], "stiffness": [0.0, 1.0, "Stiffness"], "floor_grip": [0.0, 20.0, "Floor drag"],
 	"wrap_grip": [0.0, 0.4, "Grip on posts and corners"], "walk": [2.0, 6.0, "Walk speed"], "throw_time": [0.5, 2.0, "Throw: time in the air"],
 	"reel": [1.0, 7.0, "Winch speed"], "length": [8.0, 40.0, "Cable on the base winch (m)"],
+	"club_stiff": [5.0, 200.0, "Club: how little it sags"],
 	"pack": [10.0, 50.0, "Cable in his pack, for loops (m)"]}
 
 var sim: RefCounted
@@ -40,6 +43,7 @@ const LOOPS := 4                 # one in his hand and up to three hooked to his
 var clips: Array = []
 var crates: Array = []           # {body, node, home, y}
 
+var moves: Node3D
 var robot: Node3D
 var arm: Node3D
 var winch: Node3D
@@ -56,6 +60,8 @@ var links: MultiMesh
 var label: Label
 var goals := {"wrap": false, "crate": false, "cross": false, "haul": false}
 
+var one_hand := false #SHIM
+var in_one_hand := 0.0 #SHIM
 var state := ""                  # "", "draw", "fly", "hooked", "clip", "lie", "home"
 var loop_len := REST
 var hooked := {}                 # what the loop is round
@@ -233,7 +239,19 @@ func _room() -> void:
 		b.material_override = steel
 		b.position.y = 0.14
 		n.add_child(b)
-		crates.append({"node": n, "home": home, "body": crates.size() + 1, "y": 0.0})
+		crates.append({"node": n, "home": home, "body": crates.size() + 1, "y": 0.0, "stand": 0.3, "kilos": 40.0, "tall": 0.62, "wide": 0.46, "over": OVER_CRATE, "round": 0.52, "open": 0.72})
+	# Practice robots: they rock on their stands when hit. They are caught and dragged like the crates.
+	var kit: Node = (load("res://assets/tips/dummy.glb") as PackedScene).instantiate()
+	for home in DUMMIES:
+		var n := Node3D.new()
+		for part in ["Base", "Body"]:
+			var b := MeshInstance3D.new()
+			b.mesh = (kit.get_node(part) as MeshInstance3D).mesh
+			b.position.y = 0.2 if part == "Body" else 0.0
+			n.add_child(b)
+		add_child(n)
+		crates.append({"node": n, "home": home, "body": crates.size() + 1, "y": 0.0, "stand": 0.0, "kilos": 34.0, "tall": 1.32, "wide": 0.30, "over": 1.5, "round": 0.36, "open": 0.55, "tip": Vector2.ZERO, "tip_v": Vector2.ZERO})
+	kit.free()
 	var tor := TorusMesh.new()
 	tor.inner_radius = 0.36
 	tor.outer_radius = 0.42
@@ -258,6 +276,8 @@ func _robot() -> void:
 	winch.position = Vector3(-11.2, 0, 0)
 	winch.rotation.y = PI / 2.0
 	add_child(winch)
+	moves = Moves.on(self)
+	add_child(moves)
 	cam = Camera3D.new()
 	cam.fov = 44.0
 	add_child(cam)
@@ -300,10 +320,10 @@ func _reset() -> void:
 		sim.add_post(p.p, p.r, p.top)
 	me = sim.add_body(Vector3(START.x, BODY_Y, START.y), 60.0, 0.34, 40.0)
 	for c in crates:
-		c.body = sim.add_body(Vector3(c.home.x, 0.35, c.home.y), 40.0, 0.46, 12.0)
+		c.body = sim.add_body(Vector3(c.home.x, 0.35, c.home.y), c.kilos, c.wide, 12.0)
 		c.y = 0.0
-		sim.set_body_limits(c.body, 4000.0, 4.5)
-		sim.set_body_solid(c.body, 0.62)
+		sim.set_body_limits(c.body, 4000.0, 4.5 if not c.has("tip") else 7.0)
+		sim.set_body_solid(c.body, c.tall)
 	sim.set_body_torso(me, 0.35, 1.5, 0.24)
 	sim.set_body_limits(me, 8000.0, 6.0)
 	robot.position = Vector3(START.x, 0, START.y)
@@ -339,6 +359,7 @@ func _reset() -> void:
 		loop_c = sim.add_chain(line, 1.0, 1.0 / (LN - 1), false)
 		sim.set_active(loop_c, false)
 	_feel()
+	moves.reset()
 	_grab = 1.0
 	_e_next = false
 	arm.grab = 1.0
@@ -377,8 +398,26 @@ func _input_now() -> Dictionary:
 		var hit := o + d * (o.y - 0.8) / -d.y
 		aim = Vector2(hit.x, hit.z)
 	return {"move": move.limit_length(1.0), "aim": aim, "e": Input.is_physical_key_pressed(KEY_E),
-		"q": Input.is_physical_key_pressed(KEY_Q), "c": Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_physical_key_pressed(KEY_F),
+		"q": Input.is_physical_key_pressed(KEY_Q), "c": Input.is_physical_key_pressed(KEY_F) or state == "hooked" and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT),
+		"l": Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not _on_panel(), "r": Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and state == "", "tip": _tip_key(),
 		"z": Input.is_physical_key_pressed(KEY_Z), "spool": _spool_keys()}
+
+# The next tip for the rope gun: R, or the wheel either way.
+var _wheel := 0
+func _tip_key() -> int:
+	var to := _wheel if _wheel != 0 else int(Input.is_physical_key_pressed(KEY_R))
+	_wheel = 0
+	return to
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		_wheel = 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else _wheel
+
+func _on_panel() -> bool:
+	return panel.visible and panel.get_global_rect().has_point(get_viewport().get_mouse_position())
+
+func sim_gravity() -> float:
+	return 14.0
 
 # Each clip has its own spool: hold its number to wind that loop in, with Shift to let it out.
 func _spool_keys() -> Array:
@@ -397,8 +436,10 @@ func _process(delta: float) -> void:
 	var inp := _input_now()
 	aim_at = inp.aim
 	var here := pos()
-	_face(here, delta)
-	_throwing(inp, delta)
+	if not moves.locks_aim():
+		_face(here, delta)
+	if not moves.step(inp, delta):
+		_throwing(inp, delta)
 
 	# What the cable pulls back with, he feels: dragging a lot of it, or a crate, he slows and leans.
 	var drag: float = sim.body_pull(me) * maxf(0.0, -Vector2(sim.body_pull_dir(me).x, sim.body_pull_dir(me).z).dot(inp.move))
@@ -409,10 +450,11 @@ func _process(delta: float) -> void:
 	if walk.length() > 0.1:
 		var gains := maxf(0.0, _drift.dot(walk.normalized())) * 1.3 + 0.25
 		walk = walk.limit_length(lerpf(walk.length(), minf(walk.length(), gains), smoothstep(float(tune.heavy_from) * 4.0, float(tune.heavy_from) * 12.0, _load)))
+	walk = moves.walk(walk, delta)
 	sim.drive_body(me, walk)
 	# Hauling something loose, he digs his heels in.
 	# Over the drop his feet have nothing to push on.
-	sim.set_body_push(me, 4.0 if PIT.grow(-0.15).has_point(here) else 110.0 if _hauls_crate() else 40.0)
+	sim.set_body_push(me, 4.0 if PIT.grow(-0.15).has_point(here) else 110.0 if _hauls_crate() or moves.busy() else 40.0)
 	_base_winch(inp, delta)
 	_was_q = inp.q
 
@@ -423,6 +465,8 @@ func _process(delta: float) -> void:
 	sim.pin(main_c, 0, arm.base)
 	_in_hand(here, shift)
 	_hold_clips(here, at, shift, inp.get("spool", [0.0, 0.0, 0.0]), delta)
+	if moves.busy():
+		moves.hold(at, shift)
 	sim.step(delta)
 	_after(delta, walk)
 
@@ -514,7 +558,7 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 	if state == "draw":
 		var to := _mark()
 		ring_mark.visible = true
-		ring_mark.position = Vector3(to.p.x, 0.06 if to.kind == "" else 1.62 if to.kind == "post" else 0.72, to.p.y)
+		ring_mark.position = Vector3(to.p.x, 0.06 if to.kind == "" else 1.62 if to.kind == "post" else float(to.over) - 0.2, to.p.y)
 		if released or _e_next and not e:
 			_throw(to)
 	else:
@@ -621,6 +665,12 @@ func _in_hand(here: Vector2, shift: Vector3) -> void:
 		var u := smoothstep(0.0, 1.0, _from_t)
 		a = (robot.position + shift + _from[0]).lerp(a, u)
 		b = (robot.position + shift + _from[1]).lerp(b, u)
+	#SHIM
+	in_one_hand = move_toward(in_one_hand, 1.0 if one_hand else 0.0, _dt / 0.2)
+	var g: Transform3D = arm.grip_line()
+	a = a.lerp(g * Vector3(-0.037, 0, 0) + shift, in_one_hand)
+	b = b.lerp(g * Vector3(0.037, 0, 0) + shift, in_one_hand)
+	#END
 	sim.tie(loop_c, 0, me, _clear(here, a) - at)
 	sim.tie(loop_c, -1, me, _clear(here, b) - at)
 
@@ -637,7 +687,7 @@ func _spot(h: Dictionary) -> Vector3:
 	return sim.body_pos(crates[h.i].body) + Vector3(0, crates[h.i].y, 0)
 
 func _hauls_crate() -> bool:
-	if state in ["hooked", "clip"] and hooked.kind == "crate":
+	if moves.hauls() or state in ["hooked", "clip"] and hooked.kind == "crate":
 		return true
 	for k in clips:
 		if k.h.kind == "crate":
@@ -775,7 +825,7 @@ func _mark() -> Dictionary:
 		var cp := Vector2(c.x, c.z)
 		if cp.distance_to(to) < near and cp.distance_to(here) < reach + 0.4 and not _held("crate", i):
 			near = cp.distance_to(to)
-			best = {"kind": "crate", "i": i, "p": cp}
+			best = {"kind": "crate", "i": i, "p": cp, "over": crates[i].over}
 	return best
 
 func _throw(to: Dictionary) -> void:
@@ -791,7 +841,7 @@ func _throw(to: Dictionary) -> void:
 	_fly_from = from
 	_head = from
 	# It comes in over the top, then drops round and closes.
-	var high := OVER_POST if to.kind == "post" else OVER_CRATE if to.kind == "crate" else R
+	var high := OVER_POST if to.kind == "post" else float(to.over) if to.kind == "crate" else R
 	if to.kind == "":
 		# Thrown at low cover, it lands on top.
 		for b in boxes:
@@ -860,11 +910,11 @@ func _takes() -> float:
 
 # The radius of the loop in the air: wide enough to go over what it is thrown at.
 func _open_wide() -> float:
-	return 0.72 if hooked.get("kind", "") == "crate" else 0.42
+	return float(crates[hooked.i].open) if hooked.get("kind", "") == "crate" else 0.42
 
 # The radius of the loop once it has closed on what it caught.
 func _wide(h := hooked) -> float:
-	return 0.52 if h.kind == "crate" else float(posts[h.i].r) + R + 0.03
+	return float(crates[h.i].round) if h.kind == "crate" else float(posts[h.i].r) + R + 0.03
 
 # Every point not in the ring is loose cable.
 func _let_out(c: int, ring: Dictionary) -> void:
@@ -891,11 +941,11 @@ func _round() -> void:
 # Holds a loop round what it caught, and says how far the cable has run round it.
 func _grip(c: int, h: Dictionary, length: float, open: float, shut: float, slide: float) -> float:
 	var at := _spot(h)
-	var wide := 0.42 if h.kind == "post" else 0.72
+	var wide: float = 0.42 if h.kind == "post" else crates[h.i].open
 	var radius := lerpf(wide, _wide(h), smoothstep(0.35, 1.0, shut))
 	# Held a little above a crate's middle.
-	var low := at.y if h.kind == "post" else at.y + 0.1
-	at.y = lerpf(OVER_POST if h.kind == "post" else OVER_CRATE, low, shut * shut)
+	var low := at.y if h.kind == "post" else at.y + (0.1 if crates[h.i].stand > 0.0 else 0.35)
+	at.y = lerpf(OVER_POST if h.kind == "post" else float(crates[h.i].over), low, shut * shut)
 	slide = _even(slide, c, at, radius, open)
 	var ring := _circle(at, radius, length, open, slide)
 	_let_out(c, ring)
@@ -932,7 +982,7 @@ func _after(delta: float, walk: Vector2) -> void:
 	robot.position = Vector3(p.x, robot.position.y, p.z)
 	# Over the drop he only stays up if the loop has something to hold him.
 	var over := PIT.grow(-0.15).has_point(here)
-	var hung: bool = state == "hooked" or state == "clip" or clips.any(func(k): return k.h.kind == "post")
+	var hung: bool = moves.anchored() or state == "hooked" or state == "clip" or clips.any(func(k): return k.h.kind == "post")
 	if over and not hung:
 		robot.position.y -= (1.5 - minf(robot.position.y, 0.0) * 6.0) * delta
 		if robot.position.y < -2.5:
@@ -956,13 +1006,13 @@ func _after(delta: float, walk: Vector2) -> void:
 	arm.grab = _grab
 	arm.opening = move_toward(arm.opening, 1.0 if state == "clip" else 0.0, delta * 8.0)
 	arm.open_len = loop_len * 0.5 if state in ["", "draw"] else TAU * (_wide() if state in ["hooked", "clip"] else _open_wide())
-	arm.set_mode(state)
+	arm.set_mode(moves.mode if moves.busy() else state)
 	arm.strands = sim.points(loop_c)
 	_draw_cable()
 
 	var d := Vector3(aim_dir.x, 0, aim_dir.y)
 	var pose := {"aiming": false}
-	arm.hauling = arm.hauling and state == "hooked"
+	arm.hauling = arm.hauling and (state == "hooked" or moves.mode == "stuck")
 	# He goes in and out of his braced stance over a moment, never in one frame.
 	_pace = lerpf(_pace, _vel.length(), 1.0 - exp(-delta * 10.0))
 	_planted = _pace < (1.2 if _planted else 0.5)
@@ -977,6 +1027,7 @@ func _after(delta: float, walk: Vector2) -> void:
 		pose["hand"] = Transform3D(Basis(side, Vector3.UP, d), robot.position + side * fist.x + Vector3.UP * fist.y + d * fist.z)
 	if state == "":
 		pose["hand"] = arm.rest_hand()
+	pose.merge(moves.pose(delta), true)
 	# He leans against whatever pulls on him.
 	var tug := Vector2(sim.body_pull_dir(me).x, sim.body_pull_dir(me).z) * smoothstep(40.0, 900.0, sim.body_pull(me))
 	_lug = _lug.lerp(tug, 1.0 - exp(-delta * 7.0))
@@ -993,6 +1044,7 @@ func _after(delta: float, walk: Vector2) -> void:
 	robot.drive(delta, going, aim_dir, pose)
 	winch.drive(delta)
 	arm.drive(delta)
+	moves.after(delta)
 	_sounds(delta)
 	_goals(here)
 	_camera(delta, here)
@@ -1034,7 +1086,17 @@ func _crates(delta: float) -> void:
 			c.y = lerpf(c.y, -0.45 if inside else 0.0, 1.0 - exp(-delta * 9.0))
 		# On the floor it drags. Hanging, nothing slows it.
 		sim.set_body_push(c.body, 1.5 if inside else 12.0)
-		c.node.position = Vector3(at.x, 0.3 + c.y, at.z)
+		c.node.position = Vector3(at.x, float(c.stand) + c.y, at.z)
+		if c.has("tip"):
+			_rock(c, delta)
+
+# A practice robot leans the way it was hit and swings back up on its spring.
+func _rock(c: Dictionary, delta: float) -> void:
+	c.tip_v += (-c.tip * 90.0 - c.tip_v * 5.5) * delta
+	c.tip = (c.tip + c.tip_v * delta).limit_length(0.85)
+	var body: Node3D = c.node.get_child(1)
+	var lean: Vector2 = c.tip
+	body.basis = Basis(Vector3(lean.y, 0, -lean.x).normalized(), lean.length()) if lean.length() > 0.001 else Basis()
 
 # The cable behind him: all but its last two metres, which the arm draws into his back.
 func _draw_cable() -> void:
@@ -1077,9 +1139,10 @@ func _goals(here: Vector2) -> void:
 	for c in crates:
 		if c.node.position.x > PIT.end.x + 0.3:
 			goals.haul = true
-	var t := "WASD walk    mouse aim    hold E, let go: throw the loop    hold E again: winch in    tap E: let go    right click: hook it to his belt, or take it back\n1 2 3: wind that hook in    Shift + 1 2 3: let it out    Q: wind him home    Z: lock the base winch    Enter: restart    Tab: tuning    M: sound\n"
+	var t := "WASD walk    mouse aim    hold E, let go: throw the loop    hold E again: winch in    tap E: let go    F: hook it to his belt, or take it back\nleft click: swing the club    hold left, let go: long swing    right click: shoot the tip, keep holding: wind in    R or wheel: change tip\n1 2 3: wind that hook in    Shift + 1 2 3: let it out    Q: wind him home    Z: lock the base winch    Enter: restart    Tab: tuning    M: sound\n"
 	t += "\n%s Wrap the cable right round a post\n%s Drag the crate onto the green plate\n%s Cross the drop: catch the far post and winch over\n%s Bring a crate across: hook it on first\n" % [_tick(goals.wrap), _tick(goals.crate), _tick(goals.cross), _tick(goals.haul)]
 	t += "\nCable out %.1f of %.0f m%s" % [sim.get_length(main_c), tune.length, "   END OF THE CABLE" if sim.get_length(main_c) >= float(tune.length) - 0.05 else ""]
+	t += "\nTip: %s" % moves.NAMES[moves.TIPS[moves.tip]]
 	t += "\nIn his pack %.0f of %.0f m    Hooks: %d of %d" % [maxf(0.0, float(tune.pack) - _clipped_out() - loop_len), tune.pack, clips.size(), LOOPS - 1]
 	for i in clips.size():
 		t += "\n   %d: %s, %.1f m" % [i + 1, clips[i].h.kind, clips[i].len]

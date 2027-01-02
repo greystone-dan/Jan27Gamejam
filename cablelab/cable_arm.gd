@@ -55,6 +55,10 @@ static func on(to: Node3D) -> Node3D:
 func fist() -> Vector3:
 	return skel.global_transform * _H * Vector3(0, 0.085, 0)
 
+# The line his right fist grips along, with the fist's middle at its start and +Z out of the fist.
+func grip_line() -> Transform3D:
+	return skel.global_transform * _H * Transform3D(Basis(), Vector3(0, 0.085, 0))
+
 # Where the left hand holds it.
 func left() -> Vector3:
 	return skel.global_transform * hand_l
