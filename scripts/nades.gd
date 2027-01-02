@@ -100,7 +100,11 @@ func _fly(g: Dictionary, delta: float) -> bool:
 	# Over low cover while it is high enough.
 	var over: Array = game.level.all_low() if g.p.y > 1.2 else []
 	var wall: Dictionary = game.level.strike(from, to, over)
-	if not wall.is_empty():
+	if not wall.is_empty() and wall.n == Vector2.ZERO:
+		# It came down inside something: out by the nearest side, and it stops there.
+		to = game.level.resolve(from, SIZE + 0.05)
+		g.v = Vector3(0, minf(g.v.y, 0.0), 0)
+	elif not wall.is_empty():
 		var flat := Vector2(g.v.x, g.v.z).bounce(wall.n) * 0.45
 		g.v.x = flat.x
 		g.v.z = flat.y
