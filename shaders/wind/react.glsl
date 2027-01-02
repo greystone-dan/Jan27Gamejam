@@ -50,7 +50,7 @@ void main() {
 	m.y += used * burn.y;
 	m.x += used * burn.z;
 	// Hot things cool fast; what is no longer glowing soon goes cold too, so nothing hangs about dull red.
-	m.y /= 1.0 + DT * (0.55 + heat.w * m.y * m.y + 3.2 * smoothstep(0.75, 0.25, m.y));
+	m.y /= 1.0 + DT * (0.55 + heat.w * m.y * m.y + (2.0 + 1.5 * heat.w) * smoothstep(0.95, 0.35, m.y));
 	m.x = max(m.x * exp(-DT * fade.x) - DT * 0.2, 0.0);
 	m.w = max(m.w * exp(-DT * fade.y) - DT * 0.2, 0.0);
 	// It thins out near the top and the sides, so the edge of the simulated box never shows.

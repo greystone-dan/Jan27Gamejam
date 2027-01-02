@@ -603,6 +603,8 @@ func _slam(at: Vector2, way: Vector2) -> void:
 func _club(e: Node, way: Vector2, at: Vector3) -> void:
 	struck.append(e)
 	var m: Dictionary = combo.MOVES[combo.move]
+	if e.blocks(way, m, charge):
+		return
 	var fight: Node = game.fight
 	var ender: bool = m.has("ender")
 	var heavy: bool = ender or ev.kind in ["slam", "launch", "ram", "spin"] or charge > 0.5 or float(ev.dmg) >= 40.0

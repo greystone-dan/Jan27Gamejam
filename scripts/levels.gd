@@ -9,7 +9,7 @@ extends RefCounted
 #  mood:  the light. "spots" are big lamps [colour, strength, from, to, width], "lamps" small pools
 #         [place, colour, strength, reach, flicker], "pit" the glow under the grates, and "mains"
 #         how much of it all has power from which step on.
-const ORDER := ["wake", "drop", "dark", "hold", "shift", "crossing", "round"]
+const ORDER := ["wake", "drop", "dark", "hold", "shift", "crossing", "round", "factory"]
 const AMBER := Color(1.0, 0.56, 0.2)
 const COLD := Color(0.24, 0.66, 0.85)
 const WHITE := Color(0.85, 0.92, 1.0)
@@ -33,7 +33,7 @@ const ROOMS := {
 			{"say": "Close work. Club them   (click the left button, or hold it, drag and let go for a heavy blow)", "kill": true, "foes": [["scrapper", Vector2(-1, 3)], ["scrapper", Vector2(-4, 1)], ["scrapper", Vector2(-7, 3)]]},
 			{"say": "A gunner in cover. Throw the loop at it   (hold E, point, let go)   and hit what you caught", "kill": true, "foes": [["gunner", Vector2(-13, 0.5)]]},
 			{"say": "Through the next door. Mind what your cable catches on", "near": Vector2(-13.5, 8)},
-			{"say": "Stand past the plate, throw the loop round the battery, then hold E to drag it onto the plate", "live": 1},
+			{"say": "Walk into the battery and shove it onto the plate", "live": 1},
 			{"say": "The lift has power, and they noticed. Get to it", "pad": true, "foes": [["gunner", Vector2(13, 9)], ["scrapper", Vector2(8, 8)], ["scrapper", Vector2(16, 7.5)]]}],
 		"mood": {"pit": Color(1.0, 0.3, 0.06),
 			"spots": [[AMBER, 13.0, Vector3(4, 10, -15), Vector3(3, 0, -8), 26.0], [AMBER, 9.0, Vector3(12, 9, -12), Vector3(13, 0, -7), 22.0],
@@ -50,7 +50,7 @@ const ROOMS := {
 		"steps": [
 			{"say": "The floor is gone. Throw the loop round the hook ring, then hold E to fly across", "near": Vector2(-5, 2.6), "r": 2.6},
 			{"say": "Clear the ledge. Cover is C", "kill": true, "foes": [["gunner", Vector2(8.5, 2.6)], ["scrapper", Vector2(-13, 3)], ["scrapper", Vector2(14, 3)]]},
-			{"say": "Your cable is too short to go on. Plug in at the socket   (E beside it)", "plug": Vector2(1, 2.8)},
+			{"say": "Your cable is too short to go on. Walk over the socket to plug in", "plug": Vector2(1, 2.8)},
 			{"say": "One more jump. Loop the far ring and fly", "near": Vector2(6, 11.4), "r": 2.6, "foes": [["drone", Vector2(-2, 12)], ["drone", Vector2(13, 11)]]},
 			{"say": "Clear the way to the lift", "kill": true, "foes": [["gunner", Vector2(-9.5, 11.6)], ["scrapper", Vector2(-4, 11)], ["scrapper", Vector2(14, 12)]]},
 			{"say": "The lift has power", "pad": true}],
@@ -67,13 +67,12 @@ const ROOMS := {
 			["metal", Vector2(-2.5, 4), Vector2(3.0, 0.7)], ["concrete", Vector2(-3, 11), Vector2(3.0, 0.7)], ["pillar", Vector2(9.5, 9), Vector2(0.9, 0.9)], ["concrete", Vector2(-13.5, 5), Vector2(0.7, 2.5)]],
 		"foes": [["barrel", Vector2(-14, 11)], ["barrel", Vector2(13, 4)]],
 		"steps": [
-			{"say": "The power is out. Take your cable round the back of the floor cleat", "fast": 0, "foes": [["scrapper", Vector2(13, -10)]]},
-			{"say": "Now send power down the cable   (G)", "live": 1},
+			{"say": "The power is out. Tie your cable off at the floor cleat   (E)", "live": 1, "foes": [["scrapper", Vector2(13, -10)]]},
 			{"say": "The lights woke them. Hold them off", "kill": true, "foes": [["scrapper", Vector2(-13, -8)], ["scrapper", Vector2(14, -4)], ["gunner", Vector2(-4.5, 3)]]},
-			{"say": "Take the cable round both cleats through the door, then power it   (G)", "live": 3, "foes": [["scrapper", Vector2(1, 11.5)], ["drone", Vector2(8, 4)]]},
+			{"say": "Through the door, tie off at both cleats   (E)", "live": 3, "foes": [["scrapper", Vector2(1, 11.5)], ["drone", Vector2(8, 4)]]},
 			{"say": "A loader. Dash aside when it charges, or trip it on a tight cable   (hold Z)", "kill": true, "foes": [["loader", Vector2(11, 6.5)], ["scrapper", Vector2(-14, 9)]]},
 			{"say": "The lift has power", "pad": true}],
-		"mood": {"pit": RED, "mains": [0.06, 0.06, 0.5, 0.5, 1.0],
+		"mood": {"pit": RED, "mains": [0.06, 0.5, 0.5, 0.5, 1.0],
 			"spots": [[WHITE, 14.0, Vector3(3, 12, -17), Vector3(3, 0, -7), 30.0], [WHITE, 12.0, Vector3(-4, 10, -4), Vector3(-4.5, 0, 3), 24.0],
 				[COLD, 12.0, Vector3(5, 11, 17), Vector3(3, 0, 8), 30.0], [WHITE, 10.0, Vector3(-16, 9, 2), Vector3(-9, 0, 8), 24.0]],
 			"lamps": [[Vector3(14.5, 2.8, 11), GREEN, 2.0, 5.0, -1.0], [Vector3(12, 2.4, -2), WHITE, 2.0, 6.0, 4.0]]}},
@@ -84,7 +83,7 @@ const ROOMS := {
 			["metal", Vector2(0, 11.5), Vector2(3.0, 0.7)], ["pillar", Vector2(-3, -5), Vector2(0.9, 0.9)], ["pillar", Vector2(4, -6), Vector2(0.9, 0.9)], ["wood", Vector2(12, -7), Vector2(2.72, 0.5)], ["glass", Vector2(-13, 7), Vector2(0.14, 3.0)]],
 		"foes": [["barrel", Vector2(-10, 2)], ["barrel", Vector2(10, -1)], ["barrel", Vector2(-3, 9.5)], ["barrel", Vector2(3.5, 10)]],
 		"steps": [
-			{"say": "The last lift runs off your cable. Plug in beside it   (E)", "plug": Vector2(0, 4)},
+			{"say": "The last lift runs off your cable. Walk onto the socket beside it", "plug": Vector2(0, 4)},
 			{"say": "It is charging. Hold them off", "kill": true, "foes": [["scrapper", Vector2(-15, -5)], ["scrapper", Vector2(15, -5)], ["scrapper", Vector2(-14, 11)], ["scrapper", Vector2(14, 11)]]},
 			{"say": "Halfway. Gunners", "kill": true, "foes": [["gunner", Vector2(-13, -3)], ["gunner", Vector2(13, -4)], ["drone", Vector2(-8, -9)], ["drone", Vector2(8, -10)], ["scrapper", Vector2(16, 4)]]},
 			{"say": "Nearly there. A loader, and everything else they have", "kill": true, "foes": [["loader", Vector2(0, -8)], ["scrapper", Vector2(-15, 2)], ["scrapper", Vector2(15, 2)], ["gunner", Vector2(-14, 11)]]},
@@ -96,7 +95,7 @@ const ROOMS := {
 	"shift": {
 		"name": "Level 5: Night shift", "goal": "", "cable": 92.0,
 		"bulkheads": [Rect2(-19, -4, 6, 0.6), Rect2(-10, -4, 29, 0.6), Rect2(-19, 5, 31, 0.6), Rect2(15, 5, 4, 0.6)],
-		"blocks": [Vector2(1, 9.5)], "sockets": [Vector2(-7, -1.8), Vector2(13.5, 8.5)], "pad": Vector2(15.5, 11.5),
+		"blocks": [Vector2(1, 9.5)], "sockets": [Vector2(-11.5, -2.2), Vector2(13.5, 7.0)], "pad": Vector2(15.5, 11.5),
 		"items": [["crank", Vector2(7, -7.5), 1], ["door", Rect2(-13, -4, 3, 0.6), 1],
 			["target", Vector2(-16.5, 2.5), 2], ["fence", Rect2(12, 5, 3, 0.6), 2],
 			["button", Vector2(-4, 9.5), 4], ["reel", Vector2(-2, 2), 10.0]],
@@ -105,17 +104,15 @@ const ROOMS := {
 			["concrete", Vector2(-14.5, 2.5), Vector2(0.7, 2.5)], ["metal", Vector2(7, 10), Vector2(0.7, 2.5)], ["concrete", Vector2(-2, 12), Vector2(2.5, 0.7)]],
 		"foes": [["barrel", Vector2(11, -11)], ["barrel", Vector2(-9, 2.5)], ["barrel", Vector2(11, 12)]],
 		"steps": [
-			{"say": "The shift door is on a spring. Throw the loop on the crank (hold E), then hold E to wind it", "on": 1, "at": Vector2(7, -7.5)},
-			{"say": "It runs down by itself. Get through the door", "near": Vector2(-11.5, -2), "foes": [["scrapper", Vector2(14, -10)]]},
-			{"say": "Plug in at the socket, so you start from here if you are hauled back   (E)", "plug": Vector2(-7, -1.8)},
+			{"say": "The door is on a spring. Throw the loop on the crank (E), or walk up and press E", "on": 1, "at": Vector2(7, -7.5)},
+			{"say": "It runs down by itself. Get through the door", "near": Vector2(-11.5, -2.2), "r": 1.0, "foes": [["scrapper", Vector2(14, -10)]]},
 			{"say": "The night shift is still working. Clear the hall", "kill": true, "foes": [["scrapper", Vector2(-2, -2)], ["scrapper", Vector2(6, 3)], ["gunner", Vector2(13, 0)]]},
 			{"say": "The fence would haul you home. Find its red eye and shoot it", "on": 2, "at": Vector2(-16.5, 2.5)},
-			{"say": "The fence is off. Go through", "near": Vector2(13.5, 7.5), "foes": [["scrapper", Vector2(-14, 10)], ["gunner", Vector2(-11, 12)]]},
-			{"say": "Plug in again   (E)", "plug": Vector2(13.5, 8.5)},
-			{"say": "The lift wants weight on its button. Loop the battery (E), then hold Q to drag it on", "on": 4, "at": Vector2(1, 9.5), "more": 12.0},
+			{"say": "The fence is off. Go through", "near": Vector2(13.5, 7.0), "r": 1.0, "foes": [["scrapper", Vector2(-14, 10)], ["gunner", Vector2(-11, 12)]]},
+			{"say": "The lift wants weight on its button. Walk into the battery and shove it on", "on": 4, "at": Vector2(1, 9.5), "more": 12.0},
 			{"say": "The lift is waking up, and so are they", "kill": true, "more": 12.0, "foes": [["loader", Vector2(-13, 11)], ["drone", Vector2(-4, 8)], ["drone", Vector2(6, 13)]]},
 			{"say": "Get to the lift", "pad": true, "more": 16.0}],
-		"mood": {"pit": Color(1.0, 0.4, 0.08), "mains": [0.6, 0.6, 0.6, 0.8, 0.8, 0.9, 0.9, 0.9, 1.2, 1.0],
+		"mood": {"pit": Color(1.0, 0.4, 0.08), "mains": [0.6, 0.6, 0.8, 0.8, 0.9, 0.9, 1.2, 1.0],
 			"spots": [[AMBER, 13.0, Vector3(6, 11, -16), Vector3(6, 0, -8), 28.0], [COLD, 9.0, Vector3(-14, 10, -12), Vector3(-11, 0, -5), 24.0],
 				[WHITE, 9.0, Vector3(3, 11, -6), Vector3(1, 0, 1), 28.0], [RED, 8.0, Vector3(-19, 7, -1), Vector3(-14, 0, 2.5), 24.0],
 				[AMBER, 11.0, Vector3(-6, 11, 17), Vector3(-4, 0, 9.5), 30.0], [GREEN, 7.0, Vector3(19, 9, 16), Vector3(14, 0, 10), 22.0]],
@@ -124,7 +121,7 @@ const ROOMS := {
 	"crossing": {
 		"name": "Level 6: The crossing", "goal": "", "cable": 88.0,
 		"gaps": [Rect2(-20, -6, 40, 4), Rect2(-20, 3, 40, 6)],
-		"cleats": [Vector2(9, 0.5)], "sockets": [Vector2(-11, 0.8), Vector2(-1.5, 11.2)], "pad": Vector2(13, 11.8), "light": true,
+		"cleats": [Vector2(9, 0.5)], "sockets": [Vector2(-5.5, -0.9), Vector2(-1.5, 10.3)], "pad": Vector2(13, 11.8), "light": true,
 		"items": [["lever", Vector2(6, -8.5), 1], ["bridge", Rect2(-7, -6.2, 3, 4.4), 1],
 			["cleat", Vector2(9, 0.5), 2], ["ferry", Vector2(-1.5, 4.5), 2, Vector2(0, 3)]],
 		"covers": [["concrete", Vector2(1, -9), Vector2(0.7, 2.5)], ["metal", Vector2(11, -9), Vector2(3.0, 0.7)],
@@ -132,13 +129,11 @@ const ROOMS := {
 			["concrete", Vector2(-6, 11.5), Vector2(3.0, 0.7)], ["metal", Vector2(5.5, 11.5), Vector2(0.7, 2.5)]],
 		"foes": [["barrel", Vector2(13, -11)], ["barrel", Vector2(-14, 1)], ["barrel", Vector2(9, 12)]],
 		"steps": [
-			{"say": "The bridge is drawn back. Loop the lever and hold E to pull it", "on": 1, "at": Vector2(6, -8.5), "foes": [["scrapper", Vector2(15, -10)]]},
-			{"say": "Cross the bridge", "near": Vector2(-5.5, -0.5), "foes": [["drone", Vector2(-2, 5)]]},
+			{"say": "The bridge is drawn back. Loop the lever (E), or walk up and press E", "on": 1, "at": Vector2(6, -8.5), "foes": [["scrapper", Vector2(15, -10)]]},
+			{"say": "Cross the bridge", "near": Vector2(-5.5, -0.9), "r": 1.0, "foes": [["drone", Vector2(-2, 5)]]},
 			{"say": "Clear the middle deck", "kill": true, "foes": [["scrapper", Vector2(14, -0.5)], ["scrapper", Vector2(-15, 0)]]},
-			{"say": "Plug in at the socket. A fall brings you back here now   (E beside it)", "plug": Vector2(-11, 0.8)},
-			{"say": "The ferry has no power. Take your cable round the back of the cleat, then send power down it (G)", "on": 2, "at": Vector2(9, 0.5), "more": 8.0},
-			{"say": "Step on the ferry and ride it over", "near": Vector2(-1.5, 10.5), "more": 8.0, "foes": [["drone", Vector2(8, 6)]]},
-			{"say": "Plug in again before you go on   (E)", "plug": Vector2(-1.5, 11.2), "more": 8.0},
+			{"say": "The ferry has no power. Tie your cable to the cleat   (E beside it)", "on": 2, "at": Vector2(9, 0.5), "more": 8.0},
+			{"say": "Step on the ferry and ride it over", "near": Vector2(-1.5, 10.3), "r": 1.0, "more": 8.0, "foes": [["drone", Vector2(8, 6)]]},
 			{"say": "They hold the far deck. Take it", "kill": true, "more": 8.0, "foes": [["gunner", Vector2(-13, 12)], ["scrapper", Vector2(3, 12)], ["scrapper", Vector2(16, 11)]]},
 			{"say": "The lift has power", "pad": true, "more": 16.0}],
 		"mood": {"pit": Color(0.05, 0.6, 0.8),
@@ -147,22 +142,102 @@ const ROOMS := {
 			"lamps": [[Vector3(-5.5, 1.6, -1.6), AMBER, 1.6, 4.0, -1.0], [Vector3(-1.5, 1.4, 2.4), COLD, 1.6, 4.0, 4.0], [Vector3(13, 2.8, 11.8), GREEN, 2.0, 5.0, -1.0]]}},
 	"round": {
 		"name": "Level 7: The long way round", "goal": "", "cable": 70.0, "light": true,
-		"bulkheads": [Rect2(-19, 3, 27, 0.6), Rect2(11, 3, 8, 0.6), Rect2(-9.6, 3.6, 0.6, 6.2), Rect2(-9.6, 13.2, 0.6, 0.8)],
-		"posts": [Vector2(-13, -8), Vector2(-13, -1), Vector2(13, -8)], "sockets": [Vector2(13, 5.5)], "pad": Vector2(-14, 10.5),
-		"items": [["post", Vector2(-13, -8), 6], ["far", Vector2(5, 0.5), 1, 30.0], ["latch", Rect2(8, 3, 3, 0.6), 1],
+		"bulkheads": [Rect2(-19, 3, 30, 0.6), Rect2(14, 3, 5, 0.6), Rect2(-9.6, 3.6, 0.6, 6.2), Rect2(-9.6, 13.2, 0.6, 0.8)],
+		"posts": [Vector2(-13, -8), Vector2(-13, -1), Vector2(13, -8)], "sockets": [Vector2(12.5, 5.0)], "pad": Vector2(-14, 10.5),
+		"items": [["post", Vector2(-13, -8), 6], ["far", Vector2(5, 0.5), 1, 30.0], ["latch", Rect2(11, 3, 3, 0.6), 1],
 			["coil", Vector2(-1, 9), 2], ["latch", Rect2(-9.6, 9.8, 0.6, 3.4), 2]],
 		"covers": [["concrete", Vector2(-5, -7), Vector2(3.0, 0.7)], ["metal", Vector2(0, -2), Vector2(0.7, 3.0)], ["wood", Vector2(8, -5), Vector2(2.72, 0.5)],
 			["concrete", Vector2(4, 8), Vector2(0.7, 2.5)], ["metal", Vector2(12, 9.5), Vector2(3.0, 0.7)], ["concrete", Vector2(-5, 7), Vector2(2.5, 0.7)]],
 		"foes": [["barrel", Vector2(14, -2)], ["barrel", Vector2(-4, 12)], ["barrel", Vector2(15, 7)]],
 		"steps": [
 			{"say": "The door opens on 30 m of cable. Take the long way, round the far posts", "on": 1, "at": Vector2(-13, -8), "foes": [["scrapper", Vector2(-15, 1)], ["scrapper", Vector2(15, -11)]]},
-			{"say": "The door stays open now. Go through", "near": Vector2(9.5, 5.5), "more": 6.0},
-			{"say": "Plug in at the socket   (E)", "plug": Vector2(13, 5.5), "more": 10.0},
+			{"say": "The door stays open now. Go through", "near": Vector2(12.5, 5.0), "r": 1.0, "more": 6.0},
 			{"say": "Clear them out", "kill": true, "more": 10.0, "foes": [["scrapper", Vector2(15, 12)], ["scrapper", Vector2(-6, 11)], ["gunner", Vector2(-3, 6)]]},
-			{"say": "Drag your cable across the round contact, then power it   (G)", "on": 2, "at": Vector2(-1, 9), "more": 14.0},
+			{"say": "Drag your cable across the round contact", "on": 2, "at": Vector2(-1, 9), "more": 14.0},
 			{"say": "What was behind that door?", "kill": true, "more": 14.0, "foes": [["loader", Vector2(-15, 11)], ["gunner", Vector2(-13, 6)], ["drone", Vector2(2, 12)]]},
 			{"say": "The lift has power", "pad": true, "more": 20.0}],
 		"mood": {"pit": RED, "mains": [0.6, 0.6, 0.7, 0.7, 0.7, 1.0, 1.0],
 			"spots": [[RED, 11.0, Vector3(-18, 9, -14), Vector3(-12, 0, -6), 30.0], [WHITE, 10.0, Vector3(5, 11, -10), Vector3(5, 0, 0.5), 26.0],
 				[AMBER, 11.0, Vector3(13, 11, -4), Vector3(10, 0, 5), 24.0], [COLD, 11.0, Vector3(0, 11, 18), Vector3(0, 0, 9), 30.0], [GREEN, 8.0, Vector3(-20, 9, 13), Vector3(-14, 0, 10.5), 24.0]],
-			"lamps": [[Vector3(9.5, 2.8, 3.8), AMBER, 2.2, 5.0, 3.0], [Vector3(5, 2.4, 0.5), WHITE, 1.4, 4.0, -1.0], [Vector3(-14, 2.8, 10.5), GREEN, 2.0, 5.0, -1.0]]}}}
+			"lamps": [[Vector3(12.5, 2.8, 3.8), AMBER, 2.2, 5.0, 3.0], [Vector3(5, 2.4, 0.5), WHITE, 1.4, 4.0, -1.0], [Vector3(-14, 2.8, 10.5), GREEN, 2.0, 5.0, -1.0]]}},
+	"factory": {
+		"name": "Level 8: The factory", "goal": "", "cable": 55.0,
+		# 80 x 60 m: a home hub, four wings off it and side rooms off those. North is up.
+		"half": Vector2(40, 30), "home": Vector2(-6, -4), "base": Vector2(-6, -5.35),
+		"floors": [
+			Rect2(-10, -7, 20, 14), # home
+			Rect2(-16, -28, 32, 13), Rect2(20, -14, 18, 22), Rect2(-38, -14, 18, 22), Rect2(-14, 15, 28, 13), # assembly, foundry, stores, dock
+			Rect2(20, -28, 14, 9), Rect2(-34, 14, 12, 11), Rect2(22, 14, 13, 10), # paint bay, workshop, control room
+			Rect2(-3, -15, 6, 8), Rect2(10, -3, 10, 6), Rect2(-20, -3, 10, 6), Rect2(-3, 7, 6, 8), # the four halls off home
+			Rect2(16, -26, 4, 5), Rect2(-32, 8, 5, 6), Rect2(14, 18, 8, 5), Rect2(26, 8, 5, 6), # to the side rooms
+			Rect2(-30, -24, 14, 5), Rect2(-30, -19, 5, 5)], # the way round from assembly to stores
+		"gaps": [Rect2(19.5, -7, 19, 4)],
+		"gates": [{"r": Rect2(-30, -15, 5, 1), "step": 6}, {"r": Rect2(-32, 13, 5, 1), "step": 6},
+			{"r": Rect2(26, 8, 5, 1), "step": 11}, {"r": Rect2(-3, 8, 6, 1), "step": 11}],
+		"cleats": [Vector2(8, -24), Vector2(-33, -9), Vector2(32, -11)],
+		# The doorway of every hall has a socket wide enough that walking through plugs you in.
+		"sockets": [Vector2(0, -11), Vector2(-18.5, 0), Vector2(15, 0), Vector2(0, 12)], "snap": 3.0, "pad": Vector2(0, 24), "light": true,
+		"mends": [Vector2(25, -24), Vector2(29, -24), Vector2(-30, 21), Vector2(-26, 21), Vector2(26, 21), Vector2(31, 19)],
+		"items": [["crank", Vector2(-8, 3.5), 1], ["door", Rect2(-16, -3, 1, 6), 1],
+			["lever", Vector2(33, -0.5), 3], ["bridge", Rect2(26.5, -7.2, 4, 4.4), 3],
+			["reel", Vector2(-28, 20), 8.0], ["reel", Vector2(29, 20), 8.0]],
+		"covers": [
+			# home
+			["concrete", Vector2(3, -2.5), Vector2(2.5, 0.7)],
+			# conveyor lines down the assembly hall
+			["metal", Vector2(-9, -22), Vector2(3.0, 0.7)], ["metal", Vector2(-3, -22), Vector2(3.0, 0.7)], ["metal", Vector2(4, -20), Vector2(3.0, 0.7)],
+			["concrete", Vector2(11, -20), Vector2(3.0, 0.7)], ["pillar", Vector2(-12, -19), Vector2(0.9, 0.9)], ["pillar", Vector2(12, -25), Vector2(0.9, 0.9)], ["glass", Vector2(3, -25.5), Vector2(0.14, 3.0)],
+			# stores: rows of shelving
+			["wood", Vector2(-33, -3), Vector2(0.5, 2.72)], ["wood", Vector2(-29, -3), Vector2(0.5, 2.72)], ["wood", Vector2(-25, -3), Vector2(0.5, 2.72)],
+			["wood", Vector2(-29, 3.5), Vector2(0.5, 2.72)], ["wood", Vector2(-33, 3.5), Vector2(0.5, 2.72)], ["metal", Vector2(-27, -10), Vector2(0.7, 3.0)],
+			# foundry
+			["concrete", Vector2(25, 4), Vector2(3.0, 0.7)], ["concrete", Vector2(31, 2), Vector2(0.7, 2.5)], ["metal", Vector2(25, -10), Vector2(3.0, 0.7)], ["pillar", Vector2(34, -8.5), Vector2(0.9, 0.9)],
+			# loading dock
+			["concrete", Vector2(-7, 20), Vector2(3.0, 0.7)], ["concrete", Vector2(7, 20), Vector2(3.0, 0.7)], ["metal", Vector2(-3.5, 23.5), Vector2(0.7, 2.5)], ["wood", Vector2(8, 25), Vector2(2.72, 0.5)],
+			# side rooms
+			["metal", Vector2(26, -23), Vector2(0.7, 3.0)], ["wood", Vector2(-28, 17), Vector2(2.72, 0.5)], ["metal", Vector2(27, 19), Vector2(0.7, 2.5)]],
+		"foes": [["barrel", Vector2(-13, -25)], ["barrel", Vector2(13, -17)], ["barrel", Vector2(-35, 5)], ["barrel", Vector2(-23, -12)],
+			["barrel", Vector2(35, 5)], ["barrel", Vector2(-11, 25)], ["barrel", Vector2(11, 17)]],
+		"steps": [
+			{"say": "The factory is dead. Three breakers, then the lift. Start north: the assembly hall", "near": Vector2(0, -16.5), "r": 3.0},
+			{"say": "They are still building down here. Clear the hall", "kill": true, "foes": [["scrapper", Vector2(-13, -23)], ["scrapper", Vector2(13, -22)], ["gunner", Vector2(-6, -26)]]},
+			{"say": "Breaker one. Walk your cable round it, or press E beside it to tie it", "fast": 0},
+			{"say": "West is shut. Its door runs off the crank at home: walk up to it and press E", "on": 1, "at": Vector2(-8, 3.5), "foes": [["drone", Vector2(0, -2)]]},
+			{"say": "Get through before it drops", "near": Vector2(-22.5, 0), "r": 2.5},
+			{"say": "Stores. They were waiting", "kill": true, "more": 4.0, "foes": [["scrapper", Vector2(-35, -12)], ["scrapper", Vector2(-23, 5)], ["gunner", Vector2(-31, 0.5)], ["drone", Vector2(-30, -8)]]},
+			{"say": "Breaker two, at the back of the stores", "fast": 1, "more": 4.0},
+			{"say": "Doors north and south are open. Breaker three is east, in the foundry", "near": Vector2(23, 0), "r": 3.0, "more": 10.0},
+			{"say": "The floor is a furnace. A lever runs the bridge out: walk up to it and press E", "on": 3, "at": Vector2(33, -0.5), "more": 10.0, "foes": [["gunner", Vector2(35, -10)], ["scrapper", Vector2(23, 6)]]},
+			{"say": "Cross", "near": Vector2(28.5, -9), "more": 10.0},
+			{"say": "Clear the casting floor", "kill": true, "more": 10.0, "foes": [["scrapper", Vector2(22, -12)], ["scrapper", Vector2(36, -12)], ["drone", Vector2(27, -12)]]},
+			{"say": "Breaker three", "fast": 2, "more": 14.0},
+			{"say": "All three are live. The dock door is open: south of home", "near": Vector2(0, 18), "r": 3.0, "more": 20.0},
+			{"say": "The loader has the lift. Take it off them", "kill": true, "more": 20.0, "foes": [["loader", Vector2(6, 25)], ["scrapper", Vector2(-11, 18)], ["gunner", Vector2(11, 26)]]},
+			{"say": "The lift has power", "pad": true, "more": 24.0}],
+		"mood": {"pit": Color(1.0, 0.3, 0.05), "mains": [1.0, 1.0, 1.0, 1.1, 1.1, 1.1, 1.1, 1.2, 1.2, 1.2, 1.2, 1.2, 1.35, 1.35, 1.35],
+			"props": [
+				# broken columns, heaps of what came down, and dead assembly lines
+				["pillar_broken", Vector2(-12, -6), 0.0, Vector2(1.2, 1.2)], ["rubble", Vector2(-36, -2), 0.0], ["rubble", Vector2(13, -27), 40.0], ["rubble", Vector2(36.5, -1), 0.0], ["rubble", Vector2(-12.5, 16.5), 70.0],
+				["pillar_broken", Vector2(22, -12), 0.0, Vector2(1.2, 1.2)], ["fallen", Vector2(-35, 10), 20.0], ["slab_cracked", Vector2(12, 17), 10.0], ["gantry", Vector2(0, 26), 0.0],
+				["great_pillar", Vector2(8.2, 5.2), 0.0, Vector2(3.0, 3.0), {"high": 2.7, "wide": 2.4}],
+				["door_frame", Vector2(0, -7), 0.0, Vector2.ZERO, {"gap": 6.0}], ["door_frame", Vector2(0, 7), 0.0, Vector2.ZERO, {"gap": 6.0}], ["door_frame", Vector2(-10, 0), 90.0, Vector2.ZERO, {"gap": 6.0}], ["door_frame", Vector2(10, 0), 90.0, Vector2.ZERO, {"gap": 6.0}],
+				["Prop_Computer", Vector2(4, -6.3), 0.0, Vector2(1.0, 1.0)], ["Prop_Computer", Vector2(5, -6.3), 0.0, Vector2(1.0, 1.0)], ["Prop_Chest", Vector2(-3, -6.3), 0.0, Vector2(1.5, 1.1)],
+				["Prop_Crate3", Vector2(8.8, -6), 8.0, Vector2(1.2, 1.2)], ["Prop_Cable_3", Vector2(-4, -1), 60.0], ["Prop_Cable_1", Vector2(1, -11), 10.0], ["Prop_Vent_Big", Vector2(0, 2), 0.0],
+				["pillar", Vector2(-14.5, -26.5), 0.0, Vector2(1.2, 1.2)], ["pillar", Vector2(14.5, -26.5), 0.0, Vector2(1.2, 1.2)],
+				["Prop_Computer", Vector2(-1, -27.3), 0.0, Vector2(1.0, 1.0)], ["Prop_Computer", Vector2(0, -27.3), 0.0, Vector2(1.0, 1.0)], ["Prop_Computer", Vector2(1, -27.3), 0.0, Vector2(1.0, 1.0)],
+				["Prop_Crate3", Vector2(-36.5, -12.5), 5.0, Vector2(1.2, 1.2)], ["Prop_Crate4", Vector2(-35.2, -12.6), -6.0, Vector2(1.2, 1.2)], ["Prop_Crate3", Vector2(-36.6, 6.5), 12.0, Vector2(1.2, 1.2)], ["Prop_Crate4", Vector2(-21.5, -12.5), 3.0, Vector2(1.2, 1.2)],
+				["pillar", Vector2(36.5, -12.5), 0.0, Vector2(1.2, 1.2)], ["pillar", Vector2(36.5, 6.5), 0.0, Vector2(1.2, 1.2)],
+				["Prop_Crate3", Vector2(-12.5, 26.5), 9.0, Vector2(1.2, 1.2)], ["Prop_Crate4", Vector2(-11.2, 26.6), -4.0, Vector2(1.2, 1.2)], ["Prop_Crate3", Vector2(12.5, 26.5), 14.0, Vector2(1.2, 1.2)], ["Prop_Cable_3", Vector2(3, 22), 100.0],
+				["Prop_Computer", Vector2(32, 15), 0.0, Vector2(1.0, 1.0)], ["Prop_Computer", Vector2(33, 15), 0.0, Vector2(1.0, 1.0)], ["Prop_Chest", Vector2(-32, 15.5), 0.0, Vector2(1.5, 1.1)], ["Prop_Crate3", Vector2(32, -26.5), 7.0, Vector2(1.2, 1.2)]],
+			"spots": [[AMBER, 11.0, Vector3(1, 11, -9), Vector3(-3, 0, -3), 32.0], [COLD, 13.0, Vector3(4, 12, -31), Vector3(2, 0, -22), 34.0],
+				[COLD, 12.0, Vector3(-36, 11, -14), Vector3(-30, 0, -4), 30.0], [RED, 12.0, Vector3(36, 10, -17), Vector3(29, 0, -9), 34.0],
+				[WHITE, 11.0, Vector3(-6, 12, 14), Vector3(0, 0, 22), 32.0]],
+			"lamps": [
+				[Vector3(5, 2.8, -6.4), AMBER, 3.2, 8.4, -1.0], [Vector3(-9, 2.6, 5), AMBER, 2.9, 8.4, 4.0], [Vector3(7, 2.8, 4), WHITE, 2.2, 9.6, -2.0],
+				[Vector3(0, 2.6, -11), WHITE, 2.5, 7.2, 3.0], [Vector3(15, 2.6, 0), AMBER, 2.5, 7.2, -2.0], [Vector3(-15, 2.6, 0), AMBER, 2.5, 7.2, 5.0], [Vector3(0, 2.6, 11), COLD, 2.5, 7.2, -2.0],
+				[Vector3(-11, 2.8, -23), WHITE, 3.2, 10.8, -2.0], [Vector3(11, 2.8, -23), WHITE, 3.2, 10.8, 2.0], [Vector3(8, 2.2, -24), AMBER, 2.9, 4.8, -1.0],
+				[Vector3(-31, 2.8, 0), WHITE, 2.9, 10.8, 6.0], [Vector3(-25, 2.8, -10), WHITE, 2.5, 9.6, -2.0], [Vector3(-33, 2.2, -9), AMBER, 2.9, 4.8, -1.0],
+				[Vector3(24, 2.8, 5), AMBER, 2.9, 9.6, -2.0], [Vector3(32, 2.2, -11), AMBER, 2.9, 4.8, -1.0],
+				[Vector3(-23, 2.6, -21.5), RED, 2.2, 7.2, -1.0], [Vector3(-27.5, 2.6, 11), RED, 1.8, 6.0, -1.0], [Vector3(28.5, 2.6, 11), RED, 1.8, 6.0, -1.0], [Vector3(18, 2.6, -23.5), WHITE, 1.8, 6.0, 4.0], [Vector3(18, 2.6, 20.5), WHITE, 1.8, 6.0, -2.0],
+				[Vector3(27, 2.8, -24), GREEN, 2.5, 9.6, -2.0], [Vector3(-28, 2.8, 19), AMBER, 2.5, 9.6, 3.0], [Vector3(29, 2.8, 18), COLD, 2.5, 9.6, -2.0],
+				[Vector3(-9, 2.8, 24), AMBER, 2.9, 10.8, -2.0], [Vector3(9, 2.8, 24), AMBER, 2.9, 10.8, 2.0], [Vector3(0, 3.0, 24), GREEN, 3.6, 6.0, -1.0]]}}}

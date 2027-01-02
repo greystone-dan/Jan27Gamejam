@@ -14,6 +14,7 @@ const T := preload("res://scripts/tune.gd")
 const Machine := preload("res://scripts/machine.gd")
 const B := preload("res://scripts/build.gd")
 const Person := preload("res://scripts/person.gd")
+const Brawl := preload("res://scripts/robot_fight.gd")
 
 const STATS := {
 	"gunner": {"hp": 60.0, "r": 0.48, "speed": 4.6, "mass": 1.4, "y": 0.9},
@@ -86,6 +87,18 @@ var was_lit := false
 # The piece of scrap it is after.
 var find: Node3D
 var hunt := 0.0
+
+# Close fighting, see robot_fight.gd: the blow it is on, how it is going, and what it has read of him.
+var act := ""
+var act_whole := 1.0
+var act_hit := false
+var act_dir := Vector2(0, 1)
+var pressure := 0.0
+var evade_wait := 0.0
+var patience := 0.0
+var read_move := ""
+var read_at := 0.0
+var fan: MeshInstance3D
 
 var pos2: Vector2:
 	get:
@@ -360,6 +373,23 @@ func _butt(game: Node, dir: Vector2, dist: float) -> bool:
 		return true
 	return false
 
+# What the body does over and above standing: the wind up, the blow, the guard.
+func _pose_rig() -> void:
+	var k := 0.0
+	var pose := ""
+	if state in ["tell", "swing", "recover"] and act != "":
+		pose = Brawl.MOVES[act].pose
+		var along := clampf(1.0 - timer / maxf(0.01, act_whole), 0.0, 1.0)
+		# -1 wound right back, 1 followed right through.
+		k = -ease(along, 0.5) if state == "tell" else (lerpf(-1.0, 1.0, minf(1.0, along * 1.6)) if state == "swing" else 1.0 - along * along)
+	elif state == "guard":
+		pose = "guard"
+		k = 1.0
+	elif state == "hop":
+		pose = "hop"
+		k = 1.0
+	rig.pose(pose, k, state)
+
 # A red strip on the floor shows where the blow will land.
 func _warn_line(game: Node, show: bool, at := Vector2.ZERO) -> void:
 	if not line:
@@ -461,6 +491,8 @@ var hurled := 0.0
 var bowled := []
 
 func trip() -> void:
+	if Brawl.busy(self):
+		Brawl.stop(self, 0.9)
 	stagger = maxf(stagger, 1.1)
 	if type == "loader":
 		stagger = 2.2
@@ -639,6 +671,8 @@ func damage(amount: float, dir: Vector2, force: float) -> bool:
 	if crouched:
 		rattled += amount
 	hp -= amount / (1.0 if type == "barrel" else float(T.v.enemy_health))
+	if amount > 4.0:
+		pressure += 1.0
 	hit_flash = 0.07
 	push += dir * force / mass
 	if rig:
@@ -646,6 +680,10 @@ func damage(amount: float, dir: Vector2, force: float) -> bool:
 	if type != "barrel" and type != "assembler" and (type != "loader" or amount > 30.0):
 		stagger = maxf(stagger, 0.08)
 	return hp <= 0.0
+
+# One of his blows on its guard. True if it was stopped.
+func blocks(way: Vector2, move: Dictionary, charge: float) -> bool:
+	return Brawl.blocks(self, game, way, move, charge)
 
 func think(delta: float, game: Node) -> void:
 	time += delta
@@ -660,6 +698,10 @@ func think(delta: float, game: Node) -> void:
 		rig.low = move_toward(rig.low, 1.0 if crouched else 0.0, delta * 7.0)
 		rig.move(0.0 if game.still and not grabbed else delta, position, vel, state, rotation.y, look)
 
+	if Brawl.busy(self) and (grabbed or stun > 0.0 or down > 0.0 or alt > 0.0 or game.still):
+		Brawl.stop(self)
+	if rig and who == "":
+		_pose_rig()
 	if grabbed:
 		down = 0.0
 		if rig:
@@ -712,9 +754,10 @@ func think(delta: float, game: Node) -> void:
 
 	# Close up, whoever's turn it is not hangs back and circles.
 	var wait: bool = game.fight.crowded() and not game.fight.turn(self) and not game.fight.attacking(self)
-	match type:
+	var brawling: bool = Brawl.step(self, delta, game, dir, dist, sees, wait)
+	match "" if brawling else type:
 		"gunner":
-			want = _gunner(game, delta, dir, dist) if not _butt(game, dir, dist) else Vector2.ZERO
+			want = _gunner(game, delta, dir, dist) if who == "" and Brawl.mine(self) or not _butt(game, dir, dist) else Vector2.ZERO
 		"drone":
 			if state == "move":
 				var side := Vector2(-dir.y, dir.x) * strafe
@@ -759,7 +802,7 @@ func think(delta: float, game: Node) -> void:
 						state = "build"
 						timer = float(T.v.rebuild)
 						game.sfx.play("servo", -5.0, 1.2)
-				if state == "move" and not is_instance_valid(find) and dist < 3.6 and cooldown <= 0.0 and sees and rig.lost() < 4 and not wait:
+				if state == "move" and not is_instance_valid(find) and dist < 3.6 and (dist > 2.3 or not Brawl.mine(self)) and cooldown <= 0.0 and sees and rig.lost() < 4 and not wait:
 					state = "coil"
 					timer = 0.42
 					game.sfx.play("servo", -4.0, 1.5)
@@ -777,7 +820,7 @@ func think(delta: float, game: Node) -> void:
 				game.sfx.play("clank", -10.0, 0.6)
 			if state == "move" and wait and not is_instance_valid(find) and dist < 4.8:
 				want = _circle(dir, dist, 3.4)
-			if dist < radius + 0.55 and not game.player.above() and stagger <= 0.0 and (state == "lunge" or not wait):
+			if dist < radius + 0.55 and not game.player.above() and (state == "lunge" or (not Brawl.mine(self) and stagger <= 0.0 and not wait)):
 				game.hurt_player(float(T.v.scrapper_hit), dir)
 		"assembler":
 			_assembler(delta, game, dir, dist)
@@ -786,7 +829,7 @@ func think(delta: float, game: Node) -> void:
 				want = game.level.steer(pos2, game.player.pos2, radius)
 				if wait and dist < 5.5:
 					want = _circle(dir, dist, 4.6)
-				if dist < 9.0 and cooldown <= 0.0 and sees and not wait:
+				if dist < 9.0 and (dist > radius + 3.0 or not Brawl.mine(self)) and cooldown <= 0.0 and sees and not wait:
 					state = "windup"
 					timer = 0.7
 					game.sfx.play("spawn", -4.0, 0.6)
@@ -806,7 +849,7 @@ func think(delta: float, game: Node) -> void:
 				var ahead := vel.normalized()
 				game.level.smash(pos2, radius + 0.35, ["wood", "glass"], 1000.0, ahead)
 				game.level.smash(pos2, radius + 0.35, ["concrete", "pillar"], 900.0 * delta, ahead)
-			if dist < radius + 0.65 and stagger <= 0.0 and (state == "charge" or not wait):
+			if dist < radius + 0.65 and (state == "charge" or (not Brawl.mine(self) and stagger <= 0.0 and not wait)):
 				game.hurt_player(22.0 if state == "charge" else 12.0, dir)
 
 	if state == "move":
@@ -828,7 +871,7 @@ func think(delta: float, game: Node) -> void:
 		game.fight.splat(self, push.normalized())
 	if type != "drone" and game.level.gap_at(pos2):
 		pos2 = was
-	var face := dir if state != "charge" else vel.normalized()
+	var face := act_dir if Brawl.busy(self) else (dir if state != "charge" else vel.normalized())
 	if type != "scrapper":
 		rotation.y = lerp_angle(rotation.y, atan2(-face.x, -face.y), minf(1.0, delta * 10.0))
 
@@ -841,7 +884,13 @@ func think(delta: float, game: Node) -> void:
 			position.y = height + sin(time * 3.0) * 0.12
 			body.rotation.x = -0.25 * clampf(vel.length() / speed, 0.0, 1.0)
 		"scrapper":
-			position.y = sin(clampf(1.0 - timer / 0.3, 0.0, 1.0) * PI) * 0.45 if state == "lunge" else 0.0
+			position.y = sin(clampf(1.0 - timer / 0.3, 0.0, 1.0) * PI) * 0.45 if state in ["lunge", "hop"] else 0.0
 		"loader":
 			position.y = height
 			body.rotation.x = lerpf(body.rotation.x, 0.16 if state == "windup" else (-0.3 if state == "charge" else 0.0), minf(1.0, delta * 9.0))
+	if state == "tell" or state == "swing":
+		var lean := 0.18 * clampf(1.0 - timer / act_whole, 0.0, 1.0) if state == "tell" else -0.3
+		body.rotation.x = lerpf(body.rotation.x, lean, minf(1.0, delta * 20.0))
+	if type == "drone" and state == "swing":
+		position.y = height - sin(clampf(1.0 - timer / act_whole, 0.0, 1.0) * PI) * 0.5
+	body.rotation.y = (1.0 - timer / act_whole) * TAU if state == "swing" and act == "spin" else 0.0

@@ -4,12 +4,17 @@ extends Node3D
 const Winch := preload("res://scripts/base_winch.gd")
 const B := preload("res://scripts/build.gd")
 const S := preload("res://scripts/surface.gd")
+const C := preload("res://scripts/concrete.gd")
+const T := preload("res://scripts/tune.gd")
+const Weld := preload("res://scripts/weld.gd")
 const HALF := Vector2(19.0, 14.0)
 
 # Floor openings: centre of each 4 x 4 grate, and the colour burning underneath.
 const PITS := [[Vector2(-14, -6), Color(1.0, 0.1, 0.04)], [Vector2(-14, -2), Color(1.0, 0.1, 0.04)], [Vector2(2, 2), Color(1.0, 0.22, 0.05)], [Vector2(6, 2), Color(1.0, 0.22, 0.05)], [Vector2(14, -6), Color(0.05, 0.75, 0.8)], [Vector2(-6, 10), Color(1.0, 0.1, 0.04)]]
 
 var blocks: Array[Rect2] = []
+# The robot factory: poured concrete rather than the old deck plates.
+var concrete := true
 # Lamps: {"l": light, "e": energy, "seed": flicker, or -2 for steady}
 var lamps: Array = []
 var gaps: Array = []
@@ -18,6 +23,7 @@ var fans: Array = []
 var dark: Material
 
 func _ready() -> void:
+	concrete = float(T.v.style_concrete) >= 0.5
 	dark = S.worn("void", Color(0.05, 0.055, 0.06), 0.6, 0.6, {"grime": 0.8})
 	_floor()
 	_walls()
@@ -30,6 +36,10 @@ func _ready() -> void:
 		_hoses()
 		_debris()
 		_steam()
+	# None of this ever moves. The far walls stay apart, because they drop out of sight by themselves.
+	Weld.under(north)
+	Weld.under(west)
+	Weld.under(self, [north, west, winch])
 
 func _floor() -> void:
 	var kinds := ["Platform_DarkPlates", "Platform_Metal", "Platform_Squares", "Platform_DarkPlates", "Platform_X", "Platform_Metal2"]
@@ -40,6 +50,12 @@ func _floor() -> void:
 			for p in PITS:
 				pit = pit or p[0].distance_to(at) < 1.0
 			if pit or _in_gap(at):
+				continue
+			if concrete:
+				var pick := absi(x * 7 + z * 13 + x * z)
+				# The lane down the middle is a darker, harder pour.
+				var tone: float = 0.74 if z == -1 or z == 0 else [0.9, 0.96, 1.02][pick % 3]
+				C.piece("slab_cracked" if pick % 7 == 3 else "slab", self, Vector3(at.x, 0, at.y), 90.0 * (pick % 4), {"shade": tone, "seed": pick + 5})
 				continue
 			# A clear lane down the middle, mixed plates either side.
 			var kind: String = kinds[absi(x * 7 + z * 13 + x * z) % kinds.size()]
@@ -68,7 +84,7 @@ func _chasm(g: Rect2) -> void:
 	var strip := PlaneMesh.new()
 	strip.size = Vector2.ONE
 	var c := g.get_center()
-	var wall := S.worn("chasm", Color(0.16, 0.16, 0.17), 0.5, 0.6, {"rust": 0.8})
+	var wall: Material = C.mat(0.6) if concrete else S.worn("chasm", Color(0.16, 0.16, 0.17), 0.5, 0.6, {"rust": 0.8})
 	for s in [-1.0, 1.0]:
 		var z: float = c.y + s * g.size.y / 2.0
 		var n := B.node(self, strip, tape, Vector3(c.x, 0.012, z + s * 0.2))
@@ -149,9 +165,53 @@ func seen_from(eye: Vector3) -> void:
 	north.visible = not plain and eye.z > -11.5
 	west.visible = not plain and eye.x > -16.5
 
+# Poured walls with piers, pipe runs and broken patches. Faces sit where the old ones did.
+func _concrete_walls() -> void:
+	for i in 10:
+		var x := -18.0 + i * 4.0
+		if i == 4:
+			S.piece(north, "Door_Frame_A", Vector3(x, 0, -14.1))
+			S.piece(north, "Door_DarkMetal", Vector3(x + 0.35, 0, -14.3))
+			S.piece(north, "Door_DarkMetal", Vector3(x - 0.35, 0, -14.3), 180.0)
+			C.box(north, Vector3(4.0, 1.5, 0.8), C.mat(1.0), Vector3(x, 4.7, -14.45))
+			for s in [-1.75, 1.75]:
+				C.box(north, Vector3(0.5, 4.0, 0.8), C.mat(0.95), Vector3(x + s, 2.0, -14.45))
+			continue
+		C.piece("wall", north, Vector3(x, 0, -14.45), 0.0, {"long": 4.0, "high": 5.4, "thick": 0.8, "shade": 0.92 + (i % 3) * 0.06})
+	for i in 7:
+		var z := -12.0 + i * 4.0
+		C.piece("wall", west, Vector3(-19.45, 0, z), 90.0, {"long": 4.0, "high": 5.4, "thick": 0.8, "shade": 0.9 + (i % 3) * 0.06})
+	for i in 6:
+		var x := -20.0 + i * 8.0
+		C.piece("pillar", north, Vector3(x, 0, -14.4), 0.0, {"wide": 0.95, "high": 5.8})
+	for i in 4:
+		C.piece("pillar", west, Vector3(-19.4, 0, -14.0 + i * 8.0 + (2.0 if i > 0 else 0.0)), 0.0, {"wide": 0.95, "high": 5.8})
+	var pipe := S.worn("pipe", Color(0.3, 0.2, 0.14), 0.7, 0.5, {"rust": 0.9})
+	for run in [[3.7, 0.16], [4.15, 0.09]]:
+		B.tube(north, run[1], run[1], 39.0, pipe, Vector3(0, run[0], -13.88), Vector3(0, 0, PI / 2), 10)
+		B.tube(west, run[1], run[1], 28.0, pipe, Vector3(-18.88, run[0] - 0.5, 0), Vector3(PI / 2, 0, 0), 10)
+	for i in 12:
+		C.box(north, Vector3(0.12, 0.75, 0.3), C.steel(), Vector3(-19.0 + i * 3.4, 3.9, -13.95))
+	# Caged work lamps bolted to the walls, so the concrete has something to catch.
+	var bulb := B.mat(Color(1.0, 0.8, 0.55), 0.0, 0.5, Color(1.0, 0.72, 0.4), 4.0)
+	for spot in [[Vector3(-14.0, 2.7, -13.9), 2.4, -2.0], [Vector3(-6.0, 2.7, -13.9), 2.0, 5.0], [Vector3(4.0, 2.7, -13.9), 2.4, -2.0], [Vector3(14.0, 2.7, -13.9), 1.8, -1.0],
+			[Vector3(-18.9, 2.6, -6.0), 2.2, 2.0], [Vector3(-18.9, 2.6, 8.0), 2.0, -2.0]]:
+		var side: Node3D = west if spot[0].x < -18.0 else north
+		var out := Vector3(0.14, 0, 0) if side == west else Vector3(0, 0, 0.14)
+		C.box(side, Vector3(0.34, 0.3, 0.34), C.steel(), spot[0] - out * 0.6 + Vector3(0, 0.2, 0))
+		B.ball(side, 0.09, bulb, spot[0] + out * 0.3)
+		var l := B.lamp(self, Color(1.0, 0.74, 0.46), spot[1], 6.5, spot[0] + out * 2.6)
+		lamps.append({"l": l, "e": spot[1], "seed": spot[2]})
+	# Where it has come away: lumps at the foot of the walls.
+	for spot in [Vector3(-12.5, 0, -13.5), Vector3(3.0, 0, -13.6), Vector3(12.5, 0, -13.4), Vector3(-18.4, 0, -7.0), Vector3(-18.5, 0, 9.5)]:
+		C.strew(north if spot.z < -13.0 else west, spot, 0.9, 14, 0.38, int(spot.x * 3.0 + spot.z) + 100)
+
 func _walls() -> void:
 	add_child(north)
 	add_child(west)
+	if concrete:
+		_concrete_walls()
+		return
 	# The two far sides stand tall. North, then west.
 	var faces := ["WallAstra_Straight", "WallBand_Straight", "WallAstra_Straight_Divided", "WallWindow_Straight", "WallBand_Straight", "WallAstra_Straight_Broken", "WallBand_Straight", "WallAstra_Straight", "WallBand_Straight_Broken", "WallAstra_Straight_Divided"]
 	var tops := ["TopCables_Straight", "TopSimple_Straight", "TopCables_Straight_Hanging", "TopAstra_Straight"]
@@ -177,7 +237,10 @@ func _walls() -> void:
 func _edges() -> void:
 	for i in 10:
 		S.piece(self, "Prop_Rail_4", Vector3(-18 + i * 4.0 - 2.0, 0, 14.3), -90.0)
-		S.piece(self, "ShortWall_MetalPlates_Straight", Vector3(-18 + i * 4.0, -1.0, 12.35), -90.0)
+		if concrete:
+			C.box(self, Vector3(3.98, 1.3, 0.55), C.mat(0.8), Vector3(-18 + i * 4.0, -0.66, 14.35))
+		else:
+			S.piece(self, "ShortWall_MetalPlates_Straight", Vector3(-18 + i * 4.0, -1.0, 12.35), -90.0)
 	for i in 7:
 		S.piece(self, "Prop_Rail_4", Vector3(19.3, 0, -10 + i * 4.0), 0.0)
 	var pipe := S.worn("big_pipe", Color(0.16, 0.17, 0.18), 0.7, 0.45, {"rust": 0.6})
@@ -210,8 +273,11 @@ func _base() -> void:
 func _props() -> void:
 	# Two pillars of pipework.
 	for at in [Vector2(-9, -5), Vector2(9, 5)]:
-		S.piece(self, "Column_Pipes", Vector3(at.x, 0, at.y), 0.0, Vector3(2.15, 0.68, 2.15))
-		B.box(self, Vector3(2.15, 0.3, 2.15), S.worn("plinth", Color(0.2, 0.2, 0.2), 0.7, 0.5), Vector3(at.x, 0.15, at.y))
+		if concrete:
+			C.piece("pillar", self, Vector3(at.x, 0, at.y), 0.0, {"wide": 1.55, "high": 3.4})
+		else:
+			S.piece(self, "Column_Pipes", Vector3(at.x, 0, at.y), 0.0, Vector3(2.15, 0.68, 2.15))
+			B.box(self, Vector3(2.15, 0.3, 2.15), S.worn("plinth", Color(0.2, 0.2, 0.2), 0.7, 0.5), Vector3(at.x, 0.15, at.y))
 		_solid(at, Vector2(2, 2))
 	# A bank of consoles along the north wall, screens glowing amber.
 	for x in [-9.2, -8.2, -7.2, 7.0, 8.0]:
@@ -362,6 +428,22 @@ func _hose(path: Array, shift: Vector2, r: float, m: Material) -> void:
 
 # Chips, bolts and scraps, drawn in one go. Thicker near walls and grates.
 func _debris() -> void:
+	if concrete:
+		var grit := RandomNumberGenerator.new()
+		grit.seed = 27
+		for i in 70:
+			var at := Vector2(grit.randf_range(-18, 18), grit.randf_range(-13, 13))
+			if i % 3 > 0:
+				# Most of it lies along the edges.
+				if i % 3 == 1:
+					at.x = signf(at.x) * grit.randf_range(16.5, 18.6)
+				else:
+					at.y = signf(at.y) * grit.randf_range(11.8, 13.6)
+			var pit := false
+			for p in PITS:
+				pit = pit or (absf(p[0].x - at.x) < 2.3 and absf(p[0].y - at.y) < 2.3)
+			if not pit:
+				C.strew(self, Vector3(at.x, 0, at.y), 0.6, 6, 0.17, i)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 27
 	var steel := S.worn("scrap", Color(0.3, 0.29, 0.27), 0.5, 0.6, {"scale": 3.0})

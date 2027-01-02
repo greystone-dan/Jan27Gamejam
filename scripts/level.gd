@@ -5,7 +5,10 @@ const B := preload("res://scripts/build.gd")
 const T := preload("res://scripts/tune.gd")
 const Cover := preload("res://scripts/cover.gd")
 const Room := preload("res://scripts/room.gd")
-const HALF := Vector2(19.0, 14.0)
+const Concrete := preload("res://scripts/concrete.gd")
+const Factory := preload("res://scripts/factory.gd")
+# Half the size of the floor. A level can ask for a bigger one with "half"; see levels.gd.
+var HALF := Vector2(19.0, 14.0)
 
 # How close to a low wall you must be to lean over it.
 const REACH := 1.25
@@ -22,6 +25,9 @@ var fogs: Array = []
 var fx: Node3D
 var room: Node3D
 var layout := "arena"
+# A level with floors of its own is built as the factory, not the test room.
+var floors: Array = []
+var base_at := Vector2(-6, -5.35)
 var extra: Array = []
 var gaps: Array = []
 # Solid ground across a gap, once it is pulled out.
@@ -34,7 +40,12 @@ var mains := 1.0
 var mains_goal := 1.0
 
 func _ready() -> void:
-	room = Room.new()
+	if floors.is_empty():
+		room = Room.new()
+	else:
+		room = Factory.new()
+		room.floors = floors
+		room.BASE = base_at
 	room.gaps = gaps
 	room.mood = mood
 	add_child(room)
@@ -87,11 +98,20 @@ func _fog() -> void:
 		m.edge_fade = 0.4
 		var v := FogVolume.new()
 		v.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
-		v.size = Vector3(46, 1.6 + i, 36)
+		v.size = Vector3(HALF.x * 2.0 + 8.0, 1.6 + i, HALF.y * 2.0 + 8.0)
 		v.position = Vector3(i * 5.0, 0.5 + i * 0.2, i * -4.0)
 		v.material = m
 		add_child(v)
 		fogs.append(v)
+
+# A piece of the concrete kit that you cannot walk through. See concrete.gd for the kinds.
+func add_concrete(kind: String, at: Vector2, turn := 0.0, options := {}) -> Node3D:
+	var n := Concrete.piece(kind, self, Vector3(at.x, 0, at.y), turn, options)
+	for r in Concrete.rects(n):
+		walls.append(r)
+		low.append(kind in ["barrier", "block", "steps", "ramp", "rubble", "pipe", "conveyor", "plinth", "wall_broken"])
+		owners.append(null)
+	return n
 
 func add_cover(kind: String, at: Vector2, size: Vector2) -> void:
 	var c := Cover.new()
@@ -211,6 +231,9 @@ func top_at(p: Vector2) -> float:
 func shelters(i: int, p: Vector2, reach := 1.0) -> bool:
 	return i >= 0 and p.distance_to(p.clamp(walls[i].position, walls[i].end)) < reach
 
+# How badly a blast has rattled the lamps, 1 and falling.
+var shaken := 0.0
+
 func _process(delta: float) -> void:
 	time += delta
 	for i in fogs.size():
@@ -225,12 +248,17 @@ func _process(delta: float) -> void:
 	mains = move_toward(mains, mains_goal, delta * 0.5)
 	# Coming on, the lamps stutter.
 	var power := float(T.v.lamps) * mains * (randf_range(0.3, 1.0) if mains < mains_goal else 1.0)
-	for f in flickers:
+	shaken = maxf(0.0, shaken - delta * 0.8)
+	for i in flickers.size():
+		var f: Dictionary = flickers[i]
 		var dip := 1.0
 		if f.seed >= -1.5 and f.seed < 0.0:
 			dip = 0.8 + 0.2 * sin(time * 2.2)
 		elif f.seed >= 0.0 and sin(time * 1.3 + f.seed) + sin(time * 17.0 + f.seed * 3.0) > 1.75:
 			dip = 0.25
+		# A blast rattles every lamp in the room for a second.
+		if shaken > 0.02 and sin(time * 47.0 + i * 5.1) + sin(time * 83.0 + i * 2.3) > 1.7 - shaken * 2.2:
+			dip *= 0.12
 		f.l.light_energy = f.e * dip * power
 
 # Push a circle out of walls and the arena edge.
@@ -415,11 +443,17 @@ func _walkable(from: Vector2, to: Vector2, r: float) -> bool:
 			return false
 	for g: Rect2 in gaps:
 		if _slab(from, to - from, g.grow(0.1)) <= 1.0:
-			return false
+			if bridges.is_empty():
+				return false
+			# A bridge is the way over: look at the ground under each step of the line.
+			var steps := int(from.distance_to(to) / 0.25) + 1
+			for i in steps + 1:
+				if gap_at(from.lerp(to, float(i) / steps)):
+					return false
 	return true
 
 func _map(r: float) -> AStarGrid2D:
-	var made_of := hash([walls, gaps])
+	var made_of := hash([walls, gaps, bridges])
 	if made_of != _maps_of:
 		_maps_of = made_of
 		_maps.clear()
@@ -437,6 +471,15 @@ func _map(r: float) -> AStarGrid2D:
 		_block(map, w.grow(wide))
 	for g: Rect2 in gaps:
 		_block(map, g.grow(0.15))
+	# Squares on a bridge, clear of its edges, are floor again.
+	for b: Rect2 in bridges:
+		var over := b.grow_individual(-0.3, 0.3, -0.3, 0.3)
+		for x in range(int(ceil(over.position.x / CELL)), int(floor(over.end.x / CELL)) + 1):
+			for y in range(int(ceil(over.position.y / CELL)), int(floor(over.end.y / CELL)) + 1):
+				var c := Vector2i(x, y)
+				var p := Vector2(c) * CELL
+				if map.is_in_boundsv(c) and not walls.any(func(w: Rect2) -> bool: return w.grow(wide).has_point(p)):
+					map.set_point_solid(c, false)
 	_maps[wide] = map
 	return map
 
