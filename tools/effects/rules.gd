@@ -160,7 +160,7 @@ func _process(_d: float) -> bool:
 					game.world.add_child(l)
 					l.add_to_group("loose")
 				seen.loose.position = Vector3(1.6, 0.3, 3.6)
-				game.fx.litter.fill(null)
+				game.fx.sweep()
 				# A wall between the blast and the second one.
 				game.build_at("concrete", Vector2(1.6, -1.4))
 				seen.hid.position = Vector3(1.6, 0.3, -2.7)

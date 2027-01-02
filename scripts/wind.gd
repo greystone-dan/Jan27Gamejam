@@ -416,17 +416,29 @@ func _solids() -> PackedByteArray:
 var _shape_count := 0
 var _asked_quality := -1
 
+var _watching := false
+
+func _new_lamp(n: Node) -> void:
+	if n is Light3D and not _lamps.has(n):
+		_lamps.append(n)
+
 # The lights of the room that matter most here, so smoke takes their colour.
 func _find_lamps() -> Array:
+	if not _watching:
+		# Every lamp there is, once, and from then on each new one as it arrives: looking through the whole
+		# room again took three thousandths of a second.
+		_watching = true
+		_lamps = get_tree().root.find_children("*", "Light3D", true, false)
+		get_tree().node_added.connect(_new_lamp)
 	if clock >= _lamps_at:
-		_lamps_at = clock + 0.4
-		_lamps = get_tree().root.find_children("*", "Light3D", true, false).filter(func(l: Light3D) -> bool:
-			return not l is DirectionalLight3D and not l.has_meta("fire"))
+		_lamps_at = clock + 2.0
+		_lamps = _lamps.filter(func(l: Variant) -> bool:
+			return is_instance_valid(l) and not l is DirectionalLight3D and not l.has_meta("fire"))
 	var size := Vector3(air.dims) * air.cell
 	var mid := corner + size * 0.5
 	var best := []
 	for l: Variant in _lamps:
-		if not is_instance_valid(l) or not l.is_inside_tree() or not l.is_visible_in_tree() or l.light_energy < 0.02:
+		if not is_instance_valid(l) or not l.is_inside_tree() or not l.is_visible_in_tree() or l.light_energy < 0.02 or l.has_meta("fire"):
 			continue
 		var reach: float = l.omni_range if l is OmniLight3D else l.spot_range
 		var p := into * (l.global_position as Vector3)

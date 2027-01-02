@@ -21,7 +21,7 @@ void main() {
 		over += thick(p + vec3(0.05, 1.0, 0.03) * H * (float(i) * 1.7 - 0.6)) * 1.7;
 	}
 	float open = exp(-over * H * look.x * 0.5);
-	vec3 sum = ambient.rgb * (0.25 + 0.75 * open);
+	vec3 sum = ambient.rgb * (0.16 + 1.5 * open * open);
 	// The lamps only matter in smoke and right beside it.
 	vec3 e = vec3(0.5, -0.5, 0.0) * H;
 	bool clean = thick(p + e.xxx) + thick(p + e.xyy) + thick(p + e.yxy) + thick(p + e.yyx) < 0.002;

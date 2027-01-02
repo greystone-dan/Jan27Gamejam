@@ -5,6 +5,7 @@ const MOST := 150
 
 var list: Array[Dictionary] = []
 var _noise: ImageTexture
+var _turn := 0
 
 func _ready() -> void:
 	var n := FastNoiseLite.new()
@@ -55,8 +56,9 @@ func _process(delta: float) -> void:
 			list.remove_at(i)
 		i -= 1
 	var cam := get_viewport().get_camera_3d()
-	if cam:
-		# Far ones first. They hardly change places, so this costs little.
+	_turn += 1
+	if cam and _turn % 6 == 0:
+		# Far ones first. They hardly change places, so now and then is enough.
 		var way := -cam.global_basis.z
 		for p in list:
 			p.far = way.dot(p.p)

@@ -94,8 +94,8 @@ void main() {
 			// Each lump is lit from above and shaded below, which the coarse grid alone is too soft to show.
 			float above = textureLod(noise, (q + vec3(0.05, 0.13, 0.04)) * 0.42, 0.0).r;
 			float relief = clamp(1.0 + (n1.r - above) * 5.0, 0.3, 1.9);
-			// Soot is nearly black, dust is pale.
-			vec3 skin = mix(vec3(0.07, 0.065, 0.063), vec3(0.2, 0.19, 0.175), m.w / max(raw, 0.001));
+			// Soot is nearly black where it is thick and grey where light gets through it. Dust is pale.
+			vec3 skin = mix(mix(vec3(0.15, 0.145, 0.14), vec3(0.075, 0.07, 0.068), smoothstep(0.15, 1.3, raw)), vec3(0.21, 0.2, 0.185), m.w / max(raw, 0.001));
 			vec3 color = skin * glow_.rgb * relief;
 			float cover = 1.0 - exp(-body * look.x * gap);
 			// Fire. The lumps cool and go dark first, while the cracks between them still glow.

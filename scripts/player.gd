@@ -121,7 +121,8 @@ func _ready() -> void:
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	beam.visible = false
 	dress(game.graphics > 0)
-	B.lamp(self, Color(0.75, 0.82, 0.9), 3.4, 3.2, Vector3(-0.6, 2.4, 0.4))
+	# It lights him and not the mist, where it made a pale ball beside him.
+	B.lamp(self, Color(0.75, 0.82, 0.9), 3.4, 3.2, Vector3(-0.6, 2.4, 0.4)).light_volumetric_fog_energy = 0.1
 
 # The body you see: the full one, or the light one for simpler graphics.
 func dress(light: bool) -> void:
