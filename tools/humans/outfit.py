@@ -158,6 +158,77 @@ class Dresser:
             self.rigid(blob(f + (0, -size[1] * 0.2, size[2] * 0.95 * np.sign(c[2] + 1e-6)), (0.007, 0.007, 0.004),
                             rgb('8a7a58'), METAL, self.b.only('DEF-hips'), 1.0, 8), at=c)
 
+    # ---- layers that hang ----
+    def skirt(self, y_top, y_bottom, colour, mat=CLOTH, start=0.5, stop=None, flare=0.07, ragged=0.05, seed=5, out=0.022, cols=90):
+        """Coat tails or a wrap: a sheet hung round the hips from angle `start` to `stop` (0 is straight
+        ahead, in radians), flaring and torn at the bottom, following the thighs lower down."""
+        stop = 2 * np.pi - start if stop is None else stop
+        top = self.ring(y_top, out, n=73)
+        c = top.mean(0)
+        d = top - c
+        ang = np.arctan2(d[:, 0], d[:, 2]) % (2 * np.pi)
+        order = np.argsort(ang)
+        a = np.linspace(start, stop, cols)
+        r = np.interp(a, ang[order], np.hypot(d[:, 0], d[:, 2])[order], period=2 * np.pi)
+        edge = y_bottom + ragged * noise(np.c_[a, a * 3, a * 7], 2.3, seed) + ragged * 0.7 * noise(np.c_[a * 9, a, a], 1.7, seed + 1)
+        rows = []
+        pts = self.points()
+        pts = pts[(pts[:, 1] > y_bottom - 0.08) & (pts[:, 1] < y_top) & (np.abs(pts[:, 0]) < 0.34)]
+        pa = np.arctan2(pts[:, 0] - c[0], pts[:, 2] - c[2]) % (2 * np.pi)
+        pr = np.hypot(pts[:, 0] - c[0], pts[:, 2] - c[2])
+        last = r
+        for k, t in enumerate(np.linspace(0, 1, 26)):
+            y = y_top + (edge - y_top) * t
+            band = np.abs(pts[:, 1] - (y_top + (y_bottom - y_top) * t)) < 0.03
+            under = np.array([pr[band & (np.abs(np.angle(np.exp(1j * (pa - x)))) < 0.25)].max(initial=0) for x in a])
+            want = np.maximum(r + flare * t, under + out)
+            want = np.maximum(want, last)
+            for _ in range(4):
+                want[1:-1] = np.maximum(want[1:-1], (want[:-2] + want[2:]) / 2)
+            last = want - 0.004
+            fold = 0.017 * t * np.sin(a * 17 + 2.5 * noise(np.c_[a, a, a], 3, seed + 2)) + 0.006 * t * np.sin(a * 41)
+            rows.append(np.stack([c[0] + np.sin(a) * (want + fold), y, c[2] + np.cos(a) * (want + fold)], 1))
+        g = grid(rows, rgb(colour), mat, self.b.only('DEF-hips'), closed=False)
+        t = np.clip((y_top - g.V[:, 1]) / (y_top - y_bottom), 0, 1)
+        left = np.clip(0.5 + g.V[:, 0] / 0.16, 0, 1)[:, None]
+        legs = left * self.b.only('DEF-thigh.L') + (1 - left) * self.b.only('DEF-thigh.R')
+        follow = (t ** 0.8 * 0.85)[:, None]
+        g.W = (1 - follow) * self.b.only('DEF-hips') + follow * legs
+        mud = np.clip((t - 0.55) * 2.2 + noise(g.V, 12, seed + 3), 0, 1)[:, None]
+        g.C = g.C * (1 + 0.25 * noise(g.V, 16, seed + 4))[:, None]
+        g.C = g.C * (1 - mud * 0.6) + rgb('2a2014') * mud * 0.6
+        return self.add(g)
+
+    def scarf(self, colour, y, fat=0.03, seed=11):
+        """A thick cloth wound round the neck."""
+        for k, (dy, w, o) in enumerate(((0.005, fat * 1.25, 0.012), (-0.03, fat, 0.032))):
+            ring = self.ring(y + dy, o, n=48, limit=0.12, band=0.025)
+            ring[:, 1] += 0.012 * noise(ring, 24, seed + k) - 0.03 * np.clip(np.cos(np.linspace(-np.pi, np.pi, 48, endpoint=False)), 0, 1)
+            p = tube(np.vstack([ring, ring[:2]]), w, rgb(colour) * (1 - 0.12 * k), CLOTH, self.b.only('DEF-neck'), 10, ends=False, squash=0.55)
+            p.V += 0.009 * noise(p.V, 38, seed + 5)[:, None]
+            self.soft(p)
+
+    def collar(self, colour, y, h=0.075):
+        """A stiff collar turned up round the back of the neck."""
+        ring = self.ring(y, 0.02, n=96, limit=0.13)
+        lo = np.roll(ring, 48, axis=0)[13:84]
+        mid = ring.mean(0)
+        edge = np.sin(np.linspace(0.12, np.pi - 0.12, len(lo))) ** 0.5
+        rows = [lo + (lo - mid) * (0.22 * t * t, 0, 0.22 * t * t) + np.outer(edge * h * t, (0, 1, 0)) for t in np.linspace(0, 1, 9)]
+        p = grid(rows, rgb(colour), CLOTH, self.b.only('DEF-neck'), closed=False)
+        p.V += 0.004 * noise(p.V, 35, 21)[:, None]
+        self.soft(p)
+
+    def cargo(self, side, y, colour, size=(0.024, 0.075, 0.06)):
+        """A bellows pocket on the side of a thigh."""
+        bone = self.b.only('DEF-thigh.L' if side > 0 else 'DEF-thigh.R')
+        ring = self.leg_ring(side, y, 0.0)
+        at = ring[np.argmax(ring[:, 0] * side)]
+        self.rigid(blob(at, size, rgb(colour), CLOTH, bone, 0.35, 16), at=at)
+        self.rigid(blob(at + (side * 0.016, size[1] * 0.75, 0), (0.014, size[1] * 0.34, size[2] * 1.06), rgb(colour) * 0.6, CLOTH, bone, 0.35, 14), at=at)
+        for z in (-0.5, 0.5):
+            self.rigid(blob(at + (side * 0.032, size[1] * 0.62, z * size[2]), (0.006, 0.006, 0.006), rgb('7a6a48'), METAL, bone, 1.0, 8), at=at)
+
     # ---- garments ----
     def leg_ring(self, side, y, out=0.006, n=28):
         V = self.points()
@@ -364,7 +435,7 @@ class Dresser:
         sd = lambda V: np.maximum.reduce([1.49 - V[:, 1], slot(V) * 0.05, np.abs(V[:, 0]) - 0.14])
         self.shell(sd, 0.007, colour, CLOTH, loose=2, rim=False, folds=0.0018, hem=0.004)
 
-    def gas_mask(self, colour='15161a', lens='8a1a10'):
+    def gas_mask(self, colour='15161a', lens='ff2a10'):
         """A full-face rubber mask with two big round lenses, a snout filter and straps."""
         l, r, mid = self.eyes_at()
         sd = lambda V: np.maximum.reduce([np.sqrt((V[:, 0] / 0.092) ** 2 + ((V[:, 1] - mid[1] + 0.045) / 0.125) ** 2) - 1.0,
@@ -387,7 +458,7 @@ class Dresser:
                 self.strap([(s * 0.075, mid[1] + dy, mid[2] - 0.015), (s * 0.097, mid[1] + dy * 0.6, mid[2] - 0.09),
                             (s * 0.065, mid[1] + dy * 0.5, mid[2] - 0.18), (0, mid[1] + 0.01, mid[2] - 0.205)], '0e0d0b', 0.009)
 
-    def face_plate(self, colour='34343a', paint='b01208'):
+    def face_plate(self, colour='34343a', paint='ee1a08'):
         """A hard black ballistic mask: a ridged shield, narrow eye slits, three red claw marks."""
         l, r, mid = self.eyes_at()
         head = self.b.only('DEF-head')

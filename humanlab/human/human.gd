@@ -18,7 +18,7 @@ extends Node3D
 ##   h.die(push)
 ##   h.nearest_cut(point)               # which set cut a shot at this point should open
 ##
-## It faces +Z. Severed pieces are added beside it as rigid bodies (group "gore").
+## It faces +Z. Severed parts are added beside it as limp bodies of their own (group "gore").
 ## Blood spray, floor and wall splats are left to the effects code: connect `bled`, `splattered` (and
 ## `sliced`). Walls and floors are whatever is on physics layer 1.
 
@@ -62,7 +62,7 @@ var _spurts: Array = []   # [bone, local point, local direction, seconds left]
 var _tick := 0.0
 var _blade_rest := 0.0
 var limp: Ragdoll
-var _last_piece: RigidBody3D
+var _last_piece: Human
 var _flying: Array = []   # [body, velocity last step, rest before it can splat again]
 
 
@@ -189,18 +189,8 @@ func posed(rest_point: Vector3, b: int) -> Vector3:
 	return skeleton.global_transform * (now * rest_point)
 
 
-## Where bone b is, in the skeleton's space. While limp the physics moves it, and the skeleton's
-## own pose getters do not show that, so it is read from the physical bones.
 func _pose(b: int) -> Transform3D:
-	if limp == null:
-		return skeleton.get_bone_global_pose(b)
-	var body: PhysicalBone3D = limp.by_bone.get(b)
-	if body:
-		return skeleton.global_transform.affine_inverse() * body.global_transform * body.body_offset.affine_inverse()
-	var parent := skeleton.get_bone_parent(b)
-	if parent < 0:
-		return skeleton.get_bone_pose(b)
-	return _pose(parent) * skeleton.get_bone_pose(b)
+	return skeleton.get_bone_global_pose(b)
 
 
 ## The matrix that carries a rest-pose point with bone b, in the skeleton's space.
@@ -352,14 +342,14 @@ func _slice(point: Vector3, normal: Vector3, push: Vector3, burnt: bool, scope: 
 	return _apply(c, push) != null
 
 
-func sever(c: String, push := Vector3.ZERO) -> RigidBody3D:
+func sever(c: String, push := Vector3.ZERO) -> Human:
 	if not info.cuts.has(c) or not _left(c):
 		return null
 	return _apply(_set_cut(c), push)
 
 
 ## Takes off what lies beyond cut c: the body keeps the near side, a loose piece gets the far one.
-func _apply(c: Dictionary, push: Vector3) -> RigidBody3D:
+func _apply(c: Dictionary, push: Vector3) -> Human:
 	if cuts.size() >= MOST_CUTS:
 		return null
 	var core: Dictionary = _cores[who_]
@@ -373,18 +363,9 @@ func _apply(c: Dictionary, push: Vector3) -> RigidBody3D:
 	if where.size == Vector3.ZERO or loops.is_empty():
 		return null
 
-	# the piece: everything drawn that has something on the far side, frozen as it is posed now
-	var meshes: Array = []
-	var piece_material := _material_for(theirs, -1)
-	for name: String in _drawn():
-		if _shows(name, theirs):
-			meshes.append([(parts[name] as MeshInstance3D).bake_mesh_from_current_skeleton_pose(), piece_material, parts[name].transform])
-	for old in _caps:
-		if old[0].visible and _cap_shows(old[3], theirs):
-			meshes.append([_posed_mesh(old[3]), _material_for(theirs, old[2]), Transform3D.IDENTITY])
+	# what comes away is a second body, limp, with only the far side showing
 	var ends := _raw_ends(c, loops, -(c.n as Vector3), index + 101)
-	if not ends.is_empty():
-		meshes.append([_posed_mesh(ends), _material_for(theirs, index), Transform3D.IDENTITY])
+	var piece := _split(theirs, ends, index, push)
 
 	cuts.append(near)
 	_heat.append(1.6 if c.burnt else 0.0)
@@ -400,15 +381,9 @@ func _apply(c: Dictionary, push: Vector3) -> RigidBody3D:
 
 	if parts.gun.visible and not _math.kept(cuts, Vector3(-(_math.arm.x + 0.52), _math.arm.y, _math.arm.z)):
 		drop_gun(push * 0.5)
-	var piece := _piece(meshes, push, where)
 	if limp:
 		limp.trim(self)
 	_last_piece = piece
-	if piece:
-		_flying.append([piece, piece.linear_velocity, 0.0])
-		var heat := create_tween()
-		heat.tween_method(func(h: float): _set_heat(piece_material, index, h), 1.0 if c.burnt else 0.0, 0.0, 1.8)
-
 	_wound(c.at, 0.09 if c.burnt else 0.2)
 	_flash = 0.25
 	var mid := Vector3.ZERO
@@ -425,6 +400,40 @@ func _apply(c: Dictionary, push: Vector3) -> RigidBody3D:
 	if c.scope != Cuts.ARM_L and c.scope != Cuts.ARM_R:
 		die(push * 0.4)
 	return piece
+
+
+## A copy of this body as it is posed now, showing only what these cuts leave, and limp.
+func _split(theirs: Array, ends: Dictionary, index: int, push: Vector3) -> Human:
+	var other := Human.new()
+	other._build(who_)
+	get_parent().add_child(other)
+	other.add_to_group("gore")
+	other.global_transform = global_transform
+	for i in skeleton.get_bone_count():
+		other.skeleton.set_bone_pose_position(i, skeleton.get_bone_pose_position(i))
+		other.skeleton.set_bone_pose_rotation(i, skeleton.get_bone_pose_rotation(i))
+	other.dead = true
+	other.head_burst = head_burst
+	other.cuts = theirs.duplicate()
+	other._heat = _heat.duplicate()
+	other._heat.resize(index)
+	other._heat.append(1.6 if theirs[index].burnt else 0.0)
+	other._wounds = _wounds.duplicate()
+	other._wound_at = _wound_at
+	other.material.set_shader_parameter("wounds", other._wounds)
+	other._push_cuts(other.material, other.cuts, -1)
+	for n: String in other.parts:
+		other.parts[n].visible = n != "gun" and n != "core" and parts[n].visible and _shows(n, theirs)
+	for old in _caps:
+		if old[0].visible and _cap_shows(old[3], theirs):
+			other._add_cap(old[3], old[2])
+	if not ends.is_empty():
+		other._add_cap(ends, index)
+	other.bled.connect(func(at, dir, amount): bled.emit(at, dir, amount))
+	other.splattered.connect(func(at, normal, speed): splattered.emit(at, normal, speed))
+	other.limp = Ragdoll.new()
+	other.limp.start(other, push + Vector3(randf_range(-0.3, 0.3), randf_range(0.8, 1.8), randf_range(-0.3, 0.3)))
+	return other
 
 
 ## The bone that carries this rest-pose point (a fair guess: the nearest joint on the trunk side).
@@ -667,20 +676,32 @@ func die(push := Vector3.ZERO) -> void:
 
 
 ## Goes limp and is thrown at this velocity (m/s, world). Dead from here on.
-func ragdoll(velocity := Vector3.ZERO) -> void:
+func ragdoll(velocity := Vector3.ZERO, struck := Vector3.INF) -> void:
 	if limp:
-		for b: PhysicalBone3D in limp.bones.values():
-			b.linear_velocity += velocity
+		limp.shove(velocity, struck)
 		return
 	if not dead:
 		dead = true
 		drop_gun(velocity * 0.4)
 		died.emit()
-	limp = Ragdoll.new()
-	limp.start(self, velocity)
 	player.pause()
-	for n in ["hips", "spine.002", "head"]:
-		_flying.append([limp.bones[n], velocity, 0.0])
+	limp = Ragdoll.new()
+	limp.start(self, velocity, struck)
+
+
+## The limp body met something at speed.
+func _landed(at: Vector3, normal: Vector3, speed: float) -> void:
+	splattered.emit(at, normal, speed)
+	bled.emit(at + normal * 0.05, normal, clampf(speed * 0.4, 0.6, 4.0))
+	if speed > 5.0:
+		hit(at, normal, 0.2)
+		_flash = 0.0
+		material.set_shader_parameter("flash", 0.0)
+
+
+## Sliding down a wall: paint it.
+func _smeared(at: Vector3, normal: Vector3) -> void:
+	splattered.emit(at, normal, 3.2)
 
 
 ## A heavy blow at a world point: `velocity` is how hard and which way (a steel arm: 8 to 14 m/s).
@@ -692,7 +713,7 @@ func impact(point: Vector3, velocity: Vector3, power := 1.0) -> void:
 	hit(point, velocity.normalized(), 0.16)
 	bled.emit(point, velocity.normalized(), 3.0 + power)
 	splattered.emit(point, -velocity.normalized(), 0.0)
-	var flung := velocity * 0.75 + Vector3.UP * velocity.length() * 0.22
+	var flung := velocity * 0.75 + Vector3.UP * velocity.length() * 0.3
 	if power >= 3.0 and not high:
 		var waist := skeleton.global_transform * _carry(_named("spine.001")) * _v(info.cuts.waist.at)
 		slice(waist, Vector3(randf_range(-0.25, 0.25), 1.0, randf_range(-0.2, 0.2)), Vector3.ZERO, false)
@@ -707,20 +728,24 @@ func impact(point: Vector3, velocity: Vector3, power := 1.0) -> void:
 			var c := nearest_cut(point)
 			if c != "" and c != "waist" and c != "neck":
 				sever(c, velocity * 0.5)
-	ragdoll(flung)
-	var struck := limp.nearest(point)
-	if struck:
-		struck.linear_velocity += velocity * 0.5
+	if limp:  # a cut has already dropped it: send it on its way
+		limp.shove(flung, point)
+	else:
+		ragdoll(flung, point)
 
 
 func _throw_pieces(velocity: Vector3) -> void:
-	if not _last_piece or not is_instance_valid(_last_piece):
-		return
-	_last_piece.linear_velocity = velocity
-	_last_piece.angular_velocity = Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
+	if _last_piece and is_instance_valid(_last_piece):
+		_last_piece.limp.shove(velocity)
 
 
 func _physics_process(delta: float) -> void:
+	if limp:
+		var still := limp.asleep()
+		limp.step(self, delta)
+		if not still:
+			limp.apply(self)
+		_squash()
 	var space := get_world_3d().direct_space_state
 	for f in _flying:
 		if not is_instance_valid(f[0]):
@@ -738,6 +763,16 @@ func _physics_process(delta: float) -> void:
 				bled.emit(found.position + found.normal * 0.05, found.normal, clampf(was.length() * 0.35, 0.5, 4.0))
 				f[2] = 0.35
 		f[1] = now
+
+
+## Presses the drawn body flat against the wall it hit.
+func _squash() -> void:
+	if limp.squash <= 0.0:
+		return
+	for m: ShaderMaterial in [material] + _caps.map(func(c): return c[1]):
+		m.set_shader_parameter("squash_wall", Vector4(limp.squash_normal.x, limp.squash_normal.y, limp.squash_normal.z, limp.squash_offset))
+		m.set_shader_parameter("squash_at", limp.squash_at)
+		m.set_shader_parameter("squash", limp.squash)
 
 
 func drop_gun(push := Vector3.ZERO) -> void:

@@ -37,7 +37,7 @@ func _ready() -> void:
 	fill.position = Vector3(-1.2, 0.5, -0.8)
 	fill.omni_range = 9.0
 	fill.omni_attenuation = 0.6
-	fill.light_energy = 0.8
+	fill.light_energy = 1.2
 	fill.light_color = Color(0.86, 0.9, 1.0)
 	camera.add_child(fill)
 	_reset()
@@ -59,7 +59,7 @@ func _room() -> void:
 	env.background_color = Color(0.05, 0.053, 0.062)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.45, 0.5, 0.62)
-	env.ambient_light_energy = 1.0
+	env.ambient_light_energy = 1.35
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true
 	env.glow_intensity = 0.6
@@ -508,6 +508,9 @@ func _stills(out: String) -> void:
 		_look(h.position + Vector3(0, top * 0.84, 0), 0.35, 0.05, 1.2)
 		await _wait(3)
 		await _save(out + "/%s-face.png" % WHO[i])
+		_look(h.position + Vector3(0, top * 0.52, 0), 0.6, 0.08, 2.7)
+		await _wait(3)
+		await _save(out + "/%s-full.png" % WHO[i])
 	for h in humans:
 		h.visible = true
 	# a cut through each: across the chest, an arm, on a slant through the hips
@@ -579,7 +582,7 @@ func _film(out: String) -> void:
 		[5.0, func(): _look(Vector3(-0.1, 0.95, -0.9), -0.64, 0.17, 4.6)],
 		[6.2, func(): smash(humans[1], humans[1].position + Vector3(0, 1.28, 0.12), 1.0)],
 		# and tears the brute in half
-		[9.0, func(): _look(Vector3(0.9, 0.95, -0.5), -0.6, 0.18, 4.6)],
+		[9.0, func(): _look(Vector3(0.9, 1.25, -0.8), -0.6, 0.14, 5.0)],
 		[10.0, func(): smash(humans[2], humans[2].position + Vector3(0, 1.15, 0.15), 3.0)],
 		[13.0, func(): _look(Vector3(0, 0.5, -0.9), 0.1, 0.55, 5.0)],
 	]
@@ -640,7 +643,7 @@ func _test() -> void:
 			for i in 90:
 				await get_tree().physics_frame
 			for h in humans:
-				var hips: Vector3 = h.limp.bones["hips"].global_position
+				var hips: Vector3 = h.limp.at("pelvis")
 				print("power %d %s ends at %s splats %d" % [power, h.who_, hips.snapped(Vector3.ONE * 0.1), blood.splats.size()])
 				if hips.y < -0.3 or hips.z < WALL_Z - 0.3 or not hips.is_finite():
 					wrong += 1

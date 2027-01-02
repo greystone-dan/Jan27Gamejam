@@ -16,12 +16,28 @@ uniform vec3 leg_at;
 uniform vec3 neck_at;
 uniform vec3 arc_color : source_color = vec3(0.25, 0.85, 1.0);
 
+// a body thrown into a wall is pressed flat against it and spreads
+uniform vec4 squash_wall;
+uniform vec3 squash_at;
+uniform float squash = 0.0;
+
 varying vec3 rest;
 varying float kind;
 
 void vertex() {
 	rest = vec3(UV, UV2.x);
 	kind = UV2.y;
+	if (squash > 0.0) {
+		vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		vec3 n = squash_wall.xyz;
+		float depth = dot(n, w) - squash_wall.w;
+		vec3 foot = squash_at - n * (dot(n, squash_at) - squash_wall.w);
+		vec3 along = w - n * depth - foot;
+		float reach = squash * smoothstep(1.2, 0.6, length(along)) * smoothstep(0.7, 0.25, depth);
+		depth = mix(depth, max(depth, 0.0) * 0.28 + 0.012, reach);
+		w = foot + along * (1.0 + reach * 0.35) + n * depth;
+		VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
+	}
 }
 
 float hash(vec3 p) {
@@ -112,11 +128,21 @@ void fragment() {
 		rough = 0.5 + 0.25 * big;
 		height = (pore - 0.5) * 0.00035 * near + (mid - 0.5) * 0.0007;
 	} else if (m == 1) { // cloth
-		float weave = sin(rest.x * 1900.0 + rest.z * 1900.0) * sin(rest.y * 1900.0);
-		col *= 0.82 + 0.22 * mid + 0.1 * weave * near + 0.14 * big;
+		float weave = sin(rest.x * 1500.0 + rest.z * 1500.0) * sin(rest.y * 1500.0);
+		// creases, sewn-on patches with stitching, mud low down and dust on the shoulders
+		float crumple = vnoise(rest * vec3(26.0, 58.0, 26.0) + vnoise(rest * 14.0) * 2.0);
+		float patch_n = vnoise(rest * vec3(9.0, 11.0, 9.0) + 7.0);
+		float sewn = smoothstep(0.69, 0.70, patch_n);
+		float stitch = (1.0 - smoothstep(0.004, 0.012, abs(patch_n - 0.685))) * step(0.5, fract((rest.x + rest.y + rest.z) * 90.0));
+		col *= 0.75 + 0.3 * mid + 0.16 * weave * near + 0.22 * big;
+		col *= 0.75 + 0.5 * crumple;
+		col = mix(col, col * vec3(1.7, 1.35, 1.0) + vec3(0.006, 0.004, 0.002), sewn);
+		col = mix(col, vec3(0.12, 0.1, 0.07), stitch * near * 0.8);
+		float mud = smoothstep(0.62, 0.05, rest.y + (vnoise(rest * 24.0) - 0.5) * 0.5);
+		col = mix(col, vec3(0.035, 0.024, 0.012) * (0.6 + mid), mud * 0.7);
 		rough = 0.95;
 		spec = 0.15;
-		height = weave * 0.00022 * near + (mid - 0.5) * 0.0016;
+		height = weave * 0.0003 * near + (mid - 0.5) * 0.0018 + (crumple - 0.5) * 0.007 + sewn * 0.0015;
 	} else if (m == 2) { // leather
 		float grain = vnoise(rest * 300.0);
 		float scuff = smoothstep(0.62, 0.8, vnoise(rest * 48.0));

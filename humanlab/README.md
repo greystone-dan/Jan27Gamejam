@@ -24,7 +24,8 @@ Copy the `human/` folder (change `DIR` in `human.gd` to suit), then:
     h.sever(h.nearest_cut(point), push)   # waist, neck, shoulder_L, elbow_R, thigh_L, knee_R ...
     h.burst_head(push)
 
-Walls and floor must be on collision layer 1. Severed pieces are rigid bodies in the group `gore`;
+Walls and floor must be on collision layer 1. Ragdolls are our own (`ragdoll.gd`): thrown at a wall,
+a body sticks, flattens and slides down. Severed parts are limp bodies of their own (group `gore`);
 free them when there are too many. `blood.gd` is a stand-in for this room only.
 `volt.gd` and `shaders/volt_*` are a copy of our own club electricity from `armlab/`, used here to show the cuts.
 A cut takes noticeable time (about 0.1 s in the test container); speed on a real PC has not been measured.
