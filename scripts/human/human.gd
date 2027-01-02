@@ -41,6 +41,7 @@ const CAPSULES := [["head", "", 0.11, Cuts.HEAD], ["neck", "head", 0.07, Cuts.HE
 	["thigh.L", "shin.L", 0.095, Cuts.LEG_L], ["shin.L", "foot.L", 0.07, Cuts.LEG_L],
 	["thigh.R", "shin.R", 0.095, Cuts.LEG_R], ["shin.R", "foot.R", 0.07, Cuts.LEG_R]]
 
+static var _kept := {}    # who: the loaded model, held so that the next one of a kind comes at once
 static var _anims := {}
 static var _cores := {}   # who: the bare body, ready for slicing
 
@@ -80,7 +81,9 @@ static func make(who: String, lite := false) -> Human:
 
 func _build(who: String) -> void:
 	who_ = who
-	model = (load(DIR + who + ".glb") as PackedScene).instantiate()
+	if not _kept.has(who):
+		_kept[who] = load(DIR + who + ".glb")
+	model = _kept[who].instantiate()
 	add_child(model)
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
 	info = _read_extras(who)

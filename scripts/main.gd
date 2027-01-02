@@ -174,9 +174,21 @@ func _ready() -> void:
 	vhs = Vhs.new()
 	add_child(vhs)
 	_start()
+	_warm()
 	# "Explosion lab.bat" starts the game straight in the lab.
 	if "lab" in OS.get_cmdline_user_args():
 		start_lab.call_deferred()
+
+# Reads in every enemy behind the start screen, one a frame. Otherwise the first of each kind
+# would stall the game for a moment in the middle of a fight.
+func _warm() -> void:
+	for kind: String in Machine.PAINT:
+		await get_tree().process_frame
+		Machine._load(kind)
+	if Enemy.Person.here():
+		for kind: String in Enemy.Person.KINDS:
+			await get_tree().process_frame
+			Enemy.Person.Human.make(Enemy.Person.KINDS[kind].body, true).free()
 
 func _environment() -> void:
 	var e := Environment.new()
