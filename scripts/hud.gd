@@ -104,33 +104,31 @@ func _build_title() -> void:
 	more.custom_minimum_size = Vector2(460, 60)
 	_text(box, "Esc pauses, with sound and graphics settings", 22, GREY)
 
-# Where to begin.
+# Where to begin: the levels in order, then the places to try things out.
 func _menu(box: Node) -> void:
-	var rows := HBoxContainer.new()
-	rows.alignment = BoxContainer.ALIGNMENT_CENTER
-	rows.add_theme_constant_override("separation", 20)
-	box.add_child(rows)
-	for pick in [["wake", "START   (Enter)"], ["drop", "LEVEL 2"], ["dark", "LEVEL 3"], ["hold", "LEVEL 4"], ["arena", "SANDBOX   (0)"]]:
-		var b := _button(rows, pick[1], func() -> void: game.start_at(pick[0]))
-		b.add_theme_font_size_override("font_size", 34)
-		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var levels := _row(box)
+	for pick in [["wake", "START   (Enter)"], ["drop", "LEVEL 2"], ["dark", "LEVEL 3"], ["hold", "LEVEL 4"], ["shift", "LEVEL 5"], ["crossing", "LEVEL 6"], ["round", "LEVEL 7"]]:
+		var b := _pick(levels, pick[1], 300 if pick[0] == "wake" else 170, func() -> void: game.start_at(pick[0]))
 		if pick[0] == "wake":
 			b.add_theme_color_override("font_color", AMBER)
-		if pick[0] == "arena" and game.can_simulate():
-			var lab := _button(rows, "EXPLOSION LAB   (5)", func() -> void: game.start_lab())
-			lab.add_theme_font_size_override("font_size", 34)
-			lab.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			lab.custom_minimum_size = Vector2(380, 84)
-		b.custom_minimum_size = Vector2(300 if pick[0] in ["wake", "arena"] else 170, 84)
-	var more := HBoxContainer.new()
-	more.alignment = BoxContainer.ALIGNMENT_CENTER
-	more.add_theme_constant_override("separation", 20)
-	box.add_child(more)
-	for pick in [["shift", "LEVEL 5"], ["crossing", "LEVEL 6"], ["round", "LEVEL 7"]]:
-		var b := _button(more, pick[1], func() -> void: game.start_at(pick[0]))
-		b.add_theme_font_size_override("font_size", 34)
-		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		b.custom_minimum_size = Vector2(170, 84)
+	var rooms := _row(box)
+	_pick(rooms, "SANDBOX   (0)", 300, func() -> void: game.start_at("arena"))
+	if game.can_simulate():
+		_pick(rooms, "EXPLOSION LAB   (5)", 380, func() -> void: game.start_lab())
+
+func _row(box: Node) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("separation", 20)
+	box.add_child(r)
+	return r
+
+func _pick(row: Node, words: String, wide: float, go: Callable) -> Button:
+	var b := _button(row, words, go)
+	b.add_theme_font_size_override("font_size", 34)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.custom_minimum_size = Vector2(wide, 84)
+	return b
 
 func _build_panel() -> void:
 	panel = PanelContainer.new()

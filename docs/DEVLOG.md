@@ -5,6 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 ## Jan 2, 2027 (day 2 of 28)
 
 - Enemies find their way round cover now. Before, gunners often stood pushing against a corner, for up to 50 seconds.
+- Level 6, The crossing: a drawn-back bridge on a lever, and a ferry. Level 7, The long way round: a door that only opens for a long run of cable. The start screen now lists all seven in order.
 - Level 5, Night shift: a spring door on a crank, a fence with an eye to shoot, and a lift that wants weight on its button.
 - Waves start gentler, and every fourth wave is people (PC). Clearing a level shows your time, kills and times pulled back.
 - Music: Bad Signal, cut into a quiet loop and a heavy one that comes up in a fight. Music slider in the pause menu.
