@@ -96,8 +96,9 @@ func _begin() -> void:
 			# One blast straight away, no grenade. foes=0 leaves the robots out, spot=x,y puts it elsewhere, kind=plasma for the coil's charge.
 			game.still = true
 			if arg.get("foes", "1") != "0":
-				for at in [Vector2(3.9, -0.6), Vector2(1.1, 2.9), Vector2(5.4, 2.4)]:
-					foe(["gunner", "scrapper"][randi() % 2], at, 30.0 if at.x > 5.0 else 400.0)
+				var mid: String = arg.get("spot", "2.9,1.2")
+				for at in [Vector2(1.0, -1.8), Vector2(-1.8, 1.7), Vector2(2.5, 1.2)]:
+					foe(["gunner", "scrapper"][randi() % 2], at + Vector2(float(mid.get_slice(",", 0)), float(mid.get_slice(",", 1))), 30.0 if at.x > 2.0 else 400.0)
 			aim = Vector2(1, 0.15).normalized()
 		"plasma":
 			game.still = true

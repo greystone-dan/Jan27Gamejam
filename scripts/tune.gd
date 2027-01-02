@@ -265,7 +265,7 @@ const GROUPS := [
 	["Smoke + fire", [
 		["air_quality", 2.0, "Smoke quality (0 is for small cards)", 0.0, 2.0, 1.0],
 		["air_thick", 6.0, "Thickness of smoke", 0.5, 16.0, 0.5],
-		["air_smoke_fade", 0.35, "How fast smoke clears", 0.05, 3.0, 0.05],
+		["air_smoke_fade", 0.45, "How fast smoke clears", 0.05, 3.0, 0.05],
 		["air_dust_fade", 0.4, "How fast dust settles", 0.05, 3.0, 0.05],
 		["air_soot", 0.75, "Soot from fire", 0.0, 3.0, 0.05],
 		["air_fire", 3.0, "Brightness of fire", 0.0, 10.0, 0.25],
