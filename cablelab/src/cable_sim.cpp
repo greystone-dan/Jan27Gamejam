@@ -8,6 +8,7 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
@@ -36,6 +37,7 @@ struct V {
 	double len() const { return std::sqrt(x * x + y * y + z * z); }
 };
 
+struct Hit { int body, point; double speed, push; V at; };
 struct Box { double x0, z0, x1, z1, top; bool on; };
 struct Post { double x, z, r, top; bool on; };
 struct Hole { double x0, z0, x1, z1; };
@@ -65,6 +67,7 @@ struct Point {
 	bool pin = false;     // held at `at` by the game
 	V at;
 	V to;                 // `off` or `at` is on its way to this by the end of the step
+	double extra = 0.0;   // kilograms hung on it, a tip for one
 	bool floor_touch = false;
 };
 
@@ -83,6 +86,11 @@ struct Chain {
 	double thick = 1.0;   // how many times the usual drag slows it
 	double slip = 0.0;    // above 0, the winch's brake gives at this pull (newtons), up to slip_to metres out
 	double slip_to = 0.0;
+	double fast = 0.0;    // its own top speed, m/s. 0 is the usual: not much more than what moves it
+	double stiff = -1.0;  // its own bending stiffness, N m^2. Below 0 is the room's
+	int pair_from = 0, pair_to = 0;  // folded double: points i and n-1-i for these i stay side by side
+	double pair_gap = 0.08, pair_hold = 0.0;
+	std::vector<Hit> hits;
 	V air;                // the drag slows it to this speed, not to a stop: a loop carried by someone hangs with them
 	double held = 0.0;    // how fast the quickest held point moves, m/s
 	double rest_of(int i) const { return winch ? (i == 0 ? first : seg) : rest / double(pt.size() - 1); }
@@ -122,7 +130,7 @@ public:
 		gravity = g; drag = d; floor_grip = fg; post_grip = pg; bend = b; link_mass = m;
 		for (Chain &c : chains)
 			for (Point &p : c.pt)
-				if (loose(p)) p.w = 1.0 / weight_of(c);
+				if (loose(p)) p.w = light(c, p);
 	}
 	void set_shape(double st, double sq) { straight = st; squash = std::max(1.0001, sq); }
 	void set_quality(int sub, int pas) { substeps = std::max(1, sub); passes = std::max(1, pas); }
@@ -168,12 +176,36 @@ public:
 		c.slip = newtons;
 		c.slip_to = to;
 	}
-	void set_body_solid(int b, double top) { bodies[b].top = top; }
+	void set_body_solid(int b, double top, double low) { bodies[b].top = top; bodies[b].low = low; }
 	void set_body_torso(int b, double low, double top, double radius) { bodies[b].low = low; bodies[b].top = top; bodies[b].torso = radius; bodies[b].own = true; }
 	void set_active(int c, bool on) { chains[c].active = on; }
 	void set_ghost(int c, bool on) { chains[c].ghost = on; }
 	void set_thick(int c, double times) { chains[c].thick = times; }
 	void set_air(int c, const Vector3 &v) { chains[c].air = V(v); }
+	void set_fast(int c, double mps) { chains[c].fast = mps; }
+	void set_stiff(int c, double newton_m2) { chains[c].stiff = newton_m2; }
+	void set_pair(int c, int from, int to, double gap, double hold) {
+		Chain &k = chains[c];
+		k.pair_from = std::max(0, from);
+		k.pair_to = std::min(to, int(k.pt.size()) / 2);
+		k.pair_gap = gap;
+		k.pair_hold = std::min(1.0, std::max(0.0, hold));
+	}
+	void set_point_weight(int c, int i, double kg) {
+		Point &p = chains[c].pt[index(chains[c], i)];
+		p.extra = std::max(0.0, kg);
+		if (loose(p)) p.w = light(chains[c], p);
+	}
+	// What a cable ran into during the last step: {body, point, speed (closing, m/s), push (N s), at}.
+	Array hits(int c) const {
+		Array out;
+		for (const Hit &k : chains[c].hits) {
+			Dictionary d;
+			d["body"] = k.body; d["point"] = k.point; d["speed"] = k.speed; d["push"] = k.push; d["at"] = k.at.g();
+			out.push_back(d);
+		}
+		return out;
+	}
 	void set_gentle(int c, bool on) { chains[c].gentle = on; }
 	void kick_body(int b, const Vector3 &v) { bodies[b].q -= V(v) * h_; }
 	double body_pull(int b) const { return bodies[b].pull; }
@@ -223,7 +255,7 @@ public:
 		Point &p = c.pt[index(c, i)];
 		p.body = -1;
 		p.pin = false;
-		p.w = 1.0 / weight_of(c);
+		p.w = light(c, p);
 	}
 	// Give points a speed, or nudge them toward a place without killing their motion.
 	void throw_point(int chain, int i, const Vector3 &vel) {
@@ -243,7 +275,7 @@ public:
 		if (!c.winch) {
 			c.rest = length;
 			for (Point &p : c.pt)
-				if (loose(p)) p.w = 1.0 / weight_of(c);
+				if (loose(p)) p.w = light(c, p);
 			return;
 		}
 		resize(c, std::max(length, c.seg * 3.0));
@@ -293,7 +325,7 @@ public:
 				for (Point &p : c.pt) p.q = p.p - (p.p - p.q) * k;
 			h_ = h;
 		}
-		for (Chain &c : chains) { c.end_force[0] = c.end_force[1] = V(); }
+		for (Chain &c : chains) { c.end_force[0] = c.end_force[1] = V(); c.hits.clear(); }
 		for (Body &b : bodies) { b.pull = 0; b.pull_dir = V(); }
 		for (Chain &c : chains) {
 			c.held = 0;
@@ -373,11 +405,12 @@ private:
 		for (Chain &c : chains) {
 			if (!c.active) continue;
 			// Cable never coasts much faster than what is moving it: it is heavy, it does not crack about.
-			double limit = (c.held * 1.2 + loose_speed) * h;
+			double limit = (c.fast > 0 ? c.fast : c.held * 1.2 + loose_speed) * h;
 			double keep = std::exp(-drag * c.thick * h);
 			for (Point &p : c.pt) {
 				if (p.body >= 0 || p.pin) { p.q = p.p; continue; }
-				V v = (p.p - p.q - c.air * h) * keep + c.air * h;
+				double k = p.extra > 0 ? std::exp(-drag * c.thick * h * weight_of(c) / (weight_of(c) + p.extra)) : keep; // a heavy tip flies on
+				V v = (p.p - p.q - c.air * h) * k + c.air * h;
 				double l = v.len();
 				if (l > limit) v = v * (limit / l);
 				p.q = p.p;
@@ -388,6 +421,7 @@ private:
 			sync_ties();
 			for (Chain &c : chains) if (c.active) solve_links(c, h);
 			for (Chain &c : chains) if (c.active) solve_bend(c, it == 0);
+			for (Chain &c : chains) if (c.active && c.pair_hold > 0) solve_pair(c);
 			bodies_apart();
 			for (Body &b : bodies) solve_body(b);
 			for (Chain &c : chains) if (c.active) solve_solids(c, it == passes - 1);
@@ -506,18 +540,25 @@ private:
 	// newtons. So it has no zigzags at any fineness, and a wide loop hardly pulls on what it is round.
 	// Neighbours next door are solved every pass, those further off once a substep.
 	void solve_bend(Chain &c, bool first) {
-		if (bend <= 0 && straight <= 0) return;
+		double own = c.stiff >= 0 ? c.stiff : straight;
+		if (bend <= 0 && own <= 0) return;
 		int n = int(c.pt.size());
 		double l = std::max(0.005, c.rest_of(1));
 		int near = std::max(1, int(std::lround(0.17 / l))); // metres to the neighbour looked at
 		if (first) c.bent.assign(n, V());
+		// Folded double and held so, the fold is clamped: it does not push to open up.
+		int fold = n;
+		if (c.pair_hold > 0 && c.pair_to > n / 2 - 2) fold = std::max(0, (n - 1 - int(c.pair_gap / (0.64 * l))) / 2);
 		for (int s : { 1, near, near * 2 }) {
 			if (s != 1 && (!first || near == 1)) continue;
 			// On a short, finely cut loop the wide ones would only set it spinning like a skipping rope.
-			double stiff = s == 1 ? straight : (s == near ? 24.0 : 16.0) * bend * std::min(1.0, std::max(0.0, (l - 0.022) / 0.03));
+			double stiff = s == 1 ? own : (s == near ? 24.0 : 16.0) * bend * std::min(1.0, std::max(0.0, (l - 0.022) / 0.03));
+			// Made stiff on purpose, like a club, it needs the long reach too, or it bends between the solves.
+			if (s != 1 && c.stiff > straight) stiff = std::max(stiff, c.stiff);
 			if (stiff <= 0) continue;
 			double span = s * l, give = span * span * span * span / (stiff * l) / (h_ * h_);
 			for (int i = s; i + s < n; i++) {
+				if (i - s < n - 1 - fold && i + s > fold) continue;
 				Point &a = c.pt[i - s], &m = c.pt[i], &b = c.pt[i + s];
 				double sum = 4.0 * weight(m) + weight(a) + weight(b);
 				if (sum <= 0) continue;
@@ -529,6 +570,27 @@ private:
 				bend_push(c, i - s, f * -1.0);
 				bend_push(c, i + s, f * -1.0);
 			}
+		}
+	}
+	// Folded double, its two strands stay side by side and swing as one thick rope.
+	void solve_pair(Chain &c) {
+		int n = int(c.pt.size());
+		double l = c.rest_of(1);
+		for (int i = c.pair_from; i < c.pair_to; i++) {
+			Point &a = c.pt[i], &b = c.pt[n - 1 - i];
+			// The fold itself goes round freely: there is not enough cable between those to be that far apart.
+			double gap = c.pair_gap;
+			if ((n - 1 - 2 * i) * l * 0.64 < gap) continue;
+			double wa = loose(a) ? a.w : 0.0, wb = loose(b) ? b.w : 0.0;
+			if (wa + wb <= 0) continue;
+			V d = b.p - a.p;
+			double far = d.len();
+			if (far < 1e-6) continue;
+			V by = d * ((far - gap) / far * c.pair_hold / (wa + wb));
+			double most = 0.05 / std::max(wa, wb), size = by.len();
+			if (size > most) by = by * (most / size);
+			a.p += by * wa;
+			b.p -= by * wb;
 		}
 	}
 	double weight(const Point &p) const { return p.pin ? 0.0 : p.body >= 0 ? bodies[p.body].w : p.w; }
@@ -546,6 +608,8 @@ private:
 	static bool loose(const Point &p) { return p.body < 0 && !p.pin; }
 	// Its weight goes by length, so a short loop is light and a long one heavy.
 	double weight_of(const Chain &c) const { return link_mass / 0.17 * (c.winch ? c.seg : c.rest / double(c.pt.size() - 1)); }
+
+	double light(const Chain &c, const Point &p) const { return 1.0 / (weight_of(c) + p.extra); }
 
 	// The shortest way out of a box for a spot, with some clearance. Zero if it is outside.
 	V box_out(const Box &b, const V &p, double r) const {
@@ -641,6 +705,8 @@ private:
 				}
 				// The lighter gives way more.
 				double wp = p.w, wb = bd.w, share_ = (r - d) / (wp + wb) / d;
+				double in = ((bd.p.x - bd.q.x - p.p.x + p.q.x) * dx + (bd.p.z - bd.q.z - p.p.z + p.q.z) * dz) / d / h_;
+				note(c, int(k), int(&p - &c.pt[0]), in, (r - d) / (wp + wb) / h_, p.p);
 				p.p.x += dx * share_ * wp; p.p.z += dz * share_ * wp;
 				bd.p.x -= dx * share_ * wb; bd.p.z -= dz * share_ * wb;
 			}
@@ -683,6 +749,15 @@ private:
 				share(a, b, t, o);
 			}
 		}
+	}
+	void note(Chain &c, int body, int point, double speed, double push, const V &at) {
+		for (Hit &k : c.hits)
+			if (k.body == body) {
+				k.push += push;
+				if (speed > k.speed) { k.speed = speed; k.point = point; k.at = at; }
+				return;
+			}
+		c.hits.push_back({ body, point, speed, push, at });
 	}
 	static bool clip(double from, double way, double lo, double hi, double &t0, double &t1) {
 		if (std::abs(way) < 1e-9) return from > lo && from < hi;
@@ -733,11 +808,16 @@ protected:
 		ClassDB::bind_method(D_METHOD("set_body_torso", "b", "low", "top", "radius"), &CableSim::set_body_torso);
 		ClassDB::bind_method(D_METHOD("set_body_limits", "b", "newtons", "speed"), &CableSim::set_body_limits);
 		ClassDB::bind_method(D_METHOD("set_slip", "chain", "newtons", "to"), &CableSim::set_slip);
-		ClassDB::bind_method(D_METHOD("set_body_solid", "b", "top"), &CableSim::set_body_solid);
+		ClassDB::bind_method(D_METHOD("set_body_solid", "b", "top", "low"), &CableSim::set_body_solid, DEFVAL(0.0));
 		ClassDB::bind_method(D_METHOD("set_ghost", "chain", "on"), &CableSim::set_ghost);
 		ClassDB::bind_method(D_METHOD("set_thick", "chain", "times"), &CableSim::set_thick);
 		ClassDB::bind_method(D_METHOD("set_gentle", "chain", "on"), &CableSim::set_gentle);
 		ClassDB::bind_method(D_METHOD("set_active", "chain", "on"), &CableSim::set_active);
+		ClassDB::bind_method(D_METHOD("set_fast", "chain", "mps"), &CableSim::set_fast);
+		ClassDB::bind_method(D_METHOD("set_stiff", "chain", "newton_m2"), &CableSim::set_stiff);
+		ClassDB::bind_method(D_METHOD("set_pair", "chain", "from", "to", "gap", "hold"), &CableSim::set_pair);
+		ClassDB::bind_method(D_METHOD("set_point_weight", "chain", "i", "kg"), &CableSim::set_point_weight);
+		ClassDB::bind_method(D_METHOD("hits", "chain"), &CableSim::hits);
 		ClassDB::bind_method(D_METHOD("set_air", "chain", "velocity"), &CableSim::set_air);
 		ClassDB::bind_method(D_METHOD("add_chain", "line", "length", "seg", "winch"), &CableSim::add_chain);
 		ClassDB::bind_method(D_METHOD("reset_chain", "chain", "line"), &CableSim::reset_chain);
