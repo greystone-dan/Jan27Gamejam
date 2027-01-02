@@ -8,9 +8,10 @@ var props: Node3D
 var life := INF                  # rubble goes in the end
 var hot := 0.0                   # seconds left in which it hurts whoever it flies into
 var struck: Array = []
+var rider: Node3D                # a robot part that goes where this goes
 var _was := Vector3.ZERO
 var _quiet := 0.0
-var _squeezed := 0.0
+var _rest := 0.0
 
 # Lying still it costs nothing: no script runs until something wakes it.
 func _ready() -> void:
@@ -50,8 +51,25 @@ func _physics_process(delta: float) -> void:
 		for c in get_children():
 			if c is MeshInstance3D:
 				c.scale = Vector3.ONE * maxf(0.02, life)
+	if kind == "part":
+		if not is_instance_valid(rider) or rider.is_queued_for_deletion():
+			queue_free()
+			return
+		rider.global_transform = global_transform
+		if rider.fade > float(props.T.v.scrap_time):
+			# Its time is up: it sinks through the floor.
+			collision_mask = 0
+			sleeping = false
+			linear_velocity = Vector3(0, -0.35, 0)
+			return
 	if sleeping:
 		_was = Vector3.ZERO
+		return
+	# The engine is slow to call a wobbling thing still.
+	_rest = _rest + delta if linear_velocity.length() < 0.22 and angular_velocity.length() < 0.7 else 0.0
+	if _rest > 0.35 and collision_mask != 0:
+		_rest = 0.0
+		sleeping = true
 		return
 	hot -= delta
 	_quiet -= delta
