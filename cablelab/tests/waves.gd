@@ -51,6 +51,16 @@ func _play() -> void:
 			await keys(at_(i), 1)
 			if float(m.crates[i].get("stun", 0.0)) > 0.0: break
 		check("it misses, hits the wall, and is stunned", float(m.crates[i].get("stun", 0.0)) > 0.0 and m.hull == m.HULL, "%s at %s, hull %.0f" % [m.crates[i].mood, at_(i), m.hull])
+	if begin("full"):
+		await walk(Vector2(-4.0, 0.5))
+		for k in 3:
+			m.things.call_in(m.crates.filter(func(c): return c.get("pool", "") == "run" or c.has("pool") and not c.has("gun") and not c.has("brute"))[k], Vector2(-2.2, 0.5).rotated(0.0) + Vector2(0, k - 1.0))
+		await keys(Vector2(0, 0.5), 50)
+		m.power = m.FULL
+		m.hull = 1000.0
+		await keys(Vector2(0, 0.5), 50, {"L": true})
+		await keys(Vector2(0, 0.5), 50)
+		check("full, the big blow lets it all out", m.power < m.FULL, "blows %s, alive %s" % [m.moves.blows, m.crates.filter(func(c): return c.has("pool") and m.things.alive(c)).map(func(c): return snappedf(c.hp, 1))])
 	if begin("waves"):
 		await walk(Vector2(-4.0, 0.5))
 		m.waves.go()

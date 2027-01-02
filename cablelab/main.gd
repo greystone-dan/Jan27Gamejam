@@ -390,6 +390,7 @@ func _reset(keep := false) -> void:
 		sim.set_body_solid(c.body, c.tall)
 	bullets.reset()
 	if not keep:
+		power = 0
 		things.reset()
 		waves.reset()
 		hull = HULL
@@ -781,9 +782,46 @@ func dodged() -> void:
 # Blows landed one after another. Each makes the next a little harder, up to half as much again.
 var chain := 0
 var chain_t := 0.0
+# Every hit winds him up. Full, his next big blow (held) lets it all out at once.
+const FULL := 12
+const BLAST := 4.2               # how far that reaches
+var power := 0
+func let_loose(at: Vector3) -> void:
+	power = 0
+	stop(0.2)
+	jolt(aim_dir, 1.2)
+	snd.once("boom", 2.0, 0.6)
+	snd.once("zap", 0.0, 0.6)
+	moves.bang.flash(at + Vector3.UP * 0.6, Color(0.5, 0.75, 1.0), 10.0, 9.0, 0.45)
+	for k in 10:
+		var out := Vector3.RIGHT.rotated(Vector3.UP, TAU * k / 10.0)
+		volt.burst(at + out * 0.9 + Vector3.UP * 0.1, out, 1.0)
+		moves.bang.dust(Vector3(at.x, 0.12, at.z) + out * 1.6, 0.9, 4, out * 1.5)
+	for i in crates.size():
+		var c: Dictionary = crates[i]
+		if not things.alive(c):
+			continue
+		var p: Vector3 = sim.body_pos(c.body)
+		var d := Vector3(p.x - at.x, 0, p.z - at.z)
+		if d.length() > BLAST:
+			continue
+		var way := d.normalized() if d.length() > 0.05 else Vector3(aim_dir.x, 0, aim_dir.y)
+		var k := 1.0 - 0.5 * d.length() / BLAST
+		knock_loose(c)
+		sim.kick_body(c.body, way * 9.0 * k)
+		things.pop(c, 3.6 * k)
+		things.trip(i, Vector2(way.x, way.z))
+		things.hurt(i, 130.0 * k, way, Vector3(p.x, 0.7, p.z), false)
+
 func landed() -> void:
 	chain += 1
 	chain_t = 2.2
+	if power < FULL:
+		power += 1
+		if power == FULL:
+			snd.once("zap", -2.0, 0.8)
+			volt.burst(arm.fist(), Vector3.UP, 1.0)
+			things.say_at(robot.position + Vector3.UP * 2.1, "FULL")
 
 func chained() -> float:
 	return 1.0 + 0.025 * minf(20.0, chain) + (0.5 if edge > 0.0 else 0.0)

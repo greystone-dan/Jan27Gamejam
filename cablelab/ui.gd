@@ -93,11 +93,37 @@ func _fight() -> void:
 		_words(BODY, at + Vector2(0, 28), "hits", 22, Color(PALE, see))
 	if room.edge > 0.0:
 		draw_arc(_pointer(), 34.0, -PI / 2.0, -PI / 2.0 + TAU * minf(1.0, room.edge / 1.8), 32, Color(1.0, 0.75, 0.3, 0.9), 4.0, true)
+	if room.power > 0:
+		var full: bool = room.power >= room.FULL
+		var beat := 0.75 + 0.25 * sin(room._clock * 12.0)
+		var p := _pointer() + Vector2(-30, 42)
+		for k in room.FULL:
+			draw_rect(Rect2(p + Vector2(k * 5.0, 0), Vector2(3.5, 6)), Color(0.55, 0.85, 1.0, beat) if full else Color(AMBER, 0.95) if k < room.power else Color(PALE, 0.2))
+		if full:
+			_words(HEAD, p + Vector2(30, 28), "HOLD", 24, Color(0.6, 0.87, 1.0, beat))
+	_behind()
 	# Hurt, the edges of the picture go red.
 	var hurt: float = clampf(1.0 - (room._clock - room._hurt_at) * 2.6, 0.0, 1.0)
 	if hurt > 0.0:
 		for k in 10:
 			draw_rect(Rect2(Vector2.ONE * k * 9.0, size - Vector2.ONE * k * 18.0), Color(0.9, 0.08, 0.02, 0.30 * hurt * (1.0 - k / 10.0)), false, 9.5)
+# The ones out of the picture: an arrow at its edge, red and bigger when one is about to strike.
+func _behind() -> void:
+	var cam: Camera3D = room.cam
+	var mid := size * 0.5
+	for c in room.crates:
+		if not c.has("rig") or not room.things.alive(c) or c.node.position.distance_to(room.robot.position) > 14.0:
+			continue
+		var p: Vector3 = cam.global_transform.affine_inverse() * (c.node.global_position + Vector3.UP)
+		if p.z < -0.3 and Rect2(Vector2.ZERO, size).grow(-10).has_point(cam.unproject_position(cam.to_global(p)) * size / get_viewport_rect().size):
+			continue
+		var way := Vector2(p.x, maxf(p.z, 0.0) * 0.8 + 0.1).normalized()
+		var bad: bool = c.mood in ["tell", "charge", "rear"]
+		var at := mid + Vector2(way.x * (mid.x - 70.0), way.y * (mid.y - 110.0))
+		var k := 1.9 + 0.25 * sin(room._clock * 18.0) if bad else 1.35
+		var side := way.orthogonal()
+		draw_colored_polygon([at + way * 16.0 * k, at + side * 11.0 * k, at - way * 4.0 * k, at - side * 11.0 * k], Color(1.0, 0.25, 0.1) if bad else Color(AMBER, 0.75))
+
 var _chain_was := 0
 var _pop := 0.0
 
@@ -329,7 +355,9 @@ func _prompts() -> void:
 	elif m.aiming:
 		say = [["R", "pull back, let go: " + ("throw" if m.pick == 0 else "shoot")], ["L", "put it away"]]
 	else:
-		say = [["L", "swing"], ["L", "hold: big blow"], ["R", "hold, pull back: " + what], ["W", "press: change"], ["W", "roll: cable"], ["F", "shield"], ["SPACE", "dash"], ["G", "fight"], ["V", "current " + ("off" if room.charged else "on")], ["C", "camera"]]
+		say = [["L", "swing"], ["L", "hold: big blow"], ["R", "hold, pull back: " + what], ["W", "press: change"], ["W", "roll: cable"], ["F", "shield"], ["SPACE", "dash"], ["G", "fight"], ["V", "current " + ("off" if room.charged else "on")]]
+		if room.waves.on and room.waves.wave > 1:
+			return # he knows by now
 	var wide: float = 0.0
 	for s in say:
 		wide += maxf(0.0, HEAD.get_string_size(s[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x - 8.0) if s[0].length() > 3 else 0.0

@@ -638,6 +638,8 @@ func _slam() -> void:
 			bang.dust(Vector3(at.x, 0.12, at.z) + out * (0.5 + 0.7 * more), 0.6, 3, out)
 	if room.charged:
 		room.volt.burst(at, Vector3.UP, 1.3)
+	if _big and room.power >= room.FULL:
+		room.let_loose(at)
 	for i in room.crates.size():
 		var c: Dictionary = room.crates[i]
 		var p: Vector3 = room.sim.body_pos(c.body)
