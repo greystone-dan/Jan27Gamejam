@@ -14,10 +14,10 @@ uniform float power = 1.0;
 uniform float edge = 0.9;
 uniform vec3 hurt : source_color = vec3(0.0);
 
-// Grime laid on from three sides, by where the surface sits on the body itself.
-vec3 three(vec3 p, vec3 w, float s, float tall) {
-	vec3 k = vec3(s, s * tall, s);
-	return texture(wear, p.zy * k.zy).rgb * w.x + texture(wear, p.xz * k.xz).rgb * w.y + texture(wear, p.xy * k.xy).rgb * w.z;
+// Grime laid on flat from the side each face looks to, by where the surface sits on the body itself.
+// One read a layer instead of three: his plates are flat, so the joins between sides fall on their folds.
+vec3 laid(vec2 p, vec2 dx, vec2 dy, vec2 k) {
+	return textureGrad(wear, p * k, dx * k, dy * k).rgb;
 }
 
 void fragment() {
@@ -33,14 +33,31 @@ void fragment() {
 	vec3 place = vec3(0.0);
 	if (COLOR.b < 0.5) {
 		vec3 at = vec3(UV2, UV.y);
-		vec3 w = abs(cross(dFdx(at), dFdy(at)));
-		w = pow(w / max(max(w.x, w.y), max(w.z, 1e-12)), vec3(3.0));
-		w /= w.x + w.y + w.z;
+		vec3 ax = dFdx(at);
+		vec3 ay = dFdy(at);
+		vec3 w = abs(cross(ax, ay));
+		vec2 p = at.xy;
+		vec2 dx = ax.xy;
+		vec2 dy = ay.xy;
+		vec2 run = vec2(7.0, 0.84);
+		if (w.x >= w.y && w.x >= w.z) {
+			p = at.zy;
+			dx = ax.zy;
+			dy = ay.zy;
+		} else if (w.y >= w.z) {
+			p = at.xz;
+			dx = ax.xz;
+			dy = ay.xz;
+			run = vec2(7.0);
+		}
 		place = at;
-		speck = three(at + 0.71, w, 19.0, 1.0).r;
-		big = three(at, w, 1.6, 1.0).r;
-		fine = three(at + 0.37, w, 6.0, 1.0).r;
-		streak = three(at, w, 7.0, 0.12).r;
+		big = laid(p, dx, dy, vec2(1.6)).r;
+		fine = laid(p + 0.37, dx, dy, vec2(6.0)).r;
+		streak = laid(p, dx, dy, run).r;
+		// Only the painted plates have the small flecks.
+		if (slot >= 12 || slot == 8) {
+			speck = laid(p + 0.71, dx, dy, vec2(19.0)).r;
+		}
 	} else {
 		big = texture(wear, UV2 * 1.1).r;
 		fine = texture(wear, UV2 * 5.3 + 0.37).r;
@@ -73,8 +90,8 @@ void fragment() {
 		rough = metal_rough[slot].y;
 		// Flecks gather where the big cloud is thick, and leave the rest of the plate calm.
 		float here_ink = smoothstep(0.52, 0.66, big);
-		ink = smoothstep(0.0, 0.03, patches - 0.72 + worn * 0.15) * 0.9;
-		ink = max(ink, smoothstep(0.0, 0.04, speck - 0.82 + here_ink * 0.20 + worn * 0.06) * 0.85);
+		ink = smoothstep(0.0, 0.03, patches - 0.755 + worn * 0.15) * 0.9;
+		ink = max(ink, smoothstep(0.0, 0.04, speck - 0.865 + here_ink * 0.20 + worn * 0.06) * 0.85);
 		float line = (place.x + place.y * 0.8 + place.z) * 95.0;
 		float wide = fwidth(line);
 		float stroke = smoothstep(0.17, 0.17 - max(wide, 0.06), abs(fract(line) - 0.5)) * (1.0 - smoothstep(0.35, 0.8, wide));
