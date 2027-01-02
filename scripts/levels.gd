@@ -9,7 +9,7 @@ extends RefCounted
 #  mood:  the light. "spots" are big lamps [colour, strength, from, to, width], "lamps" small pools
 #         [place, colour, strength, reach, flicker], "pit" the glow under the grates, and "mains"
 #         how much of it all has power from which step on.
-const ORDER := ["wake", "drop", "dark", "hold", "shift"]
+const ORDER := ["wake", "drop", "dark", "hold", "shift", "crossing", "round"]
 const AMBER := Color(1.0, 0.56, 0.2)
 const COLD := Color(0.24, 0.66, 0.85)
 const WHITE := Color(0.85, 0.92, 1.0)
@@ -118,4 +118,48 @@ const ROOMS := {
 				[WHITE, 9.0, Vector3(3, 11, -6), Vector3(1, 0, 1), 28.0], [RED, 8.0, Vector3(-19, 7, -1), Vector3(-14, 0, 2.5), 24.0],
 				[AMBER, 11.0, Vector3(-6, 11, 17), Vector3(-4, 0, 9.5), 30.0], [GREEN, 7.0, Vector3(19, 9, 16), Vector3(14, 0, 10), 22.0]],
 			"lamps": [[Vector3(-11.5, 2.8, -3.2), AMBER, 2.2, 5.0, 3.0], [Vector3(13.5, 2.8, 5.8), RED, 2.0, 5.0, 5.0], [Vector3(15.5, 2.8, 11.5), GREEN, 2.0, 5.0, -1.0],
-				[Vector3(7, 3.2, -6.5), AMBER, 2.0, 6.0, -1.0], [Vector3(-16.5, 2.4, 2.5), RED, 1.6, 4.0, -1.0], [Vector3(-2, 2.6, 2), AMBER, 1.4, 5.0, 2.0], [Vector3(-1.5, 3.0, 9.5), WHITE, 2.0, 7.0, -1.0]]}}}
+				[Vector3(7, 3.2, -6.5), AMBER, 2.0, 6.0, -1.0], [Vector3(-16.5, 2.4, 2.5), RED, 1.6, 4.0, -1.0], [Vector3(-2, 2.6, 2), AMBER, 1.4, 5.0, 2.0], [Vector3(-1.5, 3.0, 9.5), WHITE, 2.0, 7.0, -1.0]]}},
+	"crossing": {
+		"name": "Level 6: The crossing", "goal": "", "cable": 88.0,
+		"gaps": [Rect2(-20, -6, 40, 4), Rect2(-20, 3, 40, 6)],
+		"cleats": [Vector2(9, 0.5)], "sockets": [Vector2(-11, 0.8), Vector2(-1.5, 11.2)], "pad": Vector2(13, 11.8), "light": true,
+		"items": [["lever", Vector2(6, -8.5), 1], ["bridge", Rect2(-7, -6.2, 3, 4.4), 1],
+			["cleat", Vector2(9, 0.5), 2], ["ferry", Vector2(-1.5, 4.5), 2, Vector2(0, 3)]],
+		"covers": [["concrete", Vector2(1, -9), Vector2(0.7, 2.5)], ["metal", Vector2(11, -9), Vector2(3.0, 0.7)],
+			["concrete", Vector2(-6.5, 0.5), Vector2(0.7, 2.5)], ["wood", Vector2(2.5, 0.5), Vector2(0.5, 2.72)], ["metal", Vector2(14, 1), Vector2(0.7, 2.5)],
+			["concrete", Vector2(-6, 11.5), Vector2(3.0, 0.7)], ["metal", Vector2(5.5, 11.5), Vector2(0.7, 2.5)]],
+		"foes": [["barrel", Vector2(13, -11)], ["barrel", Vector2(-14, 1)], ["barrel", Vector2(9, 12)]],
+		"steps": [
+			{"say": "The bridge is drawn back. Loop the lever and hold E to pull it", "on": 1, "at": Vector2(6, -8.5), "foes": [["scrapper", Vector2(15, -10)]]},
+			{"say": "Cross the bridge", "near": Vector2(-5.5, -0.5), "foes": [["drone", Vector2(-2, 5)]]},
+			{"say": "Clear the middle deck", "kill": true, "foes": [["scrapper", Vector2(14, -0.5)], ["scrapper", Vector2(-15, 0)], ["gunner", Vector2(6, 11)]]},
+			{"say": "Plug in at the socket. A fall brings you back here now   (E beside it)", "plug": Vector2(-11, 0.8)},
+			{"say": "The ferry has no power. Take your cable round the back of the cleat, then send power down it (G)", "on": 2, "at": Vector2(9, 0.5), "more": 8.0},
+			{"say": "Step on the ferry and ride it over", "near": Vector2(-1.5, 10.5), "more": 8.0, "foes": [["drone", Vector2(-12, 6)], ["drone", Vector2(8, 6)]]},
+			{"say": "Plug in again before you go on   (E)", "plug": Vector2(-1.5, 11.2), "more": 8.0},
+			{"say": "They hold the far deck. Take it", "kill": true, "more": 8.0, "foes": [["gunner", Vector2(-13, 12)], ["scrapper", Vector2(3, 12)], ["scrapper", Vector2(-9, 10.5)], ["scrapper", Vector2(16, 11)]]},
+			{"say": "The lift has power", "pad": true, "more": 16.0}],
+		"mood": {"pit": Color(0.05, 0.6, 0.8),
+			"spots": [[COLD, 13.0, Vector3(5, 12, -18), Vector3(4, 0, -8.5), 30.0], [WHITE, 9.0, Vector3(-9, 11, -8), Vector3(-5.5, 0, -2), 24.0],
+				[COLD, 11.0, Vector3(13, 10, -5), Vector3(8, 0, 1), 26.0], [AMBER, 9.0, Vector3(-6, 10, 12), Vector3(-1.5, 0, 5), 24.0], [RED, 11.0, Vector3(-19, 8, 7), Vector3(-9, 0, 12), 30.0]],
+			"lamps": [[Vector3(-5.5, 1.6, -1.6), AMBER, 1.6, 4.0, -1.0], [Vector3(-1.5, 1.4, 2.4), COLD, 1.6, 4.0, 4.0], [Vector3(13, 2.8, 11.8), GREEN, 2.0, 5.0, -1.0]]}},
+	"round": {
+		"name": "Level 7: The long way round", "goal": "", "cable": 70.0, "light": true,
+		"bulkheads": [Rect2(-19, 3, 27, 0.6), Rect2(11, 3, 8, 0.6), Rect2(-9.6, 3.6, 0.6, 6.2), Rect2(-9.6, 13.2, 0.6, 0.8)],
+		"posts": [Vector2(-13, -8), Vector2(-13, -1), Vector2(13, -8)], "sockets": [Vector2(13, 5.5)], "pad": Vector2(-14, 10.5),
+		"items": [["post", Vector2(-13, -8), 6], ["far", Vector2(5, 0.5), 1, 30.0], ["door", Rect2(8, 3, 3, 0.6), 1],
+			["coil", Vector2(-1, 9), 2], ["latch", Rect2(-9.6, 9.8, 0.6, 3.4), 2]],
+		"covers": [["concrete", Vector2(-5, -7), Vector2(3.0, 0.7)], ["metal", Vector2(0, -2), Vector2(0.7, 3.0)], ["wood", Vector2(8, -5), Vector2(2.72, 0.5)],
+			["concrete", Vector2(4, 8), Vector2(0.7, 2.5)], ["metal", Vector2(12, 9.5), Vector2(3.0, 0.7)], ["concrete", Vector2(-5, 7), Vector2(2.5, 0.7)]],
+		"foes": [["barrel", Vector2(14, -2)], ["barrel", Vector2(-4, 12)], ["barrel", Vector2(15, 7)]],
+		"steps": [
+			{"say": "This door only answers to a long run of cable: 30 m out. Go the long way, round the far posts", "on": 1, "at": Vector2(-13, -8), "foes": [["scrapper", Vector2(-15, 1)], ["scrapper", Vector2(15, -11)]]},
+			{"say": "Through, before you reel any in", "near": Vector2(9.5, 5.5), "more": 6.0},
+			{"say": "Clear them out", "kill": true, "more": 10.0, "foes": [["scrapper", Vector2(15, 12)], ["scrapper", Vector2(-6, 11)], ["gunner", Vector2(-3, 6)]]},
+			{"say": "Lay the cable on the contact and send power down it (G)", "on": 2, "at": Vector2(-1, 9), "more": 14.0},
+			{"say": "What was behind that door?", "kill": true, "more": 14.0, "foes": [["loader", Vector2(-15, 11)], ["gunner", Vector2(-13, 6)], ["drone", Vector2(2, 12)]]},
+			{"say": "The lift has power", "pad": true, "more": 20.0}],
+		"mood": {"pit": RED, "mains": [0.3, 0.5, 0.5, 0.5, 1.0, 1.0],
+			"spots": [[RED, 11.0, Vector3(-18, 9, -14), Vector3(-12, 0, -6), 30.0], [WHITE, 10.0, Vector3(5, 11, -10), Vector3(5, 0, 0.5), 26.0],
+				[AMBER, 11.0, Vector3(13, 11, -4), Vector3(10, 0, 5), 24.0], [COLD, 11.0, Vector3(0, 11, 18), Vector3(0, 0, 9), 30.0], [GREEN, 8.0, Vector3(-20, 9, 13), Vector3(-14, 0, 10.5), 24.0]],
+			"lamps": [[Vector3(9.5, 2.8, 3.8), AMBER, 2.2, 5.0, 3.0], [Vector3(5, 2.4, 0.5), WHITE, 1.4, 4.0, -1.0], [Vector3(-14, 2.8, 10.5), GREEN, 2.0, 5.0, -1.0]]}}}

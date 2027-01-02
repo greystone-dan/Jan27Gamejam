@@ -126,7 +126,7 @@ func _menu(box: Node) -> void:
 	more.alignment = BoxContainer.ALIGNMENT_CENTER
 	more.add_theme_constant_override("separation", 20)
 	box.add_child(more)
-	for pick in [["shift", "LEVEL 5"]]:
+	for pick in [["shift", "LEVEL 5"], ["crossing", "LEVEL 6"], ["round", "LEVEL 7"]]:
 		var b := _button(more, pick[1], func() -> void: game.start_at(pick[0]))
 		b.add_theme_font_size_override("font_size", 34)
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

@@ -132,8 +132,8 @@ func _switch(d: Array, steel: Material, black: Material) -> Dictionary:
 			B.ball(n, 0.32, s.m, Vector3(0, 1.0, 0))
 			_tag(at, c, 1.8, "SHOOT")
 		"coil":
-			B.tube(n, 0.6, 0.65, 0.07, black, Vector3(0, 0.035, 0), Vector3.ZERO, 12)
-			for r in [0.18, 0.36, 0.52]:
+			B.tube(n, 0.95, 1.0, 0.07, black, Vector3(0, 0.035, 0), Vector3.ZERO, 12)
+			for r in [0.25, 0.55, 0.85]:
 				var ring := TorusMesh.new()
 				ring.inner_radius = r - 0.04
 				ring.outer_radius = r
@@ -306,7 +306,7 @@ func _run_switch(s: Dictionary, delta: float) -> bool:
 						game.sfx.play("ping", -2.0, 0.8)
 			return now
 		"coil":
-			if game.cord_on and game.cord.live and game.cord._touching(s.p, 0.65) != Vector2.INF:
+			if game.cord_on and game.cord.live and game.cord._touching(s.p, 1.0) != Vector2.INF:
 				s.hold = 3.0
 				if randf() < delta * 14.0:
 					var at := Vector3(s.p.x, 0.15, s.p.y)
@@ -325,7 +325,7 @@ func _under(r: Rect2) -> bool:
 func _run_work(g: Dictionary, delta: float) -> void:
 	var wired: bool = switches.any(func(s: Dictionary) -> bool: return s.c == g.c)
 	var sig: bool = on_colour.get(g.c, false)
-	g.m.emission_energy_multiplier = 1.4 if sig else 0.25
+	g.m.emission_energy_multiplier = 0.9 if sig else 0.25
 	match g.t:
 		"door", "latch", "shutter":
 			var open := sig
@@ -356,7 +356,8 @@ func _run_work(g: Dictionary, delta: float) -> void:
 		"ferry":
 			if sig:
 				g.t_go += delta
-			var k := 0.5 - 0.5 * cos(g.t_go * 0.9)
+			# It waits at each end long enough to step on or off.
+			var k := clampf(0.5 - 0.85 * cos(g.t_go * 0.9), 0.0, 1.0)
 			var off: Vector2 = g.way * k
 			var move: Vector2 = off - g.off
 			var under: Rect2 = level.bridges[g.bridge]
@@ -368,7 +369,7 @@ func _run_work(g: Dictionary, delta: float) -> void:
 						z._shift(b, move)
 			g.off = off
 			g.slab.position = Vector3(off.x, 0, off.y)
-			level.bridges[g.bridge] = Rect2(g.r.position + off, g.r.size)
+			level.bridges[g.bridge] = Rect2(g.r.position + off, g.r.size).grow(0.1)
 		"fence":
 			var on := not sig
 			g.beams.visible = on

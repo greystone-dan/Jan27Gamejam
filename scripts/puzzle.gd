@@ -18,7 +18,7 @@ const T := preload("res://scripts/tune.gd")
 const Levels := preload("res://scripts/levels.gd")
 const Works := preload("res://scripts/works.gd")
 # The sandbox, the levels, then the practice rooms.
-const ORDER := ["arena", "wake", "drop", "dark", "hold", "shift", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
+const ORDER := ["arena", "wake", "drop", "dark", "hold", "shift", "crossing", "round", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
 const LIVE := Color(0.25, 1.0, 0.75)
 const DEAD := Color(1.0, 0.16, 0.05)
 const WARM := Color(1.0, 0.6, 0.2)
