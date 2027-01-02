@@ -102,6 +102,9 @@ func _ready() -> void:
 		playing = true
 		for id in _ui:
 			_ui[id].hide()
+		_scene = int(_args.get("from", "0"))
+		if _args.has("rough"):
+			get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 		_cut()
 
 func _post(at: Vector3) -> Node3D:
@@ -355,7 +358,7 @@ func _process(delta: float) -> void:
 		if _args.has("reel") and (k >= REEL[_scene][2] or _name() == "ready" and k > 0 and k >= REEL[_scene][2]):
 			if wait > 2.5:
 				_scene += 1
-				if _scene >= REEL.size():
+				if _scene >= mini(REEL.size(), int(_args.get("to", "9"))):
 					get_tree().quit()
 					return
 				_cut()
@@ -643,5 +646,6 @@ func _show() -> void:
 	_ui.play.text = "PAUSE" if playing else "PLAY"
 	_ui.slow.text = "SLOW: ON" if slow else "SLOW"
 	for i in [1, 2]:
-		_ui["way%d" % i].add_theme_stylebox_override("normal", _box(way == i))
-		_ui["route%d" % i].add_theme_stylebox_override("normal", _box(route == i))
+		for look_ in ["normal", "hover"]:
+			_ui["way%d" % i].add_theme_stylebox_override(look_, _box(way == i))
+			_ui["route%d" % i].add_theme_stylebox_override(look_, _box(route == i))
