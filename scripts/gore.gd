@@ -11,6 +11,7 @@ var _solid_of := 0
 var _check := 0.0
 var _lamps: Array[OmniLight3D] = []   # a dim light left over the latest dead, or the dark swallows them
 var _lamp := 0
+var leash := 3.0   # how far the next kill's remains may travel before they are reined in
 
 func _ready() -> void:
 	blood = Blood.new()
@@ -87,6 +88,7 @@ func take(h: Node3D) -> void:
 	h.scale = Vector3.ONE
 	h.splattered.connect(splatter)
 	h.burst.connect(blood.chunks)
+	h.material.set_shader_parameter("fill", 1.8)
 	h.add_to_group("gore")
 
 func pool(h: Node3D) -> void:
@@ -137,6 +139,7 @@ func _physics_process(delta: float) -> void:
 	for h in get_children():
 		if not h.is_in_group("gore") or h.get("limp") == null or h.limp.asleep():
 			continue
+		_rein(h)
 		for part: String in ["pelvis", "chest"]:
 			if not h.limp.on[h.limp.names.find(part)]:
 				continue
@@ -155,6 +158,33 @@ func _physics_process(delta: float) -> void:
 				var to: Vector3 = b.global_position - at
 				if b.hot <= 0.0 and Vector2(to.x, to.z).length() < b.r + 0.28 and absf(to.y) < b.high * 0.5 + 0.35:
 					b.knock((speed.normalized() + to.normalized() * 0.5 + Vector3.UP * 0.3).normalized(), minf(speed.length() * 0.8, 7.0), at)
+
+# Nothing flies out of the picture: past its leash a piece loses the speed that is carrying it away.
+func _rein(h: Node) -> void:
+	var limp: RefCounted = h.limp
+	var i: int = limp.on.find(true)
+	if i < 0:
+		return
+	var at: Vector3 = limp.p[i]
+	if not h.has_meta("from"):
+		h.set_meta("from", at)
+		h.set_meta("leash", leash)
+		return
+	var from: Vector3 = h.get_meta("from")
+	var out := Vector3(at.x - from.x, 0.0, at.z - from.z)
+	var far: float = out.length()
+	var most: float = h.get_meta("leash")
+	var k := clampf((far - most * 0.6) / (most * 0.4), 0.0, 1.0)
+	if k <= 0.0:
+		return
+	out /= far
+	var q: PackedVector3Array = limp.q
+	var p: PackedVector3Array = limp.p
+	for j in p.size():
+		var away := Vector3(p[j].x - q[j].x, 0.0, p[j].z - q[j].z).dot(out)
+		if away > 0.0:
+			q[j] += out * away * 0.3 * k
+	limp.q = q
 
 # ---------------- blood ----------------
 # The camera stands high, so everything is drawn a size up.
