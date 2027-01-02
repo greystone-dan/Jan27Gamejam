@@ -398,6 +398,9 @@ func muzzle(pos: Vector3, dir: Vector3, big: bool, tint := Color(1.0, 0.62, 0.22
 		n.basis = Basis(Quaternion(Vector3.UP, s[0]))
 		flashes.append({"n": n, "m": m, "life": 0.045, "max": 0.045, "grow": 0.25, "a": 1.0})
 	flash(pos, Color(tint.r, tint.g, tint.b, 0.7), 0.75 if big else 0.4, 0.04, 0.2)
+	if big:
+		# The scattergun thumps the air: a small ripple, and dust off the floor under the barrel.
+		wave(pos + dir * 0.2, 1.8, 3.0, 0.4, 0.3)
 	if air:
 		# Burning gas that the next shot pushes aside, then a haze that hangs over a long fight.
 		var far := 0.7 if big else 0.25

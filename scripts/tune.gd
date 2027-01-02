@@ -257,7 +257,8 @@ const GROUPS := [
 	["Smoke + fire", [
 		["air_quality", 2.0, "Smoke quality (0 is for small cards)", 0.0, 2.0, 1.0],
 		["air_thick", 6.0, "Thickness of smoke", 0.5, 16.0, 0.5],
-		["air_smoke_fade", 0.5, "How fast smoke clears", 0.05, 3.0, 0.05],
+		["air_smoke_fade", 0.35, "How fast smoke clears", 0.05, 3.0, 0.05],
+		["air_dust_fade", 0.4, "How fast dust settles", 0.05, 3.0, 0.05],
 		["air_soot", 0.75, "Soot from fire", 0.0, 3.0, 0.05],
 		["air_fire", 3.0, "Brightness of fire", 0.0, 10.0, 0.25],
 		["air_burn", 13.0, "How fast fuel burns", 1.0, 25.0, 0.5],
@@ -399,8 +400,8 @@ const BOOMS := {
 	"As built": {},
 	"Hard flash": {"boom_fuel": 0.05, "boom_flash": 1.7, "boom_glare": 0.9, "boom_dip": 0.75, "boom_ring": 1.8, "boom_sparks": 1.8, "boom_streaks": 24.0, "air_smoke_fade": 1.0, "boom_push": 1.6},
 	"Spark storm": {"boom_sparks": 3.2, "boom_embers": 2.0, "boom_smoke": 0.55, "boom_lumps": 12.0, "boom_fuel": 0.1, "boom_dust": 0.6, "boom_streaks": 8.0},
-	"Concrete": {"boom_fuel": 0.0, "boom_dust": 2.2, "boom_rocks": 2.4, "boom_streaks": 24.0, "boom_smoke": 1.3, "boom_rain": 12.0, "boom_sparks": 0.6, "air_smoke_fade": 0.35, "boom_flash": 0.7},
-	"Black smoke": {"boom_fuel": 0.5, "air_soot": 1.8, "air_thick": 9.0, "air_smoke_fade": 0.3, "boom_tall": 1.5, "boom_dust": 0.6, "boom_fires": 3.0},
+	"Concrete": {"boom_fuel": 0.0, "boom_dust": 2.2, "boom_rocks": 2.4, "boom_streaks": 24.0, "boom_smoke": 1.3, "boom_rain": 12.0, "boom_sparks": 0.6, "air_smoke_fade": 0.25, "air_dust_fade": 0.25, "boom_flash": 0.7},
+	"Black smoke": {"boom_fuel": 0.5, "air_soot": 1.8, "air_thick": 9.0, "air_smoke_fade": 0.2, "boom_tall": 1.5, "boom_dust": 0.6, "boom_fires": 3.0},
 	"Fireball": {"boom_fuel": 1.0, "boom_smoke": 0.3, "boom_jets": 4.0, "boom_pops": 2.0, "boom_fires": 3.0, "boom_lumps": 7.0, "boom_streaks": 4.0, "air_cool": 1.7, "air_burn": 9.0, "boom_embers": 1.0},
 }
 

@@ -36,7 +36,7 @@ static func fire(fx: Node3D, at: Vector3, size: float) -> void:
 	air.puff(at, at + (Vector3.UP * 0.3 * tall + lean * 0.3) * s, 0.42 * s, Vector4(0.3, 2.5, 2.7 * rich, 0), {"out": 9.0 * push, "rag": 0.9, "swell": 14.0 * push})
 	# Smoke and ground-up concrete, flung out hard enough to keep their fingers.
 	if thick > 0.0:
-		air.puff(at, at + (Vector3.UP * 0.6 * tall + lean * 0.5) * s, 0.62 * s, Vector4(1.8, 0.0, 0, 1.5) * thick, {"out": 9.0 * push, "rag": 1.0, "swell": 14.0 * push})
+		air.puff(at, at + (Vector3.UP * 0.6 * tall + lean * 0.5) * s, 0.62 * s, Vector4(2.2, 0.0, 0, 1.8) * thick, {"out": 9.0 * push, "rag": 1.0, "swell": 14.0 * push})
 	for i in some(v.boom_lobes):
 		var d := (way(0.0) * Vector3(1, tall, 1) + lean * 0.7).normalized()
 		# One or two of them carry what is still burning.
@@ -66,12 +66,16 @@ static func fire(fx: Node3D, at: Vector3, size: float) -> void:
 		var p := Vector3(at.x, 0.06, at.z) + Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * randf_range(0.3, 1.3) * s
 		air.burner(p, randf_range(1.5, 4.0), randf_range(0.14, 0.24), Vector4(0.9, 7.0, 5.0, 0), {"rag": 0.5})
 	if thick > 0.0:
-		air.burner(Vector3(at.x, 0.1, at.z), randf_range(2.5, 4.5), 0.3 * s, Vector4(1.5, 0.5, 0, 0.5) * thick, {"vel": Vector3(0.1, 1.3, 0), "mix": 0.15, "rag": 1.0})
-	# Sparks: a fast shell, a low sheet that skids and bounces along the floor, slow ones that come down later,
+		air.burner(Vector3(at.x, 0.1, at.z), randf_range(2.5, 4.5), 0.3 * s, Vector4(2.2, 0.5, 0, 0.9) * thick, {"vel": Vector3(0.1, 1.3, 0), "mix": 0.15, "rag": 1.0})
+	# Sparks: a fast scatter, a low sheet that skids and bounces along the floor, slow ones that come down later,
 	# and a few embers that go where the air takes them.
 	var many := float(v.boom_sparks) * s
 	var root := sqrt(s)
-	air.sparks(at, Vector3.UP * 0.35, roundi(260 * many), 25.0 * root, 1.35, 0.5, 1.9, Color.WHITE, {"radius": 0.2, "wind": 1.5})
+	air.sparks(at, Vector3.UP * 0.35, roundi(120 * many), 23.0 * root, 1.35, 0.5, 1.9, Color.WHITE, {"radius": 0.2, "wind": 1.5})
+	# Most leave in sheaves, where the casing tore, so it is never an even ball like a firework.
+	for i in some(8.0):
+		var d := (way(0.0) * Vector3(1.0, randf_range(0.3, 0.9), 1.0) + lean * 0.5).normalized()
+		air.sparks(at + d * 0.15, d, roundi(randf_range(10, 34) * many), randf_range(22, 36) * root, randf_range(0.12, 0.34), randf_range(0.35, 0.75), 1.9, Color.WHITE, {"radius": 0.1, "wind": 1.3, "size": randf_range(0.8, 1.25)})
 	for i in 5:
 		var d := Vector3.RIGHT.rotated(Vector3.UP, TAU * (i + randf()) / 5.0)
 		air.sparks(Vector3(at.x, 0.14, at.z), d + Vector3.UP * 0.1, roundi(38 * many), 16.0 * root, 0.55, 1.3, 1.65, Color.WHITE, {"radius": 0.15, "wind": 0.45, "bounce": 0.62})
