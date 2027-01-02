@@ -9,7 +9,8 @@ var cam: Camera3D
 var world := Node3D.new()
 # name, camera place, point looked at
 const VIEWS := [["kit_all", Vector3(0, 13, 17), Vector3(0, 0.6, 0)], ["kit_pillars", Vector3(-9, 4.6, 4.5), Vector3(-7, 1.4, -5)],
-	["kit_walls", Vector3(5, 5.5, 5), Vector3(6.5, 1.2, -5.5)], ["kit_blocks", Vector3(-3, 5.5, 10.5), Vector3(-2, 0.3, 2.5)]]
+	["kit_walls", Vector3(5, 5.5, 5), Vector3(6.5, 1.2, -5.5)], ["kit_blocks", Vector3(-3, 5.5, 10.5), Vector3(-2, 0.3, 2.5)],
+	["kit_factory", Vector3(3, 6.5, 17), Vector3(3, 1.2, 7)]]
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -30,7 +31,7 @@ func _initialize() -> void:
 	var w := WorldEnvironment.new()
 	w.environment = e
 	world.add_child(w)
-	for s in [[Color(1.0, 0.82, 0.6), 2.2, Vector3(-0.75, -0.6, 0)], [Color(0.45, 0.65, 1.0), 0.5, Vector3(-0.5, 2.3, 0)]]:
+	for s in [[Color(1.0, 0.94, 0.86), 1.5, Vector3(-0.75, -0.6, 0)], [Color(0.45, 0.65, 1.0), 0.5, Vector3(-0.5, 2.3, 0)]]:
 		var l := DirectionalLight3D.new()
 		l.light_color = s[0]
 		l.light_energy = s[1]
@@ -60,6 +61,10 @@ func _initialize() -> void:
 	p.call("ramp", 6.0, 2.8, 180.0)
 	p.call("steps", 10.0, 2.5)
 	p.call("rubble", -8.5, 4.0)
+	p.call("gantry", -5.0, 8.0, 12.0)
+	p.call("conveyor", 2.5, 8.0, -8.0)
+	p.call("plinth", 8.0, 8.5, 15.0)
+	p.call("wall_angle", 12.5, 7.0, 45.0, {"long": 3.5, "high": 2.4})
 	cam = Camera3D.new()
 	cam.fov = 45.0
 	world.add_child(cam)

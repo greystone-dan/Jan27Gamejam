@@ -13,14 +13,16 @@ static func apply(env: Environment, level: Node) -> void:
 	env.adjustment_saturation = T.v.style_colour
 	env.adjustment_color_correction = _shadows(float(T.v.style_shadow_hue), float(T.v.style_shadow_tint))
 	if level:
-		var lean := _lean(float(T.v.style_lamp_warm))
+		var lean := float(T.v.style_lamp_warm)
+		var to := Color(1.0, 0.56, 0.2) if lean > 0.0 else Color(0.28, 0.62, 1.0)
 		for f: Dictionary in level.flickers:
 			var l: Light3D = f.l
 			if not l.has_meta("tone"):
 				l.set_meta("tone", l.light_color)
 			var was: Color = l.get_meta("tone")
-			# Strong colours (alarms, pits) are left alone.
-			l.light_color = was if was.s > 0.75 else was * lean
+			# Red means danger, and stays red.
+			var red := was.s > 0.75 and (was.h < 0.08 or was.h > 0.92)
+			l.light_color = was if red else was.lerp(Color(to.r * was.v, to.g * was.v, to.b * was.v), absf(lean) * 0.85)
 
 static func haze(cold: Color) -> Color:
 	return cold * _lean(float(T.v.style_haze_warm))
