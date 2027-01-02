@@ -111,16 +111,12 @@ func trim(h) -> void:
 ## A sliver can miss every joint and would hang in the air: whatever is still drawn, the point nearest
 ## the middle of it (and the next one in) always takes part.
 func _carry_what_shows(h) -> void:
-	var samples: Dictionary = h._cores[h.who_].samples
-	var middle := Vector3.ZERO
-	var count := 0
-	for n: String in samples:
-		if not h.parts[n].visible and not h.cuts.is_empty():
-			continue
-		for v: Vector3 in samples[n]:
-			if h._math.kept(h.cuts, v):
-				middle += v
-				count += 1
+	# every fourth point is plenty to find the middle; only a sliver needs them all
+	var found := _middle_of(h, 4)
+	if found[1] < 8:
+		found = _middle_of(h, 1)
+	var middle: Vector3 = found[0]
+	var count: int = found[1]
 	if count == 0:
 		return
 	middle /= count
@@ -131,6 +127,21 @@ func _carry_what_shows(h) -> void:
 	on[near] = true
 	var up: String = POINTS[names[near]][1]
 	on[names.find(up) if up != "" else names.find("chest")] = true
+
+
+func _middle_of(h, step: int) -> Array:
+	var samples: Dictionary = h._cores[h.who_].samples
+	var middle := Vector3.ZERO
+	var count := 0
+	for n: String in samples:
+		if not h.parts[n].visible and not h.cuts.is_empty():
+			continue
+		var some: PackedVector3Array = samples[n]
+		for i in range(0, some.size(), step):
+			if h._math.kept(h.cuts, some[i]):
+				middle += some[i]
+				count += 1
+	return [middle, count]
 
 
 func _join(a: String, b: String, strength: float, only_push: bool, length: float) -> void:
