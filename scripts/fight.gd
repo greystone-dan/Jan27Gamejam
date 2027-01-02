@@ -162,7 +162,7 @@ func crowded() -> bool:
 	return n > 1
 
 func attacking(e: Node3D) -> bool:
-	return e.state in ["coil", "lunge", "windup", "charge", "butt"]
+	return e.state in ["coil", "lunge", "windup", "charge", "butt", "tell", "swing", "recover"]
 
 func _take_turns(delta: float) -> void:
 	_rest -= delta
@@ -194,7 +194,7 @@ func _take_turns(delta: float) -> void:
 
 # Seconds until this one's blow lands, or -1.
 func warned(e: Node3D) -> float:
-	return maxf(0.0, e.timer) if e.state in ["coil", "windup", "butt"] and e.stun <= 0.0 and e.down <= 0.0 else -1.0
+	return maxf(0.0, e.timer) if e.state in ["coil", "windup", "butt", "tell"] and e.stun <= 0.0 and e.down <= 0.0 else -1.0
 
 # Whoever is about to hit him first.
 func threat() -> Node3D:
@@ -203,7 +203,7 @@ func threat() -> Node3D:
 	for e in game.enemies:
 		if not ok(e) or e.pos2.distance_to(game.player.pos2) > 6.0:
 			continue
-		var t := 0.0 if e.state in ["lunge", "charge"] else warned(e)
+		var t := 0.0 if e.state in ["lunge", "charge", "swing"] else warned(e)
 		if t >= 0.0 and t < soon:
 			soon = t
 			found = e
@@ -424,7 +424,7 @@ func paint(draw: Control, font: Font) -> void:
 		var far: float = e.pos2.distance_to(me)
 		# About to strike: a mark over it, and one on the floor by him pointing its way.
 		var due := warned(e)
-		if due >= 0.0 and far < 7.5 or e.state in ["lunge", "charge"] and far < 7.5:
+		if due >= 0.0 and far < 7.5 or e.state in ["lunge", "charge", "swing"] and far < 7.5:
 			var k := 1.0 - clampf(due / 0.5, 0.0, 1.0)
 			var tone := AMBER.lerp(RED, k)
 			var y := top.y - 46.0
