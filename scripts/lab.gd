@@ -277,6 +277,23 @@ func _labels() -> void:
 			["SCRAP YARD", Vector3(-9, 2.4, 11.5)], ["ASSET YARD", Vector3(0, 2.6, ASSETS_FROM - 2.8)]]:
 		_say(z[0], z[1], Color(1.0, 0.75, 0.3), 80)
 
+# The pieces on show, each [node, place]. Only those near the player are drawn and kept moving: together
+# they are far more than any level would hold.
+var _shown: Array = []
+var _next_look := 0
+
+func _process(_delta: float) -> void:
+	_next_look -= 1
+	if _next_look > 0:
+		return
+	_next_look = 10
+	for s: Array in _shown:
+		if is_instance_valid(s[0]):
+			var near: bool = s[1].distance_to(game.player.pos2) < 20.0
+			if s[0].visible != near:
+				s[0].visible = near
+				s[0].process_mode = Node.PROCESS_MODE_INHERIT if near else Node.PROCESS_MODE_DISABLED
+
 # Every piece there is, in rows, each with its name in front of it.
 func _gallery() -> void:
 	var list := shelf()
@@ -286,6 +303,7 @@ func _gallery() -> void:
 		if n == null:
 			continue
 		_make_solid(n, at, list[i][0])
+		_shown.append([n, at])
 		_say(list[i][0].to_upper(), Vector3(at.x, 0.25, at.y + CELL.y * 0.46), Color(0.85, 0.9, 0.95), 40)
 
 # Things you can walk into are solid; floors and overhead beams are not.
