@@ -7,6 +7,7 @@ extends Node3D
 const Combo := preload("res://scripts/combo.gd")
 const Bang := preload("res://bang.gd")
 const Arm := preload("res://cable_arm.gd")
+const Show := preload("res://gear_show.gd")
 
 const LN := 72                   # points in the loop, as in main.gd
 const CLUB := 2.5                # cable in the folded club, both strands
@@ -45,7 +46,7 @@ var bang: Node3D
 var hits := 0                    # blows landed, for the tests
 var swing_speed := 0.0           # how fast the end of the club goes, m/s
 
-var _kit := {}
+var show_: Node3D                # the launcher and the tips, drawn
 var _tip_at := Transform3D()
 var _pos := Vector3.ZERO         # the tip in the air
 var _way := Vector3.FORWARD
@@ -93,14 +94,8 @@ static func on(room_: Node3D) -> Node3D:
 	me.combo.hold_guard = 1.1
 	me.bang = Bang.new()
 	me.add_child(me.bang)
-	var kit: Node = (load("res://assets/tips/tips.glb") as PackedScene).instantiate()
-	for what in TIPS:
-		var n := MeshInstance3D.new()
-		n.mesh = (kit.get_node(MODELS[what]) as MeshInstance3D).mesh
-		n.visible = false
-		me.add_child(n)
-		me._kit[what] = n
-	kit.free()
+	me.show_ = Show.on(room_, me)
+	me.add_child(me.show_)
 	return me
 
 func _ready() -> void:
@@ -410,14 +405,16 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 # ---------------- the rope gun ----------------
 
 func _ready_shot(delta: float) -> void:
-	room.loop_len = move_toward(room.loop_len, GUN, delta * 9.0)
 	_reach = CLUB
 	# The cable is drawn back as far as the slingshot is.
 	_coil = move_toward(_coil, maxf(0.25, _inp.pull), delta / 0.14) if _inp.has("pull") else minf(1.0, _coil + delta / 0.45)
+	# The sled draws the tip back with it.
+	var gun := Show.loop_for(_coil)
+	room.loop_len = move_toward(room.loop_len, gun, delta * 9.0)
 	# The fist winds the two strands round each other, and that is what makes the shot fly straight.
 	_twist(move_toward(_turns, 0.8 * _coil, delta * 5.0))
 	# It goes as soon as his arm is up and the tip is clamped on.
-	if not _inp.get("wait", false) and room.in_one_hand >= 0.99 and _w > 0.93 and _t > 0.16 and _fit >= 1.0 and room.loop_len < GUN + 0.12:
+	if not _inp.get("wait", false) and room.in_one_hand >= 0.99 and _w > 0.93 and _t > 0.16 and _fit >= 1.0 and room.loop_len < gun + 0.12:
 		_shoot()
 
 func _shoot() -> void:
@@ -887,18 +884,14 @@ func after(delta: float) -> void:
 	_mark_target()
 	var what: String = TIPS[tip]
 	var shown := mode in ["shoot", "fly", "stuck", "back"] and not (mode == "back" and _fit < 0.5)
-	for n in _kit:
-		_kit[n].visible = shown and n == what
-	if not shown:
-		return
-	if mode in ["shoot", "back"]:
+	if shown and mode in ["shoot", "back"]:
 		var mid := (line[35] + line[36]) * 0.5
 		var way := mid - (line[31] + line[40]) * 0.5
 		if way.length() > 0.02:
 			_way = way.normalized() if mode == "shoot" else _way.slerp(way.normalized(), 1.0 - exp(-delta * 18.0))
 		_pos = mid - _way * 0.02
 		_tip_at = _spun()
-	_kit[what].global_transform = _tip_at.scaled_local(Vector3.ONE * lerpf(0.3, 1.0, smoothstep(0.0, 1.0, _fit)))
+	show_.step(mode, what, _coil, shown, _tip_at, _fit, hits, delta)
 
 # Kilos behind the blow: the last of a string and the long one have all of him in them.
 func _blow() -> float:

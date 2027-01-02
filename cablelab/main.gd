@@ -128,6 +128,7 @@ var _heave := 0.0                # above 0, he is throwing and the loop has not 
 var mouse: RefCounted
 var keys_shown := false
 var screen: Control
+var _ring_now := {}              # the points of the loop in the air, for its streaks
 var _cinch := 0.0                # 0 as the loop drops over what it caught, 1 once it has closed
 
 # A test can drive it: {"move": Vector2, "aim": Vector2 (a spot on the floor), "e": bool, "q": bool, "z": bool}
@@ -1071,12 +1072,15 @@ func _flight(delta: float) -> void:
 	loop_len = maxf(loop_len, _both(_head, radius) * 1.07 + TAU * radius + 0.5)
 	# Only the loop itself is carried. The two strands behind it are just cable.
 	_open = atan2(_fly_from.z - _head.z, _fly_from.x - _head.x)
-	var ring := _circle(_head, radius, loop_len, _open)
+	var ring := _sail(_circle(Vector3.ZERO, radius, loop_len, _open), _head, u)
 	_let_out(loop_c, ring)
+	_ring_now.clear()
 	for i in ring:
 		# It gathers itself into a ring as it leaves his hands.
 		var to: Vector3 = (_hung[i] as Vector3).lerp(ring[i], smoothstep(0.0, 0.3, u))
-		sim.pin(loop_c, i, _clear(Vector2(_head.x, _head.z), to))
+		to = _clear(Vector2(_head.x, _head.z), to)
+		sim.pin(loop_c, i, to)
+		_ring_now[i] = to
 	if u >= 1.0:
 		if hooked.kind == "post" or (hooked.kind == "crate" and Vector2(_head.x, _head.z).distance_to(Vector2(_spot(hooked).x, _spot(hooked).z)) < 0.9):
 			state = "hooked"
@@ -1085,6 +1089,23 @@ func _flight(delta: float) -> void:
 			loop_len = maxf(loop_len, _takes())
 		else:
 			_miss()
+
+# The loop in the air. It leaves standing up, front edge high, and whips over flat as it gets there:
+# drawn out long by its speed on the way, then sprung wide just before it drops.
+func _sail(ring: Dictionary, at: Vector3, u: float) -> Dictionary:
+	var way := Vector3(-cos(_open), 0, -sin(_open))
+	var side := Vector3(-way.z, 0, way.x)
+	var up := deg_to_rad(74.0) * (1.0 - smoothstep(0.25, 0.95, u))
+	var bank := 0.35 * sin(PI * u)
+	var fast := sin(PI * minf(1.0, u / 0.8))
+	var pop := 0.14 * sin(PI * clampf((u - 0.72) / 0.28, 0.0, 1.0))
+	var ahead := (way * cos(up) + Vector3.UP * sin(up)) * (1.0 + 0.30 * fast + pop)
+	var across := (side * cos(bank) + Vector3.UP * sin(bank)) * (1.0 - 0.24 * fast + pop)
+	var out := {}
+	for i in ring:
+		var p: Vector3 = ring[i]
+		out[i] = at + ahead * p.dot(way) + across * p.dot(side)
+	return out
 
 # The least cable that goes from his fist, round what it caught, and back.
 func _takes() -> float:

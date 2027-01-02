@@ -7,6 +7,11 @@ extends "res://scripts/rope_arm.gd"
 # From the plug in his chest a lead of fixed length goes to his head. Nothing slides through the plug.
 # The left hand only holds the cable. Hooks, ring and left arm are the character design's (cliplab).
 const Tube := preload("res://loop_tube.gd")
+const Gear := preload("res://gear.gd")
+const Launcher := preload("res://launcher.gd")
+const LATCH := Vector3(0, 0.062, -0.005)
+const LAMP := Vector3(0.036, 0.084, -0.026)
+const ROLL := 0.011              # how far a roller's groove is from its middle
 const PLACES := [Vector3(0.24, 0.12, 0.20), Vector3(0.0, 0.085, 0.24), Vector3(-0.24, 0.05, 0.20)]  # the hooks, on his belt; 1 is at his left
 const RING := Vector3(0.235, 0.10, 0.30)   # the plug in his chest: all his cable ends here
 const LEAD := 0.84               # metres of cable from there to his head, always the same
@@ -70,7 +75,13 @@ var _arch := 0.05                # how high the lead stands, so that its length 
 var _left_now := Vector3.INF
 var _LF := Transform3D()
 var _LU := Transform3D()
-var _bits: Array = []            # the clips, drawn
+var _hooks: Array = []           # the three hooks on his belt, in their parts
+var _latch := [0.0, 0.0, 0.0]
+var _lit := [0.0, 0.0, 0.0]
+var hook_run := [0.0, 0.0, 0.0]  # metres of cable that have run through each hook, to turn its rollers
+var _bar: MeshInstance3D
+var _plug: MeshInstance3D
+var gun: Node3D                  # the launcher on the back of his right hand
 
 static func on(to: Node3D) -> Node3D:
 	var me: Node3D = load("res://cable_arm.gd").new()
@@ -79,13 +90,25 @@ static func on(to: Node3D) -> Node3D:
 	me.skel = to.skel
 	me._build()
 	me._want.resize(N)
-	var kit: Node = (load("res://assets/arm/clips.glb") as PackedScene).instantiate()
-	for what in ["Bar", "Ring", "Clip", "Clip", "Clip", "Jaw", "Jaw", "Jaw"]:
-		var m := MeshInstance3D.new()
-		m.mesh = (kit.get_node(what) as MeshInstance3D).mesh
-		me.add_child(m)
-		me._bits.append(m)
-	kit.free()
+	var kit := Gear.parts("res://assets/gear/belt.glb")
+	me._bar = kit.Bar
+	me._plug = kit.Ring
+	me.add_child(me._bar)
+	me.add_child(me._plug)
+	for k in 3:
+		var hook := {}
+		for what in ["Hook", "Latch", "HookLamp", "RollA", "RollB"]:
+			var m := MeshInstance3D.new()
+			m.mesh = kit["Roll" if what.begins_with("Roll") else what].mesh
+			m.material_override = Gear.lamp() if what == "HookLamp" else Gear.material()
+			me.add_child(m)
+			hook[what] = m
+		me._hooks.append(hook)
+	for n in ["Hook", "Latch", "HookLamp", "Roll"]:
+		kit[n].free()
+	me.gun = Launcher.new()
+	me.gun.build(Gear.parts("res://assets/gear/launcher.glb"))
+	me.add_child(me.gun)
 	me._lead = Tube.new(LEAD_N)
 	me._lead.top_level = true
 	me.add_child(me._lead)
@@ -93,22 +116,6 @@ static func on(to: Node3D) -> Node3D:
 	me._rope.top_level = true
 	me._rope.visible = false
 	me.add_child(me._rope)
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color(0.50, 0.51, 0.53)
-	steel.metallic = 0.85
-	steel.roughness = 0.38
-	for part in [[0.046, 0.15, 0.0], [0.054, 0.026, -0.062], [0.054, 0.026, 0.062], [0.058, 0.018, 0.0]]:
-		var m := MeshInstance3D.new()
-		var tube := CylinderMesh.new()
-		tube.top_radius = part[0]
-		tube.bottom_radius = part[0]
-		tube.height = part[1]
-		tube.radial_segments = 20 if part[0] < 0.05 else 6 if part[2] == 0.0 else 20
-		tube.rings = 1
-		tube.material = steel
-		m.mesh = tube
-		m.position.y = part[2]
-		me._bits[1].add_child(m)
 	return me
 
 func fist() -> Vector3:
@@ -294,11 +301,22 @@ func drive(delta: float) -> void:
 	_left_arm(clampf(delta, 0.0, 0.04))
 	super(delta)
 	robot._pistons() # again, now that his left arm has moved
-	for i in _bits.size():
-		_bits[i].transform = _bone("Pelvis") if i == 0 else _bone("Chest") * Transform3D(Basis(), RING) if i == 1 else _clip((i - 2) % 3)
-		if i >= 5:
-			var wide := opening if i - 5 == clipped else 0.0
-			_bits[i].transform *= Transform3D(Basis(Vector3.RIGHT, -2.1 * wide), Vector3(0, 0.052, 0.132))
+	_bar.transform = _bone("Pelvis")
+	_plug.transform = _bone("Chest") * Transform3D(Basis(), RING)
+	for k in 3:
+		var at := _clip(k)
+		var wide := opening if k == clipped else 0.0
+		# A latch snaps back a little too far, and a hook with a loop in it is lit.
+		_latch[k] = _latch[k] + (-1.9 * wide - _latch[k]) * (1.0 - exp(-delta * (18.0 if wide > 0.0 else 34.0)))
+		_lit[k] = move_toward(_lit[k], 1.0 if k < clipped else 0.0, delta * 5.0)
+		var h: Dictionary = _hooks[k]
+		h.Hook.transform = at
+		h.Latch.transform = at * Transform3D(Basis(Vector3.RIGHT, _latch[k]), LATCH)
+		h.HookLamp.transform = at * Transform3D(Basis(), LAMP)
+		Gear.shine(h.HookLamp, 0.05 + 2.6 * _lit[k])
+		for s in [1, -1]:
+			h["RollA" if s > 0 else "RollB"].transform = at * Transform3D(Basis(Vector3.BACK, -hook_run[k] / ROLL), Vector3(0.060 * s, -0.056, 0))
+	gun.transform = _H * Transform3D(Basis(), Vector3(0, 0.085, 0))
 
 func _left_arm(dt: float) -> void:
 	var hips := _bone("Pelvis")
