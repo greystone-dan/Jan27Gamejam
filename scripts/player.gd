@@ -70,6 +70,8 @@ var _fist := Vector3(0.45, 1.1, 0.2)
 
 var torso: Node3D
 var torch: SpotLight3D
+# A small pool of light that goes where he goes, so he and the floor at his feet never sink into the dark.
+var halo: OmniLight3D
 var torch_near := 1.0
 
 var pos2: Vector2:
@@ -101,6 +103,15 @@ func _ready() -> void:
 	torch.light_cull_mask = 0xFFFFF & ~2
 	B.browser_shadows(torch)
 	torso.add_child(torch)
+	halo = OmniLight3D.new()
+	halo.position = Vector3(0, 2.7, 0)
+	halo.light_color = Color(0.86, 0.9, 1.0)
+	halo.omni_range = 5.0
+	halo.omni_attenuation = 1.1
+	halo.light_specular = 0.35
+	halo.light_volumetric_fog_energy = 0.0
+	halo.light_energy = 0.9
+	add_child(halo)
 	var line := BoxMesh.new()
 	line.size = Vector3(0.018, 0.018, 1.0)
 	beam_mat = B.unshaded(Color(1.0, 0.15, 0.1, 0.55), true)
@@ -207,12 +218,14 @@ func fall() -> void:
 	game.hook.drop()
 	reeling = false
 	torch.visible = false
+	halo.visible = false
 	beam.visible = false
 	body.fallen = true
 
 func rise() -> void:
 	position.y = 0.0
 	torch.visible = true
+	halo.visible = game.graphics != 2
 	visible = true
 	body.fallen = false
 

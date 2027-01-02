@@ -286,10 +286,11 @@ func apply_graphics() -> void:
 		if not l.has_meta("shadow"):
 			l.set_meta("shadow", l.shadow_enabled)
 		l.shadow_enabled = full and l.get_meta("shadow")
-		if l != player.torch and not fx.is_ancestor_of(l) and not (is_instance_valid(air) and air.is_ancestor_of(l)):
+		if l != player.torch and l != player.halo and not fx.is_ancestor_of(l) and not (is_instance_valid(air) and air.is_ancestor_of(l)):
 			if not l.has_meta("lit"):
 				l.set_meta("lit", l.visible)
 			l.visible = l.get_meta("lit") and not plain
+	player.halo.visible = not plain
 	fx.dark = plain
 	fill_light.light_energy = 0.035 if full else (1.5 if plain else 0.45)
 	fill_light.light_color = Color(0.9, 0.9, 0.95) if plain else Color(0.55, 0.65, 0.9)
@@ -314,6 +315,7 @@ func apply_look() -> void:
 	for f in level.fogs:
 		f.material.density = T.v.ground_fog
 	player.torch.light_energy = T.v.torch
+	player.halo.light_energy = T.v.halo
 	player.torch.spot_angle = T.v.torch_wide
 	player.torch.light_volumetric_fog_energy = T.v.torch_beam
 	hud.screen.set_shader_parameter("edges", T.v.edges)

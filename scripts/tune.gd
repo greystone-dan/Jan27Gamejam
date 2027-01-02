@@ -326,6 +326,7 @@ const GROUPS := [
 		["exposure", 1.1, "Brightness", 0.5, 2.5, 0.05],
 		["lamps", 1.0, "Room lights", 0.0, 4.0, 0.1],
 		["torch", 16.0, "Your lamp", 0.0, 50.0, 1.0],
+		["halo", 0.9, "Soft light around you", 0.0, 4.0, 0.1],
 		["torch_wide", 30.0, "How wide your lamp shines", 10.0, 60.0, 1.0],
 		["torch_beam", 1.3, "Your lamp's beam in the fog", 0.0, 12.0, 0.5],
 		["detail", 0.3, "Surface detail", 0.0, 1.0, 0.05],
