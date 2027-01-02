@@ -25,6 +25,9 @@ func _play() -> void:
 	var bad := 0
 	var clipped := 0
 	var over := [0.0, 0]
+	var fight := [0.0, 0, 0]   # most over while fighting, frames over 0.6 m, frames fighting with a hook full
+	var was := ""
+	var still := 0
 	for f in secs * fps:
 		if rng.randf() < 0.03 * per:
 			inp.move = Vector2.from_angle(rng.randf() * TAU) if rng.randf() < 0.8 else Vector2.ZERO
@@ -59,10 +62,22 @@ func _play() -> void:
 				long[c] += 1
 				if OS.get_cmdline_user_args().has("why"): print("    f%d %s len %.2f real %.2f me %s holds %s ends %s clips %d base %.1f T %.0f / %.0f" % [f, m.state, m.sim.get_length(ch), s + m.sim.get_length(ch), p.snapped(Vector2.ONE * 0.01), m.hooked, [inp.e, inp.q], m.clips.size(), m.sim.get_length(0), m.sim.tension_at(ch, false), m.sim.tension_at(0, true)])
 				if long[c] % 20 == 1: print("  cable %d over by %.1f in %s at %s, f %d, len %.1f, q %s z %s" % [c, s, m.state, p, f, m.sim.get_length(ch), inp.q, inp.z])
+		if m.moves.mode != "":
+			var o: float = m.sim.real_length(m.loop_c) - m.loop_len
+			if not is_finite(o) or o > 0.6:
+				fight[1] += 1
+				if fight[1] % 20 == 1: print("  his loop over by %.1f, %s %s, len %.1f, tip %s, hooks %d, at %s, f %d" % [o, m.moves.mode, m.moves.combo.move, m.loop_len, m.moves.TIPS[m.moves.tip], m.clips.size(), p, f])
+			fight[0] = maxf(fight[0], o)
+			if not m.clips.is_empty(): fight[2] += 1
+			if m.moves.mode == was: still += 1
+			else: still = 0
+			was = m.moves.mode
+			if still == 900 and was in ["shoot", "fly", "back"]: print("  STUCK in ", was, " at ", p, " f ", f, " len ", m.loop_len, " grip ", m.in_one_hand, " fit ", m.moves._fit)
 		for k in m.clips:
 			var o: float = m.sim.real_length(k.c) - m.sim.get_length(k.c)
 			over = [maxf(over[0], o), over[1] + int(o > 0.35)]
 		if p.x > 5.3: crossed += 1
 		if OS.get_cmdline_user_args().has("trace") and m.state != "" and f < 130: print(f, " ", m.state, " len %.2f real %.2f head %s T %.0f %.0f" % [m.sim.get_length(m.loop_c), m.sim.real_length(m.loop_c), m._head, m.sim.tension_at(m.loop_c, false), m.sim.tension_at(m.loop_c, true)])
 	print("seed %d: worst overstretch %.2f m / %.2f m, frames over 0.35 m: %s, out of room %d, across %d, most clipped %d, clips over %s, %s" % [rng.seed, worst[0], worst[1], long, bad, crossed, clipped, over, states])
+	print("   fighting: over %.2f m, %d frames over 0.6, %d frames with a hook full, hits %d" % [fight[0], fight[1], fight[2], m.moves.hits])
 	quit()

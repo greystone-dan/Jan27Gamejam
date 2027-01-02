@@ -5,7 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
-- Cable room, fighting: the loop folds double in his right fist into a heavy club on the cable's own physics (left click), a held swing fires cable out to about 3 m in mid sweep, and the rope gun (right click) shoots the fold with a tip on it: ram, magnet, explosive charge or grapple. Practice robots to hit.
+- Cable room, fighting: the loop folds double in his right fist into a heavy club on the cable's own physics (left click), a held swing fires cable out to about 3 m in mid sweep, and the rope gun (right click) shoots the fold with a tip on it: ram, magnet, explosive charge or grapple. Practice robots to hit. He keeps facing the one he hit, the club sags after a blow, and a snagged cable slips free instead of stretching.
 - Clipping loops to his body (`cliplab`, /clips/): three hooks on his belt and a ring on his chest. Throw, hook, then the left hand grabs the cable behind the hook and pulls more through the right arm, which it never leaves. Settled with Daniel over drawings. Not in the game yet.
 - Clips are now filmed on the PC's graphics card, on a hidden desktop (tools/film/branch.ps1).
 - Rope room (`riglab/`, /ropeonly/): a try-out with no guns. Hip carabiners join things on the cable and four clip-ons go on the loop. The demo is unchanged.

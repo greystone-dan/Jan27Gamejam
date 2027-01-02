@@ -267,9 +267,26 @@ func step(inp: Dictionary, delta: float) -> bool:
 				_away()
 	if mode == "":
 		return false
+	_slip(delta)
 	room.one_hand = true
 	room.sim.set_length(room.loop_c, room.loop_len)
 	return true
+
+# Caught on a corner, the cable does not stretch: his spool gives. Truly snagged, it comes loose and
+# winds home free of everything, as a thrown loop does.
+func _slip(delta: float) -> void:
+	var over: float = room.sim.real_length(room.loop_c) - room.sim.get_length(room.loop_c)
+	_caught = _caught + delta if over > (0.4 if combo.busy() else 0.16) and mode != "stuck" else 0.0
+	if _caught > 0.05 and mode != "fly" or mode == "shoot" and room.loop_len > GUN + 0.3:
+		_free = true
+	elif mode in ["fly", "stuck"] or over < 0.05 and room.loop_len <= CLUB + 0.05:
+		_free = false
+	room.sim.set_ghost(room.loop_c, _free)
+	if _caught > 0.0 and is_finite(over):
+		room.loop_len = minf(room.sim.get_length(room.loop_c) + over * (1.0 if mode == "fly" else 0.5), RANGE * 2.2)
+		_reach = maxf(_reach, room.loop_len)
+var _caught := 0.0
+var _free := false
 
 # Calls the library has only since round 7.
 func _ask(what: String, with: Array) -> void:
@@ -290,6 +307,7 @@ func _away() -> void:
 	_ask("set_pair", [room.loop_c, 0, 0, 0.0, 0.0])
 	_ask("set_fast", [room.loop_c, 0.0])
 	_ask("set_stiff", [room.loop_c, -1.0])
+	room.sim.set_ghost(room.loop_c, false)
 
 func _loosen() -> void:
 	for i in range(1, LN - 1):
@@ -405,7 +423,8 @@ func _target() -> Vector3:
 	return best
 
 func _fly(r: bool, delta: float) -> void:
-	var from := _pos
+	# The first frame is checked from his chest, in case the muzzle already pokes past something.
+	var from: Vector3 = _pos if _t > delta * 1.5 else Vector3(room.pos().x, _pos.y, room.pos().y)
 	_speed.y -= room.sim_gravity() * delta
 	_pos += _speed * delta
 	_way = _way.slerp(_speed.normalized(), 1.0 - exp(-delta * 20.0))
