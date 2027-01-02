@@ -139,6 +139,15 @@ func _build_panel() -> void:
 	pages.append(_sandbox_page(holder))
 	for group in T.GROUPS:
 		pages.append(_slider_page(holder, group[1]))
+		if group[0] == "Electric":
+			# Whole looks for the electric club, above its sliders' numbers.
+			_text(pages[-1], "Ready-made looks", 18, GREY)
+			var looks := _grid(pages[-1], 3)
+			var kinds: Array = preload("res://scripts/volt.gd").PRESETS
+			for i in kinds.size():
+				_button(looks, kinds[i][0].capitalize(), func() -> void:
+					T.volt_look(i)
+					_refresh("%s club" % kinds[i][0].capitalize()))
 	_show_tab(game.panel_tab, pages, heads)
 
 	_text(box, "Feel presets", 18, GREY)

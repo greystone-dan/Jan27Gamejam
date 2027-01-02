@@ -24,12 +24,14 @@ const GAME := "res://assets/robot/operator_game.glb"
 const LIGHT := "res://assets/robot/operator_lite.glb"
 const SIZE := 1.08
 # Standing height of the hips, and how far ahead of them the feet sit.
-const STAND := 0.726
+const STAND := 0.83
 const AHEAD := 0.12
+# How far the joint above the ankle opens when the leg is at full stretch.
+const OPEN := 1.0
 # From the ankle to the ball of the foot.
 const TOES := 0.11
 const SIDES := ["R", "L"]
-const PLATES := ["ArmorChest", "ArmorArm", "ArmorThighR", "ArmorThighL", "ArmorShinR", "ArmorShinL"]
+const PLATES := ["ArmorChest", "ArmorArm", "ArmorThighR", "ArmorThighL", "ArmorShinR", "ArmorShinL", "ArmorHockR", "ArmorHockL"]
 # The last two run up either side of the spine.
 const RAMS := 10
 const BONES_BACK := 5
@@ -63,9 +65,9 @@ var _reach := 0.0
 var _scan := 0.0
 var _last_aim := 0.0
 var _thigh := 0.0
-var _shin := 0.0
 var _sole := 0.0
 var _leg := 0.0
+var _jointed := false
 # Springs: x is the value, y its speed.
 var _tip := Vector2.ZERO
 var _roll := Vector2.ZERO
@@ -103,6 +105,9 @@ var _side := Vector2.ZERO
 var _posture := 0.0
 # What is left to blend after the stride restarts on the other foot.
 var _skip := 0.0
+# How much of a stride each foot spends on the floor, and how far the walk is forwards (-1 back).
+var _duty := 0.6
+var _along := 1.0
 var _hot := 0.0
 var _kicked := 0.0
 var _stood := 0.0
@@ -154,8 +159,8 @@ func _build() -> void:
 	# The bones move it well outside the box it was saved with.
 	mesh.extra_cull_margin = 1.5
 	_thigh = _flat(_rest("LowerLegR"))
-	_shin = _flat(_rest("FootR"))
-	_leg = _rest("LowerLegR").length() + _rest("FootR").length()
+	_jointed = _b.has("HockR")
+	_leg = _rest("LowerLegR").length() + _shank("R", OPEN).length()
 	_sole = -_rest("SoleR").y
 	var hose := CylinderMesh.new()
 	hose.top_radius = 1.0
@@ -218,7 +223,8 @@ func set_hand(what: String) -> void:
 func set_armor(on: bool, which := "") -> void:
 	for n in PLATES:
 		if which == "" or which == n:
-			_show(n, on)
+			if _b.has(n):
+				_show(n, on)
 
 # Swap the built-in pack for another model, drawn in the pack's own space (+Z towards the chest).
 func wear(pack: Node3D) -> void:
@@ -315,12 +321,18 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 	_roll = _spring(_roll, -run.x * 0.11 - shove.x * 0.028, 13.0, 0.7, dt)
 
 	# Feet: each stays exactly where it lands until it takes its next step.
-	var quick := clampf(speed / 6.5, 0.0, 1.0)
-	var half := lerpf(0.15, 0.45, quick) * (1.0 - duck * 0.25)
-	var duty := lerpf(0.62, 0.36, quick)
+	# Long steps, and few of them: about two a second strolling, four flat out.
+	var rate := 1.72 * pow(maxf(speed, 0.5), 0.45) * (1.0 + duck * 0.25)
+	var longest := minf(0.52, 0.28 + 0.095 * speed) * (1.0 - duck * 0.3)
+	# Shorter steps to the side, so his legs don't tangle.
+	longest *= 1.0 - 0.28 * absf(local.x) / maxf(speed, 0.5)
+	var duty := clampf(longest * SIZE * rate / maxf(speed, 0.5), 0.25, 0.62)
+	var half := duty * speed / rate / SIZE
+	_duty = lerpf(_duty, duty, _ease(10.0, dt))
+	_along = lerpf(_along, clampf(local.y / maxf(speed, 0.5), -1.0, 1.0) if moving else 1.0, _ease(10.0, dt))
 	var setting_off := moving and not _was_moving
 	var old := phase
-	_walk(dt, vel, speed, moving, half, duty, up_there or _glide > 0.5 or fallen)
+	_walk(dt, vel, speed, moving, half, duty, 2.0 / rate, up_there or _glide > 0.5 or fallen)
 	_skip = lerpf(_skip, 0.0, _ease(9.0, dt))
 	if setting_off and _was_moving:
 		_skip = wrapf(_skip + old - phase, -0.5, 0.5)
@@ -333,16 +345,20 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 		_hunch.y += clampf(_aloft * 6.0, 0.5, 3.2)
 		_rise.y -= clampf(_aloft * 1.2, 0.1, 0.6)
 		_aloft = 0.0
-	var tall := (STAND - duck * 0.27 - _go * (0.015 + 0.05 * fast) - _glide * 0.12) * alive + 0.2 * _down
+	# Walking he comes right up over a straight leg. Running he gives at the knee and springs off.
+	var upright := lerpf(_leg * 0.975, _leg * 0.93, fast) - 0.03 * _steady
+	var tall := (lerpf(STAND, upright, _go) - duck * lerpf(0.36, 0.42, _go) - _glide * 0.12) * alive + 0.2 * _down
 	_hip = _spring(_hip, tall, 17.0, 0.72, dt)
 	var beat := (phase + _skip) * TAU
 	var still := 1.0 - _go
 	_idle(dt, moving or aiming or duck > 0.3 or fallen)
 	_shots(kick, dt)
-	var bob := (_go * (0.016 + 0.034 * fast) * cos(beat * 2.0 + 0.5) * (1.0 - _air) * (1.0 - _glide) + sin(time * 1.7) * 0.006 * still) * alive
+	# 1 with all his weight on the right foot, -1 on the left.
+	var over := cos(beat - _duty * PI)
+	var bob := (_go * -0.05 * smoothstep(0.35, 1.0, fast) * cos(beat * 2.0 - _duty * TAU) * (1.0 - _air) * (1.0 - _glide) + sin(time * 1.7) * 0.006 * still) * alive
 	# Weight rides over whichever foot is down, and standing he rests on one leg, then the other.
 	_lean_on = _spring(_lean_on, _hip_side * (1.0 - _steady * 0.7) * still * alive, 5.5, 0.85, dt)
-	var sway := _go * (1.0 - _glide) * lerpf(0.045, 0.03, fast) * sin(beat) + _lean_on.x * 0.05
+	var sway := -_go * (1.0 - _glide) * lerpf(0.05, 0.032, fast) * over + _lean_on.x * 0.05
 	var place := model.basis.orthonormalized().inverse() * Vector3(shift.x, 0, shift.y) / SIZE * 0.55
 	var inv := skel.global_transform.affine_inverse()
 	var hips := _hip.x + bob
@@ -351,14 +367,15 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 	if _air < 0.5 and _glide < 0.5 and not fallen:
 		for i in 2:
 			if _feet[i].q >= 1.0:
-				var d: Vector3 = inv * _feet[i].at
-				var away := Vector2(d.x - _rest("UpperLeg" + SIDES[i]).x - place.x, d.z - place.z).length()
-				room = minf(room, sqrt(maxf(0.1, _leg * _leg * 0.985 - away * away)) + _feet[i].heel)
-	_room = lerpf(_room, clampf(room, 0.48, 0.9), _ease(28.0, dt))
-	hips = clampf(minf(hips, _room) - absf(_lean_on.x) * 0.012, 0.16, 0.85)
+				var d := _ankle(inv, i)
+				var away := Vector2(d.x - _rest("UpperLeg" + SIDES[i]).x - place.x, d.z - place.z + _tip.x * 0.12).length()
+				room = minf(room, sqrt(maxf(0.1, _leg * _leg * 0.96 - away * away)) + d.y - _sole)
+	_room = lerpf(_room, clampf(room, 0.48, 1.0), _ease(28.0, dt))
+	hips = clampf(minf(hips, _room) - absf(_lean_on.x) * 0.012, 0.16, 0.95)
 	_move("Pelvis", Vector3(sway + place.x, hips + _sole, place.z - duck * 0.05 - _tip.x * 0.12))
-	var hip_turn := _go * lerpf(0.1, 0.17, fast) * cos(beat)
-	_turn("Pelvis", Basis.from_euler(Vector3(_tip.x * 0.25, hip_turn, -sway * 1.6 + _roll.x * 0.4 + _down * 0.35)))
+	# The hip goes forward with its leg, and the side with no weight on it drops.
+	var hip_turn := _go * (1.0 - _glide) * lerpf(0.24, 0.32, fast) * cos(beat) * _along
+	_turn("Pelvis", Basis.from_euler(Vector3(_tip.x * 0.25, hip_turn, sway * 2.2 + _roll.x * 0.4 + _down * 0.35)))
 	_legs(inv, duck)
 
 	# Chest: swings round to the aim, leans into the run, rocks with the gun.
@@ -371,8 +388,8 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 	# Gun shoulder forward when he means it; shoulders swing against the hips when he walks.
 	var ready := maxf(_steady, _hot)
 	_blade = _spring(_blade, (-0.3 * ready + _lean_on.x * 0.1 * (1.0 - ready)) * (1.0 - duck * 0.5) * (1.0 - blind) * alive, 15.0, 0.75, dt)
-	_heave = _spring(_heave, (sway * 1.5 + 0.05 * ready) * alive, 14.0, 0.7, dt)
-	var swing := -_go * (1.0 - 0.6 * ready) * lerpf(0.16, 0.3, fast) * cos(beat) - hip_turn
+	_heave = _spring(_heave, (sway * -2.6 + 0.05 * ready) * alive, 14.0, 0.7, dt)
+	var swing := -_go * (1.0 - 0.6 * ready) * lerpf(0.2, 0.3, fast) * cos(beat) * _along - hip_turn
 	var turned := twist * alive + swing * (1.0 - _glide) + _blade.x
 	_bend(Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, lean + _roll.x + _heave.x + _side.x + _down * 0.25) * Basis(Vector3.UP, turned) * Basis(Vector3.RIGHT, -_rock.x))
 	# Head: gets to the aim first and stays level; tucks down to the gun when he aims.
@@ -412,11 +429,11 @@ func _flex(dt: float, duck: float, fast: float, beat: float, reload: float, up_t
 	var ready := maxf(_steady, _hot)
 	var ground := (1.0 - _air) * (1.0 - _glide)
 	var breath := sin(time * 1.7)
-	var stride := cos(beat * 2.0 + 0.9) * _go * ground
-	var hunch := still * (_posture + 0.045 * breath) * (1.0 - ready) + 0.14 * ready + _go * 0.1 * fast + stride * lerpf(0.045, 0.1, fast)
+	var stride := cos(beat * 2.0 - _duty * TAU + 0.5) * _go * ground
+	var hunch := still * (_posture + 0.045 * breath) * (1.0 - ready) + 0.14 * ready + _go * lerpf(-0.3, -0.1, fast) * (1.0 - 0.6 * ready) + stride * lerpf(0.03, 0.07, fast)
 	var bow := 0.015 * ready + still * (maxf(_posture, 0.0) * 0.2 + 0.008 * breath) + stride * 0.014 + duck * 0.03
 	var rise := still * (-0.1 * _posture + 0.01 * breath) - 0.012 * ready - duck * 0.025 - stride * 0.014
-	var side := -_lean_on.x * 0.15 - clampf(_yaw_speed, -6.0, 6.0) * 0.022 + _go * ground * lerpf(0.05, 0.075, fast) * sin(beat + 0.4)
+	var side := -_lean_on.x * 0.15 - clampf(_yaw_speed, -6.0, 6.0) * 0.022 + _go * ground * 0.04 * cos(beat - _duty * PI)
 	hunch += shove.y * 0.022
 	if _fidget == 3:
 		# Straightens right up to see over things, then settles back down.
@@ -529,8 +546,8 @@ func _gun_arm(dt: float, chest_yaw: float, aim_yaw: float, reload: float, duck: 
 	var loose := 1.0 - ready
 	var fast := _fast
 	# Carry. It swings with the opposite leg, and the barrel drops a little late.
-	var step := cos(beat) * _go * (1.0 - _glide)
-	var late := cos(beat - 0.7) * _go * (1.0 - _glide)
+	var step := -cos(beat) * _go * (1.0 - _glide) * _along
+	var late := -cos(beat - 0.7) * _go * (1.0 - _glide) * _along
 	var breath := sin(time * 1.7)
 	var swing := loose * (0.1 + lerpf(0.3, 0.62, fast) * step + 0.03 * breath) - ready * 0.5
 	var out := loose * (0.08 + 0.12 * _go + 0.05 * sin(beat)) + ready * 0.04
@@ -613,7 +630,7 @@ func _gun_arm(dt: float, chest_yaw: float, aim_yaw: float, reload: float, duck: 
 
 # The rope arm hangs and swings, or reaches for the grip it is given.
 func _rope_arm(dt: float, pose: Dictionary, duck: float, fast: float, beat: float) -> void:
-	var swing := -cos(beat) * _go * (1.0 - _glide)
+	var swing := cos(beat) * _go * (1.0 - _glide) * _along
 	_turn("UpperArmR", Basis.from_euler(Vector3(swing * (0.25 + 0.2 * fast) - 0.35 * duck - 0.5 * _air + 0.3 * _down + 0.5 * _glide, 0, -0.12 * _go)))
 	_turn("ForearmR", Basis.from_euler(Vector3(-0.1 * _go - 0.35 * duck - 0.5 * _air - (sqrt(swing * swing + 0.04) + swing) * 0.15, 0, 0)))
 	_turn("Hand", Basis())
@@ -629,15 +646,31 @@ func _rope_arm(dt: float, pose: Dictionary, duck: float, fast: float, beat: floa
 
 # Where each foot is in the world. A step starts when the gait says so, or when standing still
 # leaves a foot in an awkward place, and always lands where the body is about to be.
-func _walk(dt: float, vel: Vector2, speed: float, moving: bool, half: float, duty: float, loose: bool) -> void:
+func _walk(dt: float, vel: Vector2, speed: float, moving: bool, half: float, duty: float, cycle: float, loose: bool) -> void:
 	var root := global_position
 	var facing := Basis(Vector3.UP, model.global_rotation.y)
 	var reach := half * SIZE
 	var dir := Vector3(vel.x, 0, vel.y) / maxf(speed, 0.01)
 	var homes: Array[Vector3] = []
 	for i in 2:
-		homes.append(root + facing * Vector3(_rest("UpperLeg" + SIDES[i]).x * (1.0 - 0.25 * _fast), 0, AHEAD * (1.0 - 0.75 * _fast)) * SIZE)
-	if loose or _feet.is_empty() or root.distance_to(_last_root) > 1.5:
+		homes.append(root + facing * Vector3(_rest("UpperLeg" + SIDES[i]).x * (1.0 - 0.25 * _fast), 0, AHEAD * (1.0 - _go) - 0.01 * _go) * SIZE)
+	if loose and not _feet.is_empty() and root.distance_to(_last_root) <= 1.5:
+		# Off the floor the feet drift back under him, from wherever the stride left them.
+		for i in 2:
+			var f: Dictionary = _feet[i]
+			var k := _ease(14.0, dt)
+			f.at = ((f.at as Vector3) + root - _last_root).lerp(homes[i], k)
+			f.yaw = lerp_angle(f.yaw, yaw, k)
+			f.lift = lerpf(f.lift, 0.0, k)
+			f.toe = lerpf(f.toe, 0.0, k)
+			f.from = f.at
+			f.from_yaw = f.yaw
+			f.q = 1.0
+			f.wait = 0.0
+		_was_moving = false
+		_last_root = root
+		return
+	if _feet.is_empty() or root.distance_to(_last_root) > 1.5:
 		if _feet.is_empty():
 			_feet = [{}, {}]
 		for i in 2:
@@ -646,7 +679,6 @@ func _walk(dt: float, vel: Vector2, speed: float, moving: bool, half: float, dut
 		_last_root = root
 		return
 	_last_root = root
-	var cycle := 2.0 * reach / duty / maxf(speed, 0.4)
 	if moving:
 		if not _was_moving:
 			# Set off on whichever foot is further behind.
@@ -672,8 +704,8 @@ func _walk(dt: float, vel: Vector2, speed: float, moving: bool, half: float, dut
 				f.q = 0.0
 				f.from = f.at
 				f.from_yaw = f.yaw
-				f.time = clampf((1.0 - duty) * cycle, 0.13, 0.34) if moving else 0.24
-				f.high = (0.07 + 0.13 * _fast) if moving else clampf(0.03 + astray.length() * 0.12, 0.03, 0.09)
+				f.time = clampf((1.0 - duty) * cycle, 0.13, 0.6) if moving else 0.24
+				f.high = lerpf(0.1, 0.36, smoothstep(0.2, 1.0, _fast)) * lerpf(0.55, 1.0, maxf(_along, 0.0)) if moving else clampf(0.03 + astray.length() * 0.12, 0.03, 0.09)
 		if f.q < 1.0:
 			if moving:
 				f.time = minf(f.time, maxf(0.1, (1.0 - duty) * cycle))
@@ -685,19 +717,29 @@ func _walk(dt: float, vel: Vector2, speed: float, moving: bool, half: float, dut
 				target += dir * (reach + speed * (1.0 - q) * f.time)
 			f.at = (f.from as Vector3).lerp(target, e)
 			f.yaw = lerp_angle(f.from_yaw, yaw, e)
-			f.lift = pow(sin(PI * q), 1.5) * f.high
+			# Heel up behind him first, then the knee carries it through.
+			f.lift = pow(sin(PI * pow(q, 0.75)), 1.3) * f.high
 			f.wait = 0.0
 			if q >= 1.0:
 				f.lift = 0.0
 		# Roll off the toes at the back of the stride, toes up before landing.
 		var roll := 0.0
 		var ahead := cos(angle_difference(f.yaw, atan2(dir.x, dir.z))) if moving else 0.0
+		var much := lerpf(0.75, 1.0, _fast) * maxf(ahead, 0.0)
 		if f.q < 1.0:
-			roll = (0.8 * (1.0 - f.q) * (1.0 - f.q) - 0.35 * sin(PI * f.q) * f.q) * _fast * maxf(ahead, 0.0)
+			roll = (1.15 * (1.0 - f.q) * (1.0 - f.q) - 0.42 * smoothstep(0.45, 0.95, f.q)) * much
 		elif moving:
-			roll = 0.75 * smoothstep(0.1, 1.1, astray.dot(dir) / reach) * _fast * maxf(ahead, 0.0)
+			var x: float = astray.dot(dir) / maxf(reach, 0.05)
+			roll = (0.95 * smoothstep(0.1, 1.15, x) - 0.34 * smoothstep(-0.55, -1.0, x)) * much
 		f.toe = lerpf(f.toe, roll, _ease(26.0, dt))
 		f.heel = sin(maxf(f.toe, 0.0)) * TOES
+
+# Where a foot's ankle is, in model space, rolled over its heel or its toes.
+func _ankle(inv: Transform3D, i: int) -> Vector3:
+	var f: Dictionary = _feet[i]
+	var turn := Basis(Vector3.UP, angle_difference(model.global_rotation.y, f.yaw))
+	var pivot := Vector3(0, 0, TOES if f.toe > 0.0 else -0.05)
+	return inv * f.at + Vector3(0, f.lift, 0) + turn * pivot + turn * Basis(Vector3.RIGHT, f.toe) * (Vector3(0, _sole, 0) - pivot)
 
 func _legs(inv: Transform3D, duck: float) -> void:
 	for i in 2:
@@ -705,9 +747,8 @@ func _legs(inv: Transform3D, duck: float) -> void:
 		var s: String = SIDES[i]
 		var hip := _in("UpperLeg" + s)
 		var turn := Basis(Vector3.UP, angle_difference(model.global_rotation.y, f.yaw))
-		var pivot := Vector3(0, 0, TOES if f.toe > 0.0 else -0.05)
 		var tilt := turn * Basis(Vector3.RIGHT, f.toe)
-		var ankle: Vector3 = inv * f.at + Vector3(0, f.lift, 0) + turn * pivot + tilt * (Vector3(0, _sole, 0) - pivot)
+		var ankle := _ankle(inv, i)
 		var out := 1.0 if i == 1 else -1.0
 		# In the air, sliding in a dash, and in a heap, the legs go with the body instead.
 		var free := maxf(maxf(_air, _glide), _down)
@@ -723,15 +764,35 @@ func _legs(inv: Transform3D, duck: float) -> void:
 		_leg_to(s, ankle, Vector3(out * (0.12 + duck * 0.25), 0, 1))
 		_turn_global("Foot" + s, tilt)
 
+# Knee to ankle with the hock opened this far. Older models have no joint there.
+func _shank(s: String, open: float) -> Vector3:
+	if not _jointed:
+		return _rest("Foot" + s)
+	return _rest("Hock" + s) + Basis(Vector3.RIGHT, open) * _rest("Foot" + s)
+
+# The joint above the ankle straightens as the leg stretches and folds as it tucks up, so he
+# can stand tall and reach out with a long leg. Returns how far it is open.
+func _hock(s: String, d: float) -> float:
+	if not _jointed:
+		return 0.0
+	var open := OPEN * smoothstep(0.5, 0.9, d) - 0.2 * (1.0 - smoothstep(0.3, 0.55, d))
+	_turn("Hock" + s, Basis(Vector3.RIGHT, open))
+	return open
+
 # Hip and knee bend so the ankle lands on a point, knee toward `knee`. Model space.
 func _leg_to(s: String, ankle: Vector3, knee: Vector3) -> void:
 	var hip := _in("UpperLeg" + s)
 	var a := _rest("LowerLeg" + s)
-	var b := _rest("Foot" + s)
+	var to := ankle - hip
+	var b := _shank(s, _hock(s, to.length()))
 	var l1 := a.length()
 	var l2 := b.length()
-	var to := ankle - hip
-	var d := clampf(to.length(), absf(l1 - l2) * 1.02, (l1 + l2) * 0.998)
+	var d := maxf(to.length(), absf(l1 - l2) * 1.02)
+	# Eases into full stretch, so the knee never snaps straight.
+	var most := (l1 + l2) * 0.999
+	var soft := most * 0.03
+	if d > most - soft:
+		d = most - soft * exp(-(d - most + soft) / soft)
 	to = to.normalized()
 	var bend := (knee - to * knee.dot(to)).normalized()
 	var along := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
@@ -802,17 +863,18 @@ func _point(name: String, axis: Vector3, to: Vector3, up: Vector3) -> void:
 
 # One leg, in the plane it swings in: hip height above the sole, and how far ahead it lands.
 func _step(s: String, h: float, ahead: float, toe: float) -> void:
-	var d := clampf(Vector2(h, ahead).length(), absf(_thigh - _shin) * 1.02, (_thigh + _shin) * 0.997)
+	var ankle := _shank(s, _hock(s, Vector2(h, ahead).length()))
+	var shin := _flat(ankle)
+	var d := clampf(Vector2(h, ahead).length(), absf(_thigh - shin) * 1.02, (_thigh + shin) * 0.997)
 	var lean := atan2(ahead, h)
-	var up := lean + acos(clampf((_thigh * _thigh + d * d - _shin * _shin) / (2.0 * _thigh * d), -1.0, 1.0))
-	var low := lean - acos(clampf((_shin * _shin + d * d - _thigh * _thigh) / (2.0 * _shin * d), -1.0, 1.0))
+	var up := lean + acos(clampf((_thigh * _thigh + d * d - shin * shin) / (2.0 * _thigh * d), -1.0, 1.0))
+	var low := lean - acos(clampf((shin * shin + d * d - _thigh * _thigh) / (2.0 * shin * d), -1.0, 1.0))
 	var knee := _rest("LowerLeg" + s)
-	var ankle := _rest("Foot" + s)
 	var a := -(up - atan2(knee.z, -knee.y))
 	var b := -(low - atan2(ankle.z, -ankle.y))
 	_turn("UpperLeg" + s, Basis(Vector3.RIGHT, a))
 	_turn("LowerLeg" + s, Basis(Vector3.RIGHT, b - a))
-	_turn("Foot" + s, Basis(Vector3.RIGHT, -b + toe))
+	_turn("Foot" + s, Basis(_quat("Hock" + s)).inverse() * Basis(Vector3.RIGHT, -b + toe) if _jointed else Basis(Vector3.RIGHT, -b + toe))
 
 # Bend the rope arm so the fist closes on a grip, then turn the wrist to line up with it.
 func _grab(goal: Transform3D, amount: float, elbow_to := Vector3(-0.9, -0.5, -0.7)) -> void:
