@@ -8,11 +8,16 @@ var only := ""
 var n := 0
 var tag := ""
 var close := true
+var top := false
+var wide := false
+var eye: Camera3D
 
 func _init() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("strip="): strip = a.substr(6)
 		if a.begins_with("every="): every = int(a.substr(6))
+		if a == "wide": wide = true
+		if a == "top": top = true
 		if a.begins_with("only="): only = a.substr(5)
 	super()
 
@@ -31,7 +36,22 @@ func _look() -> void:
 	var p: Vector3 = m.robot.position
 	var d := Vector3(m.aim_dir.x, 0, m.aim_dir.y)
 	var side := Vector3(-d.z, 0, d.x)
-	m.cam.look_at_from_position(p + side * 3.4 + Vector3(0, 2.3, 0) + d * 0.6, p + d * 1.1 + Vector3(0, 0.75, 0))
+	if eye == null:
+		eye = Camera3D.new()
+		eye.fov = 50
+		root.add_child(eye)
+		eye.make_current()
+		var l := OmniLight3D.new()
+		l.omni_range = 9.0
+		l.light_energy = 1.2
+		eye.add_child(l)
+	if top:
+		eye.look_at_from_position(p + d * 1.0 + Vector3(0, 6.5, 0), p + d * 1.0, d)
+		return
+	if wide:
+		eye.look_at_from_position(p + side * 5.6 + Vector3(0, 2.6, 0) + d * 2.4, p + d * 2.4 + Vector3(0, 0.6, 0))
+		return
+	eye.look_at_from_position(p + side * 3.3 + Vector3(0, 1.7, 0) + d * 0.9, p + d * 0.9 + Vector3(0, 0.75, 0))
 
 func act(aim: Vector2, frames: int, l := false, r := false, move := Vector2.ZERO) -> void:
 	var i := idle(aim, move)
@@ -49,10 +69,14 @@ func begin(what: String) -> bool:
 # Stand him `off` from a practice robot, facing it.
 func face_up(off: float, which := 2) -> Vector2:
 	var b: int = m.crates[which].body
-	var at := Vector2(-6.5, 0.6)
-	m.sim.set_body(b, Vector3(at.x + off, 0.35, at.y))
+	var at := Vector2(0.2, -1.8)
+	m.sim.set_body(b, Vector3(at.x, 0.35, at.y + off))
 	m.sim.set_body(m.me, Vector3(at.x, 0.5, at.y))
-	var to := at + Vector2(off, 0)
+	m.sim.set_length(m.main_c, 14.5)
+	for i in 3:
+		await act(at + Vector2(0, off), 1)
+	m._new_loop()
+	var to := at + Vector2(0, off)
 	await act(to, 50)
 	return to
 
@@ -72,15 +96,18 @@ func _play() -> void:
 		var from: Vector3 = m.sim.body_pos(3)
 		tag = "swing"; n = 0
 		await act(to, 6)
-		var top := 0.0
+		var quickest := 0.0
 		for k in 3:
 			await act(to, 5, true)
 			for i in 30:
 				await act(to, 1)
-				top = maxf(top, m.moves.swing_speed)
+				quickest = maxf(quickest, m.moves.swing_speed)
+				if i % 5 == 0 and OS.has_environment("TALK"):
+					var q: Vector3 = m.sim.body_pos(3)
+					print("%s %.2f him %s it %s vel %s" % [m.moves.combo.move, m.moves.combo.t, m.pos(), Vector2(q.x, q.z), m._vel])
 		await act(to, 70)
 		tag = ""
-		check("three swings land", m.moves.hits >= 2, "%d hits, end of the club %.0f m/s" % [m.moves.hits, top])
+		check("three swings land", m.moves.hits >= 2, "%d hits, end of the club %.0f m/s" % [m.moves.hits, quickest])
 		check("the blows push it back", m.sim.body_pos(3).distance_to(from) > 0.3, "%.2f m" % m.sim.body_pos(3).distance_to(from))
 		await act(to, 150)
 		sane("club")
@@ -112,7 +139,7 @@ func _play() -> void:
 		await act(to, 60)
 		tag = ""
 		var now: Vector3 = m.sim.body_pos(3)
-		var gone := now.x - from.x
+		var gone := now.z - from.z
 		check("%s hits" % what, m.moves.hits > was, "moved it %.2f m" % gone)
 		check("%s does its job" % what, gone < -1.5 if k in [1, 3] else gone > 0.4, "")
 		await act(to, 120)
@@ -123,7 +150,9 @@ func _play() -> void:
 		var far: Vector2 = m.posts[4].p
 		await act(far, 20)
 		tag = "post"; n = 0
-		await act(far, 110, false, true)
+		for i in 16:
+			await act(far, 10, false, true)
+			print("  ", m.moves.mode, " ", m.pos(), " cable %.2f pull %.0f base %.1f" % [m.loop_len, m.sim.tension_at(m.loop_c, false), m.sim.tension_at(m.main_c, false)])
 		tag = ""
 		check("the grapple pulls him over the drop", m.pos().x > 5.0, str(m.pos()))
 		await act(far, 120)

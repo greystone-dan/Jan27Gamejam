@@ -33,10 +33,16 @@ func _play() -> void:
 		if rng.randf() < 0.008 * per: inp.z = rng.randf() < 0.3
 		if rng.randf() < 0.02 * per: inp["spool"] = [float(rng.randi_range(-1, 1)), float(rng.randi_range(-1, 1)), 0.0]
 		inp.c = rng.randf() < 0.02 * per
+		if not "nofight" in OS.get_cmdline_user_args():
+			if rng.randf() < 0.04 * per: inp["l"] = not inp.get("l", false)
+			if rng.randf() < 0.04 * per: inp["r"] = not inp.get("r", false)
+			inp["tip"] = int(rng.randf() < 0.01 * per)
 		m.bot = inp
 		clipped = maxi(clipped, m.clips.size())
 		await process_frame
 		states[m.state] = states.get(m.state, 0) + 1
+		if m.moves.mode != "":
+			states["*" + m.moves.mode] = states.get("*" + m.moves.mode, 0) + 1
 		var p: Vector2 = m.pos()
 		if not p.is_finite() or absf(p.x) > 12.1 or absf(p.y) > 8.1:
 			bad += 1

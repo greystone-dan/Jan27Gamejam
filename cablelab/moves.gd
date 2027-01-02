@@ -140,7 +140,9 @@ func step(inp: Dictionary, delta: float) -> bool:
 			return false
 		room.one_hand = true
 		room.sim.set_gentle(room.loop_c, true)
-	_fit = minf(1.0, _fit + delta * 3.5)
+	# A spent charge is replaced once the fold is back at his hand.
+	if mode != "back":
+		_fit = minf(1.0, _fit + delta * 3.5)
 	match mode:
 		"club":
 			_club(l, l_hit, delta)
@@ -157,6 +159,8 @@ func step(inp: Dictionary, delta: float) -> bool:
 			_hold(r, l_hit, delta)
 		"back":
 			_back(r_hit, l_hit, delta)
+			if inp.get("e", false) and room.loop_len <= GUN + 0.02:
+				_away()
 	if mode == "":
 		return false
 	room.sim.set_length(room.loop_c, room.loop_len)
@@ -215,7 +219,7 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 	if _long and combo.t <= 0.28:
 		_charge = minf(1.0, _charge + delta / 0.7) if down else maxf(_charge, 0.35)
 	if _long and combo.t > 0.28:
-		slow = 0.62              # the longer it is, the slower it comes round
+		slow = 0.5 if combo.t < 0.56 else 0.8 # the longer it is, the slower it comes round
 	_ev = combo.step(delta * slow, false, false, down and _long)
 	if _ev.started != "":
 		_struck = {}
@@ -226,12 +230,12 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 	var want := CLUB
 	var quick := 9.0
 	if _long and combo.busy():
-		if combo.t > 0.30 and combo.t < 0.66:
+		if combo.t > 0.33 and combo.t < 0.86:
 			if _reach <= CLUB + 0.01:
 				room.snd.once("throw", -5.0, 0.7)
 			want = lerpf(CLUB + 1.0, LONG, _charge)
 			quick = 30.0
-		elif combo.t >= 0.66:
+		elif combo.t >= 0.86:
 			quick = 11.0
 	_reach = move_toward(_reach, want, quick * delta)
 	room.loop_len = move_toward(room.loop_len, _reach, 32.0 * delta)
@@ -456,6 +460,12 @@ func _hold(r: bool, l_hit: bool, delta: float) -> void:
 		var pull: float = maxf(room.sim.tension_at(room.loop_c, false), room.sim.tension_at(room.loop_c, true))
 		_wind = lerpf(_wind, 1.0 - smoothstep(4000.0, 9000.0, pull), 1.0 - exp(-delta * 14.0))
 		room.loop_len = maxf(least, room.loop_len - 2.0 * room.tune.reel * 1.9 * _wind * clampf(1.0 - tight / 0.2, 0.0, 1.0) * delta)
+		# What hangs loose comes in at once.
+		room.loop_len = maxf(least, minf(room.loop_len, move_toward(room.loop_len, 2.0 * fist.distance_to(at) * 1.02 + 0.2, 22.0 * delta)))
+		if body >= 0 and flat.length() < 1.5:
+			# Caught: it stops in front of him.
+			var v: Vector3 = room.sim.body_velocity(body)
+			room.sim.kick_body(body, -v * (1.0 - exp(-delta * 14.0)))
 	room.arm.hauling = pulling
 	if tight > 0.12:
 		room.loop_len += minf(tight - 0.12, 0.4)
@@ -481,7 +491,7 @@ func _back(r_hit: bool, l_hit: bool, delta: float) -> void:
 			combo.stop()
 			combo._queued = "l"
 			combo._queued_for = 0.5
-		elif _idle > 0.9:
+		elif _idle > 0.6:
 			_away()
 	elif r_hit:
 		_queue_shot = true
@@ -527,7 +537,9 @@ func hold(at: Vector3, shift: Vector3) -> void:
 			elif not (mode in ["fly", "stuck"] and k in _fold()):
 				room.sim.free_point(c, k)
 	# Past the clamp the two strands stay side by side, like a cable folded on itself.
-	_ask("set_pair", [c, 3, 33, 2.0 * Arm.FOLD * Arm.K, 1.0 if u > 0.0 else 0.0])
+	_ask("set_pair", [c, 2, 36, 2.0 * Arm.FOLD * Arm.K, 1.0 if u > 0.0 else 0.0])
+	room.sim.set_thick(c, 1.0 if combo.busy() or mode != "club" else 5.0)
+	room.sim.set_air(c, Vector3.ZERO)
 	match mode:
 		"club":
 			_ask("set_stiff", [c, room.tune.club_stiff])
@@ -596,10 +608,28 @@ func _spring(goal: Dictionary, quick: float, dt: float) -> void:
 		_rig[k] = x + nv * dt
 		_rig_v[k] = nv
 
+# What he is swinging at: the nearest one in front within a couple of steps.
+func _prey() -> Vector2:
+	var best := Vector2.INF
+	var near := 2.9
+	for c in room.crates:
+		var p: Vector3 = room.sim.body_pos(c.body)
+		var d := Vector2(p.x, p.z) - (room.pos() as Vector2)
+		if d.length() < near and absf(room.aim_dir.angle_to(d)) < 0.9:
+			near = d.length()
+			best = Vector2(p.x, p.z)
+	return best
+
 # How he moves while he fights: the swing carries him forward.
 func walk(wish: Vector2, delta: float) -> Vector2:
 	if mode == "club" and combo.busy():
-		return wish * 0.25 + room.aim_dir * float(_ev.travel) / maxf(delta, 0.001)
+		# And the last step to whatever is in front of him.
+		var to := _prey()
+		var go: Vector2 = room.aim_dir * float(_ev.travel) / maxf(delta, 0.001)
+		if to != Vector2.INF and combo.t > 0.1 and combo.t < float(combo.MOVES[combo.move].hit[1]) and not _long:
+			var far := (to - room.pos() as Vector2).length() - 1.25
+			go = (to - room.pos() as Vector2).normalized() * clampf(far * 9.0, 0.0, 5.5)
+		return wish * 0.25 + go
 	if mode in ["shoot", "fly"]:
 		return wish * 0.55
 	return wish
@@ -624,6 +654,10 @@ func after(delta: float) -> void:
 			_way = way.normalized() if mode == "shoot" else _way.slerp(way.normalized(), 1.0 - exp(-delta * 18.0))
 		_tip_at = Transform3D(_looking(_way), mid - _way * 0.02)
 	_kit[what].global_transform = _tip_at.scaled_local(Vector3.ONE * lerpf(0.3, 1.0, smoothstep(0.0, 1.0, _fit)))
+
+# Kilos behind the blow: the last of a string and the long one have all of him in them.
+func _blow() -> float:
+	return 9.0 if _long else 8.0 if combo.move == "l3" else 3.6
 
 # What the club meets, and how hard: the speed is the cable's own.
 func _strike(line: PackedVector3Array, delta: float) -> void:
@@ -653,7 +687,7 @@ func _strike(line: PackedVector3Array, delta: float) -> void:
 			var way := (Vector3(v.x, 0, v.z).normalized() + into * 0.7).normalized()
 			_struck[i] = true
 			hits += 1
-			_shove(c, way, v.length() * (8.5 if not _long else 10.0), Vector3(near.x, q.y, near.y))
+			_shove(c, way, v.length() * _blow(), Vector3(near.x, q.y, near.y))
 			bang.sparks(Vector3(near.x, q.y, near.y), -way + Vector3.UP * 0.4, 0.6 + 0.5 * float(_long))
 			room._knock = 0.9 if not _long else 1.3
 			room.snd.once("bite", -2.0, 0.75)

@@ -1,9 +1,7 @@
 extends Node3D
 # Small bursts for the rope's blows and tips: sparks, a flash, a blast. Plain particles, so they
 # look the same in the browser.
-var _pool: Array = []
 var _dot := _make_dot()
-var _ring: TorusMesh
 var _balls: Array = []
 var _lights: Array = []
 
@@ -20,7 +18,7 @@ static func _make_dot() -> GradientTexture2D:
 	t.height = 64
 	return t
 
-func _bits(count: int, life: float, mesh: Mesh) -> CPUParticles3D:
+func _bits(at: Vector3, count: int, life: float, mesh: Mesh) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.amount = count
 	p.lifetime = life
@@ -29,7 +27,8 @@ func _bits(count: int, life: float, mesh: Mesh) -> CPUParticles3D:
 	p.mesh = mesh
 	p.local_coords = false
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(p)
+	p.position = at
+	add_child.call_deferred(p)
 	p.finished.connect(p.queue_free)
 	return p
 
@@ -64,7 +63,7 @@ func sparks(at: Vector3, way: Vector3, hard := 1.0) -> void:
 	var b := BoxMesh.new()
 	b.size = Vector3(0.014, 0.014, 0.13)
 	b.material = _paint(true, false)
-	var p := _bits(int(12 + 26 * hard), 0.45, b)
+	var p := _bits(at, int(12 + 26 * hard), 0.45, b)
 	p.direction = (way.normalized() + Vector3.UP * 0.5).normalized()
 	p.spread = 48.0
 	p.initial_velocity_min = 2.0
@@ -75,17 +74,16 @@ func sparks(at: Vector3, way: Vector3, hard := 1.0) -> void:
 	p.color_ramp = _fade([Color(3.0, 2.3, 1.2, 1), Color(2.2, 0.8, 0.15, 1), Color(0.8, 0.12, 0.0, 0)])
 	p.set_particle_flag(CPUParticles3D.PARTICLE_FLAG_ALIGN_Y_TO_VELOCITY, true)
 	b.size = Vector3(0.014, 0.13, 0.014)
-	p.global_position = at
 	flash(at, Color(1.0, 0.65, 0.3), 1.6 * hard, 2.5, 0.12)
 
-func dust(at: Vector3, size := 0.5, count := 8) -> void:
+func dust(at: Vector3, size := 0.5, count := 8, way := Vector3.ZERO) -> void:
 	var q := QuadMesh.new()
 	q.material = _paint(false)
-	var p := _bits(count, 0.8, q)
-	p.direction = Vector3.UP
-	p.spread = 80.0
-	p.initial_velocity_min = 0.3
-	p.initial_velocity_max = 1.4
+	var p := _bits(at, count, 0.8, q)
+	p.direction = Vector3.UP if way == Vector3.ZERO else way
+	p.spread = 80.0 if way == Vector3.ZERO else 18.0
+	p.initial_velocity_min = 0.3 if way == Vector3.ZERO else 3.0
+	p.initial_velocity_max = 1.4 if way == Vector3.ZERO else 4.5
 	p.gravity = Vector3(0, 0.2, 0)
 	p.damping_min = 1.5
 	p.damping_max = 2.5
@@ -93,7 +91,6 @@ func dust(at: Vector3, size := 0.5, count := 8) -> void:
 	p.scale_amount_max = size
 	p.scale_amount_curve = _grow(0.4, 1.3)
 	p.color_ramp = _fade([Color(0.30, 0.27, 0.23, 0.34), Color(0.24, 0.22, 0.2, 0.18), Color(0.2, 0.19, 0.18, 0)])
-	p.global_position = at
 
 func flash(at: Vector3, color: Color, energy: float, far: float, life: float) -> void:
 	var l := OmniLight3D.new()
@@ -120,25 +117,15 @@ func blast(at: Vector3, radius: float) -> void:
 		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(b)
 		b.global_position = at + Vector3(0, 0.1 + 0.2 * k, 0)
-		_balls.append({"n": b, "m": m, "t": 0.0, "life": 0.42 + 0.12 * k, "r": radius * (0.95 - 0.3 * k), "flat": false})
-	# The push of air along the floor.
-	var ring := MeshInstance3D.new()
-	var tor := TorusMesh.new()
-	tor.inner_radius = 0.93
-	tor.outer_radius = 1.0
-	ring.mesh = tor
-	var rm := _paint(true, false)
-	rm.vertex_color_use_as_albedo = false
-	rm.albedo_color = Color(1.0, 0.6, 0.3, 0.6)
-	ring.material_override = rm
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(ring)
-	ring.global_position = Vector3(at.x, 0.08, at.z)
-	_balls.append({"n": ring, "m": rm, "t": 0.0, "life": 0.34, "r": radius * 1.5, "flat": true})
+		_balls.append({"n": b, "m": m, "t": 0.0, "life": 0.42 + 0.12 * k, "r": radius * (0.95 - 0.3 * k)})
+	# Dust pushed out along the floor.
+	for i in 10:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 10.0)
+		dust(Vector3(at.x, 0.12, at.z) + way * radius * 0.7, 0.55, 2, way)
 	sparks(at, Vector3.UP, 2.4)
 	var q := QuadMesh.new()
 	q.material = _paint(false)
-	var p := _bits(26, 1.5, q)
+	var p := _bits(at + Vector3.UP * 0.2, 26, 1.5, q)
 	p.direction = Vector3.UP
 	p.spread = 85.0
 	p.initial_velocity_min = 0.8
@@ -149,8 +136,7 @@ func blast(at: Vector3, radius: float) -> void:
 	p.scale_amount_min = radius * 0.35
 	p.scale_amount_max = radius * 0.7
 	p.scale_amount_curve = _grow(0.35, 1.35)
-	p.color_ramp = _fade([Color(0.9, 0.4, 0.1, 0.5), Color(0.09, 0.08, 0.075, 0.55), Color(0.07, 0.068, 0.065, 0.3), Color(0.06, 0.06, 0.06, 0)])
-	p.global_position = at + Vector3.UP * 0.2
+	p.color_ramp = _fade([Color(0.9, 0.4, 0.1, 0.5), Color(0.10, 0.09, 0.085, 0.8), Color(0.08, 0.077, 0.074, 0.5), Color(0.06, 0.06, 0.06, 0)])
 
 func _process(delta: float) -> void:
 	for i in range(_lights.size() - 1, -1, -1):
@@ -165,11 +151,8 @@ func _process(delta: float) -> void:
 		b.t += delta
 		var u: float = minf(1.0, b.t / b.life)
 		var s: float = b.r * (0.25 + 0.75 * (1.0 - pow(1.0 - u, 3.0)))
-		b.n.scale = Vector3(s, s * (0.25 if b.flat else 1.0), s) * (1.0 if b.flat else 2.0)
-		if b.flat:
-			b.m.albedo_color.a = 0.6 * (1.0 - u)
-		else:
-			b.m.set_shader_parameter("age", u)
+		b.n.scale = Vector3.ONE * s * 2.0
+		b.m.set_shader_parameter("age", u)
 		if u >= 1.0:
 			b.n.queue_free()
 			_balls.remove_at(i)
