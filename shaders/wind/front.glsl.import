@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://ljt0l6sxa3c1"
+path="res://.godot/imported/front.glsl-a9291165b5ad18173896c8e0a76c3c99.res"
+
+[deps]
+
+source_file="res://shaders/wind/front.glsl"
+dest_files=["res://.godot/imported/front.glsl-a9291165b5ad18173896c8e0a76c3c99.res"]
+
+[params]
+
