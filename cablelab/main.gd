@@ -676,7 +676,7 @@ func _hold_clips(here: Vector2, at: Vector3, shift: Vector3, spool: Array, delta
 			# Like the one in his hand, two strands at once, and slower the harder it pulls.
 			k.pull = lerpf(k.pull, maxf(sim.tension_at(k.c, false), sim.tension_at(k.c, true)), 1.0 - exp(-delta * 10.0))
 			var ease_off := (1.0 - smoothstep(4000.0, 9000.0, k.pull)) * clampf(1.0 - over / 0.12, 0.0, 1.0)
-			k.len = minf(k.len, maxf(TAU * _wide(k.h) + 2.2, k.len - 2.0 * float(tune.reel) * ease_off * delta))
+			k.len = minf(k.len, maxf(_leash(k.h) if k.h.kind == "crate" else TAU * _wide(k.h) + 2.2, k.len - 2.0 * float(tune.reel) * ease_off * delta))
 		elif spool[i] < 0.0:
 			k.len += minf(2.0 * float(tune.reel) * delta, maxf(0.0, float(tune.pack) - _clipped_out() - (loop_len if state != "" else 0.0)))
 		elif not k.fed:
