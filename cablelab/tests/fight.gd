@@ -107,7 +107,7 @@ func _play() -> void:
 					print("%s %.2f him %s it %s vel %s" % [m.moves.combo.move, m.moves.combo.t, m.pos(), Vector2(q.x, q.z), m._vel])
 		await act(to, 70)
 		tag = ""
-		check("three swings land", m.moves.hits >= 2, "%d hits, end of the club %.0f m/s" % [m.moves.hits, quickest])
+		check("three swings land", m.moves.hits >= 3, "%d hits, end of the club %.0f m/s" % [m.moves.hits, quickest])
 		check("the blows push it back", m.sim.body_pos(3).distance_to(from) > 0.3, "%.2f m" % m.sim.body_pos(3).distance_to(from))
 		await act(to, 150)
 		sane("club")

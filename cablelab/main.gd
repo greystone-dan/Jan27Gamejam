@@ -492,7 +492,7 @@ func _process(delta: float) -> void:
 # He turns like something heavy: the mouse says where, his hips take a moment to get there.
 # Holding something on the loop, he keeps his front to it.
 func _face(here: Vector2, delta: float) -> void:
-	var to := aim_at
+	var to: Vector2 = moves.face_at(aim_at)
 	if state == "hooked" or state == "clip":
 		to = Vector2(_spot(hooked).x, _spot(hooked).z)
 	if to.distance_to(here) < 0.3:

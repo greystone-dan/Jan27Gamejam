@@ -59,6 +59,7 @@ var _wheel_was := false
 var _held_for := 0.0
 var _charge := 0.0
 var _long := false
+var _foe := -1                   # the one he last hit in this string of blows
 var _stop := 0.0               # his arm checks for a moment as a blow lands; the cable runs on round it
 var _reach := CLUB
 var _struck := {}
@@ -175,6 +176,7 @@ func reset() -> void:
 	mode = ""
 	combo.stop()
 	_stop = 0.0
+	_foe = -1
 	_stuck = {}
 	_w = 0.0
 	_rig = {}
@@ -196,6 +198,18 @@ func hauls() -> bool:
 # Is he free to look where he likes?
 func locks_aim() -> bool:
 	return combo.busy() and combo.t > 0.2 and mode == "club"
+
+# While a string of blows runs he keeps square to the one he just hit, which the blow has knocked
+# about, unless the pointer is plainly on something else.
+func face_at(pointer: Vector2) -> Vector2:
+	if _foe < 0 or mode != "club" or not combo.busy() or _long:
+		return pointer
+	var q: Vector3 = room.sim.body_pos(room.crates[_foe].body)
+	var it := Vector2(q.x, q.z)
+	var here: Vector2 = room.pos()
+	if it.distance_to(here) > 3.0 or q.y < -1.0 or pointer.distance_to(it) > 2.4 and pointer.distance_to(here) > 1.6:
+		return pointer
+	return it
 
 func bend_speed() -> float:
 	return 0.15 if combo.busy() else 0.6 if mode in ["shoot", "fly", "stuck"] else 0.9
@@ -332,6 +346,7 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 	room.loop_len = move_toward(room.loop_len, _reach, 32.0 * delta)
 	if not combo.busy():
 		_long = false
+		_foe = -1
 		_idle += delta
 		if _idle > 1.6:
 			_away()
@@ -779,6 +794,7 @@ func _strike(line: PackedVector3Array, delta: float) -> void:
 			if _struck.is_empty():
 				_stop = 0.09 if _long or combo.move == "l3" else 0.045
 			_struck[i] = true
+			_foe = i
 			hits += 1
 			_shove(c, way, v.length() * _blow(), Vector3(near.x, q.y, near.y))
 			if c.has("tip_v"):
