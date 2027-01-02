@@ -1,7 +1,7 @@
 # Human enemy lab
 
 Three human enemies (raider, gunner, brute) that can be taken apart, in their own test room.
-In the browser: https://greystone-dan.github.io/jan27gamejam/humans/ . On a PC: open this folder in Godot 4.8 and press F5.
+In the browser: https://greystone-dan.github.io/Jan27Gamejam/humans/ . On a PC: open this folder in Godot 4.8 and press F5.
 
 ## Using them in the game
 Copy the `human/` folder (change `DIR` in `human.gd` to suit), then:
