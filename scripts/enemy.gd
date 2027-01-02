@@ -233,7 +233,7 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 					# Nothing free: stand and fight.
 					if cooldown <= 0.0 and dist < 14.0:
 						state = "peek"
-						timer = float(T.v.enemy_warn)
+						timer = _warn()
 					return dir if dist > 9.0 else Vector2.ZERO
 			if pos2.distance_to(spot) < 0.35 or timer <= 0.0:
 				state = "hide"
@@ -248,6 +248,16 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 				cover = -1
 				_find_cover(game)
 				state = "move"
+				# Nowhere better to go than here, and he can see it: shoot, don't dither.
+				if (cover < 0 or spot.distance_to(pos2) < 0.8) and dist < 14.0 and cooldown <= 0.0:
+					state = "peek"
+					timer = _warn()
+			elif _gun() == "gun_scatter" and dist > 7.0:
+				# No use from here: it breaks cover to get close.
+				cover = -1
+				state = "move"
+				timer = 0.0
+				return game.level.steer(pos2, game.player.pos2, radius)
 			elif timer <= 0.0:
 				if game.player.hidden_time > 3.5 and game.grenade_wait <= 0.0 and dist < 15.0:
 					# Arm back and lit up before it goes, so you can see who and move.
@@ -275,8 +285,8 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 					timer = 0.3
 					return want
 				state = "peek"
-				timer = float(T.v.enemy_warn)
-				game.sfx.play("click", -8.0, 1.8)
+				timer = _warn()
+				game.sfx.play("click", -8.0, 1.8 if _gun() != "gun_cannon" else 0.7)
 		"cook":
 			eye_mat.emission_energy_multiplier = 3.0 + 9.0 * float(int(timer * 12.0) % 2)
 			if timer <= 0.0:
@@ -285,10 +295,10 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 				state = "hide"
 				timer = 1.2
 		"peek":
-			eye_mat.emission_energy_multiplier = 3.0 + (1.0 - timer / float(T.v.enemy_warn)) * 7.7
+			eye_mat.emission_energy_multiplier = 3.0 + (1.0 - timer / _warn()) * 7.7
 			if timer <= 0.0:
 				state = "fire"
-				burst = int(T.v.enemy_burst)
+				burst = int(T.v.enemy_burst) if _gun() == "gun" or who != "" else 1
 				timer = 0.0
 		"fire":
 			if timer <= 0.0:
@@ -299,7 +309,7 @@ func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 					var ahead: Vector2 = game.player.pos2 + game.player.vel * (dist / float(T.v.enemy_bullet)) * 0.8
 					var at_you := (ahead - pos2).normalized()
 					rig.kick()
-					game.enemy_shot(pos2 + at_you * 0.7, at_you.rotated(deg_to_rad(float(T.v.enemy_miss)) * randf_range(-1.0, 1.0)), game.level.near_cover(pos2))
+					_shoot(game, at_you)
 				else:
 					eye_mat.emission_energy_multiplier = 3.0
 					cooldown = randf_range(1.0, 2.0)
@@ -453,6 +463,39 @@ func _pose_rig() -> void:
 		pose = "hop"
 		k = 1.0
 	rig.pose(pose, k, state)
+
+func _gun() -> String:
+	return rig.made.get("gun", "gun") if rig and who == "" else "gun"
+
+func _warn() -> float:
+	return float(T.v.enemy_warn) * {"gun_cannon": 1.8, "gun_scatter": 1.2}.get(_gun(), 1.0)
+
+func _shoot(game: Node, at_you: Vector2) -> void:
+	var from := pos2 + at_you * 0.7
+	var skip: Array = game.level.near_cover(pos2)
+	match _gun():
+		"gun_scatter":
+			# A fan of pellets: nasty close in, and wide of you further off.
+			for i in 5:
+				game.enemy_shot(from, at_you.rotated(deg_to_rad(9.0 * (i - 2))), skip)
+				var b: Dictionary = game.bolts[-1]
+				b.dmg = 11.0
+				b.full = 11.0
+				b.life = 0.55
+				b.n.scale = Vector3(0.55, 0.55, 0.5)
+		"gun_cannon":
+			game.enemy_shot(from, at_you, skip)
+			var b: Dictionary = game.bolts[-1]
+			b.dmg = 20.0
+			b.full = 20.0
+			b.s *= 0.65
+			b.life = 3.0
+			b.n.scale = Vector3(2.2, 2.2, 1.4)
+			push -= at_you * 5.0 / mass
+			game.sfx.play("boom", -10.0, 1.3)
+			game.camera_kick(Vector2.ZERO, 0.15)
+		_:
+			game.enemy_shot(from, at_you.rotated(deg_to_rad(float(T.v.enemy_miss)) * randf_range(-1.0, 1.0)), skip)
 
 # A red strip on the floor shows where the blow will land.
 func _warn_line(game: Node, show: bool, at := Vector2.ZERO) -> void:
@@ -841,7 +884,11 @@ func think(delta: float, game: Node) -> void:
 					want = -dir + side * 0.6
 				else:
 					want = side * 0.75
-				if cooldown <= 0.0 and sees and dist < 13.0:
+				if rig.made.get("frame", "") == "quad":
+					# No gun: it hangs close and dives.
+					if sees and dist > 4.0:
+						want = dir + side * 0.5
+				elif cooldown <= 0.0 and sees and dist < 13.0:
 					state = "aim"
 					timer = 0.45
 			else:
@@ -852,7 +899,8 @@ func think(delta: float, game: Node) -> void:
 					strafe = -strafe
 					eye_mat.emission_energy_multiplier = 3.0
 					rig.kick()
-					game.enemy_shot(pos2 + dir * 0.7, dir)
+					for a in ([-0.22, 0.0, 0.22] if rig.made.get("frame", "") == "halo" else [0.0]):
+						game.enemy_shot(pos2 + dir * 0.7, dir.rotated(a))
 		"scrapper":
 			# Scuttles in bursts, and is slower with every limb it loses.
 			var pull := 0.35 + 1.3 * maxf(0.0, sin(time * 5.0))
@@ -895,7 +943,10 @@ func think(delta: float, game: Node) -> void:
 			if dist < radius + 0.55 and not game.player.above() and (state == "lunge" or (not Brawl.mine(self) and stagger <= 0.0 and not wait)):
 				game.hurt_player(float(T.v.scrapper_hit), dir)
 		"assembler":
-			_assembler(delta, game, dir, dist)
+			if state == "move" and dist < radius + 1.7 and cooldown <= 0.0 and Brawl.mine(self):
+				Brawl.start(self, game, "reap", dir)
+			else:
+				_assembler(delta, game, dir, dist)
 		"loader":
 			if state == "move":
 				want = game.level.steer(pos2, game.player.pos2, radius)

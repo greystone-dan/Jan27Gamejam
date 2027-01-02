@@ -460,6 +460,21 @@ func _act(delta: float) -> void:
 						to = Vector3(-x * 0.15, 1.0, -0.6)
 					var hand: Vector3 = (d.p[2] as Vector3).lerp(turn * to, w)
 					_bend(d, root_, hand, Vector3.UP + turn * Vector3(x, 0, 0.3))
+		"assembler":
+			# Every arm out low and right round.
+			trunk.rotation.y += k * PI * float(k > 0.0)
+			for d in limbs:
+				if d.gone:
+					continue
+				var rest: Vector3 = d.p[2]
+				var flat := Vector3(rest.x, 0, rest.z).normalized()
+				var turn := Basis(Vector3.UP, k * PI)
+				var to := turn * (flat * (1.5 if k < 0.0 else 2.5)) + Vector3.UP * (1.5 if k < 0.0 else 0.45)
+				var root_ := Vector3(flat.x * 0.3, 0.95 if d.thick else 0.7, flat.z * 0.3)
+				var end := rest.lerp(to, w)
+				_bend(d, root_, end, Vector3.UP + flat * 0.1)
+				if d.has("hand"):
+					d.hand.transform = Transform3D(along((end - d.p[1]).normalized()), end)
 		"drone":
 			trunk.rotation.x += -0.5 * maxf(0.0, -k) * -1.0 - 0.7 * maxf(0.0, k)
 

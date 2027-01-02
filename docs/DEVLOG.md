@@ -5,6 +5,8 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Robot builds now fight differently: scatter and cannon gunners, shield users, three drone styles, flail and fork loaders, and a floor sweep for the factory arms. Fixed gunners dithering in the open instead of shooting.
+- Browser: fixed every second level loading with no floor or walls. Walls take damage now, and the thrown loop can yank in loose things.
 - The factory is easier to find your way round: painted signs and arrows at home, a run of floor lights toward wherever the step wants you, and a board by the winch whose three lamps turn green as the breakers come on.
 - Level 4, Hold the lift: a gantry over the lift, side lanes with nooks, two dead assembly lines to fall back along.
 - Less to read in a fight: health shows at the robot, low ammo at the crosshair, overload at his feet, and the corners fade. One style of prompt for E, cover, throw aim and finishers. Each level now ends on a result screen (time, kills, best hit run, pulled back, next level).
@@ -13,7 +15,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Robots fight back: warned attack strings for each type and build, blocking, hopping out of swings, a break-out when you keep hitting them, and up to three attacking at once (new Tab sliders).
 - Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
 - Level 1 rebuilt with more shape: a storeroom pocket, a gatehouse at the door, a wall that splits the middle floor into two lanes, a battery bay and a gantry over the lift, drums and crates to knock about. The lights come up when the battery seats.
-- Browser: fixed every second level loading with no floor or walls. Walls take damage now, and the thrown loop can yank in loose things.
 - Smoother fights: enemies load behind the start screen instead of stalling the first fight, and sight checks are about six times quicker.
 - Heavy club swings knock robots off their feet, and into walls: sparks, dust, damage to robot and wall alike. Whoever is hit shudders in the pause. Robot parts are real objects too, so they bounce, roll and can be clubbed.
 - The club is solid: it clangs off walls with sparks and recoil, and its cable folds round pillars, posts and robots before it whips free. The moves themselves are still animated.
