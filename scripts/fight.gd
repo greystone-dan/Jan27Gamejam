@@ -1,0 +1,464 @@
+extends Node
+# The referee of a melee: who he is locked on to, whose turn it is to attack, who is stunned,
+# how long the run of hits is, and how full the overload and the guard are. club.gd does the swinging.
+const T := preload("res://scripts/tune.gd")
+const SEE := 15.0
+const STUN := 3.0
+const FINISHERS := ["fin_1", "fin_2", "fin_3"]
+const CYAN := Color(0.45, 1.0, 0.92)
+const AMBER := Color(1.0, 0.72, 0.25)
+const RED := Color(1.0, 0.28, 0.16)
+
+var game: Node
+# Locked on to this one.
+var target: Node3D = null
+# Being finished off.
+var victim: Node3D = null
+var hits := 0
+var _locked := false
+var hits_for := 0.0
+var title := ""
+var title_for := 0.0
+# Both run from 0 to 1.
+var overload := 0.0
+var guard := 1.0
+var _guard_rest := 0.0
+# Slow motion and a closer look, seconds left.
+var slow := 0.0
+var close := 0.0
+var _turns := {}   # who may attack, and for how long that holds
+var _rest := 0.0   # a breath between one attack and the next
+var _next_fin := 0
+var _spin := 0.0
+
+static func ok(e: Variant) -> bool:
+	return is_instance_valid(e) and not e.dead and not e.is_queued_for_deletion()
+
+static func foe(e: Variant) -> bool:
+	return ok(e) and e.type != "barrel"
+
+func step(delta: float) -> void:
+	_spin += delta
+	hits_for -= delta
+	title_for -= delta
+	slow = maxf(0.0, slow - delta)
+	if hits_for <= 0.0:
+		hits = 0
+	_guard_rest -= delta
+	if _guard_rest <= 0.0:
+		guard = minf(1.0, guard + delta * 0.3)
+	if not ok(victim) or not finishing():
+		victim = null
+	if _locked and not foe(target):
+		# That one is done. On to the next.
+		target = _nearest(SEE * 0.7)
+	elif _locked and target.pos2.distance_to(game.player.pos2) > SEE * 1.3:
+		target = null
+	_locked = target != null
+	_take_turns(delta)
+	for e in game.enemies.duplicate():
+		if not ok(e):
+			continue
+		e.daze = maxf(0.0, e.daze - delta * 0.1)
+		if e.stun > 0.0:
+			e.stun -= delta
+			if e.stun <= 0.0:
+				e.daze = 0.0
+		if e.hurled > 0.0:
+			_bowl(e, delta)
+
+func gone(e: Node3D) -> void:
+	if target == e:
+		target = null
+	if victim == e:
+		victim = null
+	if game.club.mark == e:
+		game.club.mark = null
+
+# ---------------- lock-on ----------------
+
+func toggle() -> void:
+	if foe(target):
+		target = null
+		_locked = false
+		game.sfx.play("click", -8.0, 0.7)
+		return
+	var best := INF
+	for e in game.enemies:
+		if not foe(e) or not _seen(e):
+			continue
+		var to: Vector2 = e.pos2 - game.player.pos2
+		if to.length() > SEE:
+			continue
+		var score := absf(game.player.aim.angle_to(to)) * 2.5 + to.length() * 0.5
+		if score < best:
+			best = score
+			target = e
+	_locked = target != null
+	if target:
+		game.sfx.play("click", -4.0, 1.6)
+	else:
+		game.hud.say("NOTHING TO LOCK ON TO", 0.8)
+
+# The next one round, clockwise on screen.
+func cycle(way: int) -> void:
+	if not foe(target):
+		return
+	var here: float = (target.pos2 - game.player.pos2).angle()
+	var best := INF
+	var found := target
+	for e in game.enemies:
+		if e == target or not foe(e) or e.pos2.distance_to(game.player.pos2) > SEE or not _seen(e):
+			continue
+		var far := wrapf(((e.pos2 - game.player.pos2).angle() - here) * way, 0.0, TAU)
+		if far < best:
+			best = far
+			found = e
+	if found != target:
+		target = found
+		game.sfx.play("click", -5.0, 1.8)
+
+func _seen(e: Node3D) -> bool:
+	return game.level.ray(game.player.pos2, e.pos2) > 0.99 or e.pos2.distance_to(game.player.pos2) < 3.0
+
+func _nearest(within: float) -> Node3D:
+	var found: Node3D = null
+	for e in game.enemies:
+		if foe(e) and e.pos2.distance_to(game.player.pos2) < within and _seen(e):
+			within = e.pos2.distance_to(game.player.pos2)
+			found = e
+	return found
+
+# Locked on, he faces his target whatever the mouse does. Clicking right on someone else moves the lock.
+func steer(input: Dictionary) -> void:
+	if not foe(target) or input.get("throw", false) or game.hook.state in ["ready", "held"]:
+		return
+	if input.get("whip", false) and not game.using_pad and not game.touch.active and input.aim.length() > 1.01:
+		var at: Vector2 = game.player.pos2 + input.aim
+		for e in game.enemies:
+			if e != target and foe(e) and e.pos2.distance_to(at) < e.radius + 0.5 and target.pos2.distance_to(at) > target.radius + 0.6:
+				target = e
+				game.sfx.play("click", -5.0, 1.8)
+				break
+	var to: Vector2 = target.pos2 - game.player.pos2
+	if to.length() > 0.2:
+		input.aim = to.normalized() * maxf(1.02, to.length())
+		input.far = to.length()
+
+# ---------------- turns ----------------
+
+# Only so many come at him at once. The rest circle and wait.
+func turn(e: Node3D) -> bool:
+	return _turns.has(e)
+
+# More than one of them near enough to matter.
+func crowded() -> bool:
+	if finishing():
+		return true
+	var n := 0
+	for e in game.enemies:
+		if foe(e) and not e.practice() and e.pos2.distance_to(game.player.pos2) < 9.0:
+			n += 1
+	return n > 1
+
+func attacking(e: Node3D) -> bool:
+	return e.state in ["coil", "lunge", "windup", "charge", "butt"]
+
+func _take_turns(delta: float) -> void:
+	_rest -= delta
+	for e in _turns.keys():
+		if not ok(e):
+			_turns.erase(e)
+			continue
+		_turns[e] -= delta
+		var spent: bool = not attacking(e) and (e.cooldown > 0.6 or _turns[e] <= 0.0)
+		if spent or e.stun > 0.0 or e.down > 0.0 or e.alt > 0.0:
+			_turns.erase(e)
+			_rest = maxf(_rest, float(T.v.crowd_gap) * randf_range(0.7, 1.3))
+	if _rest > 0.0 or finishing() or _turns.size() >= int(T.v.crowd_most):
+		return
+	var best := INF
+	var found: Node3D = null
+	for e in game.enemies:
+		if not ok(e) or _turns.has(e) or not e.type in ["scrapper", "loader", "gunner"] or e.cooldown > 0.0 or e.stagger > 0.0 or e.stun > 0.0 or e.down > 0.0:
+			continue
+		var far: float = e.pos2.distance_to(game.player.pos2)
+		if far > (2.6 if e.type == "gunner" else 9.0):
+			continue
+		if far < best:
+			best = far
+			found = e
+	if found:
+		_turns[found] = 3.5
+		_rest = float(T.v.crowd_gap)
+
+# Seconds until this one's blow lands, or -1.
+func warned(e: Node3D) -> float:
+	return maxf(0.0, e.timer) if e.state in ["coil", "windup", "butt"] and e.stun <= 0.0 and e.down <= 0.0 else -1.0
+
+# Whoever is about to hit him first.
+func threat() -> Node3D:
+	var soon := 1.0
+	var found: Node3D = null
+	for e in game.enemies:
+		if not ok(e) or e.pos2.distance_to(game.player.pos2) > 6.0:
+			continue
+		var t := 0.0 if e.state in ["lunge", "charge"] else warned(e)
+		if t >= 0.0 and t < soon:
+			soon = t
+			found = e
+	return found
+
+# ---------------- hits ----------------
+
+func landed(e: Node3D, ev: Dictionary, heavy: bool) -> void:
+	hits += 1
+	hits_for = 2.4
+	title = game.club.combo.title()
+	title_for = 1.1
+	charge(0.05 if not heavy else 0.08)
+	if not ok(e) or e.type == "barrel":
+		return
+	var tough: float = {"loader": 2.4, "assembler": 3.0}.get(e.type, 1.0)
+	daze(e, (0.34 if heavy else 0.17) * float(T.v.stun_rate) / tough)
+
+func daze(e: Node3D, amount: float) -> void:
+	if not foe(e) or e.stun > 0.0 or finishing():
+		return
+	e.daze += amount
+	if e.daze >= 1.0:
+		knock_silly(e)
+
+func knock_silly(e: Node3D) -> void:
+	e.daze = 1.0
+	e.stun = STUN
+	e.trip()
+	game.sfx.play("servo", -3.0, 0.5)
+	game.fx.spray(e.position + Vector3.UP, Vector3.UP, Color(0.6, 0.85, 1.0), 14, 6.0, 1.2, 0.35)
+
+func charge(amount: float) -> void:
+	var was := overload
+	overload = minf(1.0, overload + amount * float(T.v.overload_rate))
+	if was < 1.0 and overload >= 1.0:
+		game.hud.say("OVERLOAD READY", 1.0)
+		game.sfx.play("spawn", -6.0, 1.8)
+
+# A body sent flying takes the legs from whoever it meets, and a wall hurts.
+func _bowl(e: Node3D, delta: float) -> void:
+	e.hurled -= delta
+	var way: Vector2 = e.push.normalized()
+	if e.push.length() < 2.5:
+		return
+	for o in game.enemies.duplicate():
+		if o == e or not ok(o) or o.grabbed or o.pos2.distance_to(e.pos2) > o.radius + e.radius + 0.25:
+			continue
+		if (o.pos2 - e.pos2).dot(way) < 0.0 or o in e.bowled:
+			continue
+		e.bowled.append(o)
+		o.push += way * 6.0 / o.mass
+		o.flinch = way * 0.5
+		game.fx.spray(o.position + Vector3.UP * 0.6, Vector3(way.x, 0.5, way.y), Color(1.0, 0.8, 0.45), 14, 10.0, 0.9, 0.25)
+		game.sfx.play("clank", -1.0, 0.7, 0.1)
+		daze(o, 0.3)
+		if o.damage(18.0, way, 2.0):
+			game._kill(o, way)
+		else:
+			o.fall(way, 1.3)
+
+# Called by an enemy that was stopped by a wall while flying.
+func splat(e: Node3D, way: Vector2) -> void:
+	e.hurled = 0.0
+	e.push = -way * 2.0
+	game.fx.spray(e.position + Vector3.UP * 0.7, Vector3(-way.x, 0.5, -way.y), Color(1.0, 0.8, 0.45), 20, 11.0, 1.0, 0.3)
+	game.fx.smoke(e.position + Vector3.UP * 0.4, 0.8, 0.7)
+	game.sfx.play("boom", -9.0, 1.4)
+	game.camera_kick(way * 0.25, 0.3)
+	daze(e, 0.35)
+	if not e.practice() and e.hp > 12.0:
+		e.damage(12.0, way, 0.0)
+
+# ---------------- finishers ----------------
+
+func finishing() -> bool:
+	return game.club.combo.move in FINISHERS
+
+# A stunned one in reach, the way he is pointing if there is a choice.
+func ripe() -> Node3D:
+	var best := INF
+	var found: Node3D = null
+	for e in game.enemies:
+		if not foe(e) or e.stun <= 0.15 or e.grabbed or e.alt > 0.3:
+			continue
+		var to: Vector2 = e.pos2 - game.player.pos2
+		if to.length() > 3.0 + e.radius or not _seen(e):
+			continue
+		var score := absf(game.player.aim.angle_to(to)) + to.length() * 0.4 - (1.0 if e == target else 0.0)
+		if score < best:
+			best = score
+			found = e
+	return found
+
+func pick_finisher(e: Node3D) -> String:
+	victim = e
+	e.stun = maxf(e.stun, 2.6)
+	e.down = 0.0
+	_next_fin += 1
+	return FINISHERS[(_next_fin - 1) % FINISHERS.size()]
+
+# The killing blow.
+func final_blow(way: Vector2) -> void:
+	var e := victim
+	slow = 0.2
+	game._freeze(200)
+	game.camera_kick(way * 0.6, 0.6)
+	charge(0.15)
+	hits += 1
+	hits_for = 3.0
+	title = game.club.combo.title()
+	title_for = 2.0
+	var at: Vector2 = game.player.pos2 + way
+	if ok(e):
+		at = e.pos2
+		var up := Vector3(at.x, 1.0, at.y)
+		game.club.volt.burst(up, Vector3(way.x, 0.4, way.y), 2.2)
+		game.fx.spray(up, Vector3(way.x, 0.6, way.y), Color(1.0, 0.85, 0.5), 40, 15.0, 1.2, 0.45)
+		game.fx.light(up, Color(0.6, 0.85, 1.0), 7.0, 9.0, 0.3)
+		game.sfx.play("boom", -2.0, 1.1)
+		e.stun = 0.0
+		e.daze = 0.0
+		var big: bool = e.type in ["loader", "assembler"]
+		var hurt := 190.0 if big else 9999.0
+		if e.practice():
+			hurt = 999.0
+		if e.damage(hurt, way, 10.0):
+			game._kill(e, way)
+		else:
+			e.fall(way, 1.8)
+	# Everyone close by is blown back.
+	for o in game.enemies:
+		if ok(o) and o != e and o.pos2.distance_to(at) < 3.2:
+			var d: Vector2 = (o.pos2 - at).normalized()
+			o.trip()
+			o.push += d * 11.0 / o.mass
+			o.flinch = d * 0.5
+
+# Everything he has saved up, into the floor.
+func discharge(at: Vector2) -> void:
+	overload = 0.0
+	slow = 0.14
+	game._freeze(180)
+	game.camera_kick(Vector2.ZERO, 1.0)
+	var spot := Vector3(at.x, 0.3, at.y)
+	game.fx.light(spot + Vector3.UP, Color(0.5, 0.8, 1.0), 10.0, 14.0, 0.5)
+	game.sfx.play("boom", 0.0, 0.8)
+	for i in 28:
+		var d := Vector2.from_angle(i * TAU / 28.0)
+		game.fx.spray(spot + Vector3(d.x, 0, d.y) * 1.2, Vector3(d.x, 0.15, d.y), Color(0.55, 0.85, 1.0), 4, 20.0, 0.2, 0.35)
+		if i % 4 == 0:
+			game.club.volt.burst(spot + Vector3(d.x, 0.3, d.y) * 1.8, Vector3(d.x, 0.3, d.y), 1.6)
+	for i in range(game.bolts.size() - 1, -1, -1):
+		if game.bolts[i].p.distance_to(at) < 6.0:
+			game.bolts[i].n.queue_free()
+			game.bolts.remove_at(i)
+	for e in game.enemies.duplicate():
+		if not ok(e) or e.grabbed or e.pos2.distance_to(at) > float(T.v.overload_wide) + e.radius:
+			continue
+		var d: Vector2 = (e.pos2 - at).normalized()
+		hits += 1
+		hits_for = 3.0
+		e.hurled = 0.6
+		e.bowled = []
+		e.flinch = d * 0.6
+		daze(e, 0.5)
+		if e.damage(45.0, d, 34.0):
+			game._kill(e, d)
+		else:
+			e.toss(4.5)
+	game.club.struck = game.enemies.duplicate()
+
+# ---------------- guard ----------------
+
+# What a blocked blow costs. False if that was the last of it.
+func wear_guard(amount: float) -> bool:
+	guard -= amount * 0.022 * float(T.v.guard_wear)
+	_guard_rest = 1.1
+	if guard > 0.0:
+		return true
+	guard = 0.45
+	return false
+
+func hurt() -> void:
+	hits = 0
+
+# ---------------- on screen ----------------
+
+func _flat(size: Vector2, at: Vector3) -> Vector2:
+	var cam: Camera3D = game.camera
+	return Vector2(-999, -999) if cam.is_position_behind(at) else cam.unproject_position(at)
+
+func _ring_at(draw: CanvasItem, at: Vector2, wide: float, from: float, to: float, tone: Color, thick: float) -> void:
+	var line := PackedVector2Array()
+	var steps := maxi(2, int(absf(to - from) * 8.0))
+	for i in steps + 1:
+		var d := Vector2.from_angle(lerpf(from, to, float(i) / steps)) * wide
+		line.append(game.camera.unproject_position(Vector3(at.x + d.x, 0.06, at.y + d.y)))
+	draw.draw_polyline(line, tone, thick, true)
+
+func paint(draw: Control, font: Font) -> void:
+	var size := draw.size
+	var me: Vector2 = game.player.pos2
+	# Overload and guard, under the hull.
+	draw.draw_rect(Rect2(36, 92, 364, 10), Color(0, 0, 0, 0.55))
+	var full := overload >= 1.0
+	draw.draw_rect(Rect2(38, 94, 360 * overload, 6), Color(0.55, 0.8, 1.0).lerp(Color.WHITE, 0.5 + 0.5 * sin(_spin * 9.0) if full else 0.0))
+	if full:
+		draw.draw_string(font, Vector2(36, 130), "OVERLOAD: hold F, then hold click", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.7, 0.9, 1.0))
+	if guard < 0.99:
+		var at := _flat(size, game.player.position + Vector3.UP * 2.35)
+		draw.draw_rect(Rect2(at.x - 52, at.y, 104, 10), Color(0, 0, 0, 0.6))
+		draw.draw_rect(Rect2(at.x - 50, at.y + 2, 100 * guard, 6), AMBER if guard > 0.35 else RED)
+	for e in game.enemies:
+		if not ok(e):
+			continue
+		var top := _flat(size, e.position + Vector3.UP * (1.1 if e.type != "scrapper" else 1.3))
+		var far: float = e.pos2.distance_to(me)
+		# About to strike: a mark over it, and one on the floor by him pointing its way.
+		var due := warned(e)
+		if due >= 0.0 and far < 7.5 or e.state in ["lunge", "charge"] and far < 7.5:
+			var k := 1.0 - clampf(due / 0.5, 0.0, 1.0)
+			var tone := AMBER.lerp(RED, k)
+			var y := top.y - 46.0
+			draw.draw_colored_polygon(PackedVector2Array([Vector2(top.x, y - 24 - 8 * k), Vector2(top.x + 19 + 6 * k, y + 14), Vector2(top.x - 19 - 6 * k, y + 14)]), tone)
+			draw.draw_string(font, Vector2(top.x - 20, y + 11), "!", HORIZONTAL_ALIGNMENT_CENTER, 40, 28, Color.BLACK)
+			var a: float = (e.pos2 - me).angle()
+			_ring_at(draw, me, 1.25, a - 0.35, a + 0.35, Color(tone, 0.9), 5.0 + 5.0 * k)
+		if e.stun > 0.0 and e != victim:
+			var near: bool = far < 3.0 + e.radius
+			for i in 3:
+				var d := Vector2.from_angle(_spin * 5.0 + i * TAU / 3.0)
+				draw.draw_circle(top + Vector2(d.x * 30.0, d.y * 10.0 - 12.0), 5.0, Color(0.7, 0.9, 1.0))
+			if near:
+				draw.draw_string_outline(font, Vector2(top.x - 160, top.y - 36), "CLICK TO FINISH", HORIZONTAL_ALIGNMENT_CENTER, 320, 30, 8, Color(0, 0, 0, 0.8))
+				draw.draw_string(font, Vector2(top.x - 160, top.y - 36), "CLICK TO FINISH", HORIZONTAL_ALIGNMENT_CENTER, 320, 30, Color.WHITE)
+	if foe(target):
+		var wide: float = target.radius + 0.35
+		for i in 4:
+			var a := _spin * 0.8 + i * TAU / 4.0
+			_ring_at(draw, target.pos2, wide, a - 0.45, a + 0.45, RED, 5.0)
+		# What it has left, and how close it is to being stunned.
+		var at := _flat(size, target.position + Vector3.UP * 1.1) + Vector2(-46, -18)
+		if not target.practice():
+			draw.draw_rect(Rect2(at.x - 2, at.y - 2, 96, 9), Color(0, 0, 0, 0.6))
+			draw.draw_rect(Rect2(at.x, at.y, 92 * clampf(target.hp / maxf(1.0, target.hp_full), 0.0, 1.0), 5), RED)
+		draw.draw_rect(Rect2(at.x - 2, at.y + 8, 96, 7), Color(0, 0, 0, 0.6))
+		draw.draw_rect(Rect2(at.x, at.y + 10, 92 * clampf(target.daze, 0.0, 1.0), 3), Color(0.7, 0.9, 1.0))
+	elif game.club.busy() and ok(game.club.mark):
+		_ring_at(draw, game.club.mark.pos2, game.club.mark.radius + 0.3, 0.0, TAU, Color(CYAN, 0.35), 3.0)
+	if hits > 1:
+		var a := clampf(hits_for * 2.0, 0.0, 1.0)
+		var pop := 1.0 + 0.35 * clampf(hits_for - 2.25, 0.0, 0.15) / 0.15
+		draw.draw_string_outline(font, Vector2(size.x - 420, size.y * 0.42), "%d HITS" % hits, HORIZONTAL_ALIGNMENT_RIGHT, 380, int(54 * pop), 12, Color(0, 0, 0, 0.6 * a))
+		draw.draw_string(font, Vector2(size.x - 420, size.y * 0.42), "%d HITS" % hits, HORIZONTAL_ALIGNMENT_RIGHT, 380, int(54 * pop), Color(AMBER, a))
+	if title_for > 0.0 and title != "":
+		draw.draw_string_outline(font, Vector2(size.x - 560, size.y * 0.42 + 40), title, HORIZONTAL_ALIGNMENT_RIGHT, 520, 28, 8, Color(0, 0, 0, 0.6 * minf(1.0, title_for * 2.0)))
+		draw.draw_string(font, Vector2(size.x - 560, size.y * 0.42 + 40), title, HORIZONTAL_ALIGNMENT_RIGHT, 520, 28, Color(1, 1, 1, minf(1.0, title_for * 2.0)))

@@ -2,6 +2,10 @@
 
 Newest day first. A few short bullets a day: what changed, what was decided, what's next.
 
+## Jan 2, 2027 (day 2 of 28)
+
+- Melee is now a proper fight: X locks on (the wheel changes target), he steps in to strike whoever you picked, and only two robots attack at a time while the rest circle. Two strings, moving cuts, air hits, parry and dodge answers, stun with three finishers, bodies that bowl others over, a guard that can break, and an overload blast for when you are surrounded.
+
 ## Jan 1, 2027 (day 1 of 28)
 
 - Researched Claude and Godot workflows: work in small playable steps, and check each one by reading the log and a screenshot, because Godot can report success after an error.
