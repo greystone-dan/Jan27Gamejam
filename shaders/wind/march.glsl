@@ -1,0 +1,116 @@
+#[compute]
+#version 450
+// Looks through the smoke from the camera, on a smaller picture than the screen.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+#include "grid.glslinc"
+#include "colors.glslinc"
+layout(set = 0, binding = 1) uniform sampler3D matter;
+layout(set = 0, binding = 2) uniform sampler3D aux;
+layout(set = 0, binding = 3) uniform sampler3D lit;
+layout(set = 0, binding = 4) uniform sampler3D noise;
+layout(set = 0, binding = 5) uniform sampler3D vel;
+layout(set = 0, binding = 6) uniform sampler2D depth;
+layout(set = 0, binding = 7, rgba16f) uniform restrict writeonly image2D picture;
+layout(set = 0, binding = 8, rg16f) uniform restrict writeonly image2D picture_depth;
+
+void main() {
+	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(px, ivec2(screen.xy)))) return;
+	vec2 uv = (vec2(px) + 0.5) / screen.xy;
+	// The nearest of the four full-size pixels under this one would lose thin gaps; take one of them in turn.
+	float z = texelFetch(depth, min(ivec2(uv * screen.zw), ivec2(screen.zw) - 1), 0).r;
+	vec4 solid_at = from_clip * vec4(uv * 2.0 - 1.0, z, 1.0);
+	vec4 far_at = from_clip * vec4(uv * 2.0 - 1.0, 0.0001, 1.0);
+	vec3 end = (z > 0.00005 ? solid_at.xyz / solid_at.w : far_at.xyz / far_at.w);
+	vec3 ray = end - eye.xyz;
+	float stop = length(ray);
+	ray /= stop;
+	float seen = dot(end - eye.xyz, ahead.xyz);
+
+	vec3 size = vec3(dims.xyz) * H;
+	vec3 inv = 1.0 / (ray + vec3(equal(ray, vec3(0.0))) * 1e-6);
+	vec3 a = (origin.xyz - eye.xyz) * inv;
+	vec3 b = (origin.xyz + size - eye.xyz) * inv;
+	vec3 lo = min(a, b), hi = max(a, b);
+	float t0 = max(max(lo.x, lo.y), max(lo.z, 0.0));
+	float t1 = min(min(hi.x, hi.y), min(hi.z, stop));
+	vec4 sum = vec4(0.0);
+	vec4 volt = vec4(0.0);      // where along the ray the charge is, and how much
+	float deep = 0.0;
+	if (t1 > t0) {
+		float gap = clamp((t1 - t0) / 30.0, H * 0.75, H * 2.2);
+		float start = fract(52.9829189 * fract(dot(vec2(px) + 5.588238 * mod(clock.z, 8.0), vec2(0.06711056, 0.00583715))));
+		float t = t0 + gap * start;
+		for (int i = 0; i < 64 && t < t1; i++) {
+			vec3 p = eye.xyz + ray * t;
+			vec3 uvw = (p - origin.xyz) / size;
+			// Between two steps of the air, slide it along the way it was going.
+			if (ahead.w > 0.0) uvw -= textureLod(vel, uvw, 0.0).xyz * ahead.w / size;
+			vec4 m = textureLod(matter, uvw, 0.0);
+			float raw = m.x + m.w;
+			if (raw + m.y * 0.5 < 0.012) {
+				vec4 far_x = textureLod(aux, uvw, 0.0);
+				if (far_x.w < 0.02) { t += gap * 1.5; continue; }
+			}
+			vec4 x = textureLod(aux, uvw, 0.0);
+			// The fine shapes are fixed to the air, not to the room, so they roll with it.
+			vec3 q = p + x.xyz;
+			vec4 n1 = textureLod(noise, q * 0.42, 0.0);
+			vec4 n2 = textureLod(noise, q * 1.35 + 0.37, 0.0);
+			// The simulated cells are coarse and their blobs too smooth. Look a little to one side, by the
+			// same noise, and every edge breaks up into curls.
+			vec3 bent = uvw + (vec3(n1.r, n2.r, n1.a) - 0.5) * look.y * vec3(1.1, 0.8, 1.1) / size;
+			m = mix(m, textureLod(matter, bent, 0.0), 0.85);
+			raw = m.x + m.w;
+			float bumps = n1.r * 0.62 + n2.g * 0.38;
+			float wear = look.y * (1.0 - bumps);
+			float body = max(raw - wear * (0.25 + 0.75 * smoothstep(1.6, 0.1, raw)), 0.0);
+			body *= 0.3 + 1.4 * bumps;
+			vec4 glow_ = textureLod(lit, uvw, 0.0);
+			// Each lump is lit from above and shaded below, which the coarse grid alone is too soft to show.
+			float above = textureLod(noise, (q + vec3(0.05, 0.13, 0.04)) * 0.42, 0.0).r;
+			float relief = clamp(1.0 + (n1.r - above) * 5.0, 0.3, 1.9);
+			// Soot is nearly black, dust is pale.
+			vec3 skin = mix(vec3(0.07, 0.065, 0.063), vec3(0.2, 0.19, 0.175), m.w / max(raw, 0.001));
+			vec3 color = skin * glow_.rgb * relief;
+			float cover = 1.0 - exp(-body * look.x * gap);
+			// Fire. The lumps cool and go dark first, while the cracks between them still glow.
+			float young = smoothstep(0.75, 1.7, m.y);
+			float hot = m.y * mix(1.45 - 1.15 * bumps, 1.0, young * 0.45) + (0.5 - n2.r) * 0.55 * smoothstep(0.1, 0.5, m.y);
+			vec3 flame = fire(hot) * look.z * smoothstep(0.26, 0.62, hot);
+			// Electricity: only a faint haze here. The bright threads are drawn once, at the end.
+			float charged = x.w / (1.0 + 0.55 * x.w);
+			volt += vec4(x.xyz, 1.0) * charged * gap * (1.0 - sum.a);
+			vec3 bolt = vec3(ion.g * 0.5, ion.r * 0.45, ion.b) * charged * look.w * 0.07;
+			vec3 add = color * cover + (flame + bolt) * gap * mix(1.0, 0.4, cover);
+			float through = 1.0 - sum.a;
+			sum.rgb += add * through;
+			float block = clamp(cover + smoothstep(0.35, 1.2, hot) * gap * 1.1, 0.0, 1.0);
+			deep += t * block * through;
+			sum.a += block * through;
+			if (sum.a > 0.985) break;
+			t += gap;
+		}
+	}
+	// Lightning crawling through the charged air. Adding threads up along the ray blurs them into cloud, so
+	// they are looked up once, at the middle of the charge: sharper, and one look instead of sixty.
+	if (volt.w > 0.01) {
+		// Looked up on one flat sheet at chest height, pushed about by the air, so that a line stays a line.
+		vec3 q = eye.xyz + ray * ((0.9 - eye.y) / min(ray.y, -0.05)) + volt.xyz / volt.w * 0.15;
+		float beat = floor(clock.y * 24.0);
+		vec3 jump = vec3(0.37, 0.71, 0.13) * beat * 0.06;
+		vec4 w = textureLod(noise, q * 0.55, 0.0);
+		vec3 kink = (w.rga - 0.5) * 0.05;
+		// A line runs wherever a smooth field crosses zero. Worked out here, as the stored lines are too coarse.
+		float big = abs(textureLod(noise, q * 0.30 + kink + jump, 0.0).a - textureLod(noise, q * 0.27 - kink - jump + 0.5, 0.0).a);
+		float small_ = abs(textureLod(noise, q * 0.5 + kink - jump * 1.7, 0.0).a - 0.5);
+		float power = 1.0 - exp(-volt.w * 1.6);
+		float core = smoothstep(0.026, 0.005, big) + 0.3 * smoothstep(0.022, 0.004, small_) * smoothstep(0.25, 0.8, power);
+		float halo = 0.34 * exp(-big * 16.0) + 0.16 * exp(-small_ * 22.0);
+		vec3 violet = vec3(ion.g * 0.62, ion.r * 0.5, ion.b);
+		sum.rgb += (mix(ion.rgb, vec3(1.0), 0.55) * core * 2.6 + violet * halo) * power * smoothstep(0.02, 0.35, volt.w) * look.w;
+	}
+	float mid = sum.a > 0.001 ? deep / sum.a * dot(ray, ahead.xyz) : 1000.0;
+	imageStore(picture, px, sum);
+	imageStore(picture_depth, px, vec4(min(seen, 1000.0), min(mid, 1000.0), 0.0, 0.0));
+}

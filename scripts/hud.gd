@@ -16,11 +16,16 @@ const KEYS := [
 	["X     F", "lock on (wheel changes target)      block, just in time to parry"],
 	["E", "throw the cable: hold it, point with the mouse, let go. A tap throws right away"],
 	["E  again", "hold to wind in what it caught, or yourself to it. Tap to let go. Near a socket, plug in"],
+	["V", "grenade: tap to throw, hold to charge it with plasma"],
+	["F", "coil shield: raise it just in time and shots go back"],
 	["Q", "reel yourself back along your cable"],
 	["Space   Shift   C   R", "jump      dash      cover      reload"]]
 
 var game: Node
 var draw: Control
+var _open := Callable()
+var lab_switches: Array = []
+var lab_costs: Array = []
 var screen: ShaderMaterial
 var screen_rect: Control
 var title: Control
@@ -104,6 +109,11 @@ func _menu(box: Node) -> void:
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		if pick[0] == "wake":
 			b.add_theme_color_override("font_color", AMBER)
+		if pick[0] == "arena" and game.can_simulate():
+			var lab := _button(rows, "EXPLOSION LAB   (5)", func() -> void: game.start_lab())
+			lab.add_theme_font_size_override("font_size", 34)
+			lab.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			lab.custom_minimum_size = Vector2(380, 84)
 		b.custom_minimum_size = Vector2(300 if pick[0] in ["wake", "arena"] else 170, 84)
 
 func _build_panel() -> void:
@@ -139,6 +149,9 @@ func _build_panel() -> void:
 	box.add_child(holder)
 	pages.append(_sandbox_page(holder))
 	for group in T.GROUPS:
+		if group[0] in ["Explosions", "Smoke + fire", "Grenades"]:
+			pages.append(_lab_page(holder, group))
+			continue
 		pages.append(_slider_page(holder, group[1]))
 		if group[0] == "Electric":
 			# Whole looks for the electric club, above its sliders' numbers.
@@ -150,6 +163,7 @@ func _build_panel() -> void:
 					T.volt_look(i)
 					_refresh("%s club" % kinds[i][0].capitalize()))
 	_show_tab(game.panel_tab, pages, heads)
+	_open = func(i: int) -> void: _show_tab(i, pages, heads)
 
 	_text(box, "Feel presets", 18, GREY)
 	var presets := _grid(box, 4)
@@ -295,6 +309,12 @@ func _button(parent: Node, text: String, action: Callable, toggles := false) -> 
 	parent.add_child(b)
 	return b
 
+# Opens a slider page by its name.
+func open_page(name: String) -> void:
+	for i in T.GROUPS.size():
+		if T.GROUPS[i][0] == name:
+			_open.call(i + 1)
+
 func _show_tab(at: int, pages: Array[Control], heads: Array[Button]) -> void:
 	game.panel_tab = at
 	for i in pages.size():
@@ -334,6 +354,30 @@ func _sandbox_page(parent: Node) -> Control:
 	_button(clean, "Clear enemies  (Backspace)", func() -> void: game.clear_all())
 	_button(clean, "Mend all cover  (M)", func() -> void: game.level.mend())
 	_button(clean, "Restart the room", func() -> void: game.rebuild())
+	return page
+
+# The explosion lab: set one off, or have it go off again and again while the sliders move.
+func _lab_page(parent: Node, group: Array) -> Control:
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 4)
+	parent.add_child(page)
+	lab_costs.append(_text(page, "", 15, GREY))
+	var row := _grid(page, 6)
+	_button(row, "Blast", func() -> void: game.lab_blast("blast"))
+	_button(row, "Plasma", func() -> void: game.lab_blast("plasma"))
+	_button(row, "Robot dies", func() -> void: game.lab_blast("robot"))
+	for what in [["lab_repeat", "Repeat"], ["lab_robots", "Robots"], ["slow", "Slow"]]:
+		var b := _button(row, what[1], func() -> void: game.toggle(what[0]), true)
+		lab_switches.append([what[0], b])
+	if group[0] != "Grenades":
+		var looks := _grid(page, 6)
+		for name in T.BOOMS:
+			_button(looks, name.to_upper(), func() -> void:
+				T.boom_look(name)
+				_refresh(name)
+				game.lab_blast(game.lab_kind))
+	var rows := _slider_page(page, group[1])
+	rows.add_theme_constant_override("separation", 1)
 	return page
 
 func _slider_page(parent: Node, rows: Array) -> Control:
@@ -417,6 +461,11 @@ func _process(delta: float) -> void:
 			T.save()
 	for what in switches:
 		switches[what].set_pressed_no_signal(game.get(what))
+	for s in lab_switches:
+		s[1].set_pressed_no_signal(game.get(s[0]))
+	for l in lab_costs:
+		if l.is_visible_in_tree():
+			l.text = game.air.report() if is_instance_valid(game.air) else "Smoke and fire need full graphics (L) on a PC"
 	screen.set_shader_parameter("hurt", hurt)
 	screen.set_shader_parameter("low", 1.0 if game.player.hp <= 30.0 and game.player.hp > 0.0 else 0.0)
 	draw.queue_redraw()

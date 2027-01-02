@@ -223,6 +223,56 @@ const GROUPS := [
 		["scrap_heal", 25.0, "Health from a piece of scrap", 0.0, 100.0, 5.0],
 		["grow_most", 3.0, "Extra armour it can add", 0.0, 8.0, 1.0],
 	]],
+	["Explosions", [
+		["boom_size", 1.0, "Size of every explosion", 0.3, 2.5, 0.05],
+		["boom_fuel", 1.0, "Fuel (bigger, longer fireball)", 0.0, 2.0, 0.05],
+		["boom_push", 1.0, "Force of the first burst", 0.0, 3.0, 0.1],
+		["boom_lobes", 5.0, "Lobes it breaks into", 0.0, 12.0, 1.0],
+		["boom_jets", 4.0, "Tongues of flame", 0.0, 12.0, 1.0],
+		["boom_lean", 1.0, "Leans to one side", 0.0, 3.0, 0.1],
+		["boom_tall", 1.0, "Height", 0.3, 2.5, 0.1],
+		["boom_pops", 2.0, "Second blasts inside the smoke", 0.0, 6.0, 1.0],
+		["boom_dust", 1.0, "Dust off the floor", 0.0, 4.0, 0.1],
+		["boom_sparks", 1.0, "Sparks", 0.0, 4.0, 0.1],
+		["boom_embers", 1.0, "Floating embers", 0.0, 5.0, 0.1],
+		["boom_lumps", 7.0, "Burning wreckage thrown out", 0.0, 20.0, 1.0],
+		["boom_fires", 3.0, "Small fires left behind", 0.0, 10.0, 1.0],
+		["boom_ring", 1.0, "Shock wave", 0.0, 3.0, 0.1],
+		["boom_flash", 1.0, "Flash of light", 0.0, 3.0, 0.1],
+	]],
+	["Smoke + fire", [
+		["air_quality", 2.0, "Smoke quality (0 is for small cards)", 0.0, 2.0, 1.0],
+		["air_thick", 6.0, "Thickness of smoke", 0.5, 16.0, 0.5],
+		["air_smoke_fade", 0.7, "How fast smoke clears", 0.05, 3.0, 0.05],
+		["air_soot", 0.75, "Soot from fire", 0.0, 3.0, 0.05],
+		["air_fire", 3.0, "Brightness of fire", 0.0, 10.0, 0.25],
+		["air_burn", 9.0, "How fast fuel burns", 1.0, 25.0, 0.5],
+		["air_cool", 1.7, "How fast fire cools", 0.2, 6.0, 0.1],
+		["air_swell", 1.0, "How far fire swells", 0.0, 2.5, 0.05],
+		["air_rise", 7.0, "How fast heat rises", 0.0, 25.0, 0.5],
+		["air_curl", 9.0, "Swirl", 0.0, 30.0, 0.5],
+		["air_detail", 0.5, "Fine detail in the smoke", 0.0, 1.2, 0.05],
+		["air_drag", 0.12, "How fast the air goes still", 0.0, 3.0, 0.05],
+		["air_glow", 0.35, "Fire lighting the smoke", 0.0, 2.0, 0.05],
+		["air_light", 1.0, "Fire lighting the room", 0.0, 3.0, 0.1],
+	]],
+	["Grenades", [
+		["nade_size", 3.0, "Grenade reach (metres)", 1.0, 8.0, 0.1],
+		["nade_hurt", 85.0, "Grenade damage", 0.0, 300.0, 5.0],
+		["nade_fuse", 0.65, "Fuse after landing (seconds)", 0.0, 3.0, 0.05],
+		["nade_carry", 3.0, "Grenades carried", 1.0, 9.0, 1.0],
+		["nade_refill", 5.0, "Seconds to make another", 0.1, 30.0, 0.5],
+		["plasma_size", 3.8, "Plasma reach (metres)", 1.0, 8.0, 0.1],
+		["plasma_hurt", 45.0, "Plasma damage", 0.0, 200.0, 5.0],
+		["plasma_pull", 1.0, "Plasma pulls in first", 0.0, 3.0, 0.1],
+		["plasma_arcs", 7.0, "Lightning bolts", 0.0, 24.0, 1.0],
+		["air_ions", 1.0, "Glow of the electric smoke", 0.0, 4.0, 0.1],
+		["armor", 1.0, "How easily shots skip off robots", 0.0, 2.0, 0.1],
+		["coil_size", 1.55, "Coil shield size (metres)", 0.0, 3.0, 0.05],
+		["coil_snap", 0.28, "Time to send shots straight back", 0.0, 1.0, 0.02],
+		["coil_cost", 0.14, "What each shot drains from the coil", 0.0, 0.6, 0.01],
+		["coil_refill", 0.45, "Coil recharge a second", 0.05, 3.0, 0.05],
+	]],
 	["Look", [
 		["ambient", 0.12, "Background light", 0.0, 2.0, 0.05],
 		["exposure", 1.1, "Brightness", 0.5, 2.5, 0.05],
@@ -310,6 +360,23 @@ static func use(settings: Dictionary) -> void:
 	for key in defaults:
 		v[key] = settings.get(key, defaults[key])
 
+# Whole looks for explosions: what differs from the starting values.
+const BOOMS := {
+	"As built": {},
+	"Oil fire": {"boom_fuel": 1.25, "air_soot": 1.6, "air_thick": 9.0, "air_smoke_fade": 0.4, "boom_tall": 1.5, "boom_fires": 6.0, "air_cool": 1.3, "boom_sparks": 0.6},
+	"Sharp": {"boom_fuel": 0.55, "boom_push": 2.0, "air_burn": 18.0, "air_cool": 3.2, "boom_dust": 2.2, "boom_sparks": 2.0, "boom_ring": 1.6, "boom_flash": 1.6, "air_smoke_fade": 1.2, "boom_jets": 7.0, "air_soot": 0.4},
+	"Napalm": {"boom_size": 1.25, "boom_jets": 10.0, "boom_fires": 10.0, "boom_lumps": 14.0, "air_burn": 5.0, "air_cool": 0.9, "air_fire": 3.75, "air_soot": 0.45, "boom_embers": 3.0},
+	"Dust": {"boom_fuel": 0.3, "boom_dust": 4.0, "boom_push": 1.8, "boom_lumps": 16.0, "air_soot": 0.5, "boom_fires": 0.0, "air_smoke_fade": 0.45, "boom_flash": 0.7},
+	"Scrapyard": {"boom_size": 0.85, "boom_sparks": 4.0, "boom_embers": 4.0, "boom_lumps": 18.0, "boom_fuel": 0.7, "air_cool": 2.4, "boom_pops": 5.0},
+}
+
+static func boom_look(name: String) -> void:
+	var d := v.duplicate()
+	for key in defaults:
+		if key.begins_with("boom_") or key.begins_with("air_") and not key in ["air_quality", "air_ions"]:
+			d[key] = BOOMS[name].get(key, defaults[key])
+	use(d)
+
 # A look for the electric club, by its number in volt.gd. Everything else stays as it is.
 static func volt_look(n: int) -> void:
 	var d := v.duplicate()
@@ -324,7 +391,7 @@ static func use_preset(name: String) -> void:
 	for row in GROUPS[-1][1]:
 		d[row[0]] = v[row[0]]
 	for key in v:
-		if key.begins_with("volt_"):
+		if key.begins_with("volt_") or key.begins_with("boom_") or key.begins_with("air_"):
 			d[key] = v[key]
 	use(d)
 

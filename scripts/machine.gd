@@ -698,6 +698,50 @@ func wound_limb(i: int, amount: float, dir: Vector2, world: Node3D) -> bool:
 	_detach(d, dir, world)
 	return true
 
+# ---------------- shot marks ----------------
+
+const SCARS := 5
+static var clock := 0.0
+
+# The marks cool by this clock. Called once a frame.
+static func tick(delta: float) -> void:
+	clock += delta
+	for kind_ in library:
+		for pair: Array in library[kind_].coats:
+			pair[0].set_shader_parameter("now", clock)
+
+# Leaves a hole, or a groove where a shot skipped off, on whatever part the shot met. way: where it was going;
+# inward: for a groove, straight into the surface. Returns the place on the surface, for the sparks.
+func scar(at: Vector3, way: Vector3, strength: float, groove: bool, inward := Vector3.ZERO) -> Vector3:
+	var into := inward if groove and inward != Vector3.ZERO else way
+	var parts := find_children("*", "MeshInstance3D", true, false).filter(func(n: Node) -> bool: return n.has_meta("full") and n.is_visible_in_tree())
+	for go in 5:
+		# Shots fly level, so spread the marks up and down the body.
+		var from := Vector3(at.x, at.y + randf_range(-0.3, 0.3) * (1.0 if go < 2 else 2.0) - (0.25 if go > 2 else 0.0), at.z) - into * 1.6
+		var found := []
+		for n: MeshInstance3D in parts:
+			var back := n.global_transform.affine_inverse()
+			var hit: Variant = n.mesh.get_aabb().grow(-0.01).intersects_ray(back * from, (back.basis * into).normalized())
+			if hit != null:
+				var spot: Vector3 = n.global_transform * (hit as Vector3)
+				found.append([from.distance_to(spot), n, hit, spot, (back.basis * into).normalized()])
+		if found.is_empty():
+			continue
+		found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		if found[0][0] > 3.4:
+			continue
+		if not plain:
+			# The nearest box may be empty where the line crosses it, so the one behind is marked as well.
+			for f in found.slice(0, 2):
+				var n: MeshInstance3D = f[1]
+				var i: int = n.get_meta("scars", 0)
+				n.set_meta("scars", (i + 1) % SCARS)
+				n.set_instance_shader_parameter("hit%d" % i, Vector4(f[2].x, f[2].y, f[2].z, clock))
+				var d: Vector3 = f[4]
+				n.set_instance_shader_parameter("way%d" % i, Vector4(d.x, d.y, d.z, -strength if groove else strength))
+		return found[0][3]
+	return at
+
 func _drop(nodes: Array, mid: Vector3, line: Vector3, wide: float, dir: Vector2, world: Node3D) -> void:
 	var piece: Node3D = load("res://scripts/machine.gd").new()
 	piece.kind = "scrap"

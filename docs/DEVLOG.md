@@ -4,6 +4,9 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Our own fire and smoke: one small simulated wind runs on the graphics card, and blasts, bullets and the shield all push it. No two explosions are alike, smoke flows round cover, and sparks ride the blast. All written from scratch. PC full graphics only; the browser keeps the simple effects.
+- New to fight with: grenades (V, hold for plasma), a plasma coil shield on block that sends well-timed shots back, ricochets off armor, and bullet holes that glow and cool.
+- Explosion lab on the start screen: a blast that repeats while you move the sliders, with six ready-made looks.
 - Melee is now a proper fight: X locks on (the wheel changes target), he steps in to strike whoever you picked, and only two robots attack at a time while the rest circle. Two strings, moving cuts, air hits, parry and dodge answers, stun with three finishers, bodies that bowl others over, a guard that can break, and an overload blast for when you are surrounded.
 - New robot hero, picked by Daniel: a faceted helmet with one huge eye, and big uneven armor plates (heavy left side, bare right side with one big shin guard). Same skeleton, so every move still works.
 - Lighter robot hero that looks the same: 68k triangles instead of 163k, and 21k in simple graphics. A whole frame of the arena drops from 289k to 167k triangles.

@@ -1,0 +1,149 @@
+# Checks the rules behind the effects without drawing anything: the coil, ricochets, grenades and the lab.
+#   godot --headless --path . --script tools/effects/rules.gd --fixed-fps 60
+extends SceneTree
+
+var game: Node
+var n := 0
+var t := 0.0
+var stage := 0
+var began := 0.0
+var inp := {}
+var aim := Vector2(1, 0)
+var seen := {}
+var bad := 0
+
+func _initialize() -> void:
+	seed(3)
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+
+func bot() -> Dictionary:
+	var d := {"lean": 0.0, "crouch": false, "move": Vector2.ZERO, "aim": aim, "fire": false, "peek": false, "cover": false, "dash": false, "reload": false, "swap": false, "jump": false, "low": false, "launch": false, "whip": false, "block": false}
+	d.merge(inp, true)
+	inp = {}
+	return d
+
+func _foe(kind: String, at: Vector2, hp: float) -> Node:
+	var e: Node = game._spawn(kind, at)
+	e.born = 0.0
+	e.hp = hp
+	return e
+
+func _fresh() -> void:
+	game.clear_all()
+	game.still = true
+	game.endless_ammo = true
+	game.cord_on = false
+	game.player.pos2 = Vector2(-1.5, 0.6)
+	game.player.hp = 100.0
+	game.player.invuln = 0.0
+	game.player.gun = 0
+	game.coil.charge = 1.0
+	game.coil.spent = false
+	game.nades.left = 3.0
+	aim = Vector2(1, 0)
+	began = t
+	seen = {}
+
+func _say(ok: bool, what: String) -> void:
+	print("%s  %s" % ["ok  " if ok else "FAIL", what])
+	bad += 0 if ok else 1
+
+func _next() -> void:
+	stage += 1
+	_fresh()
+
+func _process(_d: float) -> bool:
+	n += 1
+	if n == 2:
+		game.bot = bot
+		game.start_at("arena")
+		_fresh()
+	if n < 4:
+		return false
+	t += 1.0 / 60.0
+	var k := t - began
+	var p: Node = game.player
+	match stage:
+		0: # a shot caught just in time goes back and hurts whoever fired it
+			if not seen.has("e"):
+				seen.e = _foe("gunner", Vector2(3.3, 0.6), 60.0)
+			inp.block = k > 0.5
+			if k > 0.5 and not seen.has("s"):
+				seen.s = true
+				game.enemy_shot(Vector2(2.6, 0.6), Vector2(-1, 0))
+			if OS.has_environment("TRACE") and seen.has("s") and k < 1.1:
+				print(snappedf(k, 0.01), " held ", snappedf(game.coil.held, 0.01), " power ", snappedf(game.coil.power, 0.01), " bolts ", game.bolts.map(func(b: Dictionary) -> Array: return [b.p, b.d, b.get("snap")]), " bullets ", game.bullets.map(func(b: Dictionary) -> Array: return [b.p, b.d]), " hp ", seen.e.hp if is_instance_valid(seen.e) else "gone")
+			if k > 1.6:
+				_say(p.hp == 100.0, "caught in time: hull untouched (%.1f)" % p.hp)
+				_say(not is_instance_valid(seen.e) or seen.e.dead or seen.e.hp < 60.0, "caught in time: the shooter was hit")
+				_next()
+		1: # held up, shots slide past; the coil drains and breaks
+			inp.block = k > 0.1
+			if k > 0.8 and k < 2.4 and int(k * 60) % 8 == 0:
+				game.enemy_shot(Vector2(3.5, 0.6 + randf_range(-0.3, 0.3)), Vector2(-1, 0))
+			if k > 0.8:
+				seen.low = minf(seen.get("low", 1.0), game.coil.charge)
+				seen.broke = seen.get("broke", false) or game.coil.spent
+			if k > 3.0:
+				_say(seen.low < 0.3, "held: each shot drains the coil (down to %.2f)" % seen.low)
+				_say(seen.broke, "held: it breaks when empty")
+				_say(p.hp > 40.0, "held: block still softens what gets through (%.1f)" % p.hp)
+				_next()
+		2: # ricochets
+			if not seen.has("e"):
+				seen.e = _foe("loader", Vector2(4.0, 0.6), 99999.0)
+				seen.n = 0
+				seen.all = 0
+			inp.peek = true
+			inp.fire = k > 0.4
+			aim = (Vector2(4.0, 0.6 + sin(k * 3.0) * 0.9) - p.pos2).normalized()
+			for b in game.bullets:
+				if b.has("spare") and not b.has("counted"):
+					b["counted"] = true
+					seen.n += 1
+			if k > 4.0:
+				_say(seen.n > 3 and seen.n < 40, "ricochets off armour in 3.6 s of fire: %d" % seen.n)
+				_say(seen.e.hp < 99900.0, "and most shots still bite (%d damage)" % roundi(99999.0 - seen.e.hp))
+				_next()
+		3: # grenade
+			if not seen.has("e"):
+				seen.e = _foe("gunner", Vector2(3.6, 0.6), 60.0)
+				seen.f = _foe("gunner", Vector2(9.5, 0.6), 60.0)
+			inp.nade = k > 0.3 and k < 0.36
+			inp.far = 5.0
+			if k > 2.5:
+				_say(not is_instance_valid(seen.e) or seen.e.dead, "grenade kills a robot it lands by")
+				_say(is_instance_valid(seen.f) and not seen.f.dead, "and not one 6 m further on")
+				_say(game.nades.left < 2.9, "one grenade used (%.1f left)" % game.nades.left)
+				_next()
+		4: # plasma
+			if not seen.has("e"):
+				seen.e = _foe("gunner", Vector2(3.0, 0.2), 400.0)
+				seen.f = _foe("scrapper", Vector2(4.6, 1.4), 400.0)
+				seen.gap = seen.e.pos2.distance_to(seen.f.pos2)
+			inp.nade = k > 0.3 and k < 1.0
+			inp.far = 5.0
+			if k > 3.0:
+				_say(seen.e.hp < 400.0 and seen.f.hp < 400.0, "plasma hurts both robots (%d, %d)" % [400 - seen.e.hp, 400 - seen.f.hp])
+				_say(p.hp == 100.0, "and not him")
+				_next()
+		5: # the lab
+			if not seen.has("s"):
+				seen.s = true
+				game.start_lab()
+				seen.kills = game.kills
+			if k > 8.0:
+				_say(game.kills - seen.kills >= 4, "lab: repeated blasts keep wrecking fresh robots (%d)" % (game.kills - seen.kills))
+				_say(game.hud.panel.visible and game.hud.T.GROUPS[game.panel_tab - 1][0] == "Explosions", "lab: opens on the explosion sliders")
+				for what in ["Oil fire", "Sharp", "As built"]:
+					game.hud.T.boom_look(what)
+				game.lab_blast("plasma")
+				game.lab_blast("robot")
+				_next()
+		6:
+			if k > 2.0:
+				print("RULES ", "PASS" if bad == 0 else "FAILED")
+				quit(1 if bad else 0)
+				return true
+	return false
