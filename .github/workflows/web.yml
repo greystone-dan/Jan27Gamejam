@@ -128,7 +128,7 @@ jobs:
           ~/godot/godot --headless --path armlab --export-release Web "$PWD/builds/web/ropearm/index.html"
           test -s builds/web/ropearm/index.pck
 
-      # Three loops clipped to him (both arm routes, both ways), from main, at /clips/.
+      # Three loops clipped to him from main, at /clips/.
       - name: Export the clip lab
         continue-on-error: true
         run: |

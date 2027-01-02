@@ -1,11 +1,12 @@
 extends "res://throw_arm.gd"
-# The rope arm with a belt of three clips, and the cable running through both arms. Still one cable:
-#   base, back reel, right arm, right fist, the loop, left hand, left arm, his head.
-# Clip a loop and it becomes: reel, right arm, loop 2, left arm, clip 1, loop 1, clip 1, head. And so on, up to three.
-# That is route 1. On route 2 each hand has its own loop, and the clips take the right hand's:
-#   reel, right arm, right loop, right arm, the clips, left arm, left loop, left arm, his head.
+# The rope arm with three clips on his chest, and his left hand holding the cable. One cable:
+#   loose:    base, back reel, right arm, left hand, chest, his head
+#   clipped:  base, back reel, right arm, left hand, chest, the hooked object, chest, his head
+# The next loop slots in just before the last one at the chest: left hand, clip 2, object 2, clip 2, clip 1, object 1, clip 1, head.
+# The left hand only holds the cable. Once a loop is clipped it lets go and grabs the cable behind it.
 # It is posed, not simulated: show.gd moves the hands and turns the values below from 0 to 1.
-const PLACES := [Vector3(0.24, 0.12, 0.20), Vector3(0.0, 0.085, 0.24), Vector3(-0.24, 0.05, 0.20)]  # on his hips; 1 is at his left
+const PLACES := [Vector3(0.22, -0.06, 0.27), Vector3(0.0, -0.085, 0.30), Vector3(-0.22, -0.11, 0.27)]  # on his chest; 1 is at his left
+const RING := Vector3(0.235, 0.10, 0.30)   # the cable always leaves his chest for his head through here
 const INNER := 0.030             # the strand nearer his belly in a clip
 const OUTER := 0.100
 const GRAB := 0.505              # from the left elbow to the cable in that hand
@@ -16,22 +17,16 @@ var posts: Array = []            # Node3D, one for each loop
 var held: Array = []             # {len, mark}: loops already clipped
 var phase_ := "live"             # live, dock, neck
 var dock := 0.0
-var drop_l := 1.0                # the last clipped loop's tail: 0 still in the left arm, 1 straight to its next clip
+var drop_l := 1.0                # the last clipped loop's tail: 0 still in the left hand, 1 straight to its next clip
 var slack_l := 0.0               # how much that tail droops before the reel takes it in
-var drop_r := 0.0                # way 2: 0 in the right arm, 1 out of it
 var took := 0.0                  # the left hand has the cable
-var laid := 0.0                  # the cable lies in the left arm
+var laid := 0.0                  # the cable behind the clip is arranged
 var fresh := 0.0                 # the next loop has been fed out
 var jaw := [0.0, 0.0, 0.0]       # 1 is open
-var gate_l := 0.0
-var gate_r := 0.0
-var two_gates := false
-var route := 1                   # 1: one loop between both hands. 2: a loop in each hand
 var left_at := Vector3(0.2, 0.3, 0.45)   # where the left hand goes, from his hips
 var right_at := Transform3D()    # the right fist, from his hips: Y along the cable
 var right_w := true
 var hand_l := Vector3.ZERO       # where the left hand holds the cable
-var bare_at := Vector3(-0.24, 0.36, 0.42)
 var paid := 0.0
 
 var _P: Transform3D
@@ -41,12 +36,8 @@ var _left_now := Vector3.INF
 var _tubes: Array = []
 var _parts := {}
 var _jaws: Array = []
-var _gl: Array = []
-var _cl: Array = []
-var _gr: Array = []
-var _cl2: Array = []
-var _gl2: Array = []
-var _gr2: Array = []
+var _ring_: MeshInstance3D
+var _Q: Transform3D
 var _loose_w := 0.0
 var _let_go := 0.0
 var _begun := false
@@ -71,13 +62,8 @@ func _build() -> void:
 	for i in 3:
 		_add("Clip")
 		_jaws.append(_add("Jaw"))
-		_cl.append(_add("Cradle"))
-		_gl.append(_add("Gate"))
-		_gr.append(_add("Gate"))
-		_cl2.append(_add("Cradle"))
-		_gl2.append(_add("Gate"))
-		_gr2.append(_add("Gate"))
-	for i in 5:
+	_ring_ = _add("Ring")
+	for i in 4:
 		var m := MeshInstance3D.new()
 		m.mesh = _tube(TUBE * 2, 12)
 		m.custom_aabb = AABB(Vector3(-20, -4, -20), Vector3(40, 12, 40))
@@ -141,12 +127,9 @@ func set_held(n: int) -> void:
 	dock = 0.0
 	drop_l = 1.0
 	slack_l = 0.0
-	drop_r = 0.0
 	took = 0.0
 	laid = 0.0
 	fresh = 0.0
-	gate_l = 0.0
-	gate_r = 0.0
 	jaw = [0.0, 0.0, 0.0]
 	_loose_w = 0.0
 	for k in n:
@@ -156,7 +139,7 @@ func set_held(n: int) -> void:
 			held[k].len = _length(_held_line(k, 0.0))
 
 func clip(k: int) -> Transform3D:
-	return _P * Transform3D(Basis(), PLACES[k])
+	return _Q * Transform3D(Basis(), PLACES[k])
 
 # His own pose: the throw, with the hips kept nearly still, since cables are tied to them now.
 func pose(face: float) -> Dictionary:
@@ -201,6 +184,7 @@ func drive(delta: float) -> void:
 	var base_was := base_out
 	_act(dt)
 	_P = _bone("Pelvis")
+	_Q = _bone("Chest")
 	_left_arm(dt)
 	_pose_bones(dt)
 	_line(dt)
@@ -254,45 +238,19 @@ func _left_arm(dt: float) -> void:
 
 # ---------------- clips, gates ----------------
 
-const ON_FORE := [0.30, 0.13]
-const LIES := 0.092              # how far out from the left arm's middle the cable lies
-
 func _belt() -> void:
 	var clips := 0
 	for c in get_children():
 		if not c.has_meta("what"):
 			continue
 		if c.get_meta("what") == "Bar":
-			c.transform = _P
+			c.transform = _Q
 		elif c.get_meta("what") == "Clip":
 			c.transform = clip(clips)
 			clips += 1
 	for k in 3:
 		_jaws[k].transform = clip(k) * Transform3D(Basis(Vector3.RIGHT, -2.1 * float(jaw[k])), Vector3(0, 0.052, 0.132))
-	for i in 3:
-		var limb := _LF if i < 2 else _LU
-		var at := limb * Vector3(LIES, 0, ON_FORE[i] if i < 2 else 0.19)
-		_hinge(_cl[i], at, limb.basis.z, limb.basis.x, 0.0)
-		_hinge(_gl[i], at, limb.basis.z, limb.basis.x, gate_l if route == 1 else 0.0)
-		at = limb * Vector3(-LIES, 0, ON_FORE[i] if i < 2 else 0.19)
-		_cl2[i].visible = route == 2
-		_gl2[i].visible = route == 2
-		_gr2[i].visible = route == 2
-		_hinge(_cl2[i], at, limb.basis.z, -limb.basis.x, 0.0)
-		_hinge(_gl2[i], at, limb.basis.z, -limb.basis.x, 0.0)
-		_gr[i].visible = two_gates
-		var right: Transform3D = [_F, _U, _U][i]
-		var q: Vector3 = [Vector3(0, 0.09, 0.092), Vector3(0, 0.235, RS + 0.002), Vector3(0, 0.10, RS + 0.002)][i]
-		_hinge(_gr[i], right * q, right.basis.y, right.basis.z, gate_r)
-		q = [Vector3(0.155, 0.285, 0.055), Vector3(0.168, 0.14, 0.050), Vector3(0.150, 0.235, 0)][i]
-		_hinge(_gr2[i], right * q, right.basis.y, right.basis.x, gate_l)
-
-# Put a gate so the cable at `at`, running along `way`, lies behind it, facing `out_`.
-func _hinge(m: Node3D, at: Vector3, way: Vector3, out_: Vector3, open: float) -> void:
-	way = way.normalized()
-	out_ = (out_ - way * out_.dot(way)).normalized()
-	var b := Basis(way, out_.cross(way), out_)
-	m.transform = Transform3D(b * Basis(Vector3.RIGHT, -2.0 * open), at + b * Vector3(0, 0.046, 0.035))
+	_ring_.transform = _Q * Transform3D(Basis(), RING)
 
 # ---------------- where the cable runs ----------------
 
@@ -368,73 +326,27 @@ func _held_line(k: int, full: float) -> PackedVector3Array:
 	key.append_array([to, c * Vector3(-0.10, -0.004, 0.125), c * Vector3(-0.055, 0, OUTER), c * Vector3(0, 0, OUTER)])
 	return _keys(key, 130)
 
-# From the left hand, along the left arm and over his shoulder to `n` - 1, the last clip, or his head if there is none.
+# From the left hand straight to his chest: into clip `n`, or up through the ring if none is used.
 func _left_run(n: int) -> PackedVector3Array:
-	var key := PackedVector3Array([hand_l, _LF * Vector3(0.060, 0, GRAB - 0.008), _LF * Vector3(0.105, 0, GRAB - 0.075)])
-	for s in ON_FORE:
-		key.append(_LF * Vector3(LIES, 0, s))
-	key.append(_LF.origin + (_LF.basis.x + _LU.basis.x).normalized() * 0.115)
-	key.append(_LU * Vector3(LIES, 0, 0.19))
-	key.append(_LU * Vector3(0.10, 0, 0.05))
+	var side := _LF.basis.x
+	var key := PackedVector3Array([hand_l, hand_l + side * 0.075])
 	if n == 0:
-		key.append(_LU.origin + Vector3(0.06, 0.15, 0.0))
-		key.append_array(_into_head(_LU.origin))
+		key.append((hand_l + side * 0.13).lerp(_Q * (RING + Vector3(0.05, -0.2, 0.12)), 0.5) + Vector3.DOWN * 0.03)
+		key.append(_Q * (RING + Vector3(0, -0.08, 0.01)))
+		key.append_array(_ring_to_head())
 	else:
 		var c := clip(n - 1)
-		var chest := _bone("Chest")
-		key.append(_LU.origin + Vector3(0.02, 0.10, 0.10))
-		key.append(_LU.origin + Vector3(-0.02, -0.05, 0.19))
-		key.append(chest * Vector3(0.20, -0.06, 0.40).lerp(chest.affine_inverse() * c * Vector3(-0.12, 0.25, 0.14), 0.35))
-		key.append(c * Vector3(-0.135, 0.12, 0.10))
-		key.append_array([c * Vector3(-0.105, 0.025, 0.045), c * Vector3(-0.055, 0, INNER), c * Vector3(0, 0, INNER)])
-	return _keys(key, 90)
+		key.append(hand_l + side * 0.10 + Vector3(0, 0.07, -0.05))
+		key.append(hand_l.lerp(c * Vector3(-0.09, 0.125, 0.15), 0.62) + Vector3(0.03, 0.06, 0.02))
+		key.append(c * Vector3(-0.115, 0.09, 0.13))
+		key.append_array([c * Vector3(-0.115, 0.012, 0.055), c * Vector3(-0.055, 0, INNER), c * Vector3(0, 0, INNER)])
+	return _keys(key, 70)
 
-# From the right fist, up the inside of the right arm, and on to the last clip or to the left shoulder.
-func _right_run(n: int) -> PackedVector3Array:
-	var inv := skel.global_transform.affine_inverse()
-	var back_ := _shape(out, out)
-	var turn := _H * (back_ + Vector3(0.02, -0.07, -0.165))
-	var key := PackedVector3Array([inv * p[N - 1], _H * (back_ + Vector3(0, 0, -0.10)), _H * (back_ + Vector3(0.012, -0.020, -0.165)),
-		turn.lerp(_F * Vector3(0.160, 0.40, 0.055), 0.5), _F * Vector3(0.155, 0.285, 0.055), _F * Vector3(0.168, 0.14, 0.050), _F.origin + _axis * 0.170, _U * Vector3(0.150, 0.235, 0.0)])
-	var chest := _bone("Chest")
-	key.append((_U * Vector3(0.12, 0.08, 0.02)).lerp(chest * Vector3(-0.26, 0.12, 0.30), 0.5))
-	if n == 0:
-		key.append(chest * Vector3(-0.14, 0.02, 0.33))
-		key.append(chest * Vector3(0.08, 0.02, 0.33))
-		key.append(_left_start())
-	else:
-		var c := clip(n - 1)
-		key.append(chest * Vector3(-0.17, -0.04, 0.34))
-		key.append(c * Vector3(-0.135, 0.12, 0.10))
-		key.append_array([c * Vector3(-0.105, 0.025, 0.045), c * Vector3(-0.055, 0, INNER), c * Vector3(0, 0, INNER)])
-	return _keys(key, 100)
-
-func _left_start() -> Vector3:
-	return _bone("Chest") * Vector3(0.235, 0.16, 0.22)
-
-# Route 2: the left arm's own loop. Out along the arm, round a loop that hangs at the wrist, back up, and into his head.
-func _left_chain() -> PackedVector3Array:
-	var key := PackedVector3Array([_left_start(), _LU * Vector3(0.10, 0, 0.05), _LU * Vector3(LIES, 0, 0.19), _LF.origin + (_LF.basis.x + _LU.basis.x).normalized() * 0.115])
-	for s in [0.13, 0.30]:
-		key.append(_LF * Vector3(LIES, 0, s))
-	var wrist := _LF * Vector3(0, 0, 0.40)
-	var x := _LF.basis.x
-	key.append(wrist + x * 0.10 + Vector3(0, -0.06, 0))
-	key.append(wrist + x * 0.13 + Vector3(0, -0.24, 0.03))
-	key.append(wrist + Vector3(0, -0.37, 0.05))
-	key.append(wrist - x * 0.13 + Vector3(0, -0.24, 0.03))
-	key.append(wrist - x * 0.10 + Vector3(0, -0.06, 0))
-	for s in [0.30, 0.13]:
-		key.append(_LF * Vector3(-LIES, 0, s))
-	key.append(_LF.origin - (_LF.basis.x + _LU.basis.x).normalized() * 0.115)
-	key.append(_LU * Vector3(-LIES, 0, 0.19))
-	key.append(_LU * Vector3(-0.07, 0.10, 0.0))
-	key.append(_LU.origin + Vector3(0.0, 0.17, -0.02))
+func _ring_to_head() -> PackedVector3Array:
+	var key := PackedVector3Array([_Q * RING, _Q * (RING + Vector3(0, 0.08, -0.01))])
+	key.append(_LU.origin + Vector3(-0.03, 0.15, 0.06))
 	key.append_array(_into_head(_LU.origin))
-	return _keys(key, 150)
-
-func _run(n: int) -> PackedVector3Array:
-	return _left_run(n) if route == 1 else _right_run(n)
+	return key
 
 func _into_head(from: Vector3) -> PackedVector3Array:
 	var sock := _socket()
@@ -453,19 +365,10 @@ func _tail(k: int, droop_: float) -> PackedVector3Array:
 		key.append(c * Vector3(0.10, -0.012, 0.095))
 		key.append((c * Vector3(0.10, -0.03, 0.09)).lerp(q * Vector3(-0.10, -0.03, 0.05), 0.5) + Vector3(0, -0.01 - 0.34 * droop_, 0.16 * droop_))
 		key.append_array([q * Vector3(-0.10, -0.012, 0.035), q * Vector3(-0.055, 0, INNER), q * Vector3(0, 0, INNER)])
-	elif route == 2:
-		var chest := _bone("Chest")
-		key.append(c * Vector3(0.11, 0.015 - 0.05 * droop_, 0.10 + 0.02 * droop_))
-		key.append(c * Vector3(0.155, 0.11 - 0.34 * droop_, 0.08 + 0.10 * droop_))
-		key.append(chest * Vector3(0.235, -0.10 - 0.16 * droop_, 0.24 + 0.16 * droop_))
-		key.append(_left_start())
 	else:
-		var chest := _bone("Chest")
-		key.append(c * Vector3(0.11, 0.015 - 0.05 * droop_, 0.10 + 0.02 * droop_))
-		key.append(c * Vector3(0.155, 0.11 - 0.34 * droop_, 0.08 + 0.10 * droop_))
-		key.append(chest * Vector3(0.235, -0.10 - 0.16 * droop_, 0.24 + 0.16 * droop_))
-		key.append(chest * Vector3(0.19, 0.15, 0.27))
-		key.append_array(_into_head(chest * Vector3(0.19, 0.2, 0.25)))
+		key.append(c * Vector3(0.105, 0.02 - 0.05 * droop_, 0.10 + 0.05 * droop_))
+		key.append(_Q * (RING + Vector3(0.05 * droop_, -0.08 - 0.20 * droop_, 0.02 + 0.10 * droop_)))
+		key.append_array(_ring_to_head())
 	return _keys(key, 60)
 
 # The loop in his hands when nothing is going on: it hangs between them.
@@ -480,7 +383,7 @@ func _rest_loop(a: Vector3, way: Vector3, full: float) -> PackedVector3Array:
 # The thrown loop: the rope arm's own, with its second strand led to the left hand.
 func _thrown(inv: Transform3D) -> PackedVector3Array:
 	var line := PackedVector3Array()
-	var off := hand_l - inv * p[N - 1] if route == 1 else Vector3.ZERO
+	var off := hand_l - inv * p[N - 1]
 	for i in N:
 		var u := maxf(0.0, 2.0 * i / (N - 1) - 1.0)
 		line.append(inv * p[i] + off * u)
@@ -494,37 +397,18 @@ func _past_fist(inv: Transform3D) -> PackedVector3Array:
 	var line := PackedVector3Array()
 	if phase_ == "neck":
 		var c := clip(n - 1)
-		a = a.lerp(_P * bare_at, drop_r)
 		var end := c * Vector3(-0.10, 0.006, 0.035)
 		var mid := a.lerp(end, 0.5) + Vector3.DOWN * 0.02
 		var m := mid.lerp(hand_l, took)
 		var into := PackedVector3Array([c * Vector3(-0.055, 0, INNER), c * Vector3(0, 0, INNER)])
-		var one := _keys(PackedVector3Array([a, a + way * 0.05 * (1.0 - drop_r), a.lerp(m, 0.6) + Vector3.DOWN * 0.02, m]) if drop_r < 1.0 else PackedVector3Array([a, a.lerp(m, 0.5) + Vector3(-0.03, 0, 0.02), m]), N)
-		if fresh > 0.0 and route == 1:
+		var one := _keys(PackedVector3Array([a, a + way * 0.05, a.lerp(m, 0.6) + Vector3.DOWN * 0.02, m]), N)
+		if fresh > 0.0:
 			one = _morph(one, _rest_loop(a, way, out), fresh)
 		var key := PackedVector3Array([m, m.lerp(end, 0.5) + Vector3(0, -0.03, 0.03) * took, end])
 		key.append_array(into)
-		if route == 2:
-			# The fold he pulled out is laid up the inside of the right arm, and then the loop is fed out of the fist.
-			var fold := one
-			fold.append_array(_keys(key, 60).slice(1))
-			if laid <= 0.0:
-				return fold
-			var b := inv * p[N - 1]
-			var tight := _keys(PackedVector3Array([a, a + way * 0.06, a.lerp(b, 0.5) + way * 0.10, b + way * 0.06, b]), N)
-			tight = _morph(tight, _thrown(inv), fresh)
-			tight.append_array(_right_run(n).slice(1))
-			return _morph(fold, tight, laid, Vector3(0.02, 0.06, 0.18))
-		var two := _morph(_keys(key, 90), _left_run(n), laid, Vector3(0.10, 0.0, 0.16)) if laid > 0.0 else _keys(key, 90)
+		var two := _morph(_keys(key, 90), _left_run(n), laid, Vector3(0.0, 0.05, 0.10)) if laid > 0.0 else _keys(key, 90)
 		line.append_array(one)
 		line.append_array(two.slice(1))
-		return line
-	if route == 2:
-		var own := _thrown(inv)
-		if phase_ == "dock":
-			own = _morph(own, _docked(a, way, n), dock)
-		line.append_array(own)
-		line.append_array(_right_run(n).slice(1))
 		return line
 	var loop := _rest_loop(a, way, out) if _loose_w <= 0.0 else _thrown(inv)
 	if _loose_w > 0.0 and _loose_w < 1.0:
@@ -546,15 +430,10 @@ func _docked(a: Vector3, way: Vector3, k: int) -> PackedVector3Array:
 
 func _lead_out(k: int) -> PackedVector3Array:
 	var c := clip(k)
-	if route == 2:
-		# Back over the top of the clip to the same fist.
-		var b := skel.global_transform.affine_inverse() * p[N - 1]
-		return _keys(PackedVector3Array([c * Vector3(0, 0, OUTER), c * Vector3(0.055, 0, OUTER), c * Vector3(0.105, 0.04, 0.135), c * Vector3(0.07, 0.105, 0.17), (c * Vector3(-0.06, 0.12, 0.18)).lerp(b, 0.3), b]), 24)
 	return _keys(PackedVector3Array([c * Vector3(0, 0, OUTER), c * Vector3(0.055, 0, OUTER), c * Vector3(0.10, 0.006, 0.11), hand_l - _LF.basis.x * 0.05, hand_l]), 14)
 
 var _line_now := PackedVector3Array()
 var _held_now: Array = []
-var _left_now_line := PackedVector3Array()
 
 # Lay out the cable, and add up how much of it is past the fist.
 func _measure() -> float:
@@ -568,15 +447,11 @@ func _measure() -> float:
 		var tail := _tail(k, slack_l if last else 0.0)
 		if last and drop_l < 1.0:
 			var still := _lead_out(k)
-			still.append_array(_run(k).slice(1))
-			tail = _morph(still, tail, drop_l, Vector3(0.16, 0.0, 0.14) if route == 1 else Vector3(-0.05, 0.0, 0.25))
+			still.append_array(_left_run(k).slice(1))
+			tail = _morph(still, tail, drop_l, Vector3(0.04, 0.05, 0.18))
 		line.append_array(tail.slice(1))
 		_held_now.append(line)
 		all += _length(line)
-	_left_now_line = PackedVector3Array()
-	if route == 2:
-		_left_now_line = _left_chain()
-		all += _length(_left_now_line)
 	return all * K
 
 func _lay_tube(i: int, line: PackedVector3Array, start: float, n: Vector3) -> void:
@@ -601,9 +476,6 @@ func _lay_tube(i: int, line: PackedVector3Array, start: float, n: Vector3) -> vo
 func _draw() -> void:
 	var lead := paid / K
 	_lay_tube(0, _line_now, lead, _H.basis.x)
-	_tubes[4].visible = route == 2
-	if route == 2:
-		_lay_tube(4, _left_now_line, _length(_left_now_line), Vector3.UP)
 	for k in 3:
 		_tubes[k + 1].visible = k < _held_now.size()
 		if k < _held_now.size():
@@ -675,16 +547,9 @@ func _draw() -> void:
 	key.append(_H * (into + Vector3(0, 0, -0.10)))
 	key.append(inv * p[0])
 	var long := _smooth(key)
-	var to_gap := _curve.get_closest_offset(gap)
-	var bare := _P * bare_at
 	for i in NA:
 		var at := long * float(i) / (NA - 1)
 		var q := _curve.sample_baked(at, true)
-		if drop_r > 0.0 and at > to_gap:
-			# Way 2: out of the gates, from the back pulley straight to where the left hand can reach it.
-			var u := (at - to_gap) / (long - to_gap)
-			var free := gap.lerp(bare, u) + Vector3(-0.16, 0.10, 0.10) * sin(PI * u) * (1.0 - 0.3 * u)
-			q = q.lerp(free, drop_r) + Vector3(-0.16, 0.05, 0.16) * sin(PI * drop_r) * sin(PI * u)
 		line.append(q)
 	var fist := NB + NC * 2 + NA
 	var mark := PackedFloat32Array()

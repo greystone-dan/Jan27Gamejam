@@ -1,6 +1,6 @@
 extends Node3D
-# Three loops clipped to him, step by step, two ways. Drag to turn him, pinch or wheel to come closer.
-#   -- way=2 held=1 play          start that way, with that many loops clipped, and play
+# Three loops clipped to his chest, step by step. Drag to turn him, pinch or wheel to come closer.
+#   -- held=1 play                start with that many loops clipped, and play
 #   -- shots=/tmp/x every=0.5     a picture every half second (needs --fixed-fps 60)
 #   -- jumps=0.07 play / monkey=/tmp/m    checks: cables that jump between frames, and random presses
 const Arm := preload("clip_arm.gd")
@@ -8,33 +8,18 @@ const Robot := preload("robot_body.gd")
 const POSTS := [Vector3(1.15, 0, 2.15), Vector3(0.0, 0, 2.55), Vector3(-1.15, 0, 2.15)]
 const HIGH := 0.72
 # The fist beside a clip, and where it rests: Y along the cable, pointing to his left.
-const SECOND := 1.0
-const STEPS := {
-	1: ["ready", "throw", "dock", "shut", "pop", "grab", "lay", "feed"],
-	2: ["ready", "throw", "dock", "shut", "pop", "carry", "grab", "lay", "feed"]}
+const STEPS := ["ready", "throw", "clip", "grab", "feed"]
 const WORDS := {
-	"ready": ["One cable through both arms", "Reel, right arm, loop, left arm, head."],
-	"throw": ["Throw the loop", "Right hand throws, left hand guides. It catches the post."],
-	"dock": ["Push it into clip %d", "Both sides of the loop go into the clip on his belt."],
-	"shut": ["Clip %d closes", "The loop is now tied to his body, not his hands."],
-	"pop1": ["Only the HEAD side pops off", "The left arm's gates open and its cable pops out. The right arm keeps its cable."],
-	"pop2": ["BOTH sides pop off", "The gates on both arms open and both cables pop out."],
-	"carry": ["Left hand refills the right arm", "It picks up the cable behind the clip and presses it back in."],
-	"grab": ["Left hand pulls out new cable", "It takes the cable behind the clip. The back reel feeds it."],
-	"lay": ["It goes into the left arm", "The gates shut over it."],
-	"feed": ["Loop %d is ready", "Same cable, further back along it."],
-	"ready_b": ["One cable, a loop in each hand", "Reel, right arm, right loop, left arm, left loop, head."],
-	"throw_b": ["Throw the right loop", "The left loop stays on his wrist. This one catches the post."],
-	"pop1_b": ["Only the HEAD side pops off", "The gates inside the right arm open. The reel side stays in the rollers."],
-	"pop2_b": ["BOTH sides pop off", "All the gates on the right arm open and both cables pop out."],
-	"lay_b": ["It goes up inside the right arm", "The gates shut over it."],
-	"end_b": ["Three clipped, a loop in each hand", "The left loop can't grow while a clip is shut: its cable comes through the clips."],
-	"end": ["Three loops clipped, one in hand", "They come off in reverse: last on, first off."]}
+	"ready": ["Ready to throw", "Base, back, right arm, left hand, chest, head."],
+	"throw": ["1. Throw", "The loop catches the object."],
+	"clip": ["2. Clip it to his chest", "Clip %d shuts on the loop. His hands are free."],
+	"grab": ["3. Left hand grabs behind", "It lets go, takes the cable behind the clip and pulls more through the right arm, off the back reel."],
+	"feed": ["Ready again", "Base, back, right arm, left hand, chest, object, chest, head."],
+	"feed_more": ["Ready again", "Left hand, chest, object %d, chest, object %d, chest, head."],
+	"end": ["Three clipped, one in hand", "Each new loop joins just before the last. The last one on comes off first."]}
 
 var arm: Node3D
 var robot: Node3D
-var way := 1
-var route := 1                   # 1: one loop between both hands. 2: a loop in each hand
 var k := 0                       # which loop we are on
 var step := 0
 var s := 0.0                     # seconds into this step
@@ -55,6 +40,7 @@ var _from := Vector3.ZERO
 var _flown := 0.0
 var _was := ""
 var _caught := 0.0
+var _handed := false
 var _f := 0
 var _clock := 0.0
 var _touch := {}
@@ -91,21 +77,17 @@ func _ready() -> void:
 		_hands("ready", 1.0)
 		robot.drive(0.02, Vector2.ZERO, Vector2(0, 1), arm.pose(0.0))
 		arm.drive(0.02)
-	way = int(_args.get("way", "1"))
-	route = int(_args.get("route", "1"))
 	_jump(int(_args.get("held", "0")))
 	playing = _args.has("play") or _args.has("shots")
 	if _args.has("step"):
-		step = (STEPS[way] as Array).find(_args.step)
+		step = STEPS.find(_args.step)
 	_camera(1.0)
 	if _args.has("reel"):
 		playing = true
 		for id in _ui:
 			_ui[id].hide()
-		_scene = int(_args.get("from", "0"))
 		if _args.has("rough"):
 			get_viewport().msaa_3d = Viewport.MSAA_DISABLED
-		_cut()
 
 func _post(at: Vector3) -> Node3D:
 	var iron := _paint(Color(0.16, 0.155, 0.15), 0.6, 0.5)
@@ -175,7 +157,7 @@ func _room() -> void:
 # ---------------- the steps ----------------
 
 func _name() -> String:
-	return "end" if k >= 3 else STEPS[way][step]
+	return "end" if k >= 3 else STEPS[step]
 
 func _jump(n: int) -> void:
 	k = clampi(n, 0, 3)
@@ -183,8 +165,6 @@ func _jump(n: int) -> void:
 	s = 0.0
 	done = false
 	wait = 0.0
-	arm.two_gates = way == 2
-	arm.route = route
 	arm.set_held(k)
 	_was = ""
 	_caught = 0.0
@@ -205,8 +185,7 @@ func _next() -> void:
 	wait = 0.0
 	if _name() == "ready":
 		done = k > 0
-	if _name() == "shut":
-		arm.hand_over()
+	_handed = false
 	if _name() == "throw":
 		_was = ""
 		_caught = 0.0
@@ -219,31 +198,22 @@ static func _grip(at: Vector3, along: Vector3) -> Transform3D:
 
 # Where both hands want to be, from his hips.
 func _hands(what: String, blend: float) -> void:
-	var c: Vector3 = Arm.PLACES[mini(k, 2)]
+	var c: Vector3 = arm._P.affine_inverse() * arm._Q * Arm.PLACES[mini(k, 2)]
 	var r := _grip(Vector3(-0.30, 0.16, 0.46), Vector3(0.75, -0.15, 0.55))
 	var l := Vector3(0.20, 0.20, 0.50)
+	var near := _grip(c + Vector3(-0.235, 0.0, 0.16), Vector3(1, -0.06, -0.15))
+	var apart := _grip(Vector3(minf(-0.30, c.x - 0.20), c.y - 0.06, 0.46), Vector3(0.9, 0.0, 0.1))
 	match what:
 		"throw":
-			l = Vector3(0.24, 0.26, 0.44) if route == 1 else Vector3(0.38, 0.28, 0.34)
-		"dock", "shut", "pop":
-			r = _grip(c + Vector3(-0.235, 0.03, 0.14), Vector3(1, -0.06, -0.15))
-			l = c + Vector3(0.20, 0.05, 0.20) if route == 1 else Vector3(0.40, 0.30, 0.34)
-			if what == "pop" and s > 0.5:
-				l = Vector3(0.34, 0.24, 0.40)
-			if what == "pop":
-				r = _grip(Vector3(-0.34, 0.18, 0.42), Vector3(0.8, -0.1, 0.3))
-		"carry":
-			r = _grip(Vector3(-0.34, 0.18, 0.42), Vector3(0.8, -0.1, 0.3))
-			l = arm.bare_at if s < 1.0 else arm.bare_at.lerp(Vector3(-0.20, 0.20, 0.50), smoothstep(1.0, 2.2, s))
-			if s > 2.8:
-				l = Vector3(0.10, 0.24, 0.52)
+			l = Vector3(0.24, 0.26, 0.44)
+		"clip":
+			r = near
+			l = c + Vector3(0.20, 0.03, 0.22)
 		"grab":
-			r = _grip(Vector3(-0.34, 0.18, 0.42), Vector3(0.8, -0.1, 0.3))
-			var mid := (r.origin + c) * 0.5 + Vector3(0.06, 0.02, 0.10)
-			l = mid if s < 1.0 else mid.lerp(Vector3(0.24, 0.30, 0.52) if route == 1 else Vector3(0.02, 0.40, 0.54), smoothstep(1.0, 2.4, s))
-		"lay":
-			r = _grip(Vector3(-0.34, 0.18, 0.42), Vector3(0.8, -0.1, 0.3))
-			l = Vector3(0.24, 0.30, 0.52) if route == 1 else Vector3(0.02, 0.40, 0.54).lerp(Vector3(0.3, 0.25, 0.42), smoothstep(0.8, 1.6, s))
+			r = apart
+			# Let go, out to the side, then take the new cable and pull.
+			var mid := (r.origin + c) * 0.5 + Vector3(0.05, 0.0, 0.11)
+			l = Vector3(0.30, 0.16, 0.46) if s < 0.6 else mid if s < 1.5 else Vector3(0.24, 0.26, 0.56)
 	arm.right_at = arm.right_at.interpolate_with(r, blend)
 	arm.left_at = arm.left_at.lerp(l, blend)
 
@@ -260,44 +230,30 @@ func _do(dt: float) -> void:
 		"throw":
 			aim = atan2(POSTS[k].x, POSTS[k].z)
 			_throw(dt)
-		"dock":
-			arm.phase_ = "dock"
+		"clip":
 			if arm.action != "posed":
 				arm.action = "posed"
-			arm.jaw[k] = smoothstep(0.0, 0.5, s)
-			arm.dock = smoothstep(0.6, 2.2, s)
-			done = s > 2.5
-		"shut":
-			arm.drop_l = 0.0
-			arm.jaw[k - 0] = 1.0 - 0.8 * smoothstep(0.1, 0.5, s)
-			done = s > 0.8
-		"pop":
-			arm.grip = "open" if way == 2 else "pair"
-			arm.gate_l = smoothstep(0.1, 0.5, s) * smoothstep(2.9, 2.5, s)
-			arm.drop_l = smoothstep(0.55, 1.25, s)
-			arm.slack_l = 1.0 - smoothstep(1.5, 2.4, s)
-			if way == 2:
-				arm.gate_r = smoothstep(0.1, 0.5, s)
-				arm.drop_r = smoothstep(0.55, 1.25, s)
-			# The reel has pulled the slack through the clip; now it bites.
-			arm.jaw[k] = 0.2 * (1.0 - smoothstep(2.4, 2.55, s))
-			done = s > 3.1
-		"carry":
-			arm.grip = "open" if s < 2.2 else "pair"
-			arm.drop_r = 1.0 - smoothstep(1.0, 2.2, s)
-			arm.gate_r = 1.0 - smoothstep(2.3, 2.7, s)
-			done = s > 3.2
-		"grab":
-			arm.took = smoothstep(0.55, 1.0, s)
-			arm.gate_l = smoothstep(1.6, 2.1, s)
+			if not _handed:
+				arm.phase_ = "dock"
+				arm.jaw[k] = smoothstep(0.0, 0.5, s)
+				arm.dock = smoothstep(0.5, 1.9, s)
+				if s > 2.1:
+					arm.hand_over()
+					_handed = true
+			else:
+				arm.jaw[k] = 1.0 - 0.8 * smoothstep(2.1, 2.45, s)
 			done = s > 2.7
-		"lay":
-			arm.laid = smoothstep(0.1, 1.3, s)
-			arm.gate_l = 1.0 - smoothstep(1.4, 1.8, s)
-			done = s > 2.1
+		"grab":
+			arm.drop_l = smoothstep(0.1, 0.7, s)
+			arm.slack_l = 1.0 - smoothstep(0.65, 1.3, s)
+			arm.took = smoothstep(1.2, 1.5, s)
+			arm.laid = smoothstep(1.5, 2.4, s)
+			# The reel has pulled the slack through the clip; now it bites.
+			arm.jaw[k] = 0.2 * (1.0 - smoothstep(1.3, 1.45, s))
+			done = s > 2.7
 		"feed":
-			arm.fresh = smoothstep(0.1, 1.3, s)
-			done = s > 1.6
+			arm.fresh = smoothstep(0.1, 1.1, s)
+			done = s > 1.4
 	_turning = (_turning + (aim * 0.8 - _face) * 30.0 * dt) / pow(1.0 + 5.5 * dt, 2.0)
 	_face += _turning * dt
 	robot.drive(dt, Vector2.ZERO, Vector2(sin(_face), cos(_face)), arm.pose(_face))
@@ -332,19 +288,6 @@ func _throw(dt: float) -> void:
 			arm.snap()
 		done = _caught > 1.5
 
-# What the film shows: which arms, which way, and how many loops. film.gd runs it.
-const REEL := [[1, 1, 3], [1, 2, 1], [2, 1, 1], [2, 2, 1]]
-var _scene := 0
-
-func _cut() -> void:
-	route = REEL[_scene][0]
-	way = REEL[_scene][1]
-	_jump(0)
-	for i in 40:
-		_hands("ready", 1.0)
-		_hold(0.03)
-	_camera(9.0)
-
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05) * (0.35 if slow else 0.8 if _args.has("reel") else 1.0)
 	var n := ceili(dt * 45.0)
@@ -355,13 +298,10 @@ func _process(delta: float) -> void:
 			_hold(dt / n)
 	if playing and done:
 		wait += dt
-		if _args.has("reel") and (k >= REEL[_scene][2] or _name() == "ready" and k > 0 and k >= REEL[_scene][2]):
-			if wait > 2.5:
-				_scene += 1
-				if _scene >= mini(REEL.size(), int(_args.get("to", "9"))):
-					get_tree().quit()
-					return
-				_cut()
+		if k >= int(_args.get("to", "3")) and _args.has("reel"):
+			if wait > 3.0:
+				get_tree().quit()
+				return
 		elif k >= 3:
 			playing = false
 		elif wait > float(_args.get("rest", "1.0")):
@@ -417,7 +357,7 @@ func _save() -> void:
 		if _f % 300 == 299:
 			get_viewport().get_texture().get_image().save_png("%s_%04d.png" % [_args.monkey, _f])
 		if randf() < 0.03:
-			_press(["next", "next", "next", "next", "back", "play", "way1", "way2", "route1", "route2", "slow"].pick_random())
+			_press(["next", "next", "next", "next", "back", "play", "slow"].pick_random())
 		for l in arm._held_now + [arm._line_now]:
 			for q in l:
 				if not q.is_finite() or q.length() > 6.0:
@@ -430,9 +370,8 @@ func _save() -> void:
 
 # ---------------- looking ----------------
 
-const VIEWS := {"ready": [0.45, 0.14, 3.3, Vector3(0, 0.95, 0.2)], "throw": [0.95, 0.24, 4.9, Vector3(0, 0.85, 0.9)], "dock": [0.35, 0.22, 2.7, Vector3(0, 0.98, 0.3)],
-	"shut": [0.3, 0.2, 2.4, Vector3(0, 0.98, 0.3)], "pop": [0.45, 0.16, 2.9, Vector3(0.03, 1.02, 0.25)], "carry": [-0.35, 0.2, 2.8, Vector3(-0.05, 1.02, 0.25)],
-	"grab": [0.15, 0.22, 2.7, Vector3(0, 1.0, 0.3)], "lay": [0.55, 0.18, 2.8, Vector3(0.05, 1.02, 0.28)], "feed": [0.45, 0.15, 3.0, Vector3(0, 0.98, 0.25)], "end": [0.6, 0.28, 4.6, Vector3(0, 0.8, 0.9)]}
+const VIEWS := {"ready": [0.45, 0.14, 3.1, Vector3(0, 0.98, 0.2)], "throw": [0.95, 0.24, 4.9, Vector3(0, 0.85, 0.9)], "clip": [0.35, 0.12, 2.5, Vector3(0, 1.08, 0.3)],
+	"grab": [0.25, 0.14, 2.5, Vector3(0, 1.08, 0.3)], "feed": [0.45, 0.13, 2.8, Vector3(0, 1.03, 0.25)], "end": [0.6, 0.28, 4.6, Vector3(0, 0.85, 0.9)]}
 
 func _camera(dt: float) -> void:
 	hands_on = maxf(0.0, hands_on - dt)
@@ -477,8 +416,6 @@ func _unhandled_input(e: InputEvent) -> void:
 		match e.keycode:
 			KEY_RIGHT, KEY_SPACE: _press("next")
 			KEY_LEFT: _press("back")
-			KEY_1: _press("way1")
-			KEY_2: _press("way2")
 			KEY_P: _press("play")
 
 func _orbit(by: Vector2) -> void:
@@ -501,7 +438,7 @@ func _make_ui() -> void:
 	_count = _label(22, Color(1.0, 0.70, 0.35))
 	_big = _label(35, Color.WHITE)
 	_small = _label(25, Color(0.86, 0.89, 0.93))
-	for b in [["route1", "One shared loop"], ["route2", "A loop in each hand"], ["way1", "One side pops off"], ["way2", "Both sides pop off"], ["back", "BACK"], ["play", "PLAY"], ["next", "NEXT"], ["slow", "SLOW"], ["view", "RESET VIEW"]]:
+	for b in [["back", "BACK"], ["play", "PLAY"], ["next", "NEXT"], ["slow", "SLOW"], ["view", "RESET VIEW"]]:
 		var n := Button.new()
 		n.text = b[1]
 		n.focus_mode = Control.FOCUS_NONE
@@ -557,32 +494,20 @@ func _fit() -> void:
 	var v := get_viewport().get_visible_rect().size
 	var h := 88.0 if tall else 62.0
 	if tall:
-		for i in 4:
-			_put(_ui[["route1", "route2", "way1", "way2"][i]], 20 + (i % 2) * (v.x / 2 - 12), 50 + (i / 2) * 80, v.x / 2 - 28, 70)
-		_put(_text, 24, 212, v.x - 48, 170)
+		_put(_text, 24, 60, v.x - 48, 170)
 		var w := (v.x - 64) / 3
 		for i in 3:
 			_put(_ui[["back", "play", "next"][i]], 20 + i * (w + 12), v.y - 2 * h - 62, w, h)
 		_put(_ui.slow, 20, v.y - h - 46, (v.x - 52) / 2, h * 0.8)
 		_put(_ui.view, 32 + (v.x - 52) / 2, v.y - h - 46, (v.x - 52) / 2, h * 0.8)
 	else:
-		for i in 4:
-			_put(_ui[["route1", "route2", "way1", "way2"][i]], 20, 20 + i * 56 + (i / 2) * 14, 300, 48)
-		_put(_text, 20, 280, 310, 300)
+		_put(_text, 20, 230, 310, 300)
 		var x := v.x - 5 * 172 - 8
 		for i in 5:
 			_put(_ui[["back", "play", "next", "slow", "view"][i]], (v.x - 5 * 172 + 12) / 2 + i * 172, v.y - h - 20, 160, h)
 
 func _press(what: String) -> void:
 	match what:
-		"way1", "way2":
-			way = 1 if what == "way1" else 2
-			_jump(mini(k, 2))
-			playing = false
-		"route1", "route2":
-			route = 1 if what == "route1" else 2
-			_jump(mini(k, 2))
-			playing = false
 		"next":
 			playing = false
 			_finish()
@@ -619,12 +544,12 @@ func _tagged() -> void:
 	var n: int = arm._held_now.size()
 	for i in 3:
 		_tag(i, str(i + 1), arm.posts[i].global_position + Vector3(0, 0.30, 0), i < n)
-	var close := _name() in ["pop", "carry"]
+	var close := _name() in ["grab"]
 	var skel: Node3D = arm.skel
 	if n > 0:
 		var tail: PackedVector3Array = arm._held_now[n - 1]
-		_tag(3, "to his head" if n == 1 else "to loop %d" % (n - 1), skel.global_transform * (tail[mini(tail.size() - 1, 130 + 22)] + Vector3(0.20, 0.17, 0.05)), close and arm.drop_l > 0.9)
-		_tag(4, "to the reel", skel.global_transform * (arm._line_now[int(arm._line_now.size() * 0.35)] + Vector3(-0.19, 0.10, 0.05)), close and arm.drop_l > 0.9)
+		_tag(3, "to his head" if n == 1 else "to loop %d" % (n - 1), skel.global_transform * (tail[mini(tail.size() - 1, 130 + 22)] + Vector3(0.20, 0.17, 0.05)), close and arm.drop_l > 0.9 and arm.took < 0.1)
+		_tag(4, "to the reel", skel.global_transform * (arm._line_now[int(arm._line_now.size() * 0.35)] + Vector3(-0.19, 0.10, 0.05)), close and arm.drop_l > 0.9 and arm.took < 0.1)
 	else:
 		_tags[3].visible = false
 		_tags[4].visible = false
@@ -632,20 +557,11 @@ func _tagged() -> void:
 func _show() -> void:
 	_tagged()
 	var now := _name()
-	var id := now + str(way) if now == "pop" else now
-	if route == 2 and WORDS.has(id + "_b"):
-		id += "_b"
-	var w: Array = WORDS[id]
-	_big.text = w[0] % (k + (2 if now == "feed" else 1)) if "%d" in w[0] else w[0]
-	_small.text = w[1]
+	var w: Array = WORDS["feed_more" if now == "feed" and k > 0 else now]
+	_big.text = w[0]
+	_small.text = (w[1] % [k + 1, k] if now == "feed" and k > 0 else w[1] % (k + 1)) if "%d" in w[1] else w[1]
 	if k == 0 and now == "ready" and not playing:
 		_small.text += " Tap PLAY or NEXT. Drag to turn him."
-	_count.text = "%d of 3 loops clipped" % (k + (1 if now in ["shut", "pop", "carry", "grab", "lay", "feed"] else 0)) if k < 3 else "3 of 3 loops clipped"
-	if _args.has("reel"):
-		_count.text = ["One shared loop", "A loop in each hand"][route - 1] + "\n" + ["One side pops off", "Both sides pop off"][way - 1]
+	_count.text = "%d of 3 loops clipped" % (k + (1 if now in ["grab", "feed"] or _handed else 0)) if k < 3 else "3 of 3 loops clipped"
 	_ui.play.text = "PAUSE" if playing else "PLAY"
 	_ui.slow.text = "SLOW: ON" if slow else "SLOW"
-	for i in [1, 2]:
-		for look_ in ["normal", "hover"]:
-			_ui["way%d" % i].add_theme_stylebox_override(look_, _box(way == i))
-			_ui["route%d" % i].add_theme_stylebox_override(look_, _box(route == i))

@@ -1,5 +1,5 @@
-# The belt clips, its jaw and the arm's gates: python3 clips.py out.glb
-# Run beside tools/robot/kit.py (branch claude/project-thread-wyg3yy): clips.py out.glb '[[0.24,0.12,0.20],[0,0.085,0.24],[-0.24,0.05,0.20]]'  (clip places, as PLACES in cliplab/clip_arm.gd)
+# The chest clips, the jaw, and the chest ring: python3 clips.py out.glb
+# Run beside tools/robot/kit.py (branch claude/project-thread-wyg3yy): clips.py out.glb '[[0.22,-0.06,0.27],[0,-0.085,0.30],[-0.22,-0.11,0.27]]'  (clip places, as PLACES in cliplab/clip_arm.gd)
 # Clip: cable runs along X, pushed in from +Z, two strands deep. The jaw hangs from the top front edge and swings up to open.
 import sys,kit,bpy,math
 from kit import *
@@ -19,17 +19,16 @@ part('Jaw')   # origin on the hinge pin, shut
 for s in(-1,1): box((s*.033,-.012,.006),(.026,.040,.030),'pale',.004)
 box((0,-.052,.018),(.098,.082,.018),'pale',.005); box((0,-.052,.006),(.084,.058,.010),'rubber',.002)
 box((0,-.104,.006),(.060,.030,.040),'steel',.004); cyl((-.040,-.060,.030),(.040,-.060,.030),.007,'chrome',12)
-part('Gate')  # a finger that holds the cable in its track; hinge along X at the origin, closing down -Y across the cable
-cyl((-.020,0,0),(.020,0,0),.012,'chrome',16); box((0,-.046,.004),(.024,.084,.014),'orange',.004); box((0,-.092,-.008),(.024,.016,.034),'orange',.004)
-part('Cradle')  # holds the cable on the left arm behind a Gate: cable along X through (0,-.046,-.035), gate hinge at the origin
-box((0,-.046,-.080),(.040,.110,.012),'dark',.003); box((0,-.006,-.046),(.040,.012,.070),'dark',.003); box((0,-.092,-.050),(.040,.012,.062),'dark',.003)
-cyl((-.015,-.046,-.071),(.015,-.046,-.071),.008,'chrome',12); ball((0,-.046,-.095),.020,'steel',12,6)
+part('Ring')  # the cable runs through it along Y on its way to his head
+import math as _m
+sweep(spline([(_m.cos(i*_m.pi/8)*.052,0,_m.sin(i*_m.pi/8)*.052) for i in range(17)],4),.011,'chrome',12)
+cyl((0,0,-.05),(0,0,-.11),.011,'steel',12); ball((0,0,-.11),.018,'dark',12,6)
 part('Bar')   # drawn in the robot's rest axes by the three clip places below
 import json
 places=json.loads(sys.argv[2])
 Q=[V(p)+V((0,0,-.030)) for p in places]; Q=[Q[0]+V((.085,.012,-.035))]+Q+[Q[-1]+V((-.085,-.012,-.035))]
 sweep(spline([tuple(q) for q in Q],6),.016,'steel',14)
-for s,(a,b) in((1,(Q[1],(.135,.03,.045))),(-1,(Q[3],(-.135,.03,.045)))):
+for s,(a,b) in((1,(Q[1],(.11,.10,.14))),(-1,(Q[3],(-.11,.10,.14)))):
     a=V(a); m=(a+V(b))/2+V((s*.03,-.01,.01)); sweep(spline([tuple(a),tuple(m),b],6),.013,'dark',12); ball(b,.022,'steel',14,7); ball(a,.024,'dark',14,7)
 mats={}
 def mat(n):
