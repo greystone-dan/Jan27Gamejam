@@ -137,6 +137,27 @@ static func text(on: CanvasItem, at: Vector2, words: String, size: int, color: C
 static func wide_of(words: String, size: int, font: Font = BODY) -> float:
 	return font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 
+# A prompt in the world: a key cap, then what it does. Every prompt in the room is one of these.
+# `at` is the middle of its bottom edge.
+static func mark(on: CanvasItem, at: Vector2, key: String, words: String, tone := CYAN, size := 24, alpha := 1.0) -> void:
+	var kw := 0.0 if key == "" else maxf(wide_of(key, size, HEAD) + 20.0, size + 12.0)
+	var ww := 0.0 if words == "" else wide_of(words, size, HEAD)
+	var wide := 12.0 + kw + (10.0 if kw > 0.0 and ww > 0.0 else 0.0) + ww
+	if ww > 0.0:
+		wide += 6.0
+	var high := size + 20.0
+	var r := Rect2((at - Vector2(wide / 2.0, high)).round(), Vector2(wide, high))
+	on.draw_rect(r, Color(PANEL, 0.82 * alpha))
+	on.draw_rect(Rect2(r.position + Vector2(0, high - 3), Vector2(wide, 3)), Color(tone, alpha))
+	var base := r.position.y + high / 2.0 + size * 0.36
+	var x := r.position.x + 6.0
+	if kw > 0.0:
+		on.draw_rect(Rect2(x, r.position.y + 5.0, kw, high - 12.0), Color(tone, 0.9 * alpha), false, 2.0)
+		on.draw_string(HEAD, Vector2(x, base - 1.0), key, HORIZONTAL_ALIGNMENT_CENTER, kw, size, Color(tone, alpha))
+		x += kw + 10.0
+	if ww > 0.0:
+		on.draw_string(HEAD, Vector2(x, base - 1.0), words, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(WHITE if key != "" else tone, alpha))
+
 # A bar cut into blocks, so a glance counts it.
 static func bar(on: CanvasItem, r: Rect2, part: float, tone: Color, blocks := 0) -> void:
 	on.draw_rect(r, Color(0, 0, 0, 0.6))

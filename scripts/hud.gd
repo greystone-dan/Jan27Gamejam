@@ -30,6 +30,16 @@ var kill_mark := 0.0
 var banner := ""
 var banner_time := 0.0
 var sliders := []
+# The corner readouts, which step back in a fight.
+var corner: Control
+var fighting := false
+# Seconds the health bar stays at the robot, and the slice just lost.
+var _hp_show := 0.0
+var _hp_was := 100.0
+var _hp_ghost := 1.0
+var _task := ""
+var _task_new := 0.0
+var best_hits := 0
 var switches := {}
 # Counts down to writing the settings file, so a drag saves once.
 var save_wait := 0.0
@@ -44,6 +54,11 @@ func _ready() -> void:
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(rect)
 
+	corner = Control.new()
+	corner.set_anchors_preset(Control.PRESET_FULL_RECT)
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	corner.draw.connect(_paint_corners)
+	add_child(corner)
 	draw = Control.new()
 	draw.set_anchors_preset(Control.PRESET_FULL_RECT)
 	draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -90,10 +105,16 @@ func _build_panel() -> void:
 	body.add_theme_constant_override("separation", 14)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(body)
+	# The names scroll too, so new pages never push the panel off the screen.
+	var rail := ScrollContainer.new()
+	rail.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rail.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	rail.custom_minimum_size.x = 170
+	body.add_child(rail)
 	var side := VBoxContainer.new()
-	side.custom_minimum_size.x = 170
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	side.add_theme_constant_override("separation", 2)
-	body.add_child(side)
+	rail.add_child(side)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -461,7 +482,28 @@ func _process(delta: float) -> void:
 			l.text = game.air.report() if is_instance_valid(game.air) else "Smoke and fire need full graphics (L) on a PC"
 	screen.set_shader_parameter("hurt", hurt)
 	screen.set_shader_parameter("low", 1.0 if game.player.hp <= 30.0 and game.player.hp > 0.0 else 0.0)
+	_watch(delta)
+	corner.queue_redraw()
 	draw.queue_redraw()
+
+# What the fight is doing, for how loud each readout should be.
+func _watch(delta: float) -> void:
+	var p: Node = game.player
+	best_hits = maxi(best_hits, game.fight.hits)
+	fighting = false
+	for e in game.enemies:
+		if not e.dead and e.type != "barrel" and not e.practice() and e.pos2.distance_to(p.pos2) < 13.0:
+			fighting = true
+			break
+	var real := delta / maxf(Engine.time_scale, 0.01)
+	if not is_equal_approx(p.hp, _hp_was):
+		_hp_show = 3.0
+		_hp_was = p.hp
+	_hp_show -= real
+	var now := clampf(p.hp / 100.0, 0.0, 1.0)
+	_hp_ghost = maxf(now, _hp_ghost - real * 0.45)
+	_task_new -= real
+	corner.modulate.a = move_toward(corner.modulate.a, 0.5 if fighting else 1.0, real * 2.5)
 
 func _paint() -> void:
 	if title.visible or menu.covering():
@@ -474,41 +516,7 @@ func _paint() -> void:
 	var p: Node = game.player
 	var cyan := CYAN
 	var amber := AMBER
-
-	# Hull and cable, top left. The melee's overload bar sits under the hull.
-	UI.plate(draw, Rect2(20, 20, 730 if game.cord_on else 400, 92))
-	var frac := clampf(p.hp / 100.0, 0.0, 1.0)
-	var blood := (cyan if frac > 0.3 else UI.RED).lerp(Color(0.25, 1.0, 0.55), healed)
-	UI.text(draw, Vector2(38, 55), "HULL" + ("  CANNOT DIE" if game.god else ""), 24, cyan if frac > 0.3 else UI.RED, UI.HEAD)
-	UI.text(draw, Vector2(38, 55), "%d" % ceili(p.hp), 28, WHITE, UI.MONO, 360, HORIZONTAL_ALIGNMENT_RIGHT)
-	UI.bar(draw, Rect2(36, 64, 364, 22), frac, blood, 10)
 	game.fight.paint(draw, font)
-	if game.cord_on:
-		_paint_cord()
-
-	# Where you are, top right.
-	var place: String = "Wave %d" % game.wave if game.waves_on else str(game.puzzle.info.name)
-	var number := ""
-	if place.begins_with("Level "):
-		number = place.get_slice(": ", 0).to_upper()
-		place = place.get_slice(": ", 1)
-	var clock: float = game.room_clock
-	var tally := "KILLS %d   %d:%02d" % [game.kills, int(clock) / 60, int(clock) % 60]
-	if number != "":
-		tally = number + "   " + tally
-	var wide := maxf(UI.wide_of(tally, 25, UI.MONO), UI.wide_of(place.to_upper(), 28, UI.HEAD)) + 48.0
-	wide = maxf(wide, 300.0)
-	var corner := size.x - wide - 20.0
-	UI.plate(draw, Rect2(corner, 20, wide, 92), amber)
-	UI.text(draw, Vector2(corner, 55), place.to_upper(), 28, WHITE, UI.HEAD, wide - 20.0, HORIZONTAL_ALIGNMENT_RIGHT)
-	UI.text(draw, Vector2(corner, 94), tally, 25, WHITE, UI.MONO, wide - 20.0, HORIZONTAL_ALIGNMENT_RIGHT)
-	if game.graphics > 0:
-		UI.text(draw, Vector2(size.x - 220, 134), "%d FPS" % Engine.get_frames_per_second(), 18, Color(GREY, 0.7), UI.MONO, 200, HORIZONTAL_ALIGNMENT_RIGHT)
-
-	# The sandbox panel and the camera sliders sit over the bottom of the screen.
-	if not panel.visible and not view_panel.visible:
-		_paint_arms(p)
-
 	if game.mode == "dead":
 		draw.draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0, 0, 0.25))
 		var band := Rect2(left, size.y * 0.16, room, 190)
@@ -524,6 +532,7 @@ func _paint() -> void:
 		_paint_cover(font, p, cyan)
 		_paint_puzzle(UI.HEAD, left, room)
 		_paint_damage(font)
+		_paint_self(p)
 		if not panel.visible:
 			game.tips.paint(draw, font)
 
@@ -543,11 +552,75 @@ func _paint() -> void:
 	if p.reload_time > 0.0:
 		var total: float = p.reload_length()
 		draw.draw_arc(at, 26.0, -PI / 2, -PI / 2 + TAU * (1.0 - p.reload_time / total), 32, amber, 4.0)
+		UI.text(draw, at + Vector2(-100, -40), "RELOADING", 19, AMBER, UI.HEAD, 200, HORIZONTAL_ALIGNMENT_CENTER)
+	elif game.mode == "play" and p.ammo[p.gun] <= p.mag[p.gun] / 4:
+		# Running dry, said where the eyes are.
+		var left_in: int = p.ammo[p.gun]
+		UI.text(draw, at + Vector2(-100, -34), str(left_in) if left_in > 0 else "EMPTY", 22, UI.RED, UI.MONO, 200, HORIZONTAL_ALIGNMENT_CENTER)
 	if kill_mark > 0.0 or hit_mark > 0.0:
 		var c := Color(1.0, 0.25, 0.2) if kill_mark > 0.0 else Color.WHITE
 		var len_ := 16.0 if kill_mark > 0.0 else 10.0
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			draw.draw_line(at + d * 8.0, at + d * (8.0 + len_), c, 4.0)
+
+# Hull and cable top left, the place top right, the gun bottom left.
+func _paint_corners() -> void:
+	if title.visible or menu.covering():
+		return
+	var size := corner.size
+	var p: Node = game.player
+	UI.plate(corner, Rect2(20, 20, 730 if game.cord_on else 400, 92))
+	var frac := clampf(p.hp / 100.0, 0.0, 1.0)
+	var blood := (CYAN if frac > 0.3 else UI.RED).lerp(Color(0.25, 1.0, 0.55), healed)
+	UI.text(corner, Vector2(38, 55), "HULL" + ("  CANNOT DIE" if game.god else ""), 24, CYAN if frac > 0.3 else UI.RED, UI.HEAD)
+	UI.text(corner, Vector2(38, 55), "%d" % ceili(p.hp), 28, WHITE, UI.MONO, 360, HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.bar(corner, Rect2(36, 64, 364, 22), frac, blood, 10)
+	if game.cord_on:
+		_paint_cord()
+
+	var place: String = "Wave %d" % game.wave if game.waves_on else str(game.puzzle.info.name)
+	var number := ""
+	if place.begins_with("Level "):
+		number = place.get_slice(": ", 0).to_upper()
+		place = place.get_slice(": ", 1)
+	var clock: float = game.room_clock
+	var tally := "KILLS %d   %d:%02d" % [game.kills, int(clock) / 60, int(clock) % 60]
+	if number != "":
+		tally = number + "   " + tally
+	var wide := maxf(UI.wide_of(tally, 25, UI.MONO), UI.wide_of(place.to_upper(), 28, UI.HEAD)) + 48.0
+	wide = maxf(wide, 300.0)
+	var x := size.x - wide - 20.0
+	UI.plate(corner, Rect2(x, 20, wide, 92), AMBER)
+	UI.text(corner, Vector2(x, 55), place.to_upper(), 28, WHITE, UI.HEAD, wide - 20.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.text(corner, Vector2(x, 94), tally, 25, WHITE, UI.MONO, wide - 20.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	if game.graphics > 0:
+		UI.text(corner, Vector2(size.x - 220, 134), "%d FPS" % Engine.get_frames_per_second(), 18, Color(GREY, 0.7), UI.MONO, 200, HORIZONTAL_ALIGNMENT_RIGHT)
+	# The sandbox panel and the camera sliders sit over the bottom of the screen.
+	if not panel.visible and not view_panel.visible:
+		_paint_arms(p)
+
+# Health at the robot itself, while it is changing or nearly gone.
+func _paint_self(p: Node) -> void:
+	var low: bool = p.hp <= 30.0
+	if p.hp <= 0.0 or not (low or _hp_show > 0.0):
+		return
+	var a := 1.0 if low else clampf(_hp_show * 2.0, 0.0, 1.0)
+	if low:
+		a = 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.01)
+	var at: Vector2 = game.camera.unproject_position(p.position) + Vector2(0, 40)
+	var r := Rect2(at + Vector2(-66, 0), Vector2(132, 12))
+	var frac := clampf(p.hp / 100.0, 0.0, 1.0)
+	draw.draw_rect(r, Color(0, 0, 0, 0.7 * a))
+	draw.draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(128 * _hp_ghost, 8)), Color(1, 1, 1, 0.85 * a))
+	draw.draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(128 * frac, 8)), Color(UI.RED if low else CYAN, a))
+	if low:
+		UI.text(draw, at + Vector2(-80, 34), "HULL %d" % ceili(p.hp), 20, Color(UI.RED, a), UI.HEAD, 160, HORIZONTAL_ALIGNMENT_CENTER)
+
+# The key to show for what is in the player's hands.
+func _key(keys: String, pad: String) -> String:
+	if game.touch.active:
+		return ""
+	return pad if game.using_pad else keys
 
 # Aiming a throw, drawn on the floor so it lies in the room: arrows running the way it will go, the
 # arc of the loop through the air, a ring the size of the loop where it comes down, and what it will do.
@@ -595,14 +668,14 @@ func _paint_sling(font: Font, p: Node) -> void:
 			draw.draw_colored_polygon(ring, Color(tone, 0.16))
 		if not got.is_empty():
 			_ring(end, wide * (0.5 + 0.12 * beat), tone, 4.0)
-			_sign(font, end, 2.0, _what_for(h, got), tone)
+			_sign(end, 2.0, _what_for(h, got), tone)
 		elif h.blocked:
 			for k in [1.0, -1.0]:
 				var x: Vector2 = (dir + side * k) * 0.35
 				draw.draw_line(cam.unproject_position(Vector3(end.x + x.x, 0.1, end.y + x.y)), cam.unproject_position(Vector3(end.x - x.x, 0.1, end.y - x.y)), tone, 7.0, true)
-			_sign(font, end, 1.1, "WALL IN THE WAY", tone)
+			_sign(end, 1.1, "WALL IN THE WAY", tone)
 		elif short_of_it:
-			_sign(font, end, 1.1, "ALL THE CABLE", tone)
+			_sign(end, 1.1, "ALL THE CABLE", tone)
 	if game.drag_throw and not game.using_pad and not game.touch.active and game.pulled.length() > 20.0:
 		# The band runs from him, whatever corner the mouse was in.
 		var him: Vector2 = cam.unproject_position(p.position + Vector3.UP * 0.9)
@@ -628,13 +701,12 @@ func _chevron(at: Vector2, dir: Vector2, side: Vector2, wide: float, deep: float
 	if tone.a > 0.02 and Geometry2D.triangulate_polygon(shape).size():
 		draw.draw_colored_polygon(shape, tone)
 
-# Big enough to read at a glance, with a dark edge so it shows on any floor.
-func _sign(font: Font, at: Vector2, high: float, text: String, tone: Color) -> void:
-	var spot: Vector2 = game.camera.unproject_position(Vector3(at.x, high, at.y)) - Vector2(220, 30)
+# What the throw will do, in the same mark as every other prompt.
+func _sign(at: Vector2, high: float, text: String, tone: Color) -> void:
+	var spot: Vector2 = game.camera.unproject_position(Vector3(at.x, high, at.y))
 	var room: Vector2 = draw.get_viewport_rect().size
-	spot = Vector2(clampf(spot.x, 20.0, room.x - 460.0), clampf(spot.y, 120.0, room.y - 60.0))
-	draw.draw_string_outline(font, spot, text, HORIZONTAL_ALIGNMENT_CENTER, 440, 34, 10, Color(0, 0, 0, 0.75))
-	draw.draw_string(font, spot, text, HORIZONTAL_ALIGNMENT_CENTER, 440, 34, tone)
+	spot = Vector2(clampf(spot.x, 180.0, room.x - 180.0), clampf(spot.y, 160.0, room.y - 30.0))
+	UI.mark(draw, spot, "", text, tone, 28)
 
 # What winding in will do with it.
 func _what_for(h: Node, got: Dictionary) -> String:
@@ -650,30 +722,30 @@ func _what_for(h: Node, got: Dictionary) -> String:
 
 # Ammunition and grenades, bottom left.
 func _paint_arms(p: Node) -> void:
-	var size := draw.size
+	var size := corner.size
 	var base := Vector2(38, size.y - 38)
 	var most: int = game.nades.most()
-	UI.plate(draw, Rect2(20, size.y - 136, 452.0 + most * 34.0, 116), AMBER)
+	UI.plate(corner, Rect2(20, size.y - 136, 452.0 + most * 34.0, 116), AMBER)
 	var name_: String = ["CARBINE", "SCATTERGUN"][p.gun]
-	UI.text(draw, base + Vector2(0, -60), name_, 26, AMBER, UI.HEAD)
+	UI.text(corner, base + Vector2(0, -60), name_, 26, AMBER, UI.HEAD)
 	var after := UI.wide_of(name_, 26, UI.HEAD) + 18.0
 	if p.reload_time > 0.0:
-		UI.text(draw, base + Vector2(after, -60), "RELOADING", 24, WHITE, UI.HEAD)
+		UI.text(corner, base + Vector2(after, -60), "RELOADING", 24, WHITE, UI.HEAD)
 	else:
-		UI.text(draw, base + Vector2(after, -60), "1 / 2 to swap", 22, GREY)
+		UI.text(corner, base + Vector2(after, -60), "1 / 2 to swap", 22, GREY)
 	var low: bool = p.ammo[p.gun] <= p.mag[p.gun] / 4
-	UI.text(draw, base + Vector2(0, -58), "%d" % p.ammo[p.gun], 38, UI.RED if low else WHITE, UI.MONO, 420, HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.text(corner, base + Vector2(0, -58), "%d" % p.ammo[p.gun], 38, UI.RED if low else WHITE, UI.MONO, 420, HORIZONTAL_ALIGNMENT_RIGHT)
 	var width := minf(10.0 if p.gun == 0 else 34.0, 420.0 / float(p.mag[p.gun]) - 3.0)
 	width = maxf(width, 1.5)
 	for i in p.mag[p.gun]:
 		var c := AMBER if i < p.ammo[p.gun] else Color(0.25, 0.2, 0.12, 0.8)
-		draw.draw_rect(Rect2(base.x + i * (width + 3), base.y - 40, width, 30), c)
+		corner.draw_rect(Rect2(base.x + i * (width + 3), base.y - 40, width, 30), c)
 	# Grenades left, and the next one filling.
-	UI.text(draw, base + Vector2(442, -60), "V", 24, AMBER, UI.HEAD)
+	UI.text(corner, base + Vector2(442, -60), "V", 24, AMBER, UI.HEAD)
 	for i in most:
 		var c: Vector2 = base + Vector2(452 + i * 34, -25)
-		draw.draw_circle(c, 12.0, Color(0, 0, 0, 0.6))
-		draw.draw_circle(c, 10.0 * clampf(game.nades.left - i, 0.0, 1.0), AMBER if game.nades.left >= i + 1 else Color(AMBER, 0.35))
+		corner.draw_circle(c, 12.0, Color(0, 0, 0, 0.6))
+		corner.draw_circle(c, 10.0 * clampf(game.nades.left - i, 0.0, 1.0), AMBER if game.nades.left >= i + 1 else Color(AMBER, 0.35))
 
 # A title card for a new room, a result, or a short notice.
 func _paint_banner(left: float, room: float) -> void:
@@ -707,12 +779,17 @@ func _paint_cord() -> void:
 		text = "DRAGGING" if game.puzzle.towing > 0.0 else "REELING IN"
 	elif caught > 0:
 		text = "CAUGHT ON %d" % caught
-	UI.text(draw, Vector2(430, 55), text, 24, tone, UI.HEAD)
-	UI.text(draw, Vector2(430, 55), count, 28, WHITE, UI.MONO, 302, HORIZONTAL_ALIGNMENT_RIGHT)
-	UI.bar(draw, Rect2(430, 64, 304, 22), left / full, tone)
+	UI.text(corner, Vector2(430, 55), text, 24, tone, UI.HEAD)
+	UI.text(corner, Vector2(430, 55), count, 28, WHITE, UI.MONO, 302, HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.bar(corner, Rect2(430, 64, 304, 22), left / full, tone)
 
 # The task at hand, in a plate under the readouts. Keys written in brackets go on their own line.
 func _paint_task(goal: String, count: String, left: float, room: float) -> void:
+	if goal != _task:
+		_task = goal
+		_task_new = 6.0
+	# New words are read in full; after that they fade while there is someone to fight.
+	var a := 0.45 if fighting and _task_new <= 0.0 else 1.0
 	var keys := PackedStringArray()
 	var words := goal
 	# A bare key like (E) stays in the sentence; a longer note in brackets goes underneath.
@@ -740,13 +817,13 @@ func _paint_task(goal: String, count: String, left: float, room: float) -> void:
 		under = UI.BODY.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_CENTER, most, 24)
 	var wide := maxf(body.x, under.x) + 56.0
 	var r := Rect2(left + (room - wide) / 2.0, 128.0, wide, body.y + under.y + 20.0)
-	UI.plate(draw, r, CYAN)
+	UI.plate(draw, r, CYAN, a)
 	var x := left + (room - most) / 2.0
 	var y := r.position.y + 10.0 + UI.BODY.get_ascent(30)
-	draw.draw_multiline_string(UI.BODY, Vector2(x, y), words, HORIZONTAL_ALIGNMENT_CENTER, most, 30, -1, WHITE)
+	draw.draw_multiline_string(UI.BODY, Vector2(x, y), words, HORIZONTAL_ALIGNMENT_CENTER, most, 30, -1, Color(WHITE, a))
 	if hint != "":
 		y = r.position.y + 10.0 + body.y + UI.BODY.get_ascent(24)
-		draw.draw_multiline_string(UI.BODY, Vector2(x, y), hint, HORIZONTAL_ALIGNMENT_CENTER, most, 24, -1, AMBER)
+		draw.draw_multiline_string(UI.BODY, Vector2(x, y), hint, HORIZONTAL_ALIGNMENT_CENTER, most, 24, -1, Color(AMBER, a))
 
 # What to do in a cable room, and prompts beside things you can use.
 func _paint_puzzle(font: Font, left: float, room: float) -> void:
@@ -767,20 +844,20 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 		_paint_task(goal, count, left, room)
 	_paint_goal(font, z.goal_at())
 	if z.near_socket.size() and game.cord_on:
-		_label(font, z.near_socket.p, 1.2, z.near_socket.get("label", "PLUG IN") if game.touch.active else "E   " + str(z.near_socket.get("label", "PLUG IN")), CYAN)
+		_label(z.near_socket.p, 1.2, _key("E", "LB"), str(z.near_socket.get("label", "PLUG IN")), CYAN)
 	if z.pad.size() and z.pad.p.distance_to(game.player.pos2) < 5.0:
-		_label(font, z.pad.p, 1.0, ("CABLE ROOMS" if z.which == "arena" else "LIFT") if z.pad.live else "LIFT   NO POWER", CYAN if z.pad.live else AMBER)
+		_label(z.pad.p, 1.0, "", ("CABLE ROOMS" if z.which == "arena" else "LIFT") if z.pad.live else "LIFT   NO POWER", CYAN if z.pad.live else AMBER)
 	for r in z.rings:
 		if r.p.distance_to(game.player.pos2) < game.hook.reach_now() and game.hook.state in ["off", "ready"]:
-			_label(font, r.p, 2.3, "HOOK", Color(0.55, 0.85, 1.0))
+			_label(r.p, 2.3, _key("E", "LB"), "HOOK", CYAN)
 	for q in z.pulleys:
 		if q.p.distance_to(game.player.pos2) < game.hook.reach_now() and game.hook.state in ["off", "ready"] and not (q.live and q.kind == "bridge"):
 			# Levers and cranks carry their own names.
 			if not q.kind in ["lever", "crank"]:
-				_label(font, q.p, 3.5, "PULLEY", Color(0.55, 0.85, 1.0))
+				_label(q.p, 3.5, _key("E", "LB"), "PULLEY", CYAN)
 	for b in z.blocks:
 		if not b.held and b.p.distance_to(game.player.pos2) < 4.5 and z._corners_on(b).size():
-			_label(font, b.p, 1.8, "REEL IN TO DRAG" if game.touch.active else "HOLD Q TO DRAG", AMBER)
+			_label(b.p, 1.8, _key("Q", "D-DOWN"), "REEL IN TO DRAG" if game.touch.active else "HOLD TO DRAG", AMBER)
 
 # A marker on the place to go, or at the edge of the picture when it is out of sight.
 func _paint_goal(font: Font, at: Vector2) -> void:
@@ -802,9 +879,11 @@ func _paint_goal(font: Font, at: Vector2) -> void:
 	draw.draw_colored_polygon(PackedVector2Array([tip, tip - d * 34.0 + side * 20.0, tip - d * 34.0 - side * 20.0]), tone)
 	draw.draw_string(font, tip - d * 62.0 + Vector2(-60, 8), "%d m" % roundi(at.distance_to(game.player.pos2)), HORIZONTAL_ALIGNMENT_CENTER, 120, 22, tone)
 
-func _label(font: Font, at: Vector2, high: float, text: String, color: Color) -> void:
+func _label(at: Vector2, high: float, key: String, words: String, color: Color) -> void:
 	var spot: Vector2 = game.camera.unproject_position(Vector3(at.x, high, at.y))
-	UI.text(draw, spot + Vector2(-150, 0), text, 22, color, font, 300, HORIZONTAL_ALIGNMENT_CENTER)
+	# Never up among the readouts: a thing that far off has no prompt yet.
+	if Rect2(Vector2(20, 180), draw.size - Vector2(40, 200)).has_point(spot):
+		UI.mark(draw, spot, key, words, color, 22)
 
 # Damage dealt to each practice target in this burst, and how fast.
 func _paint_damage(font: Font) -> void:
@@ -833,7 +912,7 @@ func _paint_cover(font: Font, p: Node, cyan: Color) -> void:
 			var tip: Vector2 = ends[i] + p.offer.n * 0.4
 			draw.draw_line(pts[i], cam.unproject_position(Vector3(tip.x, 0.05, tip.y)), tone, 5.0)
 		var label := cam.unproject_position(Vector3(spot.x, 0.05, spot.y))
-		draw.draw_string(font, label + Vector2(-60, 30), "COVER" if game.touch.active else "C", HORIZONTAL_ALIGNMENT_CENTER, 120, 18, tone)
+		UI.mark(draw, label + Vector2(0, 46), _key("C", "RS"), "COVER" if game.touch.active else "", tone, 18)
 
 	var level: Node = game.level
 	var mine: Array = [] if p.crouched else level.near_cover(p.pos2)
@@ -860,4 +939,4 @@ func _paint_cover(font: Font, p: Node, cyan: Color) -> void:
 				text = "BLIND FIRE"
 		elif absf(p.tilt) > 0.5:
 			text = "LEANING"
-		draw.draw_string(font, centre + Vector2(-150, 74), text, HORIZONTAL_ALIGNMENT_CENTER, 300, 22, red if text == "EXPOSED" or text == "FLANKED" else cyan)
+		UI.text(draw, centre + Vector2(-150, 104), text, 22, red if text == "EXPOSED" or text == "FLANKED" else cyan, UI.HEAD, 300, HORIZONTAL_ALIGNMENT_CENTER)
