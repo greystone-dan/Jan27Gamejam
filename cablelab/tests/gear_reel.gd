@@ -1,21 +1,20 @@
 extends "res://tests/mouse.gd"
 # One plain take of the rope gear, as small pictures for ffmpeg: -- strip=/folder
-# xvfb-run godot --path . --resolution 854x480 --audio-driver Dummy --fixed-fps 60 -s tests/gear_reel.gd -- strip=/folder
-var n := 0
+# xvfb-run godot --path . --resolution 854x480 --audio-driver Dummy --fixed-fps 60 -s tests/gear_reel.gd -- what=ram strip=/folder
+var seen := 0
 var on := false
 var eye2: Camera3D
-var keep: Camera3D
 var side := Vector3.ZERO
 var look := Vector3.ZERO
 func _process(_d: float) -> bool:
 	if on:
 		if RenderingServer.render_loop_enabled:
-			root.get_texture().get_image().save_jpg("%s/f%04d.jpg" % [strip, n / 2], 0.9)
-		n += 1
-		RenderingServer.render_loop_enabled = n % 2 == 0
+			root.get_texture().get_image().save_jpg("%s/f%04d.jpg" % [strip, seen / 2], 0.9)
+		seen += 1
+		RenderingServer.render_loop_enabled = seen % 2 == 0
 	return false
 # Beside the line from him to `to`, `back` metres off.
-func stand(to: Vector2, back: float, flip := 1.0, near := 0.5) -> void:
+func stand(to: Vector2, back: float, flip := 1.0, near := 0.44) -> void:
 	var here: Vector2 = m.pos()
 	var mid := here.lerp(to, near)
 	var d := (to - here).normalized()
@@ -45,14 +44,10 @@ func _play() -> void:
 		if w is WorldEnvironment: w.environment.ambient_light_energy = 1.1
 	RenderingServer.viewport_attach_camera(vp.get_viewport_rid(), eye2.get_camera_rid())
 	await walk(Vector2(-4.4, -2.6))
-	await shoot("loop", m.posts[1].p, 0.12, 4.4, 1.0, 70)
-	for i in 30:
-		if m.state == "": break
-		await hold(m.posts[1].p, 4, i % 4 == 0)
-	await hold(m.posts[1].p, 60)
-	for w in ["ram", "magnet", "charge"]:
-		await shoot(w, spot_of(4), 0.9, 3.9, 1.0, 75)
-		for i in 60:
-			if m.moves.mode == "": break
-			await hold(spot_of(4), 4, i % 4 == 0)
+	# One shot a run, so that several can be filmed at once: what=loop, ram, magnet or charge.
+	for a in OS.get_cmdline_user_args():
+		if a == "what=loop":
+			await shoot("loop", m.posts[1].p, 0.12, 4.4, 1.0, 70)
+		elif a.begins_with("what="):
+			await shoot(a.substr(5), spot_of(4), 0.9, 4.6, 1.0, 80)
 	quit()
