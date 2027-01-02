@@ -62,8 +62,11 @@ func build(of: Node3D) -> void:
 				_text(n, "+%d m CABLE" % int(d[2]), Vector3(0, 1.1, 0), Color(1.0, 0.8, 0.3))
 				pickups.append({"n": n, "p": d[1], "m": float(d[2])})
 	_wire_up()
+	# A small pool of its own colour over every switch and everything it works, so they read in the dark.
+	for s: Dictionary in switches + works:
+		B.lamp(self, _tint(s.c), 0.9, 3.6, Vector3(s.p.x, 2.0, s.p.y))
 	# A pale cap, so walls stand out from the floor from above.
-	var cap := B.mat(Color(0.4, 0.43, 0.45), 0.2, 0.7, Color(0.4, 0.43, 0.45), 0.12)
+	var cap := B.mat(Color(0.3, 0.33, 0.35), 0.2, 0.7, Color(0.3, 0.33, 0.35), 0.18)
 	for r: Rect2 in z.info.get("bulkheads", []):
 		var c := r.get_center()
 		B.box(self, Vector3(r.size.x - 0.1, 0.04, r.size.y - 0.1), cap, Vector3(c.x, 2.39, c.y))
@@ -175,7 +178,7 @@ func _work(d: Array, steel: Material, black: Material) -> Dictionary:
 				g.k = 1.0
 				g.slab.position.y = -2.2
 				level.walls[g.i] = level.GONE
-			_tag(at, c, 2.8, {"door": "DOOR", "latch": "SHORTCUT", "shutter": "REVERSE"}[kind])
+			_tag(at, c, 2.8, {"door": "DOOR", "latch": "DOOR", "shutter": "SHUTTER"}[kind])
 		"bridge":
 			g.slab = Node3D.new()
 			n.add_child(g.slab)
