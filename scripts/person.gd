@@ -150,14 +150,19 @@ func burst(dir: Vector2, _world: Node3D) -> void:
 	var at := h.global_position
 	var chest := at + Vector3.UP * randf_range(1.0, 1.35)
 	var clubbed: bool = game.club.busy() and Vector2(at.x, at.z).distance_to(game.player.pos2) < 3.6
+	# With a wall near enough behind, the blow is made to carry them into it: that is the thing to see.
+	var wall: Dictionary = game.level.strike(Vector2(at.x, at.z), Vector2(at.x, at.z) + dir.normalized() * 5.0, []) if clubbed else {}
+	var reach: bool = not wall.is_empty() and (wall.i < 0 or not game.level.low[wall.i])
+	if clubbed:
+		game.gore().lamp(at + d * (wall.t * 5.0 - 0.6 if reach else 1.0))
 	if clubbed and (game.club.was_heavy or game.fight.victim != null):
-		h.impact(chest - d * 0.1, d * 12.0, 3.0 if randf() < 0.5 else 2.0)
+		h.impact(chest - d * 0.1, d * (14.0 if reach else 11.0), 3.0 if randf() < 0.5 else 2.0)
 	elif clubbed:
 		# The live loop goes through: across the body, or through the neck or an arm on the way.
 		var side := Vector3(-d.z, 0, d.x)
 		var tilt := (Vector3.UP + side * randf_range(-0.6, 0.6) + d * randf_range(-0.25, 0.25)).normalized()
-		h.slice(at + Vector3.UP * ([1.1, 1.25, 1.58].pick_random() as float), tilt, d * 3.0 + Vector3.UP * 1.5, true)
-		h.ragdoll(d * 4.5 + Vector3.UP)
+		h.slice(at + Vector3.UP * ([1.1, 1.25, 1.58].pick_random() as float), tilt, d * (9.0 if reach else 3.0) + Vector3.UP * 1.5, true)
+		h.ragdoll(d * (10.0 if reach else 4.5) + Vector3.UP * (2.0 if reach else 1.0))
 	elif _last >= 40.0:
 		h.impact(chest, d * 11.0 + Vector3.UP * 2.0, 3.0 if _last > 60.0 else 2.0)
 	else:

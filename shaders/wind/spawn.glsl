@@ -8,7 +8,7 @@ layout(push_constant, std430) uniform Throw {
 	ivec4 range;   // first, how many, how many there are in all, seed
 	vec4 at;       // place, radius
 	vec4 way;      // direction, speed
-	vec4 more;     // spread, seconds, heat, wind
+	vec4 more;     // spread (less than 0 for a flat crown round `way`), seconds, heat, wind
 	vec4 tint;     // colour, size
 	vec4 vel;      // speed added to all, bounce
 };
@@ -21,6 +21,14 @@ void main() {
 	vec3 d = way.xyz + ball() * more.x * sqrt(rand());
 	d /= max(length(d), 0.001);
 	float fast = way.w * (0.3 + 0.95 * pow(rand(), 1.5));
+	if (more.x < 0.0) {
+		// A crown instead of a jet: thrown out flat along the face that was hit, the way a round splashes on plate.
+		vec3 n = normalize(way.xyz);
+		vec3 side = ball();
+		side -= n * dot(side, n);
+		d = normalize(normalize(side + vec3(1e-4)) - n * more.x * (0.3 + 1.4 * rand() * rand()));
+		fast = way.w * (0.45 + 0.75 * rand());
+	}
 	float life = more.y * (0.35 + 1.1 * rand() * rand() + 0.35 * rand());
 	Bit b;
 	b.at = vec4(at.xyz + ball() * at.w * rand(), life);

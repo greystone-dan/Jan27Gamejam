@@ -7,6 +7,12 @@ var sounds := {}
 var players: Array[AudioStreamPlayer] = []
 var next := 0
 var last_played := {}
+# A blast close by leaves his ears ringing: everything but the music goes dull for a moment, under a thin whine.
+var dull := 0.0
+var _wait := 0.0
+var _bus := -1
+var _low: AudioEffectLowPassFilter
+var _whine: AudioStreamPlayer
 
 func _ready() -> void:
 	seed(7)
@@ -44,10 +50,65 @@ func _ready() -> void:
 	# The cord snapping tight.
 	sounds["cord"] = _make(0.5, 0.35, 16.0, 0.35, 160.0, 62.0, 1.0, 7.0, 2.2)
 	randomize()
+	# Browsers play sounds without effects, so there it is left out.
+	if not OS.has_feature("web"):
+		_bus = AudioServer.get_bus_index("World")
+		if _bus < 0:
+			_bus = AudioServer.bus_count
+			AudioServer.add_bus(_bus)
+			AudioServer.set_bus_name(_bus, "World")
+			AudioServer.add_bus_effect(_bus, AudioEffectLowPassFilter.new())
+		_low = AudioServer.get_bus_effect(_bus, 0)
+		AudioServer.set_bus_effect_enabled(_bus, 0, false)
+		_whine = AudioStreamPlayer.new()
+		_whine.stream = _ringing()
+		add_child(_whine)
 	for i in 24:
 		var p := AudioStreamPlayer.new()
+		if _bus >= 0:
+			p.bus = "World"
 		add_child(p)
 		players.append(p)
+
+func _exit_tree() -> void:
+	if _bus >= 0:
+		AudioServer.set_bus_effect_enabled(_bus, 0, false)
+
+func deafen(much: float) -> void:
+	much = minf(1.0, much) * float(T.v.boom_ears)
+	if _bus < 0 or much < 0.08 or much < dull:
+		return
+	if dull <= 0.0:
+		# The bang itself is heard whole.
+		_wait = 0.1
+	dull = much
+	_whine.volume_db = -30.0 + 12.0 * much + linear_to_db(maxf(T.v.volume, 0.001))
+	_whine.play()
+
+func _process(delta: float) -> void:
+	if dull <= 0.0:
+		return
+	_wait -= delta
+	if _wait > 0.0:
+		return
+	dull = maxf(0.0, dull - delta * 0.55)
+	AudioServer.set_bus_effect_enabled(_bus, 0, dull > 0.0)
+	_low.cutoff_hz = 16000.0 * pow(0.035, minf(1.0, dull * 1.15))
+
+# Two close high notes that beat against each other and die away.
+func _ringing() -> AudioStreamWAV:
+	var n := int(2.2 * RATE)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var t := float(i) / RATE
+		var s := (sin(TAU * 4150.0 * t) + 0.6 * sin(TAU * 4157.0 * t)) * 0.4 * exp(-t * 1.9) * minf(1.0, t * 8.0) * minf(1.0, float(n - i) / 900.0)
+		data.encode_s16(i * 2, int(s * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.data = data
+	return w
 
 func _make(length: float, noise: float, noise_decay: float, lowpass: float, f0: float, f1: float, tone: float, tone_decay: float, drive: float) -> AudioStreamWAV:
 	var n := int(length * RATE)
