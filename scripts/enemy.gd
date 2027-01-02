@@ -215,9 +215,29 @@ func _find_cover(game: Node) -> void:
 		state = "move"
 		timer = 5.0
 
+# How long it has gone without a clear line to you, and whether it has got up to do something about it.
+var unseen := 0.0
+var stalking := false
+
 func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 	var want := Vector2.ZERO
 	crouched = false
+	var clear: bool = game.level.ray(pos2, game.player.pos2, game.level.near_cover(pos2)) > 1.0
+	unseen = 0.0 if clear else unseen + delta
+	if stalking:
+		if clear and dist < 12.0:
+			# There you are: it shoots from where it stands, then looks for cover again.
+			stalking = false
+			cover = -1
+			state = "peek"
+			timer = _warn()
+		else:
+			return game.level.steer(pos2, game.player.pos2, radius)
+	elif unseen > 7.0 and state in ["move", "hide"]:
+		stalking = true
+		avoid = cover
+		cover = -1
+		state = "move"
 	if cover >= 0 and state != "cook":
 		var level: Node = game.level
 		var lost: bool = not level.shelters(cover, spot if state == "move" else pos2, radius + 0.7)
