@@ -4,6 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Gore, morning pass: dead bodies are lifted out of black and stay in frame, blasts tear them apart and paint the floor, and the light on remains is softer so blood stays deep red.
 - Club kills by a wall now throw the body into it; flying bodies knock crates and drums about; a death costs about 40% less.
 - Shot kills now read in the dark game: they drop close, blood goes out behind them, and a dim light stays on the remains for a few seconds.
 - Gore, night pass: new blood (shaped splats, streaks, mist, wall runs, spreading pools) and flying meat and bone that sticks to walls and slides off.
