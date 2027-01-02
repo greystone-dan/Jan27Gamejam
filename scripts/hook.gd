@@ -465,7 +465,7 @@ func _help() -> void:
 		var off := absf(along - far)
 		if along < 0.5 or aside > (0.45 + 0.14 * along) * ease_ or off > 3.2 * ease_:
 			continue
-		var score := aside * 1.6 + off * 0.5 - (0.5 if _same(c, _lock) else 0.0) + (0.7 if c.kind == "loose" else 0.0) # a switch or a robot comes before a crate
+		var score := aside * 1.6 + off * 0.5 - (0.5 if _same(c, _lock) else 0.0) + (0.0 if c.kind != "loose" else (-1.0 if _hung(c) else 0.7)) # a switch or a robot comes before a crate, but a hung block before both
 		if score < least:
 			least = score
 			best = c
@@ -496,7 +496,8 @@ func _nearest(at: Vector2, from: Vector2) -> Dictionary:
 		if c.kind == "foe" and c.p.distance_to(from) < 0.9:
 			continue
 		if c.kind == "loose":
-			far += 0.4 # a switch or a robot comes before a crate
+			# A switch or a robot comes before a crate. A hung block comes before the robot under it.
+			far += -1.0 if _hung(c) else 0.4
 		if caught_by_spot.get("p", Vector2.INF) == c.p:
 			far -= 0.25 # so it does not flicker between two
 		if far < best and _tall_ray(from, c.p, _skip(c.p)) >= 1.0:
@@ -702,7 +703,7 @@ func _target(dir: Vector2) -> Dictionary:
 		var off := absf(dir.angle_to(to))
 		if to.length() > reach_now() + 0.3 or to.length() < 1.0 or off > (0.5 if c.kind in ["ring", "pulley"] else 0.3) + c.r / to.length():
 			continue
-		var s: float = off * 12.0 + point.distance_to(c.p) * 0.35 - (2.0 if c.kind in ["ring", "pulley"] else 0.0) + (2.0 if c.kind == "loose" else 0.0)
+		var s: float = off * 12.0 + point.distance_to(c.p) * 0.35 - (2.0 if c.kind in ["ring", "pulley"] else 0.0) + (0.0 if c.kind != "loose" else (-2.0 if _hung(c) else 2.0))
 		if s < score and _tall_ray(from, c.p, _skip(c.p)) >= 1.0:
 			score = s
 			best = c
