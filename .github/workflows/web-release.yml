@@ -1,0 +1,19 @@
+# When a new demo version is released on the demo branch, rebuild the browser version.
+# It goes through main, which is the only branch allowed to publish to GitHub Pages.
+name: Web release
+
+on:
+  push:
+    branches: [claude/project-thread-omkdsd]
+    paths: [.play-version]
+
+permissions:
+  actions: write
+
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run web.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

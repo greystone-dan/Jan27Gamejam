@@ -1,0 +1,6 @@
+// Dull red, orange, yellow, then white: how hot things look.
+vec3 fire(float t) {
+	float k = clamp(t, 0.0, 2.2);
+	vec3 c = vec3(smoothstep(0.08, 0.5, k), smoothstep(0.3, 1.5, k) * 0.5, smoothstep(1.1, 2.3, k) * 0.3);
+	return c * (0.25 + k * k * 3.0);
+}

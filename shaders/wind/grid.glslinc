@@ -1,0 +1,28 @@
+// What every part of the simulated air shares. Filled in by scripts/wind_pass.gd.
+struct Lamp {
+	vec4 at;      // place, reach
+	vec4 color;   // colour times brightness, 1 if it carries a shadow through the smoke
+	vec4 way;     // which way a spot points, cosine of its edge (-2 for a bare bulb)
+};
+layout(set = 0, binding = 0, std140) uniform Grid {
+	ivec4 dims;      // cells, number of lamps
+	vec4 origin;     // the low corner in the world, size of a cell
+	vec4 shift;      // cells the whole grid has moved since the last step, number of solid shapes
+	vec4 clock;      // seconds this step, time, frame, seconds this frame (for the sparks)
+	vec4 heat;       // rise, weight of smoke, curl, cooling
+	vec4 burn;       // how fast fuel goes, heat from it, smoke from it, how far it swells
+	vec4 fade;       // smoke, dust, ions, speed: lost per second
+	vec4 look;       // thickness, fine detail, brightness of fire, brightness of ions
+	vec4 ion;        // colour of ions, shadow on the ground
+	vec4 ambient;    // light with no source, size of the glow
+	mat4 from_clip;  // screen to world
+	vec4 eye;        // camera place
+	vec4 ahead;      // camera direction, seconds since the air last moved
+	vec4 screen;     // smoke picture size, full picture size
+	Lamp lamps[16];
+};
+#define H origin.w
+#define DT clock.x
+
+vec3 cell_at(ivec3 c) { return origin.xyz + (vec3(c) + 0.5) * H; }
+bool inside(ivec3 c) { return all(greaterThanEqual(c, ivec3(0))) && all(lessThan(c, dims.xyz)); }
