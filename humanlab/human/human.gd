@@ -381,7 +381,8 @@ func _apply(c: Dictionary, push: Vector3) -> Human:
 	# the raw ends are built a frame later, so the cut itself never stalls the game; until then the
 	# shader's meat-painted insides cover for them
 	_owed = [c, loops, index, piece, _near_cut]
-	get_tree().process_frame.connect(_build_wound, CONNECT_ONE_SHOT)
+	if not get_tree().process_frame.is_connected(_build_wound):  # two cuts in one frame
+		get_tree().process_frame.connect(_build_wound, CONNECT_ONE_SHOT)
 	_push_cuts(material, cuts, -1)
 	for cap in _caps:
 		_push_cuts(cap[1], cuts, cap[2])

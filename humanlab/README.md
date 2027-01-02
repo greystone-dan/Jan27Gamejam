@@ -23,12 +23,16 @@ Copy the `human/` folder (change `DIR` in `human.gd` to suit), then:
     h.hit(point, from_direction)          # a shot: blood soaks the spot
     h.sever(h.nearest_cut(point), push)   # waist, neck, shoulder_L, elbow_R, thigh_L, knee_R ...
     h.burst_head(push)
+    h.blow_out(point)                     # a ragged hole through the torso, ribs showing
+    h.burst.connect(func(at, dir, count, speed): ...)  # send to blood.chunks
 
 Walls and floor must be on collision layer 1. Ragdolls are our own (`ragdoll.gd`): thrown at a wall,
 a body sticks, flattens and slides down. Severed parts are limp bodies of their own (group `gore`);
-free them when there are too many. `blood.gd` is a stand-in for this room only.
+free them when there are too many. Guts (`guts.gd`) also join `gore`. `blood.gd` is the blood and flying meat;
+its splat shapes come from `tools/humans/blood_atlas.py`.
 `volt.gd` and `shaders/volt_*` are a copy of our own club electricity from `armlab/`, used here to show the cuts.
-A cut takes noticeable time (about 0.1 s in the test container); speed on a real PC has not been measured.
+A cut takes 30 to 100 ms in the test container (the raw ends are built a frame after it); speed on a real PC
+has not been measured.
 
 ## Rebuilding
 `python3 tools/humans/make.py` (needs numpy and Pillow; fetches MakeHuman's CC0 data on first run).
