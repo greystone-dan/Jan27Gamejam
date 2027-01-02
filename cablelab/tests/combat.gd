@@ -165,7 +165,7 @@ func _play() -> void:
 			k += 1
 		await keys(to, 40)
 		tag = ""
-		check("a robot breaks", m.things.broken == 1 and not m.crates[2].node.visible, "after %d blows" % k)
+		check("a robot breaks", m.things.broken == 1 and not m.crates[2].node.visible, "after %d blows, %d broken, %.0f left" % [k, m.things.broken, m.crates[2].hp])
 		await keys(to, 300)
 		check("and a new one comes", m.crates[2].node.visible and m.crates[2].hp == 120.0, "")
 	# Small things: caught, wound in, thrown at a robot.
@@ -316,11 +316,35 @@ func _play() -> void:
 		m.tune.length = 26.0
 		check("running out of cable puts him on his back", m.falls == 1 and not m.is_down(), "ran at %.1f m/s, fell %d" % [top, m.falls])
 		sane("fall")
+	if begin("shield"):
+		var him := Vector2(0.0, -0.4)
+		await walk(him)
+		var who := -1
+		for i in m.crates.size():
+			if m.crates[i].has("gun") and m.crates[i].home.y < -6.0: who = i
+		m.things.armed = who
+		var at := func() -> Vector2:
+			var q: Vector3 = m.sim.body_pos(m.crates[who].body)
+			return Vector2(q.x, q.z)
+		var hull: float = m.hull
+		for i in 420:
+			await keys(at.call(), 1)
+			if m.bullets.hits > 1: break
+		check("they shoot, and it hurts", m.bullets.hits > 1 and m.hull < hull, "%d hits, hull %.0f" % [m.bullets.hits, m.hull])
+		m.hull = m.HULL
+		var was: int = m.bullets.hits
+		tag = "shield"; n = 0
+		for i in 700:
+			await keys(at.call(), 1, {"guard": true})
+			if not m.things.alive(m.crates[who]): break
+		tag = ""
+		check("the shield sends them back to where he looks", m.shield.caught > 2 and m.bullets.back > 1 and m.bullets.hits == was, "%d caught, %d hit, %d on him" % [m.shield.caught, m.bullets.back, m.bullets.hits - was])
+		check("and that finishes it", not m.things.alive(m.crates[who]), "%.0f left" % m.crates[who].hp)
+		m.things.armed = -1
 	print("fails ", fails)
 	quit(mini(fails, 1))
 
 # Left down, dragged this many pixels, and let go.
 func drag_left(to: Vector2, by: Vector2, over: int) -> void:
-	var a := Vector2(600, 400)
 	for i in over:
-		await keys(to, 1, {"L": true, "at": a + by * minf(1.0, i / 8.0)})
+		await keys(to, 1, {"L": true, "moved": by / 8.0 if i < 8 else Vector2.ZERO})

@@ -1,4 +1,4 @@
-# Builds the tips, the launcher and the belt: python3 tools/gear/make.py tips|launcher|belt out.glb [--game]
+# Builds the tips, the launcher and the belt: python3 tools/gear/make.py tips|launcher|belt|shield out.glb [--game]
 # Needs: pip install bpy numpy. One mesh for each moving part, in that part's own axes. The colours and baked
 # shadow are laid out as on his body (tools/robot/make.py), so robot.gdshader draws them; cablelab/gear.gd
 # gives them their material (slots 5, 14 and 15 are copper, red and yellow there).
@@ -10,8 +10,8 @@ from mathutils.bvhtree import BVHTree
 t0=time.time(); what,out=sys.argv[1:3]; kit.GAME='--game' in sys.argv
 SLOT=dict(steel=0,dark=1,black=2,chrome=3,rust=4,glass=5,glow=6,rubber=7,panel=8,panel2=9,panel3=10,slot=11,bone=12,ochre=13,red=14,yellow=15)
 PLACES=[(.24,.12,.20),(0,.085,.24),(-.24,.05,.20)]      # as PLACES in cablelab/cable_arm.gd
-GROUPS=dict(tips=[gear.ram,gear.magnet,gear.charge],launcher=[gear.launcher],belt=[lambda:gear.belt(PLACES),gear.plug])
-KEEP=('Limb','Roll','Ring','Bar','Sled')                # these cast no shadow on the rest: they are drawn elsewhere
+GROUPS=dict(tips=[gear.ram,gear.magnet,gear.charge],launcher=[gear.launcher],belt=[lambda:gear.belt(PLACES),gear.plug],shield=[gear.shield])
+KEEP=('Limb','Roll','Ring','Bar','Sled','WingA','WingB','Top','Foot')                # these cast no shadow on the rest: they are drawn elsewhere
 bpy.ops.wm.read_factory_settings(use_empty=True); random.seed(2); D=[]
 while len(D)<24: D.append(V((random.gauss(0,1),random.gauss(0,1),random.gauss(0,1))).normalized())
 made=[]

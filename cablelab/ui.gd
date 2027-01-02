@@ -1,6 +1,6 @@
 extends Control
-# What the player sees of the controls, all of it round the mouse: the pointer and what it will send,
-# the line it will take, the picker the wheel turns, and what each button does just now.
+# What the player sees of the controls: the cross in the middle and what it will send, the line it will
+# take, the picker that the pressed wheel opens, his hull, and what each button does just now.
 const Mouse := preload("res://mouse.gd")
 const HEAD := preload("res://assets/fonts/chakra_petch_600.woff2")
 const BODY := preload("res://assets/fonts/barlow_500.woff2")
@@ -13,7 +13,6 @@ const SAYS := {"loop": "throw it round something", "ram": "hits hard", "magnet":
 
 var plain := false                # for filming: no line of prompts
 var room: Node3D
-var _turn := 0.0                 # where the picker is, eased
 var _show := 0.0                 # how much of it is showing
 var _aim := 0.0
 var _kick := 0.0
@@ -27,9 +26,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var m: RefCounted = room.mouse
-	_turn = lerpf(_turn, _turn + angle_difference(_turn * TAU / 4.0, m.pick * TAU / 4.0) * 4.0 / TAU, 1.0 - exp(-delta * 18.0))
 	# Gone again at once when he sends something, so it never hides what he is aiming at.
-	var open: bool = m.rolled < 0.8 and room.state in ["", "draw", "home"] and not room.moves.mode in ["fly", "stuck"]
+	var open: bool = m.choosing or m.rolled < 0.8 and not m.aiming
 	_show = move_toward(_show, 1.0 if open else 0.0, delta * (9.0 if open else 5.0))
 	_aim = move_toward(_aim, 1.0 if m.aiming or m.tugging else 0.0, delta * 12.0)
 	_kick = move_toward(_kick, 0.0, delta * 5.0)
@@ -38,17 +36,13 @@ func _process(delta: float) -> void:
 			_kick = 1.0
 		_was = room.moves.mode
 	_spin += delta * (1.0 + 7.0 * _aim)
-	var hide: bool = get_viewport().gui_get_hovered_control() == null and not room.panel.visible
-	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if hide and room.bot == null else Input.MOUSE_MODE_VISIBLE
 	queue_redraw()
 
-# Where the pointer is. A test has no mouse, so there it is the spot he aims at.
+# The cross. A test has no mouse, so there it is the spot he aims at.
 func _pointer() -> Vector2:
 	if room.bot != null:
-		if room.bot.has("at"):
-			return room.mouse.at
 		return room.cam.unproject_position(Vector3(room.aim_at.x, 0.8, room.aim_at.y))
-	return get_local_mouse_position()
+	return size * room.CROSS
 
 func _draw() -> void:
 	var at := _pointer()
@@ -56,16 +50,38 @@ func _draw() -> void:
 		return
 	if not plain:
 		_prompts()
+		if room.bot == null and not room.has_mouse() and not room.panel.visible:
+			_words(HEAD, size * Vector2(0.5, 0.3), "Click to take control", 34, AMBER)
+			_words(BODY, size * Vector2(0.5, 0.3) + Vector2(0, 30), "Esc gives you the mouse back", 20, PALE)
+	_hull()
 	_health()
 	if room.mouse.aiming:
 		_line_of_fire(at)
 	elif room.mouse.tugging:
 		_tug()
-	if room.mouse.aiming and room.mouse._dragged or room.mouse.tugging:
+	if room.shield.up > 0.05:
+		# The shield: how much of the way round him it covers, and a flash when it takes one.
+		var wide: float = 1.15 * room.shield.up
+		var hit: float = room.shield._glow
+		draw_arc(at, 46.0 + 5.0 * hit, -PI / 2.0 - wide, -PI / 2.0 + wide, 32, Color(0, 0, 0, 0.5), 9.0, true)
+		draw_arc(at, 46.0 + 5.0 * hit, -PI / 2.0 - wide, -PI / 2.0 + wide, 32, PALE.lerp(AMBER, hit), 5.0 + 3.0 * hit, true)
+	if room.mouse.aiming or room.mouse.tugging:
 		_band(at)
 	_reticle(at)
 	if _show > 0.0:
 		_picker(at)
+
+# His own, while it is not whole.
+func _hull() -> void:
+	var left: float = clampf(room.hull / room.HULL, 0.0, 1.0)
+	_hull_at = lerpf(_hull_at, left, 0.15)
+	if left >= 1.0:
+		return
+	var at := Vector2(size.x * 0.5 - 130.0, size.y - 84.0)
+	draw_rect(Rect2(at - Vector2(3, 3), Vector2(266, 16)), Color(0, 0, 0, 0.7))
+	draw_rect(Rect2(at, Vector2(260.0 * _hull_at, 10)), Color(1.0, 0.95, 0.85, 0.5))
+	draw_rect(Rect2(at, Vector2(260.0 * left, 10)), Color(0.95, 0.25, 0.1).lerp(AMBER, left))
+var _hull_at := 1.0
 
 # What is left in whatever he has just hurt, and the numbers that come off it.
 func _health() -> void:
@@ -109,7 +125,7 @@ func _line_of_fire(at: Vector2) -> void:
 		out = aim.out
 		for i in 33:
 			pts.append(room.cam.unproject_position(a.lerp(end, i / 32.0)))
-	var col: Color = PALE if not good else _hot(room.mouse.pull) if room.mouse._dragged else AMBER
+	var col: Color = PALE if not good else _hot(room.mouse.pull)
 	var wide: float = 2.6 + 2.0 * room.mouse.pull
 	col.a = _aim * (0.95 if good else 0.5)
 	# Dashes that run toward the target.
@@ -155,28 +171,19 @@ func _handle(c: Vector2, col: Color, dot: bool) -> void:
 func _hot(pull: float) -> Color:
 	return PALE.lerp(AMBER, minf(1.0, pull * 2.0)).lerp(Color(1.0, 0.28, 0.08), maxf(0.0, pull * 2.0 - 1.0))
 
-# The pull itself: a band stretched from where he pressed to the pointer, thinner the farther it is
-# drawn, and the same handle mirrored the other way, where it will go.
+# The pull itself: a slingshot's band under the cross, drawn down as it is drawn back.
 func _band(at: Vector2) -> void:
 	var m: RefCounted = room.mouse
-	var a: Vector2 = m.from
-	var d := at - a
-	if d.length() < 2.0:
-		return
 	var col := _hot(m.pull)
-	var side := d.normalized().orthogonal() * lerpf(15.0, 11.0, m.pull)
-	var thick := lerpf(6.0, 2.6, m.pull)
+	var thick := lerpf(6.0, 2.8, m.pull)
 	var shake := Vector2(sin(_spin * 9.0), cos(_spin * 11.0)) * maxf(0.0, m.pull - 0.85) * 9.0
+	var low := at + Vector2(0, 30.0 + 62.0 * m.pull) + shake
 	for pass_ in 2:
 		for s in [-1.0, 1.0]:
-			draw_line(a + side * s, at + shake, Color(0, 0, 0, 0.55) if pass_ == 0 else col, thick + (3.5 if pass_ == 0 else 0.0), true)
-	if not m.tugging:
-		var b := a - d * 0.55
-		draw_line(a, b, Color(0, 0, 0, 0.45), 4.5, true)
-		draw_line(a, b, Color(col, 0.75), 1.8, true)
-		_handle(b, col, true)
-	_handle(a, col, false)
-	_handle(at + shake, col, true)
+			draw_line(at + Vector2(25.0 * s, 8.0), low, Color(0, 0, 0, 0.55) if pass_ == 0 else col, thick + (3.5 if pass_ == 0 else 0.0), true)
+	for s in [-1.0, 1.0]:
+		_handle(at + Vector2(25.0 * s, 8.0), col, false)
+	_handle(low, col, true)
 
 # What he has caught, and where this pull will send it.
 func _tug() -> void:
@@ -225,24 +232,28 @@ func _reticle(at: Vector2) -> void:
 
 # ---------------- the picker ----------------
 
-func _picker(at: Vector2) -> void:
-	# All of it stays on the screen, even with the pointer at an edge.
-	at = at.clamp(Vector2(130, 185), size - Vector2(130, 130))
+func _picker(_at: Vector2) -> void:
+	var at := size * 0.5
 	var see := smoothstep(0.0, 1.0, _show)
-	var n := Mouse.PICKS.size()
-	# A wheel round the pointer, the picked one at the top.
-	var big := 92.0 * lerpf(0.8, 1.0, see)
-	draw_arc(at, big, 0, TAU, 64, Color(INK, 0.55 * see), 50.0, true)
-	for i in n:
-		var off := fposmod(i - _turn + n * 0.5, float(n)) - n * 0.5
-		var w := -PI / 2.0 + off * TAU / n
-		var near := clampf(1.0 - absf(off), 0.0, 1.0)
-		var c := at + Vector2.from_angle(w) * big
-		draw_circle(c, 23.0 + 9.0 * near, Color(AMBER.lerp(INK, 1.0 - near), see * lerpf(0.75, 1.0, near)), true, -1.0, true)
-		_icon(Mouse.PICKS[i], c, 0.85 + 0.35 * near, Color(PALE.lerp(Color(0.05, 0.04, 0.03), near), see))
-	var what: String = Mouse.PICKS[room.mouse.pick]
-	_words(HEAD, at + Vector2(0, -big - 62), NAMES[what], 26, Color(AMBER, see))
-	_words(BODY, at + Vector2(0, -big - 42), SAYS[what], 17, Color(PALE, see))
+	var m: RefCounted = room.mouse
+	# Each has its own side and stays there. He pushes the mouse toward it.
+	var big := 116.0 * lerpf(0.8, 1.0, see)
+	draw_arc(at, big, 0, TAU, 64, Color(INK, 0.62 * see), 84.0, true)
+	for i in Mouse.PICKS.size():
+		var on: bool = i == m.pick
+		var c := at + Vector2.from_angle(-PI / 2.0 + i * PI / 2.0) * big
+		if on:
+			var w := -PI / 2.0 + i * PI / 2.0
+			draw_arc(at, big, w - 0.72, w + 0.72, 24, Color(AMBER, 0.28 * see), 84.0, true)
+		draw_circle(c, 32.0 if on else 25.0, Color(AMBER if on else INK, see * (1.0 if on else 0.8)), true, -1.0, true)
+		_icon(Mouse.PICKS[i], c, 1.2 if on else 0.9, Color(Color(0.05, 0.04, 0.03) if on else PALE, see))
+	if m.choosing:
+		var to: Vector2 = at + m.turn * 0.55
+		draw_line(at, to, Color(PALE, 0.7 * see), 3.0, true)
+		draw_circle(to, 6.0, Color(PALE, see), true, -1.0, true)
+	var what: String = Mouse.PICKS[m.pick]
+	_words(HEAD, at + Vector2(0, -big - 76), NAMES[what], 30, Color(AMBER, see))
+	_words(BODY, at + Vector2(0, -big - 52), SAYS[what], 19, Color(PALE, see))
 
 func _words(font: Font, at: Vector2, t: String, size_: int, col: Color, mid := true) -> float:
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x
@@ -277,16 +288,18 @@ func _prompts() -> void:
 	var m: RefCounted = room.mouse
 	var what: String = NAMES[Mouse.PICKS[m.pick]].to_lower()
 	var fling := "go to it" if room.caught().has("at") else "fling it"
-	if m.tugging:
-		say = [["R", "let go: " + fling]]
+	if m.choosing:
+		say = [["W", "push the mouse toward one, let go"]]
+	elif m.tugging:
+		say = [["R", "let go: " + fling], ["L", "not now"]]
 	elif room.state in ["hooked", "clip"]:
-		say = [["R", "drag and let go: " + fling], ["L", "let go"], ["L", "hold: hook to belt"], ["R T", "tighten, loosen"]]
+		say = [["R", "hold, pull back, let go: " + fling], ["L", "let go"], ["L", "hold: hook to belt"], ["W", "roll: cable out, in"]]
 	elif room.moves.mode == "stuck":
-		say = [["R", "drag and let go: " + fling], ["L", "let go and swing"], ["R T", "tighten, loosen"]]
+		say = [["R", "hold, pull back, let go: " + fling], ["L", "let go and swing"], ["W", "roll: cable out, in"]]
 	elif m.aiming:
-		say = [["R", "pull back, let go: " + ("throw" if m.pick == 0 else "shoot")], ["L", "put it away"], ["W", "change"]]
+		say = [["R", "pull back, let go: " + ("throw" if m.pick == 0 else "shoot")], ["L", "put it away"]]
 	else:
-		say = [["L", "swing"], ["L", "drag: heavy blow"], ["R", "drag back: " + what], ["W", "change"], ["SHIFT", "run"], ["SPACE", "dash"], ["R T", "rope"], ["V", "current " + ("off" if room.charged else "on")]]
+		say = [["L", "swing"], ["L", "hold: big blow"], ["R", "hold, pull back: " + what], ["W", "press: change"], ["W", "roll: cable"], ["F", "shield"], ["SPACE", "dash"], ["V", "current " + ("off" if room.charged else "on")], ["C", "camera"]]
 	var wide: float = 0.0
 	for s in say:
 		wide += maxf(0.0, HEAD.get_string_size(s[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x - 8.0) if s[0].length() > 3 else 0.0
@@ -295,7 +308,7 @@ func _prompts() -> void:
 	var y := size.y - 34.0
 	draw_style_box(_plate(), Rect2(x - 18, y - 22, wide + 10, 44))
 	for s in say:
-		if s[0] in ["R T", "V", "SHIFT", "SPACE"]:
+		if s[0] in ["F", "V", "C", "SHIFT", "SPACE"]:
 			_key(Vector2(x + 12, y), s[0])
 		else:
 			_mouse(Vector2(x + 12, y), s[0])

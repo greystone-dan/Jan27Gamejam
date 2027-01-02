@@ -2,8 +2,8 @@ extends Node3D
 # Fighting with the rope: the folded club and its long swing, and the rope gun with its tips.
 # The cable is the loop in his hand, folded double in his right fist. Everything past the fist is the
 # simulation's (src/cable_sim.cpp): this only moves the fist, lets cable in and out, and says what a hit does.
-#   left click: swing. Hold it and let go: cable is fired out through the arm in mid swing.
-#   right, drag back and let go: shoot the tip. Again, to fling what it bit. mouse.gd reads the buttons.
+#   left click: swing. Hold it and let go: one big blow.
+#   right held and let go: shoot the tip. Again, to fling what it bit. mouse.gd reads the buttons.
 const Combo := preload("res://scripts/combo.gd")
 const Bang := preload("res://bang.gd")
 const Arm := preload("res://cable_arm.gd")
@@ -256,7 +256,7 @@ func face_at(pointer: Vector2) -> Vector2:
 				continue
 			var b: Vector3 = room.sim.body_pos(c.body)
 			var far := Vector2(b.x, b.z).distance_to(room.pos())
-			if far < near and _off(i) < 1.5:
+			if far < near and (_off(i) < 1.5 or _ahead(i, 0.9)):
 				near = far
 				mine = i
 		if mine < 0:
@@ -266,9 +266,15 @@ func face_at(pointer: Vector2) -> Vector2:
 	var q: Vector3 = room.sim.body_pos(room.crates[_foe].body)
 	var it := Vector2(q.x, q.z)
 	var here: Vector2 = room.pos()
-	if it.distance_to(here) > 3.0 or q.y < -1.0 or pointer.distance_to(it) > 2.4 and pointer.distance_to(here) > 1.6:
+	if it.distance_to(here) > 3.0 or q.y < -1.0 or pointer.distance_to(it) > 2.4 and pointer.distance_to(here) > 1.6 and not _ahead(_foe, 1.0):
 		return pointer
 	return it
+
+# Where he looks, a body close by and roughly ahead is who he means.
+func _ahead(i: int, wide: float) -> bool:
+	var q: Vector3 = room.sim.body_pos(room.crates[i].body)
+	var here: Vector2 = room.pos()
+	return _pointer.distance_to(here) > 0.3 and absf((_pointer - here).angle_to(Vector2(q.x, q.z) - here)) < wide
 
 func bend_speed() -> float:
 	return 0.15 if combo.busy() else 0.6 if mode in ["shoot", "fly", "stuck"] else 0.9
@@ -379,6 +385,7 @@ func _away() -> void:
 	mode = ""
 	combo.stop()
 	room.one_hand = false
+	_big = false
 	_loosen()
 	_ask("set_pair", [room.loop_c, 0, 0, 0.0, 0.0])
 	_ask("set_fast", [room.loop_c, 0.0])
@@ -398,7 +405,7 @@ func _loosen() -> void:
 #   walking as he clicks    the first blow goes that way: forward, back or to a side
 #   a beat's wait           the string branches: whirlwind, uppercut, flurry, hook, ram, lunge
 #   held and dragged        a heavy blow: up throws them in the air, down slams, sideways sweeps long
-#   held still              the long swing
+#   held still              one big blow: the longer it is held, the harder and wider it lands
 #   out of a dodge          a lunge, or a low turning cut if they are close
 #   after an uppercut       three blows in the air
 func _club(down: bool, hit: bool, delta: float) -> void:
@@ -428,12 +435,21 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 		if drag.length() > 0.075:
 			_press_open = false
 			_heavy(drag)
-		elif _held_for > 0.24 and not _long and (not combo.busy() or combo.t < float(combo.MOVES[combo.move].get("hit", [0.0])[0])):
-			_sweep("sweep_l" if combo.move != "l2" else "sweep_r")
+		elif _held_for > 0.24 and not _big and (not combo.busy() or combo.t < float(combo.MOVES[combo.move].get("hit", [0.0])[0])):
+			_big_one()
 	if _long and combo.t <= 0.28:
-		_charge = minf(1.0, _charge + delta / 0.7) if down else maxf(_charge, 0.35)
+		_charge = minf(0.5, _charge + delta / 0.7) if down else maxf(_charge, 0.25)
 	if _long and combo.t > 0.28:
-		slow = 0.5 if combo.t < 0.56 else 0.8 # the longer it is, the slower it comes round
+		slow = 0.8 if combo.t < 0.56 else 1.0
+	if _big and combo.waiting and down:
+		var was := _charge
+		_charge = minf(1.0, _charge + delta / 0.85)
+		# The cable shakes as he gathers himself, and it clanks home when he has it all.
+		room._knock = maxf(room._knock, 0.35 * _charge)
+		if _charge >= 1.0 and was < 1.0:
+			room.snd.once("bite", -5.0, 1.5)
+			bang.sparks(room.arm.fist(), Vector3.UP, 0.8)
+			bang.flash(room.arm.fist(), Color(1.0, 0.6, 0.25), 3.0, 3.0, 0.3)
 	if _stop > 0.0:
 		_stop -= delta
 		slow *= 0.12
@@ -458,6 +474,9 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 			quick = 30.0
 		elif combo.t >= 0.86:
 			quick = 11.0
+	if _big and combo.busy() and not combo.waiting and combo.t < 0.6:
+		want = club + 0.7 * _charge
+		quick = 12.0
 	if combo.move == "step_b" and combo.busy() and combo.t < 0.4:
 		# Going away from them, he lets some out to reach.
 		want = club + 1.5
@@ -466,6 +485,7 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 	room.loop_len = move_toward(room.loop_len, _reach, 32.0 * delta)
 	if not combo.busy():
 		_long = false
+		_big = false
 		_foe = -1
 		_idle += delta
 		if _idle > 1.6:
@@ -476,6 +496,7 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 func _begin(to: String) -> void:
 	combo._start(to, _ev)
 	_long = false
+	_big = false
 	_struck = {}
 	_slipped = float(combo.MOVES[to].get("slip", 0.0))
 	blows.append(to)
@@ -490,6 +511,25 @@ func _sweep(to: String) -> void:
 	combo.waiting = true
 	_long = true
 	_charge = 0.0
+
+# Held still: wound right back for as long as he is told to, and then all of it comes down at once.
+func _big_one() -> void:
+	_press_open = false
+	_then = ""
+	_begin("heavy")
+	combo.waiting = true
+	_big = true
+	_charge = 0.0
+var _big := false
+
+# He takes the club out, without a blow.
+func take_out() -> void:
+	_idle = 0.0
+	if mode == "" and room.state == "" and room._grab >= 1.0:
+		_go("club")
+		combo.stop()
+		room.one_hand = true
+		room.sim.set_gentle(room.loop_c, true)
 
 # What this click means.
 func _next_blow() -> String:
@@ -524,9 +564,7 @@ func _heavy(drag: Vector2) -> void:
 		_begin("upper" if drag.y < 0.0 else "heavy")
 		combo.waiting = true
 		return
-	# It goes the way it looks on the screen.
-	var his_right := Vector2(-_press.y, _press.x)
-	_sweep("sweep_r" if (drag.x > 0.0) != (his_right.x < -0.3) else "sweep_l")
+	_sweep("sweep_r" if drag.x > 0.0 else "sweep_l")
 
 # Space: a quick step out of the way, whichever way he is walking, or back.
 func _dodge(way: Vector2) -> void:
@@ -541,23 +579,32 @@ func _dodge(way: Vector2) -> void:
 func _slam() -> void:
 	var line: PackedVector3Array = room.sim.points(room.loop_c)
 	var at := Vector3(line[35].x, 0.05, line[35].z)
-	room._knock = 1.5
-	room.snd.once("boom", -7.0, 1.2)
+	var more := _charge if _big else 0.0
+	room._knock = 1.5 + 1.3 * more
+	room.snd.once("boom", -7.0 + 6.0 * more, 1.2 - 0.4 * more)
 	bang.dust(at, 0.7, 14)
-	bang.sparks(at, Vector3.UP, 0.8)
+	bang.sparks(at, Vector3.UP, 0.8 + 1.4 * more)
+	if more > 0.3:
+		# It rolls out along the floor.
+		bang.flash(at + Vector3.UP * 0.4, Color(1.0, 0.6, 0.28), 6.0 * more, 6.0, 0.3)
+		for k in 12:
+			var out := Vector3.RIGHT.rotated(Vector3.UP, TAU * k / 12.0)
+			bang.dust(Vector3(at.x, 0.12, at.z) + out * (0.5 + 0.7 * more), 0.6, 3, out)
 	if room.charged:
 		room.volt.burst(at, Vector3.UP, 1.3)
 	for i in room.crates.size():
 		var c: Dictionary = room.crates[i]
 		var p: Vector3 = room.sim.body_pos(c.body)
 		var d := Vector3(p.x - at.x, 0, p.z - at.z)
-		if _struck.has(i) or d.length() > 1.5 + c.wide:
+		if _struck.has(i) or d.length() > 1.5 + 1.5 * more + c.wide:
 			continue
 		_struck[i] = true
 		hits += 1
-		var k := 1.0 - 0.6 * smoothstep(0.7, 1.9, d.length())
+		var k := (1.0 - 0.6 * smoothstep(0.7, 1.9 + 1.5 * more, d.length())) * (1.0 + more)
 		_shove(c, d.normalized(), 150.0 * k, p)
 		room.things.pop(c, 2.6 * k)
+		if more > 0.5:
+			room.things.trip(i, Vector2(d.x, d.z).normalized())
 		room.things.hurt(i, float(combo.MOVES[combo.move].dmg) * 0.9 * k, d.normalized(), Vector3(p.x, 0.5, p.z))
 
 var _slam_in := 0.0
@@ -1108,7 +1155,10 @@ func _strike(line: PackedVector3Array, delta: float) -> void:
 		var c: Dictionary = room.crates[i]
 		var p: Vector3 = room.sim.body_pos(c.body)
 		var r: float = c.get("wide", 0.42) + (0.36 if m.kind == "launch" else 0.2)
-		for k in range(5, LN - 5):
+		# Up against him it is inside the swing, and the near end of the club has it.
+		var tight := Vector2(p.x, p.z).distance_to(room.pos()) < 0.95
+		r += 0.2 * float(tight)
+		for k in range(1 if tight else 5, LN - (1 if tight else 5)):
 			var q := line[k]
 			if q.y > c.get("tall", 0.6) + 0.28 + c.y or q.y < c.y - 0.1:
 				continue
@@ -1128,7 +1178,7 @@ func _hit(i: int, c: Dictionary, m: Dictionary, v: Vector3, at: Vector3, into: V
 		way = into
 	if m.has("pull"):
 		way = -into
-	var big: bool = _long or _blow() >= 8.0
+	var big: bool = _long or _big or _blow() >= 8.0
 	if _struck.is_empty():
 		_stop = 0.09 if big else 0.045
 	_struck[i] = true
@@ -1152,4 +1202,4 @@ func _hit(i: int, c: Dictionary, m: Dictionary, v: Vector3, at: Vector3, into: V
 	bang.sparks(at, -way + Vector3.UP * 0.4, 0.6 + 0.5 * float(big))
 	room._knock = 0.9 if not big else 1.3
 	room.snd.once("bite", -2.0, 0.75)
-	room.things.hurt(i, float(m.dmg) * hard * (1.6 if _long else 1.0) * (1.0 + 0.5 * combo.charge), way, at)
+	room.things.hurt(i, float(m.dmg) * hard * (1.6 if _long else 1.0 + _charge if _big else 1.0) * (1.0 + 0.5 * combo.charge), way, at)

@@ -47,8 +47,9 @@ func _play() -> void:
 			inp["L"] = inp.get("l", false)
 			inp["R"] = inp.get("r", false)
 			inp["wheel"] = inp.get("tip", 0)
-			if not inp.has("at") or hand.randf() < 0.05 * per:
-				inp["at"] = Vector2(hand.randf_range(100, 1500), hand.randf_range(50, 850))
+			inp["moved"] = Vector2(hand.randf_range(-30, 30), hand.randf_range(-30, 30)) if hand.randf() < 0.3 else Vector2.ZERO
+			inp["M"] = hand.randf() < 0.02 * per
+			if hand.randf() < 0.03 * per: inp["guard"] = not inp.get("guard", false)
 			inp.e = false
 		if hand.randf() < 0.02 * per: m.one_hand = not m.one_hand
 		m.bot = inp

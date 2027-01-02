@@ -96,7 +96,7 @@ func _play() -> void:
 		"long":
 			var to: Vector2 = await face_up(3.0)
 			from = Vector3(-2.9, 2.9, 4.6); at = Vector3(0.2, 0.5, 1.2)
-			set_up("The long swing: the arm fires extra cable out")
+			set_up("Hold it: one big blow")
 			roll("a", false)
 			await act(to, 60)
 			await act(to, 64, true)

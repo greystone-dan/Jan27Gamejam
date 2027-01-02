@@ -1,7 +1,7 @@
 extends "res://tests/run.gd"
-# The club, the long swing and every tip, played by script.
+# The club, the big blow and every tip, played by script.
 #   godot --headless --path cablelab --fixed-fps 60 -s tests/fight.gd
-# With a display, -- strip=/folder every=3 saves small pictures of the whole thing; only=long plays one part; game: from the game's own camera.
+# With a display, -- strip=/folder every=3 saves small pictures of the whole thing; only=big plays one part; game: from the game's own camera.
 var strip := ""
 var every := 3
 var only := ""
@@ -115,20 +115,18 @@ func _play() -> void:
 		check("the blows push it back", m.sim.body_pos(3).distance_to(from) > 0.3, "%.2f m" % m.sim.body_pos(3).distance_to(from))
 		await act(to, 150)
 		sane("club")
-	if begin("long"):
-		var to: Vector2 = await face_up(2.9)
+	if begin("big"):
+		var to: Vector2 = await face_up(1.7)
 		var was: int = m.moves.hits
-		tag = "long"; n = 0
-		await act(to, 60, true)
-		var far := 0.0
-		for i in 70:
-			await act(to, 1)
-			var line: PackedVector3Array = m.sim.points(m.loop_c)
-			far = maxf(far, line[35].distance_to(m.arm.fist()))
+		var z: Vector3 = m.sim.body_pos(3)
+		tag = "big"; n = 0
+		await act(to, 75, true)
+		check("held, he waits with it wound right back", m.moves._big and m.moves.combo.waiting and m.moves._charge > 0.95, "%s %.2f" % [m.moves.combo.move, m.moves._charge])
+		await act(to, 70)
 		tag = ""
-		check("the long swing reaches out", far > 2.0 and m.moves.hits > was, "%.1f m from his fist, %d hits" % [far, m.moves.hits - was])
+		check("let go, the big blow lands", m.moves.hits > was and m.sim.body_pos(3).distance_to(z) > 0.5, "%d hits, %.2f m" % [m.moves.hits - was, m.sim.body_pos(3).distance_to(z)])
 		await act(to, 200)
-		sane("long swing")
+		sane("big blow")
 	for k in 3:
 		var what: String = m.moves.TIPS[k]
 		if not begin(what):

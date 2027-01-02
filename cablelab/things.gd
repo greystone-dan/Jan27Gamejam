@@ -19,6 +19,8 @@ const TARGETS := [
 ]
 const Machine := preload("res://scripts/machine.gd")
 const RUNNERS := [Vector2(-10.6, 5.9), Vector2(10.4, -6.2)]
+const SHOOTERS := [Vector2(-0.6, -7.3), Vector2(1.4, 7.0), Vector2(10.9, 6.4)]   # these keep their distance and fire
+const SPOTS := 8.5               # a shooter sees him from this close, if nothing is in between
 const SEES := 5.2                # a runner comes at him from this close
 const RUN := 5.0                 # this fast
 const SHIN := Vector2(0.09, 1.4) # a tight cable at these heights trips a robot, or catches it in the chest
@@ -63,11 +65,15 @@ func make(base: Mesh, body: Mesh) -> void:
 			c["rail"] = [t.home, t.to, 1.3]
 			room._slab(Rect2(t.home.x - 0.06, t.home.y, 0.12, t.to.y - t.home.y), 0.02, -0.02, _mat(Color(0.5, 0.29, 0.05), 0.5, 0.4, 0.2))
 		room.crates.append(c)
-	for h in RUNNERS:
+	for h in RUNNERS + SHOOTERS:
 		var n := Node3D.new()
 		room.add_child(n)
 		room.crates.append({"node": n, "home": h, "body": 0, "y": 0.0, "stand": 0.0, "kilos": 45.0, "tall": 1.55, "wide": 0.32, "over": 1.75, "round": 0.36, "open": 0.55, "push": 26.0, "hp": 90.0, "full": 90.0,
 			"rig": null, "turn": randf() * TAU, "mood": "", "wait": 0.0, "low": 0.0, "fall": Vector2.ZERO})
+		if h in SHOOTERS:
+			room.crates[-1]["gun"] = {"left": 0, "side": 1.0, "next": 0.0}
+			room.crates[-1].hp = 70.0
+			room.crates[-1].full = 70.0
 	for s in SMALL:
 		room.crates.append(_small(s[0], s[1]))
 	for i in room.crates.size():
@@ -182,7 +188,7 @@ func _fresh(c: Dictionary) -> void:
 		eye.emission_enabled = true
 		eye.emission = Color(1.0, 0.1, 0.02)
 		eye.emission_energy_multiplier = 2.6
-		Machine.forced = {"legs": "bird", "torso": "torso", "head": "head", "gun": "gun_scatter", "back": "shield"}
+		Machine.forced = {"legs": "bird", "torso": "torso", "head": "head", "gun": "gun" if c.has("gun") else "gun_scatter", "back": "shield"}
 		c.rig = Machine.new()
 		c.node.add_child(c.rig)
 		c.rig.build("gunner", eye)
@@ -308,6 +314,8 @@ func _break(i: int, way: Vector3, at: Vector3) -> void:
 	_gone(c, BACK if not c.has("rig") else 7.0)
 
 func _gone(c: Dictionary, back: float) -> void:
+	if c.has("gun") and c.gun.has("beam"):
+		c.gun.beam.visible = false
 	c["dead"] = back
 	c["y"] = 0.0
 	c.erase("up")
@@ -356,6 +364,7 @@ var _lines := {}                 # where each cable was a step ago
 
 func step(delta: float) -> void:
 	_fall(delta)
+	_turn_to -= delta
 	for i in room.crates.size():
 		var c: Dictionary = room.crates[i]
 		c["seen"] = maxf(0.0, float(c.get("seen", 0.0)) - delta)
@@ -384,6 +393,8 @@ func step(delta: float) -> void:
 		if c.has("rail"):
 			_slide(c, stunned)
 		if c.has("rig"):
+			if c.has("gun") and armed != i and room.bot != null:
+				c.wait = 1.0 # tests of other things are left in peace
 			_runner(i, c, v, stunned, delta)
 		_crash(i, c, v, delta)
 		c["was"] = v
@@ -416,12 +427,21 @@ func _runner(i: int, c: Dictionary, v: Vector3, stunned: bool, delta: float) -> 
 	else:
 		# The drop is between them: it waits for him to come round.
 		var same: bool = (here.x < room.PIT.position.x) == (room.pos().x < room.PIT.end.x) and not room.PIT.has_point(room.pos())
-		if c.mood == "" and to.length() < SEES and same:
+		if c.has("gun"):
+			state = _shooter(i, c, here, to, delta)
+			drive = c.gun.drive
+			if c.mood != "":
+				face = to.normalized()
+		elif c.mood == "" and to.length() < SEES and same:
 			c.mood = "run"
 			room.snd.once("zap", -16.0, 0.5)
-		if c.mood == "run" and (not same or to.length() > 13.0):
+		if c.has("gun"):
+			pass
+		elif c.mood == "run" and (not same or to.length() > 13.0):
 			c.mood = "home"
-		if c.mood == "home":
+		if c.has("gun"):
+			pass
+		elif c.mood == "home":
 			var back: Vector2 = c.home - here
 			if same and to.length() < SEES * 0.8:
 				c.mood = "run"
@@ -447,7 +467,7 @@ func _runner(i: int, c: Dictionary, v: Vector3, stunned: bool, delta: float) -> 
 				c.wait = 0.16
 				drive = face * 5.0
 				if to.length() < 1.65 and room._dash_left() <= 0.0:
-					room.struck(to.normalized())
+					room.struck(to.normalized(), i)
 		elif c.mood == "swing":
 			c.rig.pose("right", 1.0, "swing")
 			if c.wait <= 0.0:
@@ -484,6 +504,98 @@ func _runner(i: int, c: Dictionary, v: Vector3, stunned: bool, delta: float) -> 
 	c.node.basis = (Basis(axis.normalized(), 1.45 * k) if axis.length() > 0.1 else Basis()) * Basis(Vector3.UP, c.turn)
 	c.node.position.y += 0.22 * k
 	rig.move(delta, Vector3(p.x, 0, p.z), flat if not c.has("down") else Vector2.ZERO, state, c.turn, face)
+
+# It keeps some way off, steps to and fro, takes aim with a thin red line, and fires three.
+var armed := -1                  # the one a test wants to be shot at by
+var _turn_to := 0.0              # one at a time: seconds until another may open fire
+func _shooter(i: int, c: Dictionary, here: Vector2, to: Vector2, delta: float) -> String:
+	var g: Dictionary = c.gun
+	g["drive"] = Vector2.ZERO
+	var from := Vector3(here.x, 1.15, here.y)
+	var at := Vector3(room.pos().x, 1.0, room.pos().y)
+	g["look"] = float(g.get("look", 0.0)) - delta
+	if g.look <= 0.0:
+		g.look = 0.2
+		g["sees"] = to.length() < SPOTS * (1.0 if c.mood == "" else 1.3) and room.bullets.clear(from, at) and (armed == i or room.bot == null)
+	_sight(c, false, from, at)
+	if not g.sees:
+		g.left = 0
+		c.mood = ""
+		c.wait = maxf(c.wait, 0.4)
+		var home: Vector2 = c.home - here
+		if home.length() > 0.5:
+			g.drive = _round(here, home) * 1.6
+		return "move"
+	if c.mood == "":
+		c.mood = "run"
+		c.wait = 0.9
+		room.snd.once("zap", -16.0, 0.5)
+	if g.left > 0:
+		g.next -= delta
+		# It leads him a little less than it should, so that walking across its fire is enough.
+		if g.next > 0.14:
+			g["to"] = at
+		_sight(c, g.left == 3, from, g.get("to", at))
+		if g.next <= 0.0:
+			g.left -= 1
+			g.next = 0.2
+			var way: Vector3 = (g.to as Vector3) - from
+			c.rig.kick()
+			room.bullets.fire(from + Vector3(way.x, 0, way.z).normalized() * 0.55, way.rotated(Vector3.UP, randf_range(-0.03, 0.03)), i)
+			g.to = at
+			if g.left == 0:
+				c.wait = randf_range(1.5, 2.3)
+				g.side = -g.side if randf() < 0.6 else g.side
+		return "fire"
+	if c.wait <= 0.0 and not room.is_down() and _turn_to <= 0.0:
+		_turn_to = 1.9
+		g.left = 3
+		g.next = 0.7
+		g["to"] = at
+		return "fire"
+	var side: Vector2 = to.normalized().orthogonal() * float(g.side) * 1.3
+	var far := to.length()
+	g.drive = _round(here, side + to.normalized() * clampf((far - 5.5) * 0.8, -2.2, 1.6))
+	g.drive *= 1.7
+	return "move"
+
+func _sight(c: Dictionary, on: bool, from: Vector3, at: Vector3) -> void:
+	var g: Dictionary = c.gun
+	if not g.has("beam"):
+		if not on:
+			return
+		var m := CylinderMesh.new()
+		m.top_radius = 0.008
+		m.bottom_radius = 0.008
+		m.height = 1.0
+		m.radial_segments = 5
+		m.rings = 1
+		var red := StandardMaterial3D.new()
+		red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		red.albedo_color = Color(2.0, 0.12, 0.05)
+		m.material = red
+		g["beam"] = MeshInstance3D.new()
+		g.beam.mesh = m
+		g.beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(g.beam)
+	g.beam.visible = on
+	if on:
+		var y := at - from
+		var x := y.normalized().cross(Vector3.UP).normalized()
+		g.beam.transform = Transform3D(Basis(x, y, x.cross(y.normalized())), (from + at) * 0.5)
+
+# Its blow came back at it: it reels, and its next one is a while off.
+func stagger(i: int, way: Vector2) -> void:
+	var c: Dictionary = room.crates[i]
+	if not c.has("rig") or not alive(c):
+		return
+	c.rig.hit(way, c.turn, 30.0)
+	c.wait = 1.1
+	c.mood = "run"
+	c.rig.pose("", 0.0, "")
+	if c.has("gun"):
+		c.gun.left = 0
+	room.sim.kick_body(c.body, Vector3(way.x, 0, way.y) * 3.5)
 
 # Straight there, but round posts and along walls.
 func _round(here: Vector2, to: Vector2) -> Vector2:
@@ -561,6 +673,9 @@ func trip(i: int, way: Vector2) -> void:
 	trips += 1
 	c["down"] = LIES
 	c["landed"] = false
+	if c.has("gun"):
+		c.gun.left = 0
+		_sight(c, false, Vector3.ZERO, Vector3.ZERO)
 	c.fall = way
 	c.mood = "run"
 	c.rig.pose("", 0.0, "")

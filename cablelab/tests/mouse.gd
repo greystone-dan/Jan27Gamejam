@@ -1,5 +1,5 @@
 extends "res://tests/fight.gd"
-# Everything done with the mouse alone, as a player does it: L, R, the wheel and a spot on the floor.
+# Everything done with the mouse alone, as a player does it: L, R, the wheel and where he looks.
 #   godot --headless --path cablelab --fixed-fps 60 -s tests/mouse.gd
 func hold(aim: Vector2, frames: int, l := false, r := false, wheel := 0, move := Vector2.ZERO) -> void:
 	m.bot = {"move": move, "aim": aim, "q": false, "z": false, "L": l, "R": r, "wheel": wheel}
@@ -7,21 +7,27 @@ func hold(aim: Vector2, frames: int, l := false, r := false, wheel := 0, move :=
 		await process_frame
 
 func pick(what: String, aim: Vector2) -> void:
-	while m.mouse.PICKS[m.mouse.pick] != what:
-		await hold(aim, 3, false, false, 1)
-
-# Press right at `spot`, drag so that he shoots toward `to`, and let go. Caught things go along `drag`.
-func sling(drag: Vector2, pull := 1.0, over := 24, rest := 10, from_px := Vector2(800, 430)) -> void:
-	var spot: Vector2 = m.pos()
-	var a := from_px
-	var px := drag.normalized() * Vector2(1, 1.0 / m.mouse.TILT) * lerpf(m.mouse.DEAD, m.mouse.FULL, pull)
-	px = px.normalized() * lerpf(m.mouse.DEAD, m.mouse.FULL, pull)
-	var look: Vector2 = spot + drag if not m.caught().is_empty() else m.aim_at
-	for i in over + rest:
-		m.bot = {"move": Vector2.ZERO, "aim": look, "q": false, "z": false, "L": false, "R": true, "wheel": 0, "at": a + px * smoothstep(0.0, 1.0, float(i) / over)}
+	var side := Vector2.UP.rotated(m.mouse.PICKS.find(what) * PI / 2.0)
+	for i in 6:
+		m.bot = {"move": Vector2.ZERO, "aim": aim, "q": false, "z": false, "L": false, "R": false, "M": i < 5, "moved": side * 14.0, "wheel": 0}
 		await process_frame
+
+# Look, hold right, pull the mouse back until it is drawn this far, and let go. `drag` points away from what he sends it
+# at, as a slingshot is drawn. Caught things are flung along `drag`.
+func sling(drag: Vector2, pull := 1.0, over := 0, rest := 0, _px := Vector2.ZERO) -> void:
+	var it: Dictionary = m.caught()
+	var look: Vector2 = m.pos() - drag
+	if it.has("i"):
+		look = spot_of(m.crates[it.i].body) + drag.normalized() * 3.0
+	m.bot = {"move": Vector2.ZERO, "aim": look, "q": false, "z": false, "L": false, "R": true, "wheel": 0}
+	for i in 90:
+		m.bot["moved"] = Vector2(0, clampf((pull - m.mouse._pressed) * m.mouse.DRAW, -14.0, 14.0))
+		await process_frame
+		if i >= 1 and m.mouse.pull >= pull * 0.97 and i >= (over + rest if pull >= 0.8 else 0):
+			break
 	m.bot = m.bot.duplicate()
 	m.bot.R = false
+	m.bot.moved = Vector2.ZERO
 	await process_frame
 
 func toward(p: Vector2) -> Vector2:
@@ -76,9 +82,10 @@ func _play() -> void:
 	await pick("magnet", to)
 	await hold(to, 3, false, true)
 	await hold(to, 60)
-	await hold(to, 90, false, true)
+	for i in 9:
+		await hold(to, 10, false, false, 1)
 	far = m.pos().distance_to(spot_of(3))
-	check("right held still winds it in", far < 2.4, "%.2f m away" % far)
+	check("rolling the wheel down winds it in", far < 2.4, "%.2f m away" % far)
 	m._reset()
 	tag = "zip"
 	await walk(Vector2(-0.6, 0.5))
@@ -99,7 +106,7 @@ func _play() -> void:
 	await hold(post, 4, true, true)
 	await hold(post, 40)
 	check("left puts it away", m.state == "", m.state)
-	await hold(post, 30, false, true)
+	await sling(toward(post), 0.9)
 	await hold(post, 80)
 	check("let go, it is thrown", m.state == "hooked", m.state)
 	await hold(post, 30, true)
@@ -121,6 +128,15 @@ func _play() -> void:
 	await sling(Vector2(0.3, -1))
 	await hold(was, 50)
 	check("and flings it", spot_of(1).distance_to(was) > 1.0, str(spot_of(1) - was))
+	m._reset()
+	tag = "roll"
+	to = await face_up(4.2)
+	for w in [-1, 1]:
+		var had: float = m.moves.club
+		for i in 5:
+			await hold(to, 10, false, false, w)
+		var has: float = m.moves.club
+		check("rolled %s, the loop in his hand gets %s" % [["up", "longer"], ["down", "shorter"]][int(w > 0)], (has - had) * -w > 0.3, "%.2f to %.2f" % [had, has])
 	tag = ""
 	print("fails ", fails)
 	quit(mini(fails, 1))

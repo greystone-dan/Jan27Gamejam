@@ -72,6 +72,8 @@ var _lead: MeshInstance3D
 var wound := 0.0
 var _rope: MeshInstance3D
 var _arch := 0.05                # how high the lead stands, so that its length comes out right
+var guard := 0.0                 # 0 to 1: his left forearm is up across him, with the shield on it
+var jolt := 0.0                  # something has just hit it
 var _left_now := Vector3.INF
 var _LF := Transform3D()
 var _LU := Transform3D()
@@ -132,6 +134,10 @@ func grip_line() -> Transform3D:
 # Where the left hand holds it.
 func left() -> Vector3:
 	return skel.global_transform * hand_l
+
+# His left forearm: its elbow, +Z along it to the hand.
+func left_arm() -> Transform3D:
+	return skel.global_transform * _LF
 
 # Where the loop in hand ends: in his left hand. Until that hand has it, the cable goes on to the hook.
 func held() -> Vector3:
@@ -347,6 +353,10 @@ func _left_arm(dt: float) -> void:
 		quick = 34.0
 		var by := hips.affine_inverse() * (_H * Vector3(FOLD + 0.085, 0.10, -0.03))
 		at = at.lerp(by, smoothstep(0.0, 0.36, one)) if one < 0.5 else by.lerp(slack_hand, smoothstep(0.5, 1.0, one))
+	if guard > 0.0:
+		# Up across his chest, behind the shield.
+		at = at.lerp(Vector3(-0.02, 0.50, 0.44) + Vector3(0, 0.02, -0.10) * jolt, smoothstep(0.0, 1.0, guard))
+		quick = lerpf(quick, 34.0, guard)
 	var goal := hips * at
 	if robot.hand_room.is_valid():
 		goal = skel.global_transform.affine_inverse() * (robot.hand_room.call(skel.global_transform * goal, dt, 1) as Vector3)

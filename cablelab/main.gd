@@ -9,6 +9,8 @@ const Arm := preload("res://cable_arm.gd")
 const Sound := preload("res://sound.gd")
 const Tube := preload("res://loop_tube.gd")
 const Mouse := preload("res://mouse.gd")
+const Shield := preload("res://shield.gd")
+const Bullets := preload("res://bullets.gd")
 const Screen := preload("res://ui.gd")
 const Things := preload("res://things.gd")
 const Volt := preload("res://scripts/volt.gd")
@@ -34,8 +36,10 @@ const CINCH := 0.24              # seconds to drop round it and close
 
 # What can be tuned from the panel (Tab).
 var tune := {"weight": 0.22, "stiffness": 0.25, "floor_grip": 10.0, "wrap_grip": 0.06, "walk": 3.6,
-	"throw_time": 1.0, "reel": 3.2, "length": 26.0, "heavy_from": 90.0, "pack": 30.0, "club_stiff": 60.0}
-const RANGES := {"weight": [0.06, 0.8, "Cable weight"], "stiffness": [0.0, 1.0, "Stiffness"], "floor_grip": [0.0, 20.0, "Floor drag"],
+	"throw_time": 1.0, "reel": 3.2, "length": 26.0, "heavy_from": 90.0, "pack": 30.0, "club_stiff": 60.0,
+	"look": 1.0, "cam_far": 4.9, "cam_up": 0.25, "cam_side": 0.85, "cam_fov": 58.0}
+const RANGES := {"look": [0.2, 3.0, "Camera: mouse speed"], "cam_far": [2.4, 10.0, "Camera: how far back"], "cam_up": [-0.3, 1.5, "Camera: how high"],
+	"cam_side": [-1.2, 1.2, "Camera: over which shoulder"], "cam_fov": [40.0, 85.0, "Camera: field of view"], "weight": [0.06, 0.8, "Cable weight"], "stiffness": [0.0, 1.0, "Stiffness"], "floor_grip": [0.0, 20.0, "Floor drag"],
 	"wrap_grip": [0.0, 0.4, "Grip on posts and corners"], "walk": [2.0, 6.0, "Walk speed"], "throw_time": [0.5, 2.0, "Throw: time in the air"],
 	"reel": [1.0, 7.0, "Winch speed"], "length": [8.0, 40.0, "Cable on the base winch (m)"],
 	"club_stiff": [5.0, 200.0, "Club: how little it sags"],
@@ -59,6 +63,8 @@ var _room_env: Environment
 var _squeeze := 0.0
 
 var moves: Node3D
+var shield: Node3D
+var bullets: Node3D
 var robot: Node3D
 var arm: Node3D
 var winch: Node3D
@@ -99,7 +105,6 @@ var _motor := 0.0 # what the base's winch is pulling, newtons, smoothed
 var _drift := Vector2.ZERO        # the same, slower: where he goes over a second, not how he is tugged about
 var _pace := 0.0 # his speed, smoothed
 var _planted := true
-var _lean := Vector2.ZERO
 var _stance := 1.0
 var _open := 0.0                 # which way the loop's open side faces
 var _slide := 0.0                # how far the cable has run round what it holds
@@ -188,7 +193,7 @@ func _wall(rect: Rect2, top: float, mat: Material) -> MeshInstance3D:
 func _room() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.012, 0.013, 0.016)
+	env.background_color = Color(0.030, 0.034, 0.044)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.42, 0.47, 0.56)
 	env.ambient_light_energy = 0.55
@@ -316,6 +321,11 @@ func _robot() -> void:
 	add_child(winch)
 	moves = Moves.on(self)
 	add_child(moves)
+	shield = Shield.on(self)
+	add_child(shield)
+	bullets = Bullets.new()
+	bullets.room = self
+	add_child(bullets)
 	volt = Volt.new()
 	volt.cable = arm.cable_mat
 	add_child(volt)
@@ -366,6 +376,8 @@ func _reset() -> void:
 		sim.set_body_limits(c.body, 4000.0, 4.5 if not c.has("tip") else 7.0)
 		sim.set_body_solid(c.body, c.tall)
 	things.reset()
+	bullets.reset()
+	hull = HULL
 	_down = 0.0
 	robot.fallen = false
 	sim.set_body_torso(me, 0.35, 1.5, 0.24)
@@ -439,42 +451,96 @@ func _input_now() -> Dictionary:
 	if bot != null:
 		if not bot.has("L"):
 			return bot
-		# A test holding the mouse: L, R and wheel.
+		# A test holding the mouse: L, R, M (the wheel pressed), wheel, and moved, in pixels this frame.
 		var b: Dictionary = bot.duplicate()
-		mouse.dragged_left = b.has("at")
-		b.merge(mouse.read(b.L, b.R, b.get("wheel", 0), b.get("at", mouse.at if b.R and mouse._r else cam.unproject_position(Vector3(b.aim.x, 0.8, b.aim.y))), b.aim, _dt), true)
+		b.merge(mouse.read(b.L, b.R, b.get("M", false), b.get("wheel", 0), b.get("moved", Vector2.ZERO), b.aim, _dt), true)
+		if not b.has("tight"):
+			b["tight"] = mouse.winding
 		b["wheel"] = 0
 		bot["wheel"] = 0
 		return b
 	var move := Vector2(
-		float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
-		float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
-	var m := get_viewport().get_mouse_position()
-	var o := cam.project_ray_origin(m)
-	var d := cam.project_ray_normal(m)
-	var aim := aim_at
-	if d.y < -0.05:
-		var hit := o + d * (o.y - 0.8) / -d.y
-		aim = Vector2(hit.x, hit.z)
-	var out: Dictionary = mouse.read(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not _on_panel(), Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT), _wheel, m, aim, _dt)
+		float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)) - float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)),
+		float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)) - float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)))
+	# Forward is the way he looks.
+	move = move.rotated(-look_yaw)
+	var have: bool = has_mouse()
+	var out: Dictionary = mouse.read(have and not _took and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT), have and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT),
+		have and Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE), _wheel, _moved, _looks_at(), _dt)
 	_wheel = 0
+	_moved = Vector2.ZERO
 	out.merge({"move": move.limit_length(1.0), "q": Input.is_physical_key_pressed(KEY_Q), "z": Input.is_physical_key_pressed(KEY_Z), "spool": _spool_keys()})
 	# The keys for the loop still work beside the mouse.
 	out["tight"] = float(Input.is_physical_key_pressed(KEY_R)) - float(Input.is_physical_key_pressed(KEY_T))
+	if out.tight == 0.0:
+		out["tight"] = mouse.winding
+	out["guard"] = Input.is_physical_key_pressed(KEY_F) or have and (Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON1) or Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON2))
 	out["volt"] = Input.is_physical_key_pressed(KEY_V)
 	out["run"] = Input.is_physical_key_pressed(KEY_SHIFT)
 	out["dodge"] = Input.is_physical_key_pressed(KEY_SPACE)
 	out.e = out.e or Input.is_physical_key_pressed(KEY_E)
-	out.c = out.c or Input.is_physical_key_pressed(KEY_F)
+	out.c = out.c or Input.is_physical_key_pressed(KEY_B)
 	return out
 
 var _wheel := 0
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
-		_wheel = 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else _wheel
+var _moved := Vector2.ZERO
+var _free_mouse := false         # Esc gave it back to the player
+var _took := false               # the click that took it again is not a swing
+func has_mouse() -> bool:
+	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
-func _on_panel() -> bool:
-	return panel.visible and panel.get_global_rect().has_point(get_viewport().get_mouse_position())
+func _unhandled_input(event: InputEvent) -> void:
+	if bot != null:
+		return
+	if event is InputEventMouseMotion and has_mouse():
+		_moved += event.relative
+		var by: Vector2 = 0.0023 * float(tune.look) * mouse.looks()
+		look_yaw = wrapf(look_yaw - event.relative.x * by.x, -PI, PI)
+		look_pitch = clampf(look_pitch + event.relative.y * by.y * (-0.8 if flipped else 0.8), 0.10, 1.25)
+	elif event is InputEventMouseButton and event.pressed:
+		if not has_mouse():
+			if event.button_index == MOUSE_BUTTON_LEFT and not panel.visible:
+				_free_mouse = false
+				_took = true
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif event.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]:
+			var way := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
+			if event.ctrl_pressed or event.alt_pressed:
+				tune.cam_far = clampf(tune.cam_far + 0.4 * way, 2.4, 10.0)
+			else:
+				_wheel += way
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_free_mouse = true
+
+# The game has the mouse unless the panel is open, or he pressed Esc. A browser gives it only on a click.
+func _keep_mouse() -> void:
+	if bot != null or DisplayServer.get_name() == "headless":
+		return
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_took = false
+	var want := not _free_mouse and not panel.visible
+	if want and not has_mouse() and not OS.has_feature("web"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif not want and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+# What the cross in the middle of the screen is on, on the floor.
+const CROSS := Vector2(0.5, 0.42)
+func _looks_at() -> Vector2:
+	var m := get_viewport().get_visible_rect().size * CROSS
+	var o := cam.project_ray_origin(m)
+	var d := cam.project_ray_normal(m)
+	var here := pos()
+	var ahead := Vector2(sin(look_yaw), cos(look_yaw))
+	if d.y < -0.03:
+		var hit := o + d * (o.y - 0.6) / -d.y
+		var at := Vector2(hit.x, hit.z)
+		if (at - here).dot(ahead) > 0.9:
+			return here + (at - here).limit_length(14.0)
+		return here + ahead * 0.9
+	return here + ahead * 14.0
 
 func sim_gravity() -> float:
 	return 14.0
@@ -493,6 +559,7 @@ func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
 	_clock += delta
 	_dt = delta
+	_keep_mouse()
 	var inp := _input_now()
 	aim_at = inp.aim
 	tight = inp.get("tight", 0.0)
@@ -505,7 +572,7 @@ func _process(delta: float) -> void:
 		_reel_in = _reel_in.lerp(Vector2.ZERO, 1.0 - exp(-delta * 4.5))
 		if _down <= 0.25:
 			robot.fallen = false
-		for k in ["l", "r", "e", "c", "dodge", "haul", "drop"]:
+		for k in ["l", "r", "e", "c", "dodge", "haul", "drop", "guard"]:
 			inp[k] = false
 		inp.erase("fling")
 		inp["move"] = Vector2.ZERO
@@ -513,6 +580,7 @@ func _process(delta: float) -> void:
 	var here := pos()
 	if not moves.locks_aim():
 		_face(here, delta)
+	shield.step(inp, delta)
 	if not moves.step(inp, delta):
 		_throwing(inp, delta)
 	_change_over(delta)
@@ -528,7 +596,7 @@ func _process(delta: float) -> void:
 	if walk.length() > 0.1:
 		var gains := maxf(0.0, _drift.dot(walk.normalized())) * 1.3 + 0.25
 		walk = walk.limit_length(lerpf(walk.length(), minf(walk.length(), gains), smoothstep(float(tune.heavy_from) * 4.0, float(tune.heavy_from) * 12.0, _load)))
-	walk = moves.walk(walk, delta)
+	walk = moves.walk(walk * lerpf(1.0, 0.6, shield.up), delta)
 	if inp.has("fling"):
 		_fling(inp.fling)
 	walk = _slung(walk, delta)
@@ -605,9 +673,15 @@ func fall(way: Vector2, speed: Vector2) -> void:
 	moves.bang.sparks(robot.position + Vector3(way.x, 0.2, way.y) * 0.6, Vector3(way.x, 0.5, way.y), 0.7)
 
 # A runner's blow: it knocks him back, and over if he was running.
-func struck(way: Vector2) -> void:
+func struck(way: Vector2, by := -1) -> void:
 	if _down > 0.0:
 		return
+	if shield.stops(-way):
+		shield.take(-way, 1.0)
+		if by >= 0:
+			things.stagger(by, -way)
+		return
+	wound(14.0)
 	_knock = 1.3
 	snd.once("bite", -2.0, 0.6)
 	moves.bang.sparks(robot.position + Vector3(-way.x * 0.3, 1.0, -way.y * 0.3), Vector3(-way.x, 0.4, -way.y), 1.0)
@@ -616,6 +690,31 @@ func struck(way: Vector2) -> void:
 	else:
 		sim.kick_body(me, Vector3(way.x, 0, way.y) * 5.5)
 		robot._tip.y -= way.dot(Vector2(sin(robot.yaw), cos(robot.yaw))) * -3.0
+
+# What he can take. It comes back when he is left alone, and with none left he goes down.
+const HULL := 100.0
+var hull := HULL
+var _hurt_at := -9.0
+func wound(much: float) -> void:
+	_hurt_at = _clock
+	hull -= much
+	if hull <= 0.0 and _down <= 0.0:
+		hull = HULL
+		fall(-aim_dir, -aim_dir * 3.0)
+		_down = 2.2
+
+# A bullet: a knock, not enough to throw him.
+func hit_by(way: Vector2, at: Vector3) -> void:
+	wound(Bullets.HURT)
+	_knock = maxf(_knock, 0.7)
+	snd.once("bite", -7.0, 1.1)
+	moves.bang.sparks(at, Vector3(-way.x, 0.3, -way.y), 0.5)
+	sim.kick_body(me, Vector3(way.x, 0, way.y) * 0.8)
+	robot._tip.y += way.dot(Vector2(sin(robot.yaw), cos(robot.yaw))) * 0.9
+
+# The spot on the floor he looks at.
+func look_to() -> Vector2:
+	return aim_at if bot != null else _looks_at()
 
 func charge_up(on: bool) -> void:
 	charged = on
@@ -644,6 +743,8 @@ func _tighten(inp: Dictionary, delta: float) -> void:
 		if tight > 0.0:
 			inp["r"] = true
 	elif moves.mode in ["", "club"] and state == "" and clips.is_empty():
+		# With nothing on it he takes the club out, so it is seen to get longer or shorter.
+		moves.take_out()
 		moves.club = clampf(moves.club - tight * 1.8 * delta, 1.7, 5.2)
 	elif not clips.is_empty():
 		var s: Array = inp.get("spool", [0.0, 0.0, 0.0])
@@ -1440,6 +1541,8 @@ func _after(delta: float, walk: Vector2) -> void:
 
 	_crates(delta)
 	things.step(delta)
+	if _clock - _hurt_at > 4.0:
+		hull = minf(HULL, hull + 22.0 * delta)
 	_watch_your_step(here, delta)
 	var open := false
 	for c in crates:
@@ -1481,6 +1584,7 @@ func _after(delta: float, walk: Vector2) -> void:
 	if state == "":
 		pose["hand"] = arm.rest_hand()
 	pose.merge(moves.pose(delta), true)
+	pose = shield.pose(pose)
 	# He leans against whatever pulls on him.
 	var tug := Vector2(sim.body_pull_dir(me).x, sim.body_pull_dir(me).z) * smoothstep(40.0, 900.0, sim.body_pull(me))
 	_lug = _lug.lerp(tug, 1.0 - exp(-delta * 7.0))
@@ -1502,6 +1606,8 @@ func _after(delta: float, walk: Vector2) -> void:
 	winch.drive(delta)
 	arm.drive(delta)
 	moves.after(delta)
+	shield.after(delta)
+	bullets.step(delta)
 	_current(delta)
 	_sounds(delta)
 	_goals(here)
@@ -1612,7 +1718,7 @@ func _goals(here: Vector2) -> void:
 			goals.haul = true
 	var t := ""
 	if keys_shown:
-		t = "Mouse\n   left: swing, click again for the next blow    left held: long swing\n   click while walking: a blow that way    wait a beat between clicks: another string\n   left, drag and let go: up throws it in the air, down slams, sideways sweeps\n   right, pull back, let go: shoot or throw, like a slingshot    left first: put it away\n   on a catch    right, drag, let go: fling it, or him to a post    right held still: wind in\n                      left: let go    left held: hook it on his belt\n   wheel: pick the loop or a tip\nKeys\n   R: tighten the cable    T: let it out    V: current on or off    \n   WASD: walk    Shift: run    Space: dash, then click\n   Run into a tight cable and you trip. So do the robots that run at you\n      Q: wind him home    Z: lock the base winch\n   1 2 3: wind that hook in    with Shift: let it out\n   E: throw the loop    F: belt hook    Enter: restart    Tab: tuning    M: sound\n"
+		t = "Mouse: turns him and the camera\n   left: swing, click again for the next blow    left held still: one big blow, let go to bring it down\n   click while walking: a blow that way    wait a beat between clicks: another string\n   left held and pushed: up throws it in the air, down slams, sideways sweeps\n   right held, mouse pulled back toward him: draws the slingshot, let go and it shoots away    left first: put it away\n   on a catch    the same pull flings it where you look, or him to a post\n                      left: let go    left held: hook it on his belt\n   wheel pressed: push the mouse to pick what he fires    wheel up: let cable out    down: take it in\nKeys\n   WASD: walk    Shift: run    Space: dash, then click    F: shield, bounces bullets to where you look\n   V: current on or off    R, T: tighten, loosen, as the wheel\n   C: camera near, far, high    Ctrl and wheel: zoom    Tab: camera and cable settings    Esc: free the mouse\n   Q: wind him home    Z: lock the base winch    1 2 3: wind that hook in    with Shift: let it out\n   E: throw the loop    B: belt hook    Enter: restart    M: sound\n"
 	else:
 		t = "H: all controls\n"
 	t += "\n%s Wrap the cable right round a post\n%s Drag the crate onto the green plate\n%s Cross the drop: catch the far post and winch over\n%s Bring a crate across: hook it on first\n" % [_tick(goals.wrap), _tick(goals.crate), _tick(goals.cross), _tick(goals.haul)]
@@ -1626,29 +1732,43 @@ func _goals(here: Vector2) -> void:
 func _tick(done: bool) -> String:
 	return "[done]" if done else "[    ]"
 
+# Behind him, and turned with him: the mouse turns both. C steps it nearer, farther and high above, and
+# the panel (Tab) has the rest.
+const VIEWS := [[3.3, 0.1, 0.55, 0.42], [4.9, 0.25, 0.5, 0.50], [7.4, 0.5, 0.0, 0.80], [9.6, 0.5, 0.0, 1.12]]   # back, up, side, tilt
+var look_yaw := PI / 2.0         # the way the camera looks, and he with it
+var look_pitch := 0.50           # and how far down
+var flipped := false             # the mouse up and down the other way round
+var _view := 1
+var _eye := Vector3.INF          # what it looks past: his shoulders, eased
+var _back := 1.0                 # how much of the way back there is room for
+
 func _camera(delta: float, here: Vector2) -> void:
-	# While he pulls, it looks to where the pull will send things, not to the pointer.
-	var to := aim_at
-	if mouse.tugging:
-		to = caught().get("at", here + mouse.way * 6.0)
-	elif caught().has("i"):
-		# What he holds stays in the picture, however far he flung it.
-		var b: Vector3 = sim.body_pos(crates[caught().i].body)
-		to = to.lerp(here + (Vector2(b.x, b.z) - here) * 2.0, smoothstep(2.0, 4.0, here.distance_to(Vector2(b.x, b.z))))
-	_lean = _lean.lerp((to - here).limit_length(7.0) * (0.45 + 0.2 * mouse.pull if mouse.aiming or mouse.tugging else 0.28), 1.0 - exp(-delta * (5.0 if mouse.aiming or mouse.tugging else 3.0)))
-	var lean := _lean
-	var look := Vector3(here.x + lean.x, 0.5, here.y + lean.y)
-	# Closer in while nothing is thrown.
-	_near = lerpf(_near, 1.0 + 0.1 * mouse.pull if mouse.aiming else 1.0 if state != "" or moves.mode in ["fly", "stuck"] else 0.84, 1.0 - exp(-delta * 1.6))
-	var want := look + Vector3(0, 7.6, 5.4) * _near
-	cam.position = want if _clock < 0.1 else cam.position.lerp(want, 1.0 - exp(-delta * 7.0))
-	cam.look_at(cam.position - Vector3(0, 7.6, 5.4), Vector3.UP)
+	if bot != null:
+		# A test gives the spot he looks at, and the camera follows that.
+		look_yaw = lerp_angle(look_yaw, atan2(aim_dir.x, aim_dir.y), 1.0 - exp(-delta * 7.0))
+	var at := Vector3(here.x, 1.25 + 0.5 * robot.position.y, here.y)
+	_eye = at if _eye == Vector3.INF or _eye.distance_to(at) > 4.0 else _eye.lerp(at, 1.0 - exp(-delta * 16.0))
+	var turned := Basis(Vector3.UP, look_yaw + PI)   # its -Z is the way he looks
+	var tilted := turned * Basis(Vector3.RIGHT, -look_pitch)
+	# A little closer while he aims.
+	_near = lerpf(_near, 0.82 if mouse.aiming or mouse.tugging else 1.0, 1.0 - exp(-delta * 6.0))
+	var from := _eye + Vector3.UP * float(tune.cam_up)
+	var off: Vector3 = tilted.z * float(tune.cam_far) * _near + turned.x * float(tune.cam_side) * minf(1.0, _near)
+	var most := 1.0
+	for i in boxes.size():
+		if not (i == door and door_node.position.y < 0.0):
+			most = minf(most, _enters(from, from + off, boxes[i].rect, 2.25 if boxes[i].top > 3.0 else boxes[i].top, 0.16))
+	for p in posts:
+		most = minf(most, _enters(from, from + off, Rect2(p.p - Vector2.ONE * p.r, Vector2.ONE * p.r * 2.0), p.top, 0.14))
+	_back = lerpf(_back, maxf(most, 0.22), 1.0 - exp(-delta * (30.0 if most < _back else 4.0)))
+	cam.fov = float(tune.cam_fov) - 5.0 * mouse.pull * float(mouse.aiming) + 4.0 * _pelt
+	cam.global_transform = Transform3D(tilted, from + off * _back)
 	_knock = move_toward(_knock, 0.0, delta * 5.0)
-	cam.v_offset = -0.05 * _knock * _knock * sin(_knock * 9.0)
+	cam.v_offset = -0.03 * _knock * _knock * sin(_knock * 9.0)
 	var lamp: SpotLight3D = get_node("Lamp")
-	var from: Vector3 = robot.lamp().origin
+	var bulb: Vector3 = robot.lamp().origin
 	var d := Vector3(aim_dir.x, -0.28, aim_dir.y).normalized()
-	lamp.position = from + Vector3(aim_dir.x, 0, aim_dir.y) * 0.12
+	lamp.position = bulb + Vector3(aim_dir.x, 0, aim_dir.y) * 0.12
 	lamp.look_at(lamp.position + d, Vector3.UP)
 
 # ---------------- words and sliders ----------------
@@ -1677,6 +1797,13 @@ func _hud() -> void:
 	layer.add_child(panel)
 	var list := VBoxContainer.new()
 	panel.add_child(list)
+	var flip := CheckButton.new()
+	flip.text = "Camera: flip up and down"
+	flip.focus_mode = Control.FOCUS_NONE
+	flip.toggled.connect(func(on: bool): flipped = on; _save_look())
+	list.add_child(flip)
+	_load_look()
+	flip.set_pressed_no_signal(flipped)
 	for key in RANGES:
 		var range_: Array = RANGES[key]
 		var name_ := Label.new()
@@ -1692,12 +1819,40 @@ func _hud() -> void:
 		s.value_changed.connect(func(v: float):
 			tune[key] = v
 			name_.text = "%s: %.2f" % [range_[2], v]
-			_feel())
+			_feel()
+			if key == "look" or key.begins_with("cam_"):
+				_save_look())
+
+# His camera settings are kept from one game to the next.
+const LOOKS := ["look", "cam_far", "cam_up", "cam_side", "cam_fov"]
+func _save_look() -> void:
+	var f := ConfigFile.new()
+	for k in LOOKS:
+		f.set_value("camera", k, tune[k])
+	f.set_value("camera", "flipped", flipped)
+	f.save("user://camera.cfg")
+
+func _load_look() -> void:
+	var f := ConfigFile.new()
+	if DisplayServer.get_name() == "headless" or f.load("user://camera.cfg") != OK:
+		return
+	for k in LOOKS:
+		tune[k] = clampf(float(f.get_value("camera", k, tune[k])), RANGES[k][0], RANGES[k][1])
+	flipped = f.get_value("camera", "flipped", false)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.pressed and not event.echo:
 		if event.physical_keycode == KEY_TAB:
 			panel.visible = not panel.visible
+			_free_mouse = false
+		elif event.physical_keycode == KEY_ESCAPE:
+			_free_mouse = true
+			panel.visible = false
+		elif event.physical_keycode == KEY_C:
+			_view = (_view + 1) % VIEWS.size()
+			var v: Array = VIEWS[_view]
+			tune.cam_far = v[0]; tune.cam_up = v[1]; tune.cam_side = v[2]
+			look_pitch = v[3]
 		elif event.physical_keycode == KEY_M:
 			snd.on = not snd.on
 		elif event.physical_keycode == KEY_H:
