@@ -20,6 +20,7 @@ const TARGETS := [
 const Machine := preload("res://scripts/machine.gd")
 const RUNNERS := [Vector2(-10.6, 5.9), Vector2(10.4, -6.2)]
 const SHOOTERS := [Vector2(-0.6, -7.3), Vector2(1.4, 7.0), Vector2(10.9, 6.4)]   # these keep their distance and fire
+const POOL := ["run", "run", "run", "gun", "gun", "brute", "brute"]
 const SPOTS := 8.5               # a shooter sees him from this close, if nothing is in between
 const SEES := 5.2                # a runner comes at him from this close
 const RUN := 5.0                 # this fast
@@ -76,6 +77,20 @@ func make(base: Mesh, body: Mesh) -> void:
 			room.crates[-1].full = 70.0
 	for s in SMALL:
 		room.crates.append(_small(s[0], s[1]))
+	# These only come when he asks for a fight (waves.gd).
+	for k in POOL:
+		var brute: bool = k == "brute"
+		var n := Node3D.new()
+		room.add_child(n)
+		var hp := 300.0 if brute else 70.0 if k == "gun" else 90.0
+		var c := {"node": n, "home": Vector2(-60, -60), "body": 0, "y": 0.0, "stand": 0.0, "kilos": 150.0 if brute else 45.0, "tall": 2.1 if brute else 1.55, "wide": 0.55 if brute else 0.32, "over": 2.35 if brute else 1.75,
+			"round": 0.6 if brute else 0.36, "open": 0.85 if brute else 0.55, "push": 26.0, "hp": hp, "full": hp, "rig": null, "turn": 0.0, "mood": "", "wait": 0.0, "low": 0.0, "fall": Vector2.ZERO, "pool": k}
+		c["stands"] = c.tall
+		if k == "gun":
+			c["gun"] = {"left": 0, "side": 1.0, "next": 0.0}
+		if brute:
+			c["brute"] = true
+		room.crates.append(c)
 	for i in room.crates.size():
 		room.crates[i]["body"] = i + 1
 
@@ -176,11 +191,36 @@ func reset() -> void:
 		c.erase("stun")
 		c.erase("loose")
 		c.node.visible = true
-		_fresh(c)
+		if c.has("pool"):
+			park(c)
+		else:
+			_fresh(c)
+
+# Out of the way until it is called for.
+func park(c: Dictionary) -> void:
+	if c.has("gun") and c.gun.has("beam"):
+		c.gun.beam.visible = false
+	c["dead"] = INF
+	c.node.visible = false
+	room.sim.set_body(c.body, Vector3(-60.0 - 3.0 * float(c.body), 0.35, -60.0))
+
+# It drops in here.
+func call_in(c: Dictionary, at: Vector2) -> void:
+	c.erase("dead")
+	c.erase("stun")
+	c.node.visible = true
+	_fresh(c)
+	room.sim.set_body(c.body, Vector3(at.x, 0.35, at.y))
+	room.sim.set_body_solid(c.body, c.tall)
+	c.y = 3.4
+	c["up"] = 0.0
+	c.mood = "run"
+	c.wait = randf_range(0.5, 1.1)
 
 func _fresh(c: Dictionary) -> void:
 	if c.has("rig"):
 		c.hp = c.full
+		c.tall = c.get("stands", 1.55)
 		if c.rig:
 			c.rig.queue_free()
 		var eye := StandardMaterial3D.new()
@@ -191,7 +231,10 @@ func _fresh(c: Dictionary) -> void:
 		Machine.forced = {"legs": "bird", "torso": "torso", "head": "head", "gun": "gun" if c.has("gun") else "gun_scatter", "back": "shield"}
 		c.rig = Machine.new()
 		c.node.add_child(c.rig)
-		c.rig.build("gunner", eye)
+		if c.has("brute"):
+			Machine.forced = {"legs": "walk", "arm": "ball" if randf() < 0.5 else "ram"}
+			c.rig.scale = Vector3.ONE * 0.92
+		c.rig.build("loader" if c.has("brute") else "gunner", eye)
 		c.mood = ""
 		c.low = 0.0
 		c.erase("down")
@@ -240,8 +283,16 @@ func hurt(i: int, much: float, way: Vector3, at: Vector3, shock := true) -> void
 			room.snd.once("bite", -1.0, 0.55)
 	if c.has("rig"):
 		c.rig.hit(Vector2(way.x, way.z), c.turn, much)
-		c.mood = "run" if c.mood == "" else c.mood
-		c.wait = maxf(float(c.wait), 0.35)
+		if c.has("brute") and much < 45.0:
+			# A light blow does not put it off.
+			c.mood = "run" if c.mood == "" else c.mood
+		else:
+			# Whatever it was about to do, it does not.
+			c.mood = "run"
+			c.wait = maxf(float(c.wait), 0.45)
+			c.rig.pose("", 0.0, "")
+			if c.has("gun"):
+				c.gun.left = 0
 		if float(c.get("down", 0.0)) > 0.0:
 			much *= 1.5 # flat on the floor it cannot ride the blow
 	c.hp -= much
@@ -262,6 +313,9 @@ func struck(i: int, way: Vector2, side: float, big: bool) -> void:
 	_light(c, true)
 	if not _shaken.has(c):
 		_shaken.append(c)
+func say_at(at: Vector3, what: String) -> void:
+	words.append([at, what, 0.0, true])
+
 var _shaken: Array = []
 var _white: StandardMaterial3D
 
@@ -366,7 +420,8 @@ func _break(i: int, way: Vector3, at: Vector3) -> void:
 		m.size = Vector3(randf_range(0.05, 0.2), randf_range(0.03, 0.08), randf_range(0.06, 0.16)) * big
 		var q := p + Vector3(randf_range(-0.2, 0.2), randf_range(0.3, 1.1) * big, randf_range(-0.2, 0.2))
 		_throw_bit(m, _body_mat, Transform3D(Basis.from_euler(Vector3(randf(), randf(), randf()) * TAU), q), fly * randf_range(0.3, 1.3) + Vector3(randf_range(-2.5, 2.5), randf_range(1.5, 5.0), randf_range(-2.5, 2.5)), 9.0)
-	_gone(c, BACK if not c.has("rig") else 7.0)
+	_gone(c, INF if room.waves.on else BACK if not c.has("rig") else 7.0)
+	room.killed(c, p)
 
 func _gone(c: Dictionary, back: float) -> void:
 	if c.has("gun") and c.gun.has("beam"):
@@ -420,7 +475,9 @@ var _lines := {}                 # where each cable was a step ago
 func step(delta: float) -> void:
 	_fall(delta)
 	_settle(delta)
+	_dt = delta
 	_turn_to -= delta
+	_swing_to -= delta
 	for i in room.crates.size():
 		var c: Dictionary = room.crates[i]
 		c["seen"] = maxf(0.0, float(c.get("seen", 0.0)) - delta)
@@ -477,7 +534,7 @@ func _runner(i: int, c: Dictionary, v: Vector3, stunned: bool, delta: float) -> 
 		c.down -= delta
 		if c.down <= 0.0:
 			c.erase("down")
-			c.tall = 1.55
+			c.tall = c.get("stands", 1.55)
 			room.sim.set_body_solid(c.body, c.tall)
 			c.wait = 0.5
 	else:
@@ -509,12 +566,26 @@ func _runner(i: int, c: Dictionary, v: Vector3, stunned: bool, delta: float) -> 
 		elif c.mood == "run":
 			face = to.normalized()
 			if c.wait <= 0.0:
-				if to.length() > 1.25:
+				if c.has("brute"):
+					drive = _brute(c, here, to)
+				elif to.length() > 1.25 + (1.3 if _swing_to > 0.0 else 0.0):
 					drive = _round(here, to) * RUN
+				elif _swing_to > 0.0:
+					# One of them swings at a time. The others go round him.
+					drive = to.normalized().orthogonal() * (1.6 if i % 2 else -1.6)
 				elif not room.is_down():
 					# It swings the gun like a club.
 					c.mood = "tell"
 					c.wait = 0.38
+					_swing_to = 0.75
+					room.snd.once("ring", -14.0, 0.8)
+		elif c.mood in ["rear", "charge"]:
+			drive = _charge(i, c, here, to)
+			state = "windup" if c.mood == "rear" else "charge"
+			if c.mood == "charge":
+				face = c.way
+			else:
+				face = to.normalized()
 		elif c.mood == "tell":
 			face = to.normalized()
 			c.rig.pose("right", -1.0, "tell")
@@ -522,8 +593,11 @@ func _runner(i: int, c: Dictionary, v: Vector3, stunned: bool, delta: float) -> 
 				c.mood = "swing"
 				c.wait = 0.16
 				drive = face * 5.0
-				if to.length() < 1.65 and room._dash_left() <= 0.0:
-					room.struck(to.normalized(), i)
+				if to.length() < 1.65:
+					if room._dash_left() > 0.0:
+						room.dodged()
+					else:
+						room.struck(to.normalized(), i)
 		elif c.mood == "swing":
 			c.rig.pose("right", 1.0, "swing")
 			if c.wait <= 0.0:
@@ -560,6 +634,75 @@ func _runner(i: int, c: Dictionary, v: Vector3, stunned: bool, delta: float) -> 
 	c.node.basis = (Basis(axis.normalized(), 1.45 * k) if axis.length() > 0.1 else Basis()) * rocked(c) * Basis(Vector3.UP, c.turn)
 	c.node.position.y += 0.22 * k
 	rig.move(delta, Vector3(p.x, 0, p.z), flat if not c.has("down") else Vector2.ZERO, state, c.turn, face)
+
+# A brute walks up, rears back with its lamps on, and comes straight across the room. It cannot turn by then:
+# step aside and it runs into the wall, and that stuns it.
+var _dt := 0.016
+var _swing_to := 0.0             # seconds until another of them may swing at him
+func _brute(c: Dictionary, here: Vector2, to: Vector2) -> Vector2:
+	# Something in its way that it cannot walk round, it goes through.
+	var v: Vector3 = room.sim.body_velocity(c.body)
+	c["slow"] = float(c.get("slow", 0.0)) + _dt if Vector2(v.x, v.z).length() < 0.8 else 0.0
+	if to.length() > 5.0 and c.slow < 0.6:
+		return _round(here, to) * 2.4
+	c.slow = 0.0
+	c.mood = "rear"
+	c.wait = 0.75
+	room.snd.once("ring", -6.0, 0.35)
+	room.snd.once("zap", -12.0, 0.4)
+	return Vector2.ZERO
+
+func _charge(i: int, c: Dictionary, here: Vector2, to: Vector2) -> Vector2:
+	if c.mood == "rear":
+		if c.wait <= 0.0:
+			c.mood = "charge"
+			c.wait = 1.15
+			c["way"] = to.normalized()
+			c["hit_him"] = false
+			room.snd.once("swish", 0.0, 0.5)
+			room.moves.bang.dust(Vector3(here.x, 0.2, here.y), 0.7, 10)
+		return Vector2.ZERO
+	if not c.hit_him and to.length() < 1.15:
+		c.hit_him = true
+		if room._dash_left() > 0.0:
+			room.dodged()
+		else:
+			room.struck(c.way, i, 26.0)
+			c.wait = minf(c.wait, 0.12)
+	var v: Vector3 = room.sim.body_velocity(c.body)
+	# What is loose in its way goes flying.
+	for k in room.crates.size():
+		var o: Dictionary = room.crates[k]
+		if k == i or not alive(o):
+			continue
+		var q: Vector3 = room.sim.body_pos(o.body)
+		var d := Vector2(q.x, q.z) - here
+		if d.length() < float(c.wide) + float(o.wide) + 0.25 and d.dot(c.way) > 0.0 and float(o.get("bowled", 0.0)) < room._clock:
+			o["bowled"] = room._clock + 0.6
+			var out := (c.way as Vector2).rotated(0.7 * signf((c.way as Vector2).cross(d) + 0.001))
+			room.moves._shove(o, Vector3(out.x, 0, out.y), 600.0, q)
+			hurt(k, 20.0, Vector3(out.x, 0, out.y), Vector3(q.x, 0.7, q.z), false)
+			trip(k, out)
+			pop(o, 2.0)
+			_thud(Vector3(q.x, 0.6, q.z), Vector3(c.way.x, 0, c.way.y), 8.0)
+	var wall: bool = room.bullets._blocked(Vector3(here.x, 0.5, here.y), Vector3(here.x + c.way.x * 0.95, 0.5, here.y + c.way.y * 0.95))
+	if wall and c.wait < 1.0 and Vector2(v.x, v.z).dot(c.way) < 4.0 and not c.hit_him:
+		# Into something that does not give.
+		c.mood = "run"
+		c.wait = 2.2
+		c["stun"] = 1.9
+		_thud(Vector3(here.x + c.way.x * 0.6, 1.0, here.y + c.way.y * 0.6), Vector3(c.way.x, 0, c.way.y), 14.0)
+		room.stop(0.06)
+		room.jolt(c.way, 0.5)
+		hurt(i, 40.0, Vector3(-c.way.x, 0, -c.way.y), Vector3(here.x, 1.0, here.y), false)
+		words.append([c.node.position + Vector3.UP * 2.2, "STUNNED", 0.0, true])
+		return Vector2.ZERO
+	# Not into the drop.
+	if room.PIT.grow(0.7).has_point(here + c.way * 0.5) or c.wait <= 0.0:
+		c.mood = "run"
+		c.wait = 1.1
+		return Vector2.ZERO
+	return c.way * 8.5
 
 # It keeps some way off, steps to and fro, takes aim with a thin red line, and fires three.
 var armed := -1                  # the one a test wants to be shot at by
@@ -648,6 +791,8 @@ func stagger(i: int, way: Vector2) -> void:
 	c.rig.hit(way, c.turn, 30.0)
 	c.wait = 1.1
 	c.mood = "run"
+	if c.has("brute") and room.shield.fresh():
+		c["stun"] = 1.8
 	c.rig.pose("", 0.0, "")
 	if c.has("gun"):
 		c.gun.left = 0
@@ -724,7 +869,7 @@ func _snag(i: int, here: Vector2, going: Vector2) -> Vector2:
 # Feet caught, the rest carries on.
 func trip(i: int, way: Vector2) -> void:
 	var c: Dictionary = room.crates[i]
-	if not c.has("rig") or c.has("down") or not alive(c):
+	if not c.has("rig") or c.has("down") or not alive(c) or c.has("brute") and c.mood == "charge" and float(c.get("stun", 0.0)) <= 0.0:
 		return
 	trips += 1
 	c["down"] = LIES

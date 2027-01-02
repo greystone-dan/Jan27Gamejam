@@ -628,7 +628,7 @@ func _slam() -> void:
 		room.things.pop(c, 2.6 * k)
 		if more > 0.5:
 			room.things.trip(i, Vector2(d.x, d.z).normalized())
-		room.things.hurt(i, float(combo.MOVES[combo.move].dmg) * 0.9 * k, d.normalized(), Vector3(p.x, 0.5, p.z))
+		room.things.hurt(i, float(combo.MOVES[combo.move].dmg) * 0.9 * k * room.chained(), d.normalized(), Vector3(p.x, 0.5, p.z))
 
 var _slam_in := 0.0
 var _mine := false                # the press that started this blow is still down
@@ -947,7 +947,7 @@ func _hold(r: bool, l_hit: bool, delta: float) -> void:
 
 func _back(r_hit: bool, l_hit: bool, delta: float) -> void:
 	# In it comes, faster the more there is, with a moment to drop first.
-	var quick: float = smoothstep(0.02, 0.22, _t) * (11.0 + room.loop_len * 2.2)
+	var quick: float = smoothstep(0.0, 0.12, _t) * (20.0 + room.loop_len * 3.5)
 	room.loop_len = move_toward(room.loop_len, GUN, quick * delta)
 	_kick = 0.0
 	# It untwists as it is wound in: at more than two turns a metre it would crumple up.
@@ -1229,4 +1229,6 @@ func _hit(i: int, c: Dictionary, m: Dictionary, v: Vector3, at: Vector3, into: V
 	bang.hit(at, way, big)
 	room.things.struck(i, Vector2(way.x, way.z), signf(Vector2(v.x, v.z).cross(Vector2(way.x, way.z))), big)
 	room.snd.hit(big)
-	room.things.hurt(i, float(m.dmg) * hard * (1.6 if _long else 1.0 + _charge if _big else 1.0) * (1.0 + 0.5 * combo.charge), way, at)
+	if not c.has("small"):
+		room.landed()
+	room.things.hurt(i, float(m.dmg) * room.chained() * hard * (1.6 if _long else 1.0 + _charge if _big else 1.0) * (1.0 + 0.5 * combo.charge), way, at)

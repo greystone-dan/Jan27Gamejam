@@ -55,6 +55,7 @@ func _draw() -> void:
 			_words(BODY, size * Vector2(0.5, 0.3) + Vector2(0, 30), "Esc gives you the mouse back", 20, PALE)
 	_hull()
 	_health()
+	_fight()
 	if room.mouse.aiming:
 		_line_of_fire(at)
 	elif room.mouse.tugging:
@@ -70,6 +71,35 @@ func _draw() -> void:
 	_reticle(at)
 	if _show > 0.0:
 		_picker(at)
+
+# The fight: which wave, the score, blows in a row, and words across the screen.
+func _fight() -> void:
+	var w: Node = room.waves
+	if w.on:
+		_words(HEAD, Vector2(size.x * 0.5, 46), "Wave %d" % maxi(1, w.wave), 30, AMBER)
+		_words(BODY, Vector2(size.x * 0.5, 72), "%d points      %d left" % [w.score, w.left], 20, PALE)
+	if w.said_t > 0.0:
+		var k := minf(1.0, w.said_t * 2.5)
+		_words(HEAD, size * Vector2(0.5, 0.25), w.said, 58, Color(AMBER, k))
+		_words(BODY, size * Vector2(0.5, 0.25) + Vector2(0, 34), w.under, 24, Color(PALE, k))
+	if room.chain != _chain_was:
+		_pop = 1.0 if room.chain > _chain_was else 0.0
+		_chain_was = room.chain
+	_pop = move_toward(_pop, 0.0, 0.07)
+	if room.chain >= 3:
+		var at := Vector2(size.x - 130.0, size.y * 0.42)
+		var see := minf(1.0, room.chain_t * 2.0)
+		_words(HEAD, at, str(room.chain), int(54 + 26 * _pop), Color(AMBER.lerp(Color(1.0, 0.35, 0.1), clampf(room.chain / 20.0, 0, 1)), see))
+		_words(BODY, at + Vector2(0, 28), "hits", 22, Color(PALE, see))
+	if room.edge > 0.0:
+		draw_arc(_pointer(), 34.0, -PI / 2.0, -PI / 2.0 + TAU * minf(1.0, room.edge / 1.8), 32, Color(1.0, 0.75, 0.3, 0.9), 4.0, true)
+	# Hurt, the edges of the picture go red.
+	var hurt: float = clampf(1.0 - (room._clock - room._hurt_at) * 2.6, 0.0, 1.0)
+	if hurt > 0.0:
+		for k in 10:
+			draw_rect(Rect2(Vector2.ONE * k * 9.0, size - Vector2.ONE * k * 18.0), Color(0.9, 0.08, 0.02, 0.30 * hurt * (1.0 - k / 10.0)), false, 9.5)
+var _chain_was := 0
+var _pop := 0.0
 
 # His own, while it is not whole.
 func _hull() -> void:
@@ -299,7 +329,7 @@ func _prompts() -> void:
 	elif m.aiming:
 		say = [["R", "pull back, let go: " + ("throw" if m.pick == 0 else "shoot")], ["L", "put it away"]]
 	else:
-		say = [["L", "swing"], ["L", "hold: big blow"], ["R", "hold, pull back: " + what], ["W", "press: change"], ["W", "roll: cable"], ["F", "shield"], ["SPACE", "dash"], ["V", "current " + ("off" if room.charged else "on")], ["C", "camera"]]
+		say = [["L", "swing"], ["L", "hold: big blow"], ["R", "hold, pull back: " + what], ["W", "press: change"], ["W", "roll: cable"], ["F", "shield"], ["SPACE", "dash"], ["G", "fight"], ["V", "current " + ("off" if room.charged else "on")], ["C", "camera"]]
 	var wide: float = 0.0
 	for s in say:
 		wide += maxf(0.0, HEAD.get_string_size(s[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x - 8.0) if s[0].length() > 3 else 0.0
@@ -308,7 +338,7 @@ func _prompts() -> void:
 	var y := size.y - 34.0
 	draw_style_box(_plate(), Rect2(x - 18, y - 22, wide + 10, 44))
 	for s in say:
-		if s[0] in ["F", "V", "C", "SHIFT", "SPACE"]:
+		if s[0] in ["F", "G", "V", "C", "SHIFT", "SPACE"]:
 			_key(Vector2(x + 12, y), s[0])
 		else:
 			_mouse(Vector2(x + 12, y), s[0])

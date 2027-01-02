@@ -11,6 +11,7 @@ const Tube := preload("res://loop_tube.gd")
 const Mouse := preload("res://mouse.gd")
 const Shield := preload("res://shield.gd")
 const Bullets := preload("res://bullets.gd")
+const Waves := preload("res://waves.gd")
 const Screen := preload("res://ui.gd")
 const Things := preload("res://things.gd")
 const Volt := preload("res://scripts/volt.gd")
@@ -35,7 +36,7 @@ const SN := 24                   # points in the slack between his hands then
 const CINCH := 0.24              # seconds to drop round it and close
 
 # What can be tuned from the panel (Tab).
-var tune := {"weight": 0.22, "stiffness": 0.25, "floor_grip": 10.0, "wrap_grip": 0.06, "walk": 3.6,
+var tune := {"weight": 0.22, "stiffness": 0.25, "floor_grip": 10.0, "wrap_grip": 0.06, "walk": 4.3,
 	"throw_time": 1.0, "reel": 3.2, "length": 26.0, "heavy_from": 90.0, "pack": 30.0, "club_stiff": 60.0,
 	"look": 1.0, "cam_far": 4.4, "cam_up": 0.25, "cam_side": 0.85, "cam_fov": 58.0, "shake": 1.0}
 const RANGES := {"look": [0.2, 3.0, "Camera: mouse speed"], "cam_far": [2.4, 10.0, "Camera: how far back"], "cam_up": [-0.3, 1.5, "Camera: how high"],
@@ -65,6 +66,7 @@ var _squeeze := 0.0
 var moves: Node3D
 var shield: Node3D
 var bullets: Node3D
+var waves: Node
 var robot: Node3D
 var arm: Node3D
 var winch: Node3D
@@ -250,13 +252,13 @@ func _room() -> void:
 		cyl.top_radius = p[1]
 		cyl.bottom_radius = p[1] * 1.15
 		cyl.height = 1.5
-		_mesh(cyl, Vector3(p[0].x, 0.75, p[0].y), steel)
+		var stem := _mesh(cyl, Vector3(p[0].x, 0.75, p[0].y), steel)
 		var cap := CylinderMesh.new()
 		cap.top_radius = p[1] * 1.5
 		cap.bottom_radius = p[1] * 1.5
 		cap.height = 0.07
 		var ring := _mesh(cap, Vector3(p[0].x, 1.52, p[0].y), _mat(Color(0.5, 0.29, 0.05), 0.5, 0.3, 0.25))
-		posts.append({"p": p[0], "r": p[1], "top": 1.55, "ring": ring})
+		posts.append({"p": p[0], "r": p[1], "top": 1.55, "ring": ring, "see": [stem, ring]})
 	for l in [[Vector3(-9, 3.4, 0), Color(1.0, 0.72, 0.4), 2.2], [Vector3(-3.5, 3.6, -3), Color(0.55, 0.7, 1.0), 1.5],
 			[Vector3(-3, 3.2, 5), Color(0.4, 1.0, 0.75), 1.0], [Vector3(3.6, 0.2, 0), Color(1.0, 0.25, 0.08), 2.4],
 			[Vector3(8.5, 3.2, 0), Color(1.0, 0.75, 0.45), 2.6], [Vector3(-10, 2.4, -6.4), Color(1.0, 0.9, 0.3), 1.6]]:
@@ -326,6 +328,9 @@ func _robot() -> void:
 	bullets = Bullets.new()
 	bullets.room = self
 	add_child(bullets)
+	waves = Waves.new()
+	waves.room = self
+	add_child(waves)
 	volt = Volt.new()
 	volt.cable = arm.cable_mat
 	add_child(volt)
@@ -362,7 +367,14 @@ func _robot() -> void:
 	n.custom_aabb = AABB(Vector3(-30, -5, -30), Vector3(60, 12, 60))
 	add_child(n)
 
-func _reset() -> void:
+# He fell down the drop: hauled back to the base, and the room is as he left it.
+func _fell() -> void:
+	_reset(true)
+	wound(30.0)
+	snd.once("thump", 0.0, 0.8)
+
+func _reset(keep := false) -> void:
+	var was := crates.map(func(c: Dictionary) -> Vector3: return sim.body_pos(c.body)) if keep else []
 	sim.clear()
 	sim.add_hole(PIT)
 	for b in boxes:
@@ -370,14 +382,17 @@ func _reset() -> void:
 	for p in posts:
 		sim.add_post(p.p, p.r, p.top)
 	me = sim.add_body(Vector3(START.x, BODY_Y, START.y), 60.0, 0.34, 40.0)
-	for c in crates:
-		c.body = sim.add_body(Vector3(c.home.x, 0.35, c.home.y), c.kilos, c.wide, 12.0)
+	for i in crates.size():
+		var c: Dictionary = crates[i]
+		c.body = sim.add_body(was[i] if keep else Vector3(c.home.x, 0.35, c.home.y), c.kilos, c.wide, 12.0)
 		c.y = 0.0
 		sim.set_body_limits(c.body, 4000.0, 4.5 if not c.has("tip") else 7.0)
 		sim.set_body_solid(c.body, c.tall)
-	things.reset()
 	bullets.reset()
-	hull = HULL
+	if not keep:
+		things.reset()
+		waves.reset()
+		hull = HULL
 	_down = 0.0
 	robot.fallen = false
 	sim.set_body_torso(me, 0.35, 1.5, 0.24)
@@ -613,8 +628,8 @@ func _process(delta: float) -> void:
 	_load = lerpf(_load, drag, 1.0 - exp(-delta * 4.0))
 	var slow := lerpf(1.0, 0.55, smoothstep(float(tune.heavy_from), float(tune.heavy_from) * 6.0, _load))
 	_running = inp.get("run", false) and inp.move.length() > 0.3 and not moves.busy() and _down <= 0.0
-	_pelt = move_toward(_pelt, 1.0 if _running and state in ["", "hooked", "lie", "home"] else 0.0, delta * 3.5)
-	var walk: Vector2 = inp.move * float(tune.walk) * lerpf(1.0, 1.85, _pelt) * slow * (0.15 if _heave > 0.0 or state == "fly" and _fly_t < 0.16 else 0.55 if state == "draw" else 1.0)
+	_pelt = move_toward(_pelt, 1.0 if _running and state in ["", "hooked", "lie", "home"] else 0.0, delta * 6.0)
+	var walk: Vector2 = inp.move * float(tune.walk) * lerpf(1.0, 1.7, _pelt) * slow * (0.15 if _heave > 0.0 or state == "fly" and _fly_t < 0.16 else 0.55 if state == "draw" else 1.0)
 	# Held fast, he strains and creeps instead of charging and bouncing off the end of the cable.
 	if walk.length() > 0.1:
 		var gains := maxf(0.0, _drift.dot(walk.normalized())) * 1.3 + 0.25
@@ -701,19 +716,34 @@ func fall(way: Vector2, speed: Vector2) -> void:
 	moves.bang.sparks(robot.position + Vector3(way.x, 0.2, way.y) * 0.6, Vector3(way.x, 0.5, way.y), 0.7)
 
 # A runner's blow: it knocks him back, and over if he was running.
-func struck(way: Vector2, by := -1) -> void:
+func struck(way: Vector2, by := -1, hard := 14.0) -> void:
 	if _down > 0.0:
 		return
 	if shield.stops(-way):
 		shield.take(-way, 1.0)
+		jolt(way, 0.35)
 		if by >= 0:
 			things.stagger(by, -way)
+			if shield.fresh():
+				# Just in time: it goes right back up its arm.
+				stop(0.13)
+				jolt(-way, 0.5)
+				things.say_at(shield.middle() + Vector3.UP * 0.5, "PARRY")
+				snd.once("ring", 2.0, 1.0)
+				moves.bang.hit(shield.middle(), Vector3(-way.x, 0.2, -way.y), true)
+				things.trip(by, -way)
+				things.hurt(by, 15.0, Vector3(-way.x, 0, -way.y), shield.middle(), false)
+				give_edge()
 		return
-	wound(14.0)
+	wound(hard)
+	stop(0.05)
+	jolt(way, 0.5)
+	snd.once("thump", 0.0, 0.9)
+	snd.once("crunch", -5.0, 1.1)
 	_knock = 1.3
 	snd.once("bite", -2.0, 0.6)
 	moves.bang.sparks(robot.position + Vector3(-way.x * 0.3, 1.0, -way.y * 0.3), Vector3(-way.x, 0.4, -way.y), 1.0)
-	if _vel.length() > 4.3:
+	if _vel.length() > 4.3 or hard > 20.0:
 		fall(way, way * 5.0)
 	else:
 		sim.kick_body(me, Vector3(way.x, 0, way.y) * 5.5)
@@ -728,8 +758,41 @@ func wound(much: float) -> void:
 	hull -= much
 	if hull <= 0.0 and _down <= 0.0:
 		hull = HULL
+		chain = 0
+		waves.beaten()
 		fall(-aim_dir, -aim_dir * 3.0)
 		_down = 2.2
+
+# After a parry, or a dash out from under a blow, his next ones hit harder for a moment.
+var edge := 0.0
+func give_edge() -> void:
+	edge = 1.8
+
+func dodged() -> void:
+	if edge > 1.3:
+		return
+	stop(0.09)
+	things.say_at(robot.position + Vector3.UP * 2.0, "DODGED")
+	snd.once("ring", -4.0, 1.4)
+	give_edge()
+
+# Blows landed one after another. Each makes the next a little harder, up to half as much again.
+var chain := 0
+var chain_t := 0.0
+func landed() -> void:
+	chain += 1
+	chain_t = 2.2
+
+func chained() -> float:
+	return 1.0 + 0.025 * minf(20.0, chain) + (0.5 if edge > 0.0 else 0.0)
+
+# One of them is done for.
+func killed(c: Dictionary, at: Vector3) -> void:
+	stop(0.12)
+	jolt(aim_dir, 0.45)
+	if c.has("rig"):
+		hull = minf(HULL, hull + 10.0)
+	waves.lost_one(c)
 
 # A bullet: a knock, not enough to throw him.
 func hit_by(way: Vector2, at: Vector3) -> void:
@@ -1119,10 +1182,10 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 				_clip_on()
 		"lie":
 			_lie += delta
-			if _lie > 0.7:
+			if _lie > 0.3:
 				state = "home"
 		"home":
-			loop_len = move_toward(loop_len, _slack(), delta * (8.0 + loop_len))
+			loop_len = move_toward(loop_len, _slack(), delta * (15.0 + 2.0 * loop_len))
 			if loop_len <= _slack() + 0.01:
 				_stow()
 		"", "draw":
@@ -1565,7 +1628,7 @@ func _after(delta: float, walk: Vector2) -> void:
 	if over and not hung:
 		robot.position.y -= (1.5 - minf(robot.position.y, 0.0) * 6.0) * delta
 		if robot.position.y < -2.5:
-			_reset()
+			_fell()
 			return
 	else:
 		robot.position.y = move_toward(robot.position.y, 0.0, delta * 6.0) if robot.position.y < 0.0 else moves.lift()
@@ -1575,6 +1638,11 @@ func _after(delta: float, walk: Vector2) -> void:
 	if _clock - _hurt_at > 4.0:
 		hull = minf(HULL, hull + 22.0 * delta)
 	_watch_your_step(here, delta)
+	waves.step(delta)
+	edge -= delta
+	chain_t -= delta
+	if chain_t <= 0.0:
+		chain = 0
 	var open := false
 	for c in crates:
 		open = open or plate.has_point(Vector2(c.node.position.x, c.node.position.z))
@@ -1808,12 +1876,17 @@ func _camera(delta: float, here: Vector2) -> void:
 	for i in boxes.size():
 		if not (i == door and door_node.position.y < 0.0):
 			most = minf(most, _enters(from, from + off, boxes[i].rect, 2.25 if boxes[i].top > 3.0 else boxes[i].top, 0.16))
-	for p in posts:
-		most = minf(most, _enters(from, from + off, Rect2(p.p - Vector2.ONE * p.r, Vector2.ONE * p.r * 2.0), p.top, 0.14))
 	_back = lerpf(_back, maxf(most, 0.22), 1.0 - exp(-delta * (30.0 if most < _back else 4.0)))
 	cam.fov = float(tune.cam_fov) - 5.0 * mouse.pull * float(mouse.aiming) + 4.0 * _pelt
 	cam.global_transform = Transform3D(tilted, from + off * _back)
 	_seat = cam.global_transform
+	# A post right in front of the camera, or between it and him, is only its shadow.
+	var eye := cam.global_position
+	for p in posts:
+		var near := Geometry2D.get_closest_point_to_segment(p.p, Vector2(eye.x, eye.z), here)
+		var hides: bool = near.distance_to(p.p) < p.r + 0.35 and p.p.distance_to(here) > 0.9 and (p.p - here).dot(Vector2(eye.x, eye.z) - here) > 0.0
+		for n in p.see:
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if hides else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_shake(delta)
 	var lamp: SpotLight3D = get_node("Lamp")
 	var bulb: Vector3 = robot.lamp().origin
@@ -1908,6 +1981,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_H:
 			keys_shown = not keys_shown
 		elif event.physical_keycode == KEY_G:
-			one_hand = not one_hand
+			waves.go()
 		elif event.physical_keycode == KEY_ENTER:
 			_reset()

@@ -30,6 +30,7 @@ func step(inp: Dictionary, delta: float) -> void:
 	var can: bool = not room.is_down() and not (room.moves.mode == "club" and room.moves.combo.swinging()) and not room.state in ["draw", "fly"] and room._heave <= 0.0
 	var was := held
 	held = inp.get("guard", false) and can
+	_since = 0.0 if held and not was else _since + delta
 	if held and not was:
 		room.snd.once("clip_on", -6.0, 0.7)
 		room.snd.once("step_2", -10.0, 1.6)
@@ -38,9 +39,14 @@ func step(inp: Dictionary, delta: float) -> void:
 	room.arm.guard = up
 	room.arm.jolt = _jolt
 
+# It went up only just now: a blow that meets it is parried.
+var _since := 9.0
+func fresh() -> bool:
+	return _since < 0.32
+
 # Does it stop something that comes from this side? `from` is the way to where it came from, on the floor.
 func stops(from: Vector2) -> bool:
-	return up > 0.6 and absf((room.aim_dir as Vector2).angle_to(from)) < WIDE
+	return (up > 0.6 or held and _since < 0.1) and absf((room.aim_dir as Vector2).angle_to(from)) < WIDE
 
 # The middle of it, in the world.
 func middle() -> Vector3:

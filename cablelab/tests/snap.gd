@@ -69,6 +69,33 @@ func _play() -> void:
 		await process_frame
 		t += 1
 		if m.moves.hits > h: break
+	var again := 0
+	for i in 200:
+		await keys(to, 1)
+		again += 1
+		if m.moves.mode != "back" or m.loop_len <= m.moves.GUN + 0.05: break
+	check("ready again after a shot", again <= 42, "%.2f s" % (again / 60.0))
+	m._reset()
+	await walk(Vector2(-4.4, -0.2))
+	m.mouse.pick = 0
+	var post: Vector2 = m.posts[1].p
+	await keys(post, 40)
+	m.bot = idle(post); m.bot.merge({"L": false, "R": true, "wheel": 0, "moved": Vector2(0, 60)})
+	for i in 6: await process_frame
+	m.bot = idle(post); m.bot.merge({"L": false, "R": false, "wheel": 0})
+	var fly := 0
+	for i in 200:
+		await process_frame
+		fly += 1
+		if m.state == "hooked": break
+	check("a quick throw catches", fly <= 60, "%.2f s, %s" % [fly / 60.0, m.state])
+	await click(post)
+	var home := 0
+	for i in 200:
+		await keys(post, 1)
+		home += 1
+		if m.state == "" and m._grab >= 1.0: break
+	check("let go, it is back in his hand", home <= 45, "%.2f s" % (home / 60.0))
 	check("a quick shot lands", t < 30, "%.2f s from letting go" % (t / 60.0))
 	print("fails ", fails)
 	quit(mini(fails, 1))

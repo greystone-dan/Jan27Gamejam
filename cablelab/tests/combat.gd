@@ -321,7 +321,7 @@ func _play() -> void:
 		await walk(him)
 		var who := -1
 		for i in m.crates.size():
-			if m.crates[i].has("gun") and m.crates[i].home.y < -6.0: who = i
+			if m.crates[i].has("gun") and not m.crates[i].has("pool") and m.crates[i].home.y < -6.0: who = i
 		m.things.armed = who
 		var at := func() -> Vector2:
 			var q: Vector3 = m.sim.body_pos(m.crates[who].body)
