@@ -6,6 +6,7 @@ const Winch := preload("res://scripts/base_winch.gd")
 const B := preload("res://scripts/build.gd")
 const S := preload("res://scripts/surface.gd")
 const Weld := preload("res://scripts/weld.gd")
+const C := preload("res://scripts/concrete.gd")
 const TILE := 4.0
 # How far from the middle of the picture a lamp still burns.
 const FAR := 27.0
@@ -45,9 +46,6 @@ func seen_from(eye: Vector3) -> void:
 	if _motes:
 		_motes.position = Vector3(at.x, 2.5, at.y)
 
-func _concrete(which: String, tone: Color) -> Material:
-	return S.worn("factory_" + which, tone, 0.04, 0.92, {"rust": 0.22, "grime": 0.85, "scuffs": 0.55, "scale": 1.4})
-
 func _on_floor(p: Vector2) -> bool:
 	for r: Rect2 in floors:
 		if r.has_point(p):
@@ -75,8 +73,7 @@ func _cut(r: Rect2) -> Array:
 
 # Poured in slabs: no two quite the same shade.
 func _floor() -> void:
-	var tones: Array = [_concrete("slab_a", Color(0.23, 0.225, 0.21)), _concrete("slab_b", Color(0.2, 0.198, 0.19)),
-		_concrete("slab_c", Color(0.255, 0.245, 0.225)), _concrete("slab_d", Color(0.17, 0.17, 0.168))]
+	var tones: Array = [0.76, 0.84, 0.92, 1.0]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	for room: Rect2 in floors:
@@ -85,10 +82,9 @@ func _floor() -> void:
 			var z := room.position.y
 			while z < room.end.y - 0.05:
 				var tile := Rect2(x, z, minf(TILE, room.end.x - x), minf(TILE, room.end.y - z))
-				var tone: Material = tones[rng.randi() % tones.size()]
+				var tone: float = tones[rng.randi() % tones.size()]
 				for a: Rect2 in _cut(tile):
-					var c := a.get_center()
-					B.box(self, Vector3(a.size.x - 0.035, 0.3, a.size.y - 0.035), tone, Vector3(c.x, -0.15, c.y))
+					C.floor_slab(self, a, tone)
 				z += TILE
 			x += TILE
 	var tape := ShaderMaterial.new()
@@ -153,25 +149,31 @@ func _rects(cells: Array) -> Array[Rect2]:
 
 func _raise() -> void:
 	blocks.append_array(_rects(_walls.keys()))
-	var body := _concrete("wall", Color(0.29, 0.28, 0.255))
-	var cap := _concrete("cap", Color(0.43, 0.42, 0.38))
-	var foot := _concrete("foot", Color(0.13, 0.128, 0.12))
+	# Poured from the concrete kit, a few metres to a pour so each is its own shade.
 	for high in [0.8, 2.0, 3.0]:
 		for r: Rect2 in _rects(_walls.keys().filter(func(c: Vector2i) -> bool: return _walls[c] == high)):
-			var c := r.get_center()
-			B.box(self, Vector3(r.size.x, high, r.size.y), body, Vector3(c.x, high / 2.0, c.y))
-			B.box(self, Vector3(r.size.x + 0.08, 0.14, r.size.y + 0.08), cap, Vector3(c.x, high + 0.05, c.y))
-			if high > 1.0:
-				B.box(self, Vector3(r.size.x + 0.14, 0.35, r.size.y + 0.14), foot, Vector3(c.x, 0.17, c.y))
-	# Ribs up the tall walls, and rusted conduit along the top of them.
+			var along := r.size.x >= r.size.y
+			var count := ceili(maxf(r.size.x, r.size.y) / 4.0)
+			for i in count:
+				var part := r.size / Vector2(count, 1) if along else r.size / Vector2(1, count)
+				var at := r.position + (Vector2(part.x * i, 0) if along else Vector2(0, part.y * i))
+				var shade := 0.88 + 0.08 * posmod(int(at.x * 3.0 + at.y * 7.0), 4)
+				C.wall_block(self, Rect2(at, part), high, shade)
+	# Piers up the tall walls, and rusted conduit along them.
 	var pipe := S.worn("pipe", Color(0.3, 0.2, 0.14), 0.7, 0.5, {"rust": 0.9})
 	for c: Vector2i in _walls:
-		if _walls[c] == 3.0 and posmod(c.x, 5) == 0:
-			B.box(self, Vector3(0.55, 3.2, 0.3), cap, Vector3(c.x + 0.5, 1.6, c.y + 1.05))
+		if _walls[c] == 3.0 and posmod(c.x, 7) == 3:
+			C.piece("pilaster", self, Vector3(c.x + 0.5, 0, c.y + 1.15), 0.0, {"high": 3.3})
 	for r: Rect2 in _rects(_walls.keys().filter(func(c: Vector2i) -> bool: return _walls[c] == 3.0)):
 		if r.size.x > 2.0:
 			for k in 2:
 				B.tube(self, 0.09 - k * 0.03, 0.09 - k * 0.03, r.size.x, pipe, Vector3(r.get_center().x, 2.45 - k * 0.28, r.end.y + 0.16), Vector3(0, 0, PI / 2), 8)
+	# Where it has come away: lumps at the foot of the walls.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	var north: Array = _walls.keys().filter(func(c: Vector2i) -> bool: return _walls[c] == 3.0 and posmod(c.x, 11) == 5)
+	for c: Vector2i in north:
+		C.strew(self, Vector3(c.x + 0.5, 0, c.y + 1.5), 0.9, 12, 0.34, rng.randi() % 1000)
 
 # A drop with something hot or cold far below.
 func _pit(g: Rect2) -> void:
@@ -206,11 +208,14 @@ func _base() -> void:
 	var glow := B.lamp(self, Color(1.0, 0.55, 0.18), 2.4, 5.0, Vector3(BASE.x, 2.3, BASE.y))
 	lamps.append({"l": glow, "e": 2.4, "seed": -1.0})
 
-# "props" in the mood: [kit piece, where, turn, size of the solid floor it takes (or zero)].
+# "props" in the mood: [model or concrete piece, where, turn, size of the solid floor it takes (or zero)].
 func _dress() -> void:
 	for d: Array in mood.get("props", []):
 		var at: Vector2 = d[1]
-		S.piece(self, d[0], Vector3(at.x, 0, at.y), d[2])
+		if C.KINDS.has(d[0]):
+			C.piece(d[0], self, Vector3(at.x, 0, at.y), d[2], d[4] if d.size() > 4 else {})
+		else:
+			S.piece(self, d[0], Vector3(at.x, 0, at.y), d[2])
 		var size: Vector2 = d[3] if d.size() > 3 else Vector2.ZERO
 		if size != Vector2.ZERO:
 			_solid(at, size)
@@ -221,7 +226,7 @@ func _debris() -> void:
 	rng.seed = 27
 	var box := BoxMesh.new()
 	box.size = Vector3(0.14, 0.07, 0.11)
-	box.material = _concrete("rubble", Color(0.3, 0.29, 0.27))
+	box.material = C.mat(0.8, 0.0)
 	var spots: Array[Transform3D] = []
 	for c: Vector2i in _walls:
 		for i in 3:
@@ -241,6 +246,15 @@ func _debris() -> void:
 	add_child(n)
 
 func _light() -> void:
+	var bulb := B.mat(Color(1.0, 0.8, 0.55), 0.0, 0.5, Color(1.0, 0.72, 0.4), 4.0)
+	for c: Vector2i in _walls:
+		if _walls[c] != 3.0 or posmod(c.x, 7) != 0:
+			continue
+		var at := Vector3(c.x + 0.5, 2.5, c.y + 1.12)
+		C.box(self, Vector3(0.34, 0.3, 0.3), C.steel(), at + Vector3(0, 0.2, -0.04))
+		B.ball(self, 0.09, bulb, at + Vector3(0, 0, 0.12))
+		var l := B.lamp(self, Color(1.0, 0.74, 0.46), 2.6, 6.5, at + Vector3(0, 0, 1.2))
+		lamps.append({"l": l, "e": 2.6, "seed": 5.0 if posmod(c.x, 5) == 0 else -2.0})
 	for d: Array in mood.get("lamps", []):
 		var l := B.lamp(self, d[1], d[2], d[3], d[0])
 		lamps.append({"l": l, "e": d[2], "seed": d[4]})
