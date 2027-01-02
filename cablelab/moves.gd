@@ -299,7 +299,17 @@ func step(inp: Dictionary, delta: float) -> bool:
 	var space: bool = inp.get("dodge", false)
 	var jump: bool = space and not _space_was
 	_space_was = space
-	if jump and room.state == "" and room._grab >= 1.0 and mode in ["", "club"] and not combo.swinging():
+	# A dash breaks off whatever he was at, and one pressed a little early waits its turn.
+	_hop_for = 0.18 if jump else _hop_for - delta
+	if _hop_for <= 0.0 or _dash_t > -0.10 or anchored():
+		pass
+	elif room.state != "" or room._grab < 1.0 or not mode in ["", "club"]:
+		# His hands are full: only his feet go.
+		_hop_for = 0.0
+		_leap(inp.get("move", Vector2.ZERO))
+	else:
+		_hop_for = 0.0
+		break_off()
 		if mode == "":
 			_go("club")
 			combo.stop()
@@ -588,13 +598,26 @@ func _heavy(drag: Vector2) -> void:
 	_sweep("sweep_r" if drag.x > 0.0 else "sweep_l")
 
 # Space: a quick step out of the way, whichever way he is walking, or back.
-func _dodge(way: Vector2) -> void:
+var _hop_for := 0.0
+func _leap(way: Vector2) -> void:
 	_dash = way.normalized() if way.length() > 0.2 else -(room.aim_dir as Vector2)
 	_dash_t = 0.20
+	room.snd.once("throw", -12.0, 1.3)
+	var here: Vector2 = room.pos()
+	bang.dust(Vector3(here.x, 0.08, here.y), 0.45, 8, Vector3(-_dash.x, 0.2, -_dash.y))
+
+# Lets go of the blow he is in the middle of.
+func break_off() -> void:
+	combo.stop()
+	combo.waiting = false
+	_big = false
+	_then = ""
+
+func _dodge(way: Vector2) -> void:
+	_leap(way)
 	var turn: float = (room.aim_dir as Vector2).angle_to(_dash)
 	_begin("dodge_b" if absf(turn) > PI * 0.75 else "dodge_f" if absf(turn) < PI * 0.25 else "dodge_r" if turn > 0.0 else "dodge_l")
 	_then = ""
-	room.snd.once("throw", -12.0, 1.3)
 
 # The club comes down on the floor: it shakes, and so does whoever stands close.
 func _slam() -> void:
@@ -1132,7 +1155,7 @@ func walk(wish: Vector2, delta: float) -> Vector2:
 		var here: Vector2 = room.pos()
 		if room.PIT.grow(0.15).has_point(here + go * 0.2) and not room.PIT.has_point(here):
 			go.x = 0.0
-		return wish * 0.25 + go
+		return wish * 0.45 + go
 	if mode in ["shoot", "fly"]:
 		# The shot shoves him back.
 		return wish * 0.55 - (room.aim_dir as Vector2) * 5.0 * _kick * _kick

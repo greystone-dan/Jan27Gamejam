@@ -75,6 +75,17 @@ func _play() -> void:
 		again += 1
 		if m.moves.mode != "back" or m.loop_len <= m.moves.GUN + 0.05: break
 	check("ready again after a shot", again <= 42, "%.2f s" % (again / 60.0))
+	# A dash and the shield both break off a swing.
+	for what in ["dodge", "guard"]:
+		m._reset()
+		await walk(Vector2(-2.0, -0.2))
+		await keys(Vector2(2, -0.2), 20)
+		await keys(Vector2(2, -0.2), 2, {"L": true})
+		await keys(Vector2(2, -0.2), 7)
+		var in_swing: bool = m.moves.combo.busy()
+		await keys(Vector2(2, -0.2), 3, {what: true, "move": Vector2(0, 1)})
+		check("%s breaks off a swing" % what, in_swing and (m.moves._dash_t > 0.0 if what == "dodge" else m.shield.held), str(in_swing))
+		await keys(Vector2(2, -0.2), 30)
 	m._reset()
 	await walk(Vector2(-4.4, -0.2))
 	m.mouse.pick = 0

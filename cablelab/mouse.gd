@@ -12,8 +12,8 @@ extends RefCounted
 # read() takes the raw buttons and gives main.gd and moves.gd the same orders a test script gives.
 const PICKS := ["loop", "ram", "magnet", "charge"]   # up, right, down, left on the picker
 const HOLD := 0.26               # left held this long on a caught loop hooks it to his belt
-const DRAW := 210.0              # how far back the mouse goes to draw it all the way
-const GIVE := 5.0                # the most it follows the mouse, in full draws a second
+const DRAW := 170.0              # how far back the mouse goes to draw it all the way
+const GIVE := 9.0                # the most it follows the mouse, in full draws a second
 const TAP := 0.4                 # how hard a quick press sends it
 const PUSH := 34.0               # how far the mouse goes before the picker takes it as a direction
 const NOTCH := 0.15              # seconds of winding for each notch of the wheel

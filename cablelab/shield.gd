@@ -28,6 +28,12 @@ static func on(room_: Node3D) -> Node3D:
 
 func step(inp: Dictionary, delta: float) -> void:
 	var can: bool = not room.is_down() and not (room.moves.mode == "club" and room.moves.combo.swinging()) and not room.state in ["draw", "fly"] and room._heave <= 0.0
+	var asks: bool = inp.get("guard", false)
+	if asks and not _asked and not can and room.moves.mode == "club" and not room.is_down():
+		# He drops the swing to get it up in time.
+		room.moves.break_off()
+		can = true
+	_asked = asks
 	var was := held
 	held = inp.get("guard", false) and can
 	_since = 0.0 if held and not was else _since + delta
@@ -40,6 +46,7 @@ func step(inp: Dictionary, delta: float) -> void:
 	room.arm.jolt = _jolt
 
 # It went up only just now: a blow that meets it is parried.
+var _asked := false
 var _since := 9.0
 func fresh() -> bool:
 	return _since < 0.32

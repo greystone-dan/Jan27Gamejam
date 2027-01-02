@@ -607,6 +607,8 @@ func _process(delta: float) -> void:
 	if _down > 0.0:
 		# On the floor he can only hold on.
 		_down -= delta
+		if inp.get("dodge", false) and _down < 0.75 and _down > 0.25:
+			_down = 0.25 # Space, and he rolls to his feet
 		_reel_in = _reel_in.lerp(Vector2.ZERO, 1.0 - exp(-delta * 4.5))
 		if _down <= 0.25:
 			robot.fallen = false
@@ -629,7 +631,7 @@ func _process(delta: float) -> void:
 	var slow := lerpf(1.0, 0.55, smoothstep(float(tune.heavy_from), float(tune.heavy_from) * 6.0, _load))
 	_running = inp.get("run", false) and inp.move.length() > 0.3 and not moves.busy() and _down <= 0.0
 	_pelt = move_toward(_pelt, 1.0 if _running and state in ["", "hooked", "lie", "home"] else 0.0, delta * 6.0)
-	var walk: Vector2 = inp.move * float(tune.walk) * lerpf(1.0, 1.7, _pelt) * slow * (0.15 if _heave > 0.0 or state == "fly" and _fly_t < 0.16 else 0.55 if state == "draw" else 1.0)
+	var walk: Vector2 = inp.move * float(tune.walk) * lerpf(1.0, 1.7, _pelt) * slow * (0.15 if _heave > 0.0 or state == "fly" and _fly_t < 0.16 else 0.8 if state == "draw" else 1.0)
 	# Held fast, he strains and creeps instead of charging and bouncing off the end of the cable.
 	if walk.length() > 0.1:
 		var gains := maxf(0.0, _drift.dot(walk.normalized())) * 1.3 + 0.25
@@ -924,14 +926,14 @@ func _fling(by: Vector2) -> void:
 	snd.once("throw", -2.0, 1.1 - 0.3 * hard)
 	if it.has("at"):
 		var far: float = pos().distance_to(it.at)
-		var quick := lerpf(7.0, 17.0, hard)
+		var quick := lerpf(9.0, 20.0, hard)
 		_sling = {"at": it.at, "v": quick, "t": far / quick + 0.25}
 		return
 	var c: Dictionary = crates[it.i]
 	if c.has("small"):
 		_hurl(it.i, by, hard)
 		return
-	_sling = {"i": it.i, "v": by.normalized() * lerpf(4.0, 12.0, hard), "t": 0.24 + 0.1 * hard}
+	_sling = {"i": it.i, "v": by.normalized() * lerpf(5.0, 15.0, hard), "t": 0.24 + 0.1 * hard}
 	var b: Vector3 = sim.body_pos(c.body)
 	_free = 0.8 if by.dot(pos() - Vector2(b.x, b.z)) < 0.3 * hard * pos().distance_to(Vector2(b.x, b.z)) else 0.0
 	if c.has("tip_v"):
@@ -956,7 +958,7 @@ func _hurl(i: int, by: Vector2, hard: float) -> void:
 			best = off
 			way = d.normalized()
 			far = d.length()
-	var quick := lerpf(9.0, 20.0, hard)
+	var quick := lerpf(11.0, 23.0, hard)
 	_sling = {"i": i, "v": way * quick, "t": 0.11, "free": clampf(14.0 * far / quick * 0.5 - 0.3, 1.6, 4.2)}
 	_free = 0.5
 
@@ -1178,7 +1180,7 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 			_clip_t += delta
 			arm.hauling = false
 			_round()
-			if _clip_t > 0.34:
+			if _clip_t > 0.24:
 				_clip_on()
 		"lie":
 			_lie += delta
@@ -1860,12 +1862,14 @@ func _shake(delta: float) -> void:
 	cam.h_offset = randf_range(-1, 1) * much * 0.05
 	cam.global_transform = Transform3D(_seat.basis * Basis(Vector3.BACK, randf_range(-1, 1) * much * 0.022), _seat.origin + Vector3(_shove.x, 0, _shove.y) * float(tune.shake))
 
+var _rush := 0.0                 # the view opens up as he darts
+
 func _camera(delta: float, here: Vector2) -> void:
 	if bot != null:
 		# A test gives the spot he looks at, and the camera follows that.
 		look_yaw = lerp_angle(look_yaw, atan2(aim_dir.x, aim_dir.y), 1.0 - exp(-delta * 7.0))
 	var at := Vector3(here.x, 1.25 + 0.5 * robot.position.y, here.y)
-	_eye = at if _eye == Vector3.INF or _eye.distance_to(at) > 4.0 else _eye.lerp(at, 1.0 - exp(-delta * 16.0))
+	_eye = at if _eye == Vector3.INF or _eye.distance_to(at) > 4.0 else _eye.lerp(at, 1.0 - exp(-delta * 22.0))
 	var turned := Basis(Vector3.UP, look_yaw + PI)   # its -Z is the way he looks
 	var tilted := turned * Basis(Vector3.RIGHT, -look_pitch)
 	# A little closer while he aims.
@@ -1877,7 +1881,8 @@ func _camera(delta: float, here: Vector2) -> void:
 		if not (i == door and door_node.position.y < 0.0):
 			most = minf(most, _enters(from, from + off, boxes[i].rect, 2.25 if boxes[i].top > 3.0 else boxes[i].top, 0.16))
 	_back = lerpf(_back, maxf(most, 0.22), 1.0 - exp(-delta * (30.0 if most < _back else 4.0)))
-	cam.fov = float(tune.cam_fov) - 5.0 * mouse.pull * float(mouse.aiming) + 4.0 * _pelt
+	_rush = lerpf(_rush, 9.0 if moves._dash_t > 0.0 or _sling.has("at") else 0.0, 1.0 - exp(-delta * 14.0))
+	cam.fov = float(tune.cam_fov) - 5.0 * mouse.pull * float(mouse.aiming) + 5.0 * _pelt + _rush
 	cam.global_transform = Transform3D(tilted, from + off * _back)
 	_seat = cam.global_transform
 	# A post right in front of the camera, or between it and him, is only its shadow.

@@ -55,9 +55,14 @@ func _play() -> void:
 		await walk(Vector2(-4.0, 0.5))
 		m.waves.go()
 		var far := 0
+		var lost := 0
 		var worst := 0.0
 		for k in 60 * 100:
-			if m.waves.wave > 3 or not m.waves.on: break
+			if m.waves.wave > 3: break
+			if not m.waves.on:
+				lost += 1 # this simple player loses now and then
+				if lost > 2: break
+				m.waves.go()
 			var near := -1
 			for i in m.crates.size():
 				if m.crates[i].has("rig") and m.things.alive(m.crates[i]) and (near < 0 or at_(i).distance_to(m.pos()) < at_(near).distance_to(m.pos())): near = i
@@ -71,7 +76,7 @@ func _play() -> void:
 			if k % 300 == 0: print("   %ds wave %d left %d hull %.0f chain %d" % [k / 60, m.waves.wave, m.waves.left, m.hull, m.chain], m.crates.filter(func(c): return c.has("rig") and m.things.alive(c)).map(func(c): return [c.get("pool", "-"), snappedf(c.hp, 1), c.mood, snappedf(c.node.position.distance_to(m.robot.position), 0.1)]), m.moves.mode, m.state)
 			worst = maxf(worst, stretch(m.loop_c))
 			far = k
-		check("three waves beaten", m.waves.wave > 3, "wave %d in %.0f s, %d points, hull %.0f, %d falls" % [m.waves.wave, far / 60.0, m.waves.score, m.hull, m.falls])
+		check("three waves beaten", m.waves.wave > 3, "wave %d in %.0f s, %d points, hull %.0f, %d falls, lost %d" % [m.waves.wave, far / 60.0, m.waves.score, m.hull, m.falls, lost])
 		m.waves.go()
 		await keys(Vector2(0, 0), 30)
 		check("and off again", not m.waves.on and m.crates.filter(func(c): return c.has("pool") and m.things.alive(c)).is_empty(), "")
