@@ -3,6 +3,7 @@ import bpy, bmesh, math
 from mathutils import Vector as V, Matrix, Quaternion
 X, Y, Z = V((1,0,0)), V((0,1,0)), V((0,0,1))
 LITE=False     # a plain version for phones: fewer sides, no chamfers, no small fittings
+GAME=False     # for the game's own camera: every fitting stays, but round parts get only the sides they need there
 parts = {}      # name -> dict(M=rest matrix, parent, axis, obs=[...])
 _part=None; _T=Matrix()
 TAU=math.tau
@@ -50,6 +51,9 @@ def _add(me,mat,m=None,bevel=0,seg=1,ang=35):
     if LITE:
         bevel=0; c=[v.co for v in me.vertices]; d=max(max(p[i] for p in c)-min(p[i] for p in c) for i in range(3))
         if d<(.011 if mat=='glow' else .05): bpy.data.meshes.remove(me); return
+    if GAME and bevel:
+        c=[v.co for v in me.vertices]; d=sorted(max(p[i] for p in c)-min(p[i] for p in c) for i in range(3))
+        if d[1]<.045: bevel=0
     ob=bpy.data.objects.new('p',me); bpy.context.scene.collection.objects.link(ob); ob.matrix_world=_T@(m or Matrix())
     if bevel:
         b=ob.modifiers.new('b','BEVEL'); b.width=bevel; b.segments=seg; b.limit_method='ANGLE'; b.angle_limit=math.radians(30); b.use_clamp_overlap=True
@@ -68,7 +72,8 @@ def box(c,s,mat,bev=.003,R=None,seg=1,taper=None):
 def lathe(a,d,prof,mat,n=28,closed=False,ang=35,mod=None):
     "profile of (radius, height) turned about the line from a along d"
     bm=bmesh.new(); rings=[]
-    if not mod: n=min(n,int(5+max(r for r,h in prof)*150) if LITE else int(9+max(r for r,h in prof)*380))
+    if not mod: R=max(r for r,h in prof); n=min(n,int(4+R*95) if LITE else int(4.5+R*205) if GAME else int(9+R*380))
+    if mat in('glow','glass'): n=max(n,7 if LITE else 12 if GAME else n)
     for r,h in prof:
         if r<1e-5: rings.append([bm.verts.new((0,0,h))]); continue
         rings.append([bm.verts.new((math.cos(i*TAU/n)*r*(mod(i) if mod else 1),math.sin(i*TAU/n)*r*(mod(i) if mod else 1),h)) for i in range(n)])
@@ -82,15 +87,21 @@ def lathe(a,d,prof,mat,n=28,closed=False,ang=35,mod=None):
     return _add(_bm(bm),mat,Matrix.Translation(V(a))@frame(d).to_4x4(),0,ang=ang)
 def cyl(a,b,r,mat,n=20,c=.002,r2=None):
     a,b=V(a),V(b); L=(b-a).length; r2=r if r2 is None else r2; c=min(c,r*.4,r2*.4,L*.4)
+    if LITE or GAME and r<.030: return lathe(a,b-a,[(0,0),(r,0),(r2,L),(0,L)],mat,n)
     return lathe(a,b-a,[(0,0),(r-c,0),(r,c),(r2,L-c),(r2-c,L),(0,L)],mat,n)
 def disc(c,d,r,h,mat,n=28,ch=.002):
     "a disc centred on c"
     d=V(d).normalized(); c=V(c); return cyl(c-d*h/2,c+d*h/2,r,mat,n,ch)
 def ring(c,d,ri,ro,w,mat,n=32,ch=.0015):
     h=w/2; ch=min(ch,(ro-ri)*.35,h*.5)
+    if LITE or GAME and ro-ri<.012: return lathe(c,d,[(ri,-h),(ro,-h),(ro,h),(ri,h)],mat,n,True)
     return lathe(c,d,[(ri,-h+ch),(ri+ch,-h),(ro-ch,-h),(ro,-h+ch),(ro,h-ch),(ro-ch,h),(ri+ch,h),(ri,h-ch)],mat,n,True)
-def torus(c,d,R,r,mat,n=32,k=8): return lathe(c,d,[(R+r*math.cos(i*TAU/k),r*math.sin(i*TAU/k)) for i in range(k)],mat,n,True,ang=80)
-def ball(c,r,mat,n=24,k=12): return lathe(c,Y,[(r*math.sin(math.pi*i/k) if 0<i<k else 0,-r*math.cos(math.pi*i/k)) for i in range(k+1)],mat,n,ang=80)
+def torus(c,d,R,r,mat,n=32,k=8):
+    if LITE or GAME: k=4
+    return lathe(c,d,[(R+r*math.cos(i*TAU/k),r*math.sin(i*TAU/k)) for i in range(k)],mat,n,True,ang=80)
+def ball(c,r,mat,n=24,k=12):
+    if LITE or GAME: k=min(k,int((3 if LITE else 3.6)+r*75))
+    return lathe(c,Y,[(r*math.sin(math.pi*i/k) if 0<i<k else 0,-r*math.cos(math.pi*i/k)) for i in range(k+1)],mat,n,ang=80)
 def screw(c,d,r=.005,mat='brass',turn=None):
     "cheese-head slotted screw"
     global _s; _s=(_s*7+3)%180; c=V(c)
@@ -108,7 +119,8 @@ def spline(pts,k=8):
 def sweep(P,r,mat,n=8,cap=True,twist=None,R=None):
     "a tube along points; r is a number or f(0..1)"
     P=[V(p) for p in P]; rm=max(r(i/20) for i in range(21)) if callable(r) else r; n=min(n,5 if rm<.0045 else 6 if rm<.0075 else 7 if rm<.011 else n)
-    if LITE: n=min(4,n); k=max(1,len(P)//7); r0=r; P=P[:-1:k]+[P[-1]]
+    if GAME: n=3 if rm<.0045 else 4 if rm<.0065 else 5 if rm<.011 else min(n,7)
+    if LITE: n=min(3 if rm<.007 else 4,n); k=max(1,len(P)//7); r0=r; P=P[:-1:k]+[P[-1]]
     bm=bmesh.new(); uv=bm.loops.layers.uv.new('UVMap'); rings=[]; t0=(P[1]-P[0]).normalized(); x=frame(t0)@X; L=0; Ls=[]
     for i,p in enumerate(P):
         t=(P[min(i+1,len(P)-1)]-P[max(i-1,0)]).normalized(); x=(x-t*x.dot(t)).normalized(); y=t.cross(x); L+=(p-P[i-1]).length if i else 0; Ls.append(L)
@@ -123,6 +135,7 @@ def sweep(P,r,mat,n=8,cap=True,twist=None,R=None):
 def tube(pts,r,mat,k=8,n=8): return sweep(spline(pts,k),r,mat,n)
 def helix(a,b,R,r,turns,mat,n=5,k=14,R2=None,ends=True):
     if LITE: return cyl(a,b,R,mat,6)
+    if GAME: k=8
     a,b=V(a),V(b); M=frame(b-a); L=(b-a).length; N=int(turns*k); R2=R if R2 is None else R2
     return sweep([a+M@V((math.cos(i/k*TAU)*(R+(R2-R)*i/N),math.sin(i/k*TAU)*(R+(R2-R)*i/N),L*i/N)) for i in range(N+1)],r,mat,n)
 def spring(a,b,R,r,turns,mat='steel'):

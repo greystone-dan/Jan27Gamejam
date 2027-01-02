@@ -20,7 +20,8 @@ def interp(pts,t):
 def loft(secs,mat,n=28,k=1,bev=.003,ang=40,caps=True):
     "sections (z, rx, ry, p, cx, cy) along Z of the frame; k smooth steps between each"
     secs=[tuple(s)+(4,0,0)[len(s)-3:] for s in secs]; rows=[]; n=2*(min(n,int(11+max(max(s[1],s[2]) for s in secs)*210))//2)
-    if kit.LITE: n=2*min(5,n//2); k=min(k,1 if len(secs)>3 else 2)
+    if kit.LITE: n=2*min(4,n//2); k=1
+    if kit.GAME: w=max(max(s[1],s[2]) for s in secs); n=2*(min(n,int(8+w*120))//2); k=min(k,1 if w<.04 or len(secs)>4 else 2)
     if k>1:
         zs=[]
         for a,b in zip(secs,secs[1:]): zs+=[a[0]+(b[0]-a[0])*i/k for i in range(k)]
@@ -36,6 +37,7 @@ def loft(secs,mat,n=28,k=1,bev=.003,ang=40,caps=True):
 def shell(f,mat,t=.009,nu=12,nv=8,u=(-1,1),v=(-1,1),r=.35,lift=0,bev=.0025,inside=None,ang=40):
     "a plate that follows the surface f(u,v), with rounded corners. inside: a point it wraps round"
     nu=max(2,round(nu*.78)) if nu>4 else nu; nv=max(2,round(nv*.75)) if nv>3 else nv
+    if kit.GAME: nu=max(2,round(nu*.7)) if nu>4 else min(nu,3); nv=max(1,round(nv*.7))
     if kit.LITE: nu=max(2,round(nu*.5)) if nu>4 else min(nu,2); nv=max(1,round(nv*.5))
     uc,uh,vc,vh=(u[0]+u[1])/2,(u[1]-u[0])/2,(v[0]+v[1])/2,(v[1]-v[0])/2; F=[];B=[]; bm=bmesh.new(); ins=V(inside or (0,0,0))
     for j in range(nv+1):
@@ -56,11 +58,18 @@ def norm(f,a,b,ins=V((0,0,0))):
 def seam(f,uv,lift=.009,ins=(0,0,0),r=.0016,k=5):
     "a dark joint line drawn along a curved plate"
     if kit.LITE: return
+    if kit.GAME: k=min(k,3)
     Q=[]
     for a,b in zip(uv,uv[1:]):
         for i in range(k): t=i/k; Q.append((a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t))
-    Q.append(uv[-1]); P=[]
-    for a,b in Q: p,n=norm(f,a,b,V(ins)); P.append(p+n*(lift+r*.1))
+    Q.append(uv[-1]); P=[]; N=[]
+    for a,b in Q: p,n=norm(f,a,b,V(ins)); P.append(p+n*(lift+r*.1)); N.append(n)
+    if kit.GAME:   # a flat ribbon just off the plate
+        bm=bmesh.new(); W=[]
+        for i,(p,n) in enumerate(zip(P,N)):
+            t=P[min(i+1,len(P)-1)]-P[max(i-1,0)]; x=t.cross(n).normalized()*r; p=p+n*.0011; W.append((bm.verts.new(p+x),bm.verts.new(p-x),n))
+        for (a,b,n),(c,d,_) in zip(W,W[1:]): bm.faces.new((a,c,d,b)) if (c.co-a.co).cross(b.co-a.co).dot(n)>0 else bm.faces.new((a,b,d,c))
+        me=bpy.data.meshes.new('m'); bm.to_mesh(me); bm.free(); return kit._add(me,'slot',ang=60)
     sweep(P,r,'slot',4,False)
 def bolts(f,uv,mat='steel',r=.0055,lift=.009,ins=(0,0,0),n=6):
     if kit.LITE: return
@@ -91,12 +100,15 @@ class limb:
     def __exit__(s,*a): s.c.__exit__()
 def bone(L,r0,rm,r1,mat='steel',n=16,z0=0):
     "a cast strut with swollen ends along Z"
+    if kit.LITE: return lathe((0,0,z0),Z,[(0,0),(r0,0),(rm,L*.25),(rm,L*.75),(r1,L),(0,L)],mat,n,ang=40)
     return lathe((0,0,z0),Z,[(0,0),(r0*.8,0),(r0,.006),(r0,L*.07),(rm*1.1,L*.2),(rm,L*.32),(rm,L*.68),(rm*1.1,L*.8),(r1,L*.93),(r1,L-.006),(r1*.8,L),(0,L)],mat,n,ang=40)
 def pad(c,d,r,h,mat='steel',n=20,bolt=True):
     "a turned joint cap with a bolt in it"
     d=V(d).normalized(); c=V(c); lathe(c,d,[(0,0),(r,0),(r,h*.55),(r*.9,h*.75),(r*.62,h*.8),(r*.58,h*.62),(0,h*.62)],mat,n,ang=30)
     if bolt: lathe(c+d*h*.6,d,[(r*.34,0),(r*.34,h*.35),(r*.24,h*.5),(0,h*.5)],'dark',6,ang=25)
 def hose(pts,r=.008,mat='rubber',n=8,k=5,ends=True):
+    if kit.GAME: k=min(k,4 if r<.003 else 3)
+    if kit.LITE: k=2; ends=False
     P=spline(pts,k); sweep(P,r,mat,n)
     if ends:
         for a,b in((P[0],P[1]),(P[-1],P[-2])): d=(b-a).normalized(); cyl(a,a+d*r*2.2,r*1.5,'steel',6,.001)

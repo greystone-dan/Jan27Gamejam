@@ -51,7 +51,8 @@ def panel(f,outline,mat,t=.010,lift=0,holes=(),folds=(),vf=(),ins=(0,0,0),edge=.
             c=sorted(cut); c=[x for i,x in enumerate(c) if i==0 or x-c[i-1]>.02]
             out+=[(a[0]+(b[0]-a[0])*x,a[1]+(b[1]-a[1])*x) for x in c]
         return out
-    if kit.LITE: step*=2.2; corner=0; bev=0; holes=[h for h in holes if max(abs(x) for x,y in h[2])>.012]
+    if kit.GAME: step*=2.0
+    if kit.LITE: step*=4; corner=0; bev=0; holes=[h for h in holes if max(abs(x) for x,y in h[2])>.016]
     if corner:   # soften each corner a little, in real size
         R=[]
         for i,p in enumerate(outline):
@@ -59,6 +60,10 @@ def panel(f,outline,mat,t=.010,lift=0,holes=(),folds=(),vf=(),ins=(0,0,0),edge=.
             for q in(a,b): L=math.hypot((q[0]-p[0])*su,(q[1]-p[1])*sv); k=min(.4,corner/max(L,1e-6)); e.append((p[0]+(q[0]-p[0])*k,p[1]+(q[1]-p[1])*k))
             R+=[e[0],((e[0][0]+e[1][0]+2*p[0])/4,(e[0][1]+e[1][1]+2*p[1])/4),e[1]]
         outline=R
+    if kit.GAME:   # the smallest holes become flat dark marks
+        for _,c,h in holes:
+            if max(abs(x) for x,y in h)<.0082: q,n=norm(f,*c,ins); lathe(q+n*(lift+t+.0004),n,[(max(abs(x) for x,y in h),-.0008),(0,.0008)],'slot',6)
+        holes=[h for h in holes if max(abs(x) for x,y in h[2])>=.0082]
     O=dense(list(outline),step); H=[]
     for _,c,sh in holes:
         su,sv=scale(c); H.append([(c[0]+x/su,c[1]+y/sv) for x,y in sh])
@@ -104,12 +109,19 @@ def panel(f,outline,mat,t=.010,lift=0,holes=(),folds=(),vf=(),ins=(0,0,0),edge=.
                 if mid is not top: bm.faces.new((top[a],mid[a],mid[b],top[b]))
                 bm.faces.new((mid[a],low[a],low[b],mid[b]))
             n+=k
-        if back or m=='slot': skin(loops,z0,True,bm,low)
+        if kit.GAME and edge and m!='slot': pass   # the black backing closes it
+        elif back or m=='slot': skin(loops,z0,True,bm,low)
         bmesh.ops.recalc_face_normals(bm,faces=bm.faces); return kit._add(kit._bm(bm),m,None,0,1,14)
     small=[move(O,-bev)]+[move(h,bev*.7) for h in H] if bev else [O]+H
     solid([O]+H,small,lift,lift+t,lift+t-bev if bev else lift+t,mat)
-    if edge and not kit.LITE: solid([move(O,edge)],[move(O,edge)],lift-.002,lift+t*.42,lift+t*.42,'slot')
-    elif H: solid([O],[O],lift-.002,lift+t*.3,lift+t*.3,'slot')
+    if edge and kit.GAME:   # the backing: only the rim that shows, and the back
+        Q=move(O,edge); bm=bmesh.new(); row=lambda L,z:[bm.verts.new((lambda q:q[0]+q[1]*z)(norm(f,p[0],p[1],ins))) for p in L]
+        a,b,c=row(O,lift+t*.42),row(Q,lift+t*.42),row(Q,lift-.002)
+        for i in range(len(Q)):
+            k=(i+1)%len(Q); bm.faces.new((a[i],b[i],b[k],a[k])); bm.faces.new((b[i],c[i],c[k],b[k]))
+        skin([Q]+(H if any(max(abs(x) for x,y in h[2])>.03 for h in holes) else []),lift-.002,True,bm,c if not any(max(abs(x) for x,y in h[2])>.03 for h in holes) else None); kit._add(kit._bm(bm),'slot',None,0,1,14)
+    elif edge and not kit.LITE: solid([move(O,edge)],[move(O,edge)],lift-.002,lift+t*.42,lift+t*.42,'slot')
+    elif H and not kit.LITE: solid([O],[O],lift-.002,lift+t*.3,lift+t*.3,'slot')
     if rim and not kit.LITE:   # a second line just inside the edge, like a folded lip
         Q=move(O,-rim); Q=[q for q in Q if not any(inside(q,move(h,.004)) for h in H)]; seam(f,Q+[Q[0]],lift+t,ins,.0013,1)
 def ink(f,uv,lift,ins,r=.0015,twice=False):
@@ -122,7 +134,10 @@ def eye(f,p,r,lift,ins,mat='steel'):
     q,n=norm(f,*p,V(ins)); q=V(q)+n*lift; ring(q,n,r*.62,r,.007,mat,20,.0015); disc(q+n*.0005,n,r*.66,.003,'slot',16,0)
 def dots(f,ps,lift,ins,r=.0035):
     if kit.LITE: return
-    for p in ps: q,n=norm(f,*p,V(ins)); disc(q+n*(lift+.0004),n,r,.0012,'slot',8,0)
+    for p in ps:
+        q,n=norm(f,*p,V(ins)); q=q+n*(lift+.0004)
+        if kit.GAME: lathe(q,n,[(r,-.0008),(0,.0008)],'slot',6); continue
+        disc(q,n,r,.0012,'slot',8,0)
 def whisk(pts,r=.0026): hose(pts,r,'black',5,5,False)
 def sheet(us,vs,P):
     "flat faces between a grid of points: P[row][col], rows from v=-1 up to v=1"

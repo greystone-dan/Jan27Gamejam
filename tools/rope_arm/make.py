@@ -1,5 +1,6 @@
 # Builds the rope arm: python make.py out_folder [--lite] [--size 2048] [--preview out.png]
 # or the base winch:   python make.py out_folder --model winch [--lite] [--size 1024]
+#   --mid keeps every fitting with fewer sides (28k triangles, the demo's arm); --game is lighter still (19k, simple graphics)
 #   rope_arm.glb        one skinned mesh, a bone per moving part (all at the origin)
 #   rope_arm_mask.png   baked maps: R soft shadow, G worn edges, B hollows
 import sys, os, json, struct, argparse
@@ -7,11 +8,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import kit, arm
 from kit import *
-ap = argparse.ArgumentParser(); ap.add_argument('out'); ap.add_argument('--model', default='arm'); ap.add_argument('--lite', action='store_true'); ap.add_argument('--game', action='store_true'); ap.add_argument('--count', action='store_true'); ap.add_argument('--size', type=int, default=2048)
+ap = argparse.ArgumentParser(); ap.add_argument('out'); ap.add_argument('--model', default='arm'); ap.add_argument('--lite', action='store_true'); ap.add_argument('--game', action='store_true'); ap.add_argument('--mid', action='store_true'); ap.add_argument('--count', action='store_true'); ap.add_argument('--size', type=int, default=2048)
 ap.add_argument('--samples', type=int, default=24); ap.add_argument('--preview'); ap.add_argument('--bend', type=float, default=1.0); A = ap.parse_args()
 bpy.ops.wm.read_factory_settings(use_empty=True)
 mod = __import__(A.model); NAME = {'arm': 'rope_arm', 'winch': 'base_winch'}[A.model]
-A.lite = A.lite or A.game; kit.LITE = A.lite; kit.GAME = A.game; mod.build(); P = mod.pose(A.bend); S = bpy.context.scene
+A.lite = A.lite or A.game or A.mid; kit.MID = A.mid; kit.LITE = A.lite; kit.GAME = A.game; mod.build(); P = mod.pose(A.bend); S = bpy.context.scene
 names = list(kit.parts); dg = bpy.context.evaluated_depsgraph_get()
 # flatten every piece, tag it with its part, and join the lot in the standing pose
 pieces = []
