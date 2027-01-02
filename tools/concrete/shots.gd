@@ -90,6 +90,12 @@ func _process(_d: float) -> bool:
 
 func _place() -> void:
 	var v: Dictionary = views[i]
+	# A view named like "x@Flooded" wears that look.
+	var label := String(v.name)
+	if "@" in label:
+		var T: GDScript = load("res://scripts/tune.gd")
+		T.call("style_look", label.get_slice("@", 1).replace("_", " "))
+		game.apply_look()
 	game.player.pos2 = v.at
 	game.cord.reset(v.at)
 	cam.current = false

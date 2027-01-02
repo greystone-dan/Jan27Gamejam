@@ -136,7 +136,7 @@ func _build_panel() -> void:
 		pages.append(_slider_page(holder, group[1]))
 		if group[0] == "Style":
 			pages[-1].add_theme_constant_override("separation", 1)
-			_text(pages[-1], "Ready-made looks", 18, GREY)
+			_caption(pages[-1], "READY-MADE LOOKS")
 			var moods := _grid(pages[-1], 5)
 			for name in T.STYLES:
 				_button(moods, name, func() -> void:
