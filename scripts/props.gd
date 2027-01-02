@@ -41,6 +41,11 @@ var items: Array[RigidBody3D] = []
 var _solid: StaticBody3D
 var _solid_of := 0
 var _before := {}
+# Which of them lie in each square of the floor, so that nobody has to look at them all.
+const SQUARE := 2.0
+var _squares := {}
+var _stale := true
+var _tick := 0
 
 func _ready() -> void:
 	add_to_group("props")
@@ -143,6 +148,7 @@ func add(kind: String, at: Vector3, turn := Basis.IDENTITY, speed := Vector3.ZER
 	else:
 		b.continuous_cd = true
 	items.append(b)
+	_stale = true
 	return b
 
 static func _shape(kind: String) -> Shape3D:
@@ -387,6 +393,39 @@ func crumble(kind: String, where: Vector3, way: Vector3, long: float) -> void:
 
 # ---------------- what knocks them about ----------------
 
+# Something has moved, come or gone.
+func stir() -> void:
+	_stale = true
+
+func _sort() -> void:
+	_stale = false
+	_squares.clear()
+	var kept: Array[RigidBody3D] = []
+	for b: Variant in items:
+		if not is_instance_valid(b) or b.is_queued_for_deletion():
+			continue
+		kept.append(b)
+		if not b.sleeping:
+			_stale = true
+		var c := Vector2i(floori(b.position.x / SQUARE), floori(b.position.z / SQUARE))
+		if _squares.has(c):
+			_squares[c].append(b)
+		else:
+			_squares[c] = [b]
+	items = kept
+
+# Those that may lie within `far` of the stretch between two points.
+func _near(from: Vector2, to: Vector2, far: float) -> Array:
+	var found := []
+	var lo := Vector2i(((from.min(to) - Vector2(far, far)) / SQUARE).floor())
+	var hi := Vector2i(((from.max(to) + Vector2(far, far)) / SQUARE).floor())
+	for x in range(lo.x, hi.x + 1):
+		for y in range(lo.y, hi.y + 1):
+			for b: Variant in _squares.get(Vector2i(x, y), []):
+				if is_instance_valid(b) and not b.is_queued_for_deletion():
+					found.append(b)
+	return found
+
 func live() -> Array:
 	return items.filter(func(b: Variant) -> bool: return is_instance_valid(b) and not b.is_queued_for_deletion())
 
@@ -450,7 +489,7 @@ func swat(was: PackedVector3Array, now: PackedVector3Array, done: Array, delta: 
 
 # A shot goes by. It knocks what it clips and flies on.
 func shot(from: Vector2, to: Vector2, dir: Vector2, b: Dictionary) -> void:
-	for o in live():
+	for o in _near(from, to, 0.5):
 		var c := Vector2(o.global_position.x, o.global_position.z)
 		if o.life < 900.0 or o.global_position.y + o.high * 0.5 < 0.45 or c.distance_to(Geometry2D.get_closest_point_to_segment(c, from, to)) > o.r + 0.04:
 			continue
@@ -500,47 +539,54 @@ func sound(b: RigidBody3D, jolt: float) -> void:
 func _physics_process(delta: float) -> void:
 	if game == null or not is_instance_valid(game.level) or not game.player:
 		return
-	_solidify()
-	items = items.filter(func(b: Variant) -> bool: return is_instance_valid(b) and not b.is_queued_for_deletion())
+	_tick += 1
+	if _tick % 8 == 0:
+		_solidify()
+	if _stale:
+		_sort()
 	if items.is_empty():
 		return
-	var walkers := [[game.player, 0.42, game.player.position.y]]
+	var now := {}
+	_shoulder(game.player, 0.42, game.player.position.y, now, delta)
 	for e in game.enemies:
 		if not e.dead and e.type != "drone" and e.type != "barrel":
-			walkers.append([e, e.radius, e.alt])
-	var now := {}
-	for w in walkers:
-		now[w[0]] = w[0].pos2
-	for b in items:
-		var at := Vector2(b.global_position.x, b.global_position.z)
-		for w in walkers:
-			var who: Node3D = w[0]
-			var d: Vector2 = at - who.pos2
-			var room: float = b.r + w[1] * 0.85
-			if absf(d.x) > room or absf(d.y) > room or b.global_position.y - b.high * 0.5 > 1.5 or w[2] > b.high:
-				continue
-			var far := d.length()
-			if far >= room:
-				continue
-			var step: Vector2 = (who.pos2 - _before.get(who, who.pos2)) / maxf(delta, 0.001)
-			# Lying still in someone's shadow is fine. It gives way to whoever moves.
-			if step.length() < 0.3 and b.sleeping:
-				continue
-			var out := d / far if far > 0.02 else Vector2.RIGHT
-			var need := (room - far) * 9.0 + maxf(0.0, step.dot(out)) * 1.05
-			var v := Vector2(b.linear_velocity.x, b.linear_velocity.z)
-			var has := v.dot(out)
-			if has < need:
-				b.sleeping = false
-				v += out * (need - has) * 0.6
-				b.linear_velocity = Vector3(v.x, b.linear_velocity.y + (0.9 if step.length() > 6.0 and b.linear_velocity.y < 1.0 else 0.0), v.y)
-				b.angular_velocity += Vector3(out.y, randf() - 0.5, -out.x) * minf(need, 6.0) * 0.12
-				if step.length() > 9.0 and b.hot <= 0.0:
-					b.hot = 0.7
-					b.struck = [who]
-		if b.hot > 0.0 and b.life > 900.0:
-			_ram(b, at)
+			_shoulder(e, e.radius, e.alt, now, delta)
 	_before = now
+	for c: Variant in _hot.duplicate():
+		if not is_instance_valid(c) or c.hot <= 0.0 or c.life < 900.0:
+			_hot.erase(c)
+		else:
+			_ram(c, Vector2(c.position.x, c.position.z))
+
+var _hot: Array = []
+
+# Someone on foot. Lying still beside them is fine, but it gives way to whoever moves.
+func _shoulder(who: Node3D, wide: float, up: float, now: Dictionary, delta: float) -> void:
+	var me: Vector2 = who.pos2
+	now[who] = me
+	var step: Vector2 = (me - _before.get(who, me)) / maxf(delta, 0.001)
+	var pace := step.length()
+	for b in _near(me, me, wide + 0.5):
+		if pace < 0.3 and b.sleeping:
+			continue
+		var d := Vector2(b.position.x, b.position.z) - me
+		var room: float = b.r + wide * 0.85
+		var far := d.length()
+		if far >= room or b.position.y - b.high * 0.5 > 1.5 or up > b.high:
+			continue
+		var out := d / far if far > 0.02 else Vector2.RIGHT
+		var need := (room - far) * 9.0 + maxf(0.0, step.dot(out)) * 1.05
+		var v := Vector2(b.linear_velocity.x, b.linear_velocity.z)
+		var has := v.dot(out)
+		if has < need:
+			b.sleeping = false
+			v += out * (need - has) * 0.6
+			b.linear_velocity = Vector3(v.x, b.linear_velocity.y + (0.9 if pace > 6.0 and b.linear_velocity.y < 1.0 else 0.0), v.y)
+			b.angular_velocity += Vector3(out.y, randf() - 0.5, -out.x) * minf(need, 6.0) * 0.12
+			if pace > 9.0 and b.hot <= 0.0:
+				b.hot = 0.7
+				b.struck = [who]
+				_hot.append(b)
 
 # Flying into someone.
 func _ram(b: RigidBody3D, at: Vector2) -> void:
