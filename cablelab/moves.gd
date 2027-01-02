@@ -59,6 +59,7 @@ var _wheel_was := false
 var _held_for := 0.0
 var _charge := 0.0
 var _long := false
+var _stop := 0.0               # his arm checks for a moment as a blow lands; the cable runs on round it
 var _reach := CLUB
 var _struck := {}
 var _before := PackedVector3Array()
@@ -173,6 +174,7 @@ func _mark_target() -> void:
 func reset() -> void:
 	mode = ""
 	combo.stop()
+	_stop = 0.0
 	_stuck = {}
 	_w = 0.0
 	_rig = {}
@@ -306,6 +308,9 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 		_charge = minf(1.0, _charge + delta / 0.7) if down else maxf(_charge, 0.35)
 	if _long and combo.t > 0.28:
 		slow = 0.5 if combo.t < 0.56 else 0.8 # the longer it is, the slower it comes round
+	if _stop > 0.0:
+		_stop -= delta
+		slow *= 0.12
 	_ev = combo.step(delta * slow, false, false, down and _long)
 	if _ev.started != "":
 		_struck = {}
@@ -771,6 +776,8 @@ func _strike(line: PackedVector3Array, delta: float) -> void:
 			# About three kilos of cable lands there, more behind a long one.
 			var into := Vector3(p.x - room.pos().x, 0, p.z - room.pos().y).normalized()
 			var way := (Vector3(v.x, 0, v.z).normalized() * 0.55 + into).normalized()
+			if _struck.is_empty():
+				_stop = 0.09 if _long or combo.move == "l3" else 0.045
 			_struck[i] = true
 			hits += 1
 			_shove(c, way, v.length() * _blow(), Vector3(near.x, q.y, near.y))
