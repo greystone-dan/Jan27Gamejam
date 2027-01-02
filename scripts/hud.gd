@@ -81,8 +81,8 @@ const SECTIONS := [
 	["PLAY", ["Spawn", "Guns", "Recoil", "Move", "Cable", "Aim + lean", "Cover"]],
 	["ELECTRIC CLUB", ["Electric", "Current", "Arcs", "Sparks"]],
 	["WORLD", ["Enemies", "Robots", "Materials"]],
-	["EFFECTS", ["Explosions", "Smoke + fire", "Grenades"]],
-	["PICTURE", ["Look"]]]
+	["EFFECTS", ["Explosions", "Blast parts", "Smoke + fire", "Grenades"]],
+	["PICTURE", ["Look", "Style"]]]
 
 func _build_panel() -> void:
 	panel = PanelContainer.new()

@@ -758,6 +758,9 @@ func _club(e: Node, way: Vector2, at: Vector3) -> void:
 					e.fall(way, 1.25)
 		fight.rattle(e)
 	e.flinch = way * (0.55 if heavy else 0.38)
+	if not e.dead:
+		var going := Vector2(v[N / 2].x, v[N / 2].z)
+		fight.rock(e, way, signf(-going.cross(way)), 1.35 if heavy else 1.0)
 	game.fx.spray(at, Vector3(way.x, 0.4, way.y), Color(1.0, 0.8, 0.45), 16, 13.0, 0.6, 0.25)
 	game.fx.light(at + Vector3.UP * 0.6, Color(1.0, 0.75, 0.45), 2.2, 5.0, 0.07)
 	game.sfx.play("clank", 0.0, 0.6, 0.1)
