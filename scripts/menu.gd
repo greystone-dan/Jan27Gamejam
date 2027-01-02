@@ -10,7 +10,7 @@ const GRAPHICS := ["Full", "Simple", "Bare"]
 const ABOUT := {
 	"wake": "Walk, shoot, club and throw the cable.",
 	"drop": "The floor is gone. Swing across, then plug in.",
-	"dark": "No power. Wrap the cleats and send current.",
+	"dark": "No power. Tie off at the cleats to bring it back.",
 	"hold": "Plug in, charge the lift and hold them off.",
 	"shift": "Cranks, a live fence and a lift button.",
 	"crossing": "A bridge, a lever and a powered ferry.",
@@ -44,6 +44,7 @@ const GROUPS := [
 		["Throw the loop", "Hold E, point, let go", "Hold LB, aim, let go"],
 		["Wind in what it caught", "Hold E again", "Hold LB again"],
 		["Let go of it", "Tap E", "Tap LB"],
+		["Work a lever, crank or cleat", "E beside it", "LB beside it"],
 		["Reel yourself home", "Hold Q", "D-pad down"],
 		["Lock it tight to trip robots", "Hold Z", "D-pad left"],
 		["Send power down it", "G", "D-pad up"]]]]
@@ -239,11 +240,17 @@ func _build_levels() -> void:
 	levels = _screen(0.9)
 	var box := _middle(levels, 18)
 	_heading(box, "CHOOSE A LEVEL")
+	# Scrolls once there are more levels than fit.
+	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(1630, mini(3, ceili(Levels.ORDER.size() / 4.0)) * 228 - 12)
+	box.add_child(scroll)
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 18)
-	box.add_child(grid)
+	scroll.add_child(grid)
 	for i in Levels.ORDER.size():
 		var id: String = Levels.ORDER[i]
 		var name_: String = Levels.ROOMS[id].name
