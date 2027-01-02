@@ -696,7 +696,10 @@ func drag(b: Dictionary, by: Vector2) -> void:
 	for axis in [Vector2(by.x, 0), Vector2(0, by.y)]:
 		if _free(b, moved + axis):
 			moved += axis
-	if moved.length() > 0.0001 and _corners_on(b).is_empty():
+	if moved.length() > 0.0001:
+		# A wrap round it goes along with it, so a wound cable never holds it fast.
+		for k in _corners_on(b):
+			game.cord.corners[k] += moved
 		_shift(b, moved)
 		towing = 0.15
 		game.sfx.play("stone", -12.0, 0.5, 0.15, 90)
