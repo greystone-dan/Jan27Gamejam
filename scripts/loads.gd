@@ -79,5 +79,12 @@ func _land(at: Vector2) -> void:
 	game.props.push(floor_at, 3.5, 9.0)
 	game.fx.spray(floor_at, Vector3.UP, Color(0.75, 0.72, 0.66), 60, 9.0, 1.4, 0.5)
 	game.fx.light(floor_at, Color(1.0, 0.75, 0.45), 4.0, 7.0, 0.15)
+	# A tonne of concrete: a ring of dust off the floor, cracks where it struck, and a beat to feel it.
+	game.fx.wave(floor_at, 4.5, 14.0, 0.7, 1.0)
+	game.fx.scorch(Vector3(at.x, 0.02, at.y), 1.5, 1.0)
+	for i in 7:
+		var out := Vector2.from_angle(i * TAU / 7.0 + randf() * 0.5)
+		game.fx.smoke(floor_at + Vector3(out.x, 0.25, out.y) * 1.1, 1.5, 1.3, Color(0.42, 0.4, 0.36, 0.45))
+	game._freeze(70)
 	game.camera_kick(Vector2.ZERO, 0.9)
 	game.sfx.play("stone", 4.0, 0.5)
