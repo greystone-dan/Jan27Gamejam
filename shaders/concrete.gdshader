@@ -18,6 +18,12 @@ uniform vec3 cast_colour = vec3(1.0);
 uniform float dust_over = 0.0;
 uniform float burn = 0.0;
 uniform float rust_over = 0.0;
+// The browser's renderer draws the same stains far harder (they read as spills), so they are eased there.
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+const float STAIN = 0.5;
+#else
+const float STAIN = 1.0;
+#endif
 varying vec3 spot;
 varying vec3 face;
 
@@ -47,7 +53,7 @@ void fragment() {
 	float side = 1.0 - smoothstep(0.35, 0.7, abs(n.y));
 
 	vec3 color = tint * shade * mix(vec3(0.9, 0.99, 1.08), vec3(1.08, 1.0, 0.87), warm * 0.5 + 0.5);
-	color *= mix(0.68, 1.3, m.r) * mix(0.8, 1.18, big.r);
+	color *= mix(1.0, mix(0.68, 1.3, m.r) * mix(0.8, 1.18, big.r), mix(0.5, 1.0, STAIN));
 	color *= 0.6 + m.g * 0.8;
 	float r = 0.9 - (m.g - 0.5) * 0.25;
 
@@ -81,7 +87,7 @@ void fragment() {
 	// Muck where wall meets floor, and blotches trodden into the floor.
 	float foot = (1.0 - smoothstep(0.0, 0.35 + m.r * 0.5, spot.y)) * side * step(-0.05, spot.y);
 	float blot = smoothstep(0.5, 0.88, big.r * 0.55 + m.r * 0.45) * up;
-	float dirt = clamp((foot * 0.9 + blot * 0.6) * grime, 0.0, 1.0);
+	float dirt = clamp((foot * 0.9 + blot * 0.6) * grime, 0.0, 1.0) * STAIN;
 	color = mix(color, color * vec3(0.3, 0.27, 0.22), dirt);
 	// Dust settles on the tops of things standing off the floor.
 	float dust = up * smoothstep(0.15, 0.4, spot.y) * (0.4 + m.r * 0.6);
@@ -94,15 +100,15 @@ void fragment() {
 	color = mix(color, vec3(0.36, 0.3, 0.21) * (0.7 + m.g * 0.6), drift * 0.75);
 	r = mix(r, 1.0, drift);
 	float scorch = smoothstep(0.5, 0.7, texture(mask, uy * 0.37 + 0.7).r * 0.75 + m.r * 0.25) * burn;
-	color = mix(color, vec3(0.012, 0.01, 0.009), scorch * 0.9);
+	color = mix(color, vec3(0.012, 0.01, 0.009), scorch * 0.9 * STAIN);
 	float rusted = smoothstep(0.54, 0.9, texture(mask, uy * 0.3 + 0.15).r * 0.6 * w.y + big.g * (0.4 + 0.6 * (1.0 - w.y)) + m.r * 0.15) * rust_over;
-	color = mix(color, vec3(0.19, 0.105, 0.035) * (0.6 + m.g * 0.8), rusted * 0.7);
+	color = mix(color, vec3(0.19, 0.105, 0.035) * (0.6 + m.g * 0.8), rusted * 0.7 * STAIN);
 
 	// Standing water on the floor.
 	float pool = up * (1.0 - smoothstep(0.05, 0.2, abs(spot.y))) * smoothstep(0.6, 0.68, big.a * 0.25 + 0.75 * (texture(mask, spot.xz * 0.047 + 0.6).r)) * clamp(wet, 0.0, 1.5);
 	pool = clamp(pool, 0.0, 1.0);
 	float damp = clamp(pool * 3.0, 0.0, 1.0);
-	color *= 1.0 - damp * 0.45;
+	color *= 1.0 - damp * 0.45 * STAIN;
 	r = mix(r, 0.12, pool);
 
 	// Relief, worked out in the world and handed back to the camera.

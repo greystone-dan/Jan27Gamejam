@@ -10,7 +10,6 @@ const Weld := preload("res://scripts/weld.gd")
 # cast: colour of the concrete itself. wet/grime/cracks/streaks multiply the Style sliders.
 # dust/burn/rust: wear that only some levels have. hue: tint in the darkest parts of the picture.
 # fill: how strong the soft extra pools are (POOLS) where a floor would otherwise go black.
-# gl_amb: a paler shadow light on the browser's renderer, which loses most of the pools.
 const ALL := {
 	# Warm first morning: tan dust, amber light.
 	"wake": {"fill": 0.75, "lift": 2.2, "key": Color(1.0, 0.84, 0.58), "second": Color(1.0, 0.94, 0.82), "bulb": Color(1.0, 0.72, 0.4), "amb": Color(0.38, 0.33, 0.27), "haze": Color(0.72, 0.66, 0.54), "cast": Color(1.14, 1.05, 0.9), "hue": 0.62,
@@ -26,7 +25,7 @@ const ALL := {
 		"wet": 0.15, "grime": 1.2, "cracks": 1.5, "streaks": 0.8, "dust": 0.0, "burn": 0.55, "rust": 0.0},
 	# Night shift: sodium yellow over rusted works.
 	"shift": {"lift": 2.7, "key": Color(0.88, 0.94, 0.2), "second": Color(0.96, 1.0, 0.65), "bulb": Color(0.9, 0.92, 0.25), "amb": Color(0.25, 0.28, 0.07), "haze": Color(0.58, 0.62, 0.2), "cast": Color(1.04, 1.0, 0.68), "hue": 0.11,
-		"wet": 0.5, "grime": 1.1, "cracks": 1.0, "streaks": 1.2, "dust": 0.0, "burn": 0.0, "rust": 1.0, "gl_amb": Color(0.95, 0.98, 0.7), "fill": 1.0},
+		"wet": 0.5, "grime": 1.1, "cracks": 1.0, "streaks": 1.2, "dust": 0.0, "burn": 0.0, "rust": 1.0, "fill": 1.0},
 	# The crossing: flooded, teal.
 	"crossing": {"lift": 1.6, "key": Color(0.25, 0.95, 0.88), "second": Color(0.8, 1.0, 0.96), "bulb": Color(0.6, 1.0, 0.9), "amb": Color(0.08, 0.34, 0.34), "haze": Color(0.35, 0.72, 0.7), "cast": Color(0.82, 1.06, 1.03), "hue": 0.5,
 		"wet": 2.3, "grime": 1.0, "cracks": 0.7, "streaks": 1.6, "dust": 0.0, "burn": 0.0, "rust": 0.25},
@@ -53,6 +52,13 @@ static func num(key: String, plain: float) -> float:
 
 static func colour(key: String, plain: Color) -> Color:
 	return plain.lerp(current.get(key, plain), float(T.v.style_level_looks))
+
+# The shadow light on the browser's renderer. It has no lit haze and drops most of the extra pools,
+# so each level's shadow colour is paled to match what the PC shows.
+static func shadows(plain: Color) -> Color:
+	var pale := plain.lerp(Color(0.95, 0.97, 1.0), 0.2) * 1.6
+	pale.a = 1.0
+	return plain.lerp(current.get("gl_amb", pale), float(T.v.style_level_looks))
 
 # The level's lamps in its own colours. Red (danger) and green (the way out) are left alone.
 static func mood(from: Dictionary) -> Dictionary:
