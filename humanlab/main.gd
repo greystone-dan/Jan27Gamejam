@@ -392,6 +392,8 @@ func _unhandled_input(e: InputEvent) -> void:
 					h[0].burst_head(Vector3(0, 0, -2))
 			KEY_Q, KEY_F, KEY_T:
 				var u := _under(get_viewport().get_mouse_position())
+				if u.is_empty():
+					u = _closest(get_viewport().get_mouse_position())
 				if u.size():
 					if e.keycode == KEY_Q:
 						swing_club(u[1], randf_range(-0.6, 0.6))
@@ -408,6 +410,19 @@ func _unhandled_input(e: InputEvent) -> void:
 				focus = Vector3(0, 1.0, 0)
 				dist = 4.6
 				_aim()
+
+
+## The chest of the standing human nearest the screen point, for a key pressed with the mouse elsewhere.
+func _closest(screen: Vector2) -> Array:
+	var best := []
+	var near := INF
+	for h in humans:
+		var chest := h.global_position + Vector3(0, float(h.info.height) * 0.68, 0.05)
+		var d := camera.unproject_position(chest).distance_to(screen)
+		if not h.dead and d < near:
+			near = d
+			best = [h, chest]
+	return best
 
 
 ## The human under the screen point and where on the body: [human, point], or empty.
