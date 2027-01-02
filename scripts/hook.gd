@@ -87,9 +87,20 @@ func _ready() -> void:
 func feel() -> Dictionary:
 	return FEELS[clampi(int(T.v.throw_feel) - 1, 0, FEELS.size() - 1)]
 
+# A ring, a winder or a battery stands still and has nothing to brace against: the throw at one is
+# quicker off the arm and quicker through the air than a blow aimed at a robot.
+func quick() -> Dictionary:
+	var got := what if state in ["out", "stuck"] else caught_by_spot
+	if not got.get("kind", "") in ["ring", "pulley", "block"]:
+		return feel()
+	var f := feel().duplicate()
+	f.wind = float(f.wind) * 0.55
+	f.time = float(f.time) * 0.75
+	return f
+
 # Seconds in the air for a throw this long. It is thrown hard enough to get there, and no harder.
 func flight(far: float) -> float:
-	return (0.36 + 0.045 * far) * float(feel().time) * 20.0 / float(T.v.throw_speed)
+	return (0.36 + 0.045 * far) * float(quick().time) * 20.0 / float(T.v.throw_speed)
 
 # How far above the straight line it is, a share u of the way: what gravity makes of that time.
 func lift(far: float, u: float) -> float:
@@ -508,7 +519,7 @@ func _throw() -> void:
 	if not what.is_empty():
 		_follow_mark()
 		at = _mark.global_position
-	arm().feel = feel()
+	arm().feel = quick()
 	arm().let_go(at, null)
 	arm().catch_r = what.get("size", 0.13)
 	game.sfx.play("cord", -9.0, 0.7)
