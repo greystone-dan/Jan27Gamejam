@@ -77,7 +77,7 @@ func step(delta: float) -> void:
 	_lamp.visible = true
 	_lamp.position = Vector3(0, 0.1, -reach() * 0.8)
 	_lamp.light_color = tint
-	_lamp.light_energy = power * (0.7 + 2.6 * _flash()) * randf_range(0.8, 1.1)
+	_lamp.light_energy = power * (0.5 + 1.7 * _flash()) * randf_range(0.8, 1.1)
 	if on and randf() < delta * 7.0:
 		# The loop feeds it: a thread of current jumps across now and then.
 		var far := d3.rotated(Vector3.UP, randf_range(-1.1, 1.1)) * reach() * 0.97 + Vector3.UP * randf_range(-0.6, 0.7)
