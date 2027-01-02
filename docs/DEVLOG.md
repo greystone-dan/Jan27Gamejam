@@ -1,9 +1,15 @@
 # Dev log
 
 Newest day first. A few short bullets a day: what changed, what was decided, what's next.
+- Faster video drafts: `tools/film.sh` records at 720p without anti-aliasing, about 3 times less time per frame than a 1080p final (`--final`).
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- The rooms are poured concrete now, with our own textures and pieces, caged wall lamps and a Style page (Tab) with five ready-made looks.
+- Explosions rebuilt around impact: a shock wave that bends the picture, sweeps dust along the floor, staggers robots and throws loose things, and cover that shelters from it. Hardly any fire now: a hard white blink, then sparks, grit, smoke and flying concrete that stays on the floor, with scorch marks and cracks. New sliders and six new looks in the Explosion lab.
+- Bullets leave thin tracers instead of glowing beams, and knock dust and chips off concrete.
+- Robots fight back: warned attack strings for each type and build, blocking, hopping out of swings, a break-out when you keep hitting them, and up to three attacking at once (new Tab sliders).
+- Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
 - Menus and HUD redone, since Daniel found them clunky: new start screen, level picker, settings, pause, controls page (keys or gamepad), sandbox panel with its pages down the side, and framed readouts in three new fonts. One shared style in `scripts/ui.gd`.
 - Enemies find their way round cover now. Before, gunners often stood pushing against a corner, for up to 50 seconds.
 - Puzzles need fewer steps: E works a lever, crank or cleat you stand beside, sockets plug in as you walk over them, and you can shove a loose battery.
@@ -25,7 +31,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Melee is now a proper fight: X locks on (the wheel changes target), he steps in to strike whoever you picked, and only two robots attack at a time while the rest circle. Two strings, moving cuts, air hits, parry and dodge answers, stun with three finishers, bodies that bowl others over, a guard that can break, and an overload blast for when you are surrounded.
 - New robot hero, picked by Daniel: a faceted helmet with one huge eye, and big uneven armor plates (heavy left side, bare right side with one big shin guard). Same skeleton, so every move still works.
 - Lighter robot hero that looks the same: 68k triangles instead of 163k, and 21k in simple graphics. A whole frame of the arena drops from 289k to 167k triangles.
-- Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
 - Level 4: once the lift is up, the winch lets out more cable, so a cable wound round the cover in the fight can't strand you.
 
 ## Jan 1, 2027 (day 1 of 28)

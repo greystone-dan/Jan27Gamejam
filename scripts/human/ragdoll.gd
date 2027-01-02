@@ -50,6 +50,8 @@ var squash := 0.0
 var _quiet := 0.0
 var _said := 0.0                   # rest between splats
 var _age := 0.0
+var twitch := randf_range(2.5, 5.0)  # seconds it goes on jerking
+var _jerk := 0.4
 
 
 ## velocity in m/s; `struck` is where the blow landed: that part leads and the rest trails after it.
@@ -167,6 +169,7 @@ func step(h, delta: float) -> void:
 	_said -= delta
 	if held <= 0.0 and not sliding:
 		squash = move_toward(squash, 0.5 if squash > 0.5 else squash, delta * 1.4)
+	_twitch(delta)
 	if asleep():
 		return
 	var space: PhysicsDirectSpaceState3D = h.get_world_3d().direct_space_state
@@ -245,6 +248,24 @@ func _let_go() -> void:
 	held = 0.0
 	sliding = false
 	_slid = 0.0
+
+
+## The dying nerves: an arm flaps, a leg kicks, less and less.
+func _twitch(delta: float) -> void:
+	if twitch <= 0.0 or held > 0.0 or sliding:
+		return
+	twitch -= delta
+	_jerk -= delta
+	if _jerk > 0.0:
+		return
+	_jerk = randf_range(0.06, 0.4)
+	var dt := 1.0 / (Engine.physics_ticks_per_second * STEPS)
+	var strength := clampf(twitch / 2.5, 0.25, 1.0)
+	for n in [["ha_l", "ha_r", "ft_l", "ft_r", "kn_l", "kn_r"].pick_random(), ["el_l", "el_r", "head", "chest"].pick_random()]:
+		var i := names.find(n)
+		if on[i]:
+			q[i] -= Vector3(randf_range(-1, 1), randf_range(0.2, 1.6), randf_range(-1, 1)) * strength * (0.8 if n in ["head", "chest"] else 1.7) * dt
+	wake()
 
 
 ## Knees only bend one way.

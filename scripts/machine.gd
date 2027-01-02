@@ -72,6 +72,11 @@ var downed := 0.0
 var look := 0.0
 var charge := 0.0
 var swung := Vector2.ZERO
+# A blow or a guard: which shape, and how far along (-1 wound back, 1 through).
+var act := ""
+var act_k := 0.0
+var act_to := 0.0
+var act_state := ""
 # Scrap
 var fade := 0.0
 var fling := Vector3.ZERO
@@ -206,7 +211,7 @@ func build(kind_: String, eyes: StandardMaterial3D) -> void:
 					loose = [part.head, part.tail, trunk]
 				"hauler":
 					trunk = _part(self, "hauler", Vector3(0, 0.55, 0))
-					part.head = _part(trunk, "hhead", Vector3(0, 0.38, -0.22))
+					part.head = _part(trunk, "hhead", Vector3(0, 0.31, -0.19))
 					# Two big arms that drag it, and what is left of one leg.
 					for x in [-1.0, 1.0]:
 						_limb(0.62, 0.86, "up", "fist", {"foot": Vector2.INF, "step": 1.0, "from": Vector2.ZERO, "dir": Vector2(x, 0), "side": x})
@@ -360,6 +365,103 @@ func move(delta: float, here: Vector3, vel: Vector2, state: String, turn := 0.0,
 			_move_loader(delta, vel, state)
 		"drone":
 			_move_drone(delta, vel, state)
+	_act(delta)
+
+func pose(name_: String, k: float, state_: String) -> void:
+	if name_ != "":
+		act = name_
+	act_to = k if name_ != "" else 0.0
+	act_state = state_
+
+# Laid over whatever the body was doing. Right is its own right; turning left is positive.
+func _act(delta: float) -> void:
+	act_k = lerpf(act_k, act_to, minf(1.0, delta * (30.0 if act_state == "swing" else 14.0)))
+	if act == "" or absf(act_k) < 0.01:
+		return
+	var k := act_k
+	var w := absf(k)
+	var side := 1.0 if act == "right" else -1.0
+	match kind:
+		"gunner":
+			var torso: Node3D = part.torso
+			var gun: Node3D = part.gun
+			match act:
+				"right", "left":
+					torso.rotation.y += side * k * 1.25
+					torso.rotation.z += side * k * 0.18
+					gun.rotation.x = lerpf(gun.rotation.x, 0.0, w)
+					gun.rotation.y = lerpf(gun.rotation.y, side * k * 0.9 + side * 0.9, w)
+					gun.position += Vector3(0, 0.02, -0.18 * maxf(0.0, k))
+				"guard":
+					gun.rotation = gun.rotation.lerp(Vector3(-0.15, 1.35, 0.55), w)
+					gun.position += Vector3(0, 0.06, -0.16) * w
+					torso.rotation.x -= 0.22 * w
+					part.head.rotation.x += 0.25 * w
+				"kick":
+					torso.rotation.x += (0.15 + 0.25 * maxf(0.0, k)) * w
+					if limbs.size() > 0:
+						var d: Dictionary = limbs[1]
+						var hip := Vector3(d.hip.x, stand, 0)
+						var foot := Vector3(d.hip.x, 0.55, 0.3) if k < 0.0 else Vector3(d.hip.x * 0.4, 0.85, -0.95)
+						var at: Vector3 = d.pad.position.lerp(foot, w)
+						_bend(d, hip, at, Vector3(0, 0.1, d.knee))
+						d.pad.position = at
+				"hop":
+					torso.rotation.x += 0.25 * w
+		"loader":
+			var torso: Node3D = part.torso
+			var right: Node3D = part.right
+			var left: Node3D = part.left
+			match act:
+				"right", "left":
+					var arm: Node3D = right if act == "right" else left
+					torso.rotation.y += side * k * 0.9
+					# Held out level and swung across.
+					arm.rotation.x = lerpf(arm.rotation.x, 1.15, w)
+					arm.rotation.y = lerpf(arm.rotation.y, side * k * 1.35, w)
+					arm.rotation.z = lerpf(arm.rotation.z, side * 0.35, w)
+					if part.has("chain") and act == "right":
+						part.chain.rotation = part.chain.rotation.lerp(Vector3(1.1, 0, side * 0.5), w)
+				"over":
+					var up := 2.25 if k < 0.0 else lerpf(2.25, 0.25, k)
+					for arm in [right, left]:
+						arm.rotation.x = lerpf(arm.rotation.x, up, w)
+					torso.rotation.x += 0.3 * maxf(0.0, -k) - 0.55 * maxf(0.0, k)
+				"guard":
+					right.rotation = right.rotation.lerp(Vector3(1.35, 0.85, 0), w)
+					left.rotation = left.rotation.lerp(Vector3(1.35, -0.85, 0), w)
+					torso.rotation.x -= 0.2 * w
+					part.head.rotation.x -= 0.2 * w
+		"scrapper":
+			if made.body == "spider":
+				var head: Node3D = part.head
+				head.rotation.x += -0.5 * k if k < 0.0 else -0.35 * k
+				part.tail.rotation.x += 0.9 * maxf(0.0, -k) - 1.1 * maxf(0.0, k)
+				trunk.basis = trunk.basis * Basis(Vector3.UP, side * k * 0.6 * float(act != "over")) * Basis(Vector3.RIGHT, 0.45 * maxf(0.0, -k) - 0.3 * maxf(0.0, k))
+				trunk.position.y += 0.18 * maxf(0.0, -k)
+			else:
+				var turn := Basis(Vector3.UP, yaw)
+				trunk.basis = trunk.basis * Basis(Vector3.UP, side * k * 0.55 * float(act in ["right", "left"])) * Basis(Vector3.RIGHT, 0.4 * maxf(0.0, -k) - 0.35 * maxf(0.0, k))
+				for d in limbs:
+					var x: float = d.side
+					# Which arm does it: one for a cut, both for the rest.
+					if act in ["right", "left"] and x != side:
+						continue
+					var wheel: bool = made.body == "wheel"
+					var root_ := Vector3(0, 0.6, 0) + turn * Vector3(x * 0.2, 0.42, 0.1) if wheel else Vector3(0, 0.55, 0) + turn * Vector3(x * 0.3, 0.2, -0.08)
+					var to := Vector3(x * 1.15, 1.3, 0.35)
+					if act in ["right", "left"]:
+						to = to.lerp(Vector3(-x * 0.55, 0.45, -1.25), maxf(0.0, k))
+					elif act == "over":
+						to = Vector3(x * 0.4, 1.75, 0.1).lerp(Vector3(x * 0.3, 0.1, -1.25), maxf(0.0, k))
+					elif act == "spin":
+						to = Vector3(x * 1.35, 0.7, -0.1)
+					elif act == "guard":
+						to = Vector3(-x * 0.15, 1.0, -0.6)
+					var hand: Vector3 = (d.p[2] as Vector3).lerp(turn * to, w)
+					_bend(d, root_, hand, Vector3.UP + turn * Vector3(x, 0, 0.3))
+		"drone":
+			trunk.rotation.x += -0.5 * maxf(0.0, -k) * -1.0 - 0.7 * maxf(0.0, k)
 
 # It fired.
 func kick() -> void:

@@ -135,8 +135,8 @@ const SPAWNS := [["gunner", "Gunner"], ["scrapper", "Scrapper"], ["drone", "Dron
 const PEOPLE := [["raider", "Raider"], ["trooper", "Trooper"], ["brute", "Brute"]]
 
 var tracer_mesh: BoxMesh
-var tracer_mat: StandardMaterial3D
-var bolt_mat: StandardMaterial3D
+var tracer_mat: ShaderMaterial
+var bolt_mat: ShaderMaterial
 
 func _ready() -> void:
 	tips.game = self
@@ -148,8 +148,11 @@ func _ready() -> void:
 	add_child(tune)
 	tracer_mesh = BoxMesh.new()
 	tracer_mesh.size = Vector3(0.014, 0.014, 1.0)
-	tracer_mat = B.unshaded(Color(4.5, 3.2, 1.7), true)
-	bolt_mat = B.unshaded(Color(5.0, 0.7, 0.35), true)
+	tracer_mat = ShaderMaterial.new()
+	tracer_mat.shader = preload("res://shaders/tracer.gdshader")
+	bolt_mat = tracer_mat.duplicate()
+	bolt_mat.set_shader_parameter("tint", Vector3(1.0, 0.16, 0.06))
+	bolt_mat.set_shader_parameter("bright", 1.5)
 	tracer_mat.render_priority = 26
 	bolt_mat.render_priority = 26
 	var saved := ConfigFile.new()
@@ -334,6 +337,8 @@ func _start() -> void:
 	level.gaps = Puzzle.data(room_name).get("gaps", [])
 	level.extra = Puzzle.data(room_name).get("covers", [])
 	world.add_child(level)
+	fx.ground = level
+	fx.on_front = _front
 	player = Player.new()
 	player.game = self
 	world.add_child(player)
@@ -1154,10 +1159,7 @@ func _wall_effect(kind: String, at2: Vector2, dir: Vector2, normal: Vector2, pel
 			fx.impact(at, back, not pellet)
 			fx.spray(at, back, Color(1.0, 0.9, 0.7), int(10 * few), 17.0, 0.8, 0.25)
 		"concrete", "pillar":
-			fx.spray(at, back, Color(1.0, 0.65, 0.3), int(7 * few), 10.0, 0.9, 0.2)
-			fx.debris(at, back, k.debris, int(5 * few), 4.5, 0.6)
-			if not pellet or randf() < 0.3:
-				fx.smoke(at + back * 0.2, 0.7, 1.1, Color(0.42, 0.41, 0.39, 0.4))
+			fx.chip(at, back, k.debris, not pellet)
 		"wood":
 			fx.debris(at, back, k.debris, int(5 * few), 5.0, 0.55, 5.0)
 			if not pellet or randf() < 0.3:
@@ -1353,9 +1355,13 @@ func _kill(e: Node, dir: Vector2) -> void:
 
 func _blast(at: Vector3, radius: float, dmg: float, player_dmg: float) -> void:
 	fx.explosion(at, radius * 0.75)
-	camera_kick(Vector2.ZERO, 0.6)
 	_freeze(70)
 	var centre := Vector2(at.x, at.z)
+	# The view is knocked back from it, harder the nearer it is.
+	var from: Vector2 = look - centre
+	var near := clampf(1.2 - from.length() / 16.0, 0.0, 1.0) * clampf(radius / 3.6, 0.5, 1.5) * float(T.v.boom_kick)
+	camera_kick(from.limit_length(1.0) * 0.75 * near, 0.75 * near)
+	level.shaken = maxf(level.shaken, clampf(radius / 3.6, 0.4, 1.0))
 	level.blast(centre, radius, dmg)
 	for e in enemies.duplicate():
 		var to: Vector2 = e.pos2 - centre
@@ -1365,6 +1371,32 @@ func _blast(at: Vector3, radius: float, dmg: float, player_dmg: float) -> void:
 	var to_p: Vector2 = player.pos2 - centre
 	if player_dmg > 0.0 and to_p.length() < radius:
 		hurt_player(player_dmg, to_p.normalized())
+
+# The pressure front of any blast, as it passes each of them in turn: it staggers whoever the blast itself
+# did not reach, sets the cable swinging and tugs at the view.
+func _front(w: Dictionary, was: float, now: float) -> void:
+	var centre := Vector2(w.at.x, w.at.z)
+	for e in enemies:
+		var d: float = e.pos2.distance_to(centre)
+		if not e.dead and d > was and d <= now and e.type != "barrel":
+			var hard: float = fx.force(w, Vector3(e.pos2.x, 1.0, e.pos2.y))
+			if hard > 0.6:
+				e.push += (e.pos2 - centre).normalized() * hard * 0.8 * float(T.v.knockback) / e.mass
+				e.stagger = maxf(e.stagger, minf(0.35, hard * 0.05))
+	var far: float = player.pos2.distance_to(centre)
+	if far > was and far <= now:
+		camera_kick((player.pos2 - centre).normalized() * fx.force(w, Vector3(player.pos2.x, 1.0, player.pos2.y)) * 0.02, 0.0)
+	if cord_on and cord and cord.cable:
+		var p: PackedVector3Array = cord.cable.p
+		for i in range(2, p.size() - 2):
+			var gap: float = p[i].distance_to(w.at)
+			if gap > was and gap <= now:
+				var hard: float = fx.force(w, p[i])
+				if hard > 0.8:
+					var out: Vector3 = p[i] - w.at
+					out.y = 0.0
+					cord.cable.wake(i - 2)
+					cord.cable.push(i, (out.normalized() + Vector3.UP * 0.7) * hard * 0.6)
 
 # The coil's charge: robots are dragged in, then lightning jumps between them. It does not hurt him.
 func plasma_blast(at: Vector3, radius: float) -> void:

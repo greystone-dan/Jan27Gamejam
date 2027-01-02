@@ -166,6 +166,8 @@ func burst(dir: Vector2, _world: Node3D) -> void:
 			h.burst_head(d * 4.0)
 		elif roll < 0.45:
 			h.sever(["elbow_L", "elbow_R", "knee_L", "knee_R", "shoulder_L"].pick_random(), d * 3.0)
+		elif roll < 0.75:
+			h.blow_out(chest - d * 0.12, randf_range(0.095, 0.125))
 		# Flung by the cable or into a wall, it keeps the speed it had.
 		var e: Node = get_parent().get_parent()
 		var flying: Vector2 = e.push if e.push.length() > 6.0 else dir * (3.0 + _last * 0.08)

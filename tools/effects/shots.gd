@@ -1,4 +1,4 @@
-# Plays one staged moment of the effects in the real game, for pictures and film.
+# Plays one staged moment (boom, nade, plasma, shoot, wall, scatter, coil, hold, barrel or lab) of the effects in the real game, for pictures and film.
 #   godot --path . --script tools/effects/shots.gd --fixed-fps 30 -- shot=nade at=40,60,80 out=/tmp/x
 # film=1 last=120 saves every frame as a JPG instead: fps= must match --fixed-fps, hold= seconds of calm first,
 # mid=x,y keeps the camera on one spot, looks=Dust,Napalm steps through the lab's looks. vhs=0 leaves the tape look off.
@@ -89,6 +89,13 @@ func _begin() -> void:
 			for at in [Vector2(3.2, 1.4), Vector2(4.0, 0.2), Vector2(2.6, 2.2)]:
 				foe(["gunner", "scrapper", "gunner"][randi() % 3], at)
 			aim = Vector2(1, 0.15).normalized()
+		"boom":
+			# One blast straight away, no grenade. foes=0 leaves the robots out, spot=x,y puts it elsewhere.
+			game.still = true
+			if arg.get("foes", "1") != "0":
+				for at in [Vector2(3.9, -0.6), Vector2(1.1, 2.9), Vector2(5.4, 2.4)]:
+					foe(["gunner", "scrapper"][randi() % 2], at, 30.0 if at.x > 5.0 else 400.0)
+			aim = Vector2(1, 0.15).normalized()
 		"plasma":
 			game.still = true
 			for at in [Vector2(2.2, 1.6), Vector2(4.1, 1.9), Vector2(3.2, -0.2), Vector2(1.8, 0.0)]:
@@ -98,6 +105,10 @@ func _begin() -> void:
 			game.still = true
 			foe("loader", Vector2(1.7, 0.9), 4000.0)
 			foe("gunner", Vector2(1.2, 2.6), 4000.0)
+			aim = Vector2(1, 0.07).normalized()
+		"wall":
+			game.still = true
+			game.build_at("concrete", Vector2(2.2, 0.95))
 			aim = Vector2(1, 0.07).normalized()
 		"scatter":
 			game.still = true
@@ -124,11 +135,15 @@ func _act() -> void:
 			if t > 0.5 and t < 0.6:
 				inp.nade = true
 			inp.far = 5.2
+		"boom":
+			if once("boom", 0.1):
+				var at: String = arg.get("spot", "2.9,1.2")
+				game._blast(Vector3(float(at.get_slice(",", 0)), 0.4, float(at.get_slice(",", 1))), float(load("res://scripts/tune.gd").v.nade_size), 90.0, 0.0)
 		"plasma":
 			if t > 0.3 and t < 1.0:
 				inp.nade = true
 			inp.far = 4.6
-		"shoot", "barrel":
+		"shoot", "barrel", "wall":
 			inp.peek = t > 0.2
 			inp.fire = t > 0.6
 			aim = Vector2(1, 0.07 + 0.16 * sin(t * 2.3)).normalized() if arg.shot == "shoot" else aim
@@ -149,6 +164,8 @@ func _act() -> void:
 
 func _process(_delta: float) -> bool:
 	n += 1
+	if arg.has("clock") and (n < 8 or n % 10 == 0):
+		print("frame ", n, " at ", Time.get_ticks_msec() / 1000.0, " s")
 	if n == 2:
 		_begin()
 	if n < 4:

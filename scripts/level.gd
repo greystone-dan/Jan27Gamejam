@@ -222,6 +222,9 @@ func top_at(p: Vector2) -> float:
 func shelters(i: int, p: Vector2, reach := 1.0) -> bool:
 	return i >= 0 and p.distance_to(p.clamp(walls[i].position, walls[i].end)) < reach
 
+# How badly a blast has rattled the lamps, 1 and falling.
+var shaken := 0.0
+
 func _process(delta: float) -> void:
 	time += delta
 	for i in fogs.size():
@@ -236,12 +239,17 @@ func _process(delta: float) -> void:
 	mains = move_toward(mains, mains_goal, delta * 0.5)
 	# Coming on, the lamps stutter.
 	var power := float(T.v.lamps) * mains * (randf_range(0.3, 1.0) if mains < mains_goal else 1.0)
-	for f in flickers:
+	shaken = maxf(0.0, shaken - delta * 0.8)
+	for i in flickers.size():
+		var f: Dictionary = flickers[i]
 		var dip := 1.0
 		if f.seed >= -1.5 and f.seed < 0.0:
 			dip = 0.8 + 0.2 * sin(time * 2.2)
 		elif f.seed >= 0.0 and sin(time * 1.3 + f.seed) + sin(time * 17.0 + f.seed * 3.0) > 1.75:
 			dip = 0.25
+		# A blast rattles every lamp in the room for a second.
+		if shaken > 0.02 and sin(time * 47.0 + i * 5.1) + sin(time * 83.0 + i * 2.3) > 1.7 - shaken * 2.2:
+			dip *= 0.12
 		f.l.light_energy = f.e * dip * power
 
 # Push a circle out of walls and the arena edge.

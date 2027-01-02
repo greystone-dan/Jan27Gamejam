@@ -47,6 +47,8 @@ static var style := {}
 
 # shade: lighter or darker pour. forms: board seams and tie holes. floor: trodden surfaces.
 static func mat(shade := 1.0, forms := 1.0) -> ShaderMaterial:
+	# A few tones are enough, and pieces of one tone can be joined into one mesh.
+	shade = snappedf(shade, 0.08)
 	var key := "concrete_%.2f_%.1f" % [shade, forms]
 	if _mats.has(key):
 		return _mats[key]
