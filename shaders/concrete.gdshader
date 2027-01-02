@@ -80,7 +80,7 @@ void fragment() {
 
 	// Muck where wall meets floor, and blotches trodden into the floor.
 	float foot = (1.0 - smoothstep(0.0, 0.35 + m.r * 0.5, spot.y)) * side * step(-0.05, spot.y);
-	float blot = smoothstep(0.56, 0.8, big.r * 0.55 + m.r * 0.45) * up;
+	float blot = smoothstep(0.5, 0.88, big.r * 0.55 + m.r * 0.45) * up;
 	float dirt = clamp((foot * 0.9 + blot * 0.6) * grime, 0.0, 1.0);
 	color = mix(color, color * vec3(0.3, 0.27, 0.22), dirt);
 	// Dust settles on the tops of things standing off the floor.
@@ -95,8 +95,8 @@ void fragment() {
 	r = mix(r, 1.0, drift);
 	float scorch = smoothstep(0.5, 0.7, texture(mask, uy * 0.37 + 0.7).r * 0.75 + m.r * 0.25) * burn;
 	color = mix(color, vec3(0.012, 0.01, 0.009), scorch * 0.9);
-	float rusted = smoothstep(0.52, 0.74, texture(mask, uy * 0.3 + 0.15).r * 0.6 * w.y + big.g * (0.4 + 0.6 * (1.0 - w.y)) + m.r * 0.15) * rust_over;
-	color = mix(color, vec3(0.2, 0.072, 0.022) * (0.6 + m.g * 0.8), rusted * 0.85);
+	float rusted = smoothstep(0.54, 0.9, texture(mask, uy * 0.3 + 0.15).r * 0.6 * w.y + big.g * (0.4 + 0.6 * (1.0 - w.y)) + m.r * 0.15) * rust_over;
+	color = mix(color, vec3(0.19, 0.105, 0.035) * (0.6 + m.g * 0.8), rusted * 0.7);
 
 	// Standing water on the floor.
 	float pool = up * (1.0 - smoothstep(0.05, 0.2, abs(spot.y))) * smoothstep(0.6, 0.68, big.a * 0.25 + 0.75 * (texture(mask, spot.xz * 0.047 + 0.6).r)) * clamp(wet, 0.0, 1.5);

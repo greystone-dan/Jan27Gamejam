@@ -9,36 +9,38 @@ const Weld := preload("res://scripts/weld.gd")
 # key/second: the big lamps. bulb: the wall lamps. amb: what lights the shadows. haze: the air.
 # cast: colour of the concrete itself. wet/grime/cracks/streaks multiply the Style sliders.
 # dust/burn/rust: wear that only some levels have. hue: tint in the darkest parts of the picture.
-# fill: soft extra pools where a floor went black, as [x, z, strength, reach].
+# fill: how strong the soft extra pools are (POOLS) where a floor would otherwise go black.
 # gl_amb: a paler shadow light on the browser's renderer, which loses most of the pools.
 const ALL := {
 	# Warm first morning: tan dust, amber light.
-	"wake": {"lift": 2.0, "key": Color(1.0, 0.84, 0.58), "second": Color(1.0, 0.94, 0.82), "bulb": Color(1.0, 0.72, 0.4), "amb": Color(0.38, 0.33, 0.27), "haze": Color(0.72, 0.66, 0.54), "cast": Color(1.14, 1.05, 0.9), "hue": 0.62,
+	"wake": {"fill": 0.75, "lift": 2.2, "key": Color(1.0, 0.84, 0.58), "second": Color(1.0, 0.94, 0.82), "bulb": Color(1.0, 0.72, 0.4), "amb": Color(0.38, 0.33, 0.27), "haze": Color(0.72, 0.66, 0.54), "cast": Color(1.14, 1.05, 0.9), "hue": 0.62,
 		"wet": 0.2, "grime": 0.8, "cracks": 1.0, "streaks": 0.7, "dust": 0.8, "burn": 0.0, "rust": 0.0},
 	# Open to the cold over the drop: wet, pale, ice blue.
 	"drop": {"lift": 1.5, "key": Color(0.5, 0.75, 1.0), "second": Color(0.88, 0.94, 1.0), "bulb": Color(0.75, 0.87, 1.0), "amb": Color(0.24, 0.34, 0.55), "haze": Color(0.55, 0.68, 0.9), "cast": Color(0.9, 1.0, 1.16), "hue": 0.6,
 		"wet": 2.0, "grime": 0.6, "cracks": 0.8, "streaks": 1.5, "dust": 0.0, "burn": 0.0, "rust": 0.0},
 	# Power cut: sick green emergency light, mould and damp.
-	"dark": {"lift": 1.3, "key": Color(0.62, 1.0, 0.62), "second": Color(0.9, 1.0, 0.85), "bulb": Color(0.7, 1.0, 0.6), "amb": Color(0.17, 0.3, 0.16), "haze": Color(0.5, 0.68, 0.42), "cast": Color(0.88, 1.05, 0.82), "hue": 0.33,
+	"dark": {"fill": 0.8, "lift": 2.4, "key": Color(0.62, 1.0, 0.62), "second": Color(0.9, 1.0, 0.85), "bulb": Color(0.7, 1.0, 0.6), "amb": Color(0.4, 0.62, 0.42), "haze": Color(0.5, 0.68, 0.42), "cast": Color(0.88, 1.05, 0.82), "hue": 0.33,
 		"wet": 1.0, "grime": 1.5, "cracks": 1.2, "streaks": 1.4, "dust": 0.0, "burn": 0.0, "rust": 0.15},
 	# The last stand: scorched black, fire-orange.
-	"hold": {"lift": 1.7, "key": Color(1.0, 0.45, 0.16), "second": Color(1.0, 0.8, 0.55), "bulb": Color(1.0, 0.45, 0.2), "amb": Color(0.4, 0.17, 0.11), "haze": Color(0.8, 0.4, 0.28), "cast": Color(1.08, 0.9, 0.82), "hue": 0.98,
-		"wet": 0.15, "grime": 1.2, "cracks": 1.5, "streaks": 0.8, "dust": 0.0, "burn": 1.0, "rust": 0.0},
+	"hold": {"fill": 1.6, "lift": 2.2, "key": Color(1.0, 0.45, 0.16), "second": Color(1.0, 0.8, 0.55), "bulb": Color(1.0, 0.45, 0.2), "amb": Color(0.3, 0.26, 0.25), "haze": Color(0.72, 0.55, 0.44), "cast": Color(1.08, 0.9, 0.82), "hue": 0.98,
+		"wet": 0.15, "grime": 1.2, "cracks": 1.5, "streaks": 0.8, "dust": 0.0, "burn": 0.55, "rust": 0.0},
 	# Night shift: sodium yellow over rusted works.
 	"shift": {"lift": 2.7, "key": Color(0.88, 0.94, 0.2), "second": Color(0.96, 1.0, 0.65), "bulb": Color(0.9, 0.92, 0.25), "amb": Color(0.25, 0.28, 0.07), "haze": Color(0.58, 0.62, 0.2), "cast": Color(1.04, 1.0, 0.68), "hue": 0.11,
-		"wet": 0.5, "grime": 1.1, "cracks": 1.0, "streaks": 1.2, "dust": 0.0, "burn": 0.0, "rust": 1.0, "gl_amb": Color(0.95, 0.98, 0.7),
-		"fill": [[-7.0, -9.0, 2.2, 9.0], [14.0, -8.0, 2.4, 9.0], [-10.0, 1.0, 2.8, 10.0], [2.0, 0.5, 3.2, 11.0], [13.5, 1.0, 3.2, 10.0],
-			[-11.0, 10.0, 2.8, 10.0], [6.0, 10.5, 2.8, 10.0]]},
+		"wet": 0.5, "grime": 1.1, "cracks": 1.0, "streaks": 1.2, "dust": 0.0, "burn": 0.0, "rust": 1.0, "gl_amb": Color(0.95, 0.98, 0.7), "fill": 1.0},
 	# The crossing: flooded, teal.
 	"crossing": {"lift": 1.6, "key": Color(0.25, 0.95, 0.88), "second": Color(0.8, 1.0, 0.96), "bulb": Color(0.6, 1.0, 0.9), "amb": Color(0.08, 0.34, 0.34), "haze": Color(0.35, 0.72, 0.7), "cast": Color(0.82, 1.06, 1.03), "hue": 0.5,
 		"wet": 2.3, "grime": 1.0, "cracks": 0.7, "streaks": 1.6, "dust": 0.0, "burn": 0.0, "rust": 0.25},
 	# The long way round: dry bone-pale ash under a violet evening.
-	"round": {"lift": 1.8, "key": Color(0.72, 0.6, 1.0), "second": Color(1.0, 0.9, 0.86), "bulb": Color(1.0, 0.82, 0.72), "amb": Color(0.3, 0.23, 0.44), "haze": Color(0.62, 0.55, 0.82), "cast": Color(1.08, 1.03, 1.08), "hue": 0.76,
+	"round": {"fill": 0.8, "lift": 2.2, "key": Color(0.72, 0.6, 1.0), "second": Color(1.0, 0.9, 0.86), "bulb": Color(1.0, 0.82, 0.72), "amb": Color(0.3, 0.23, 0.44), "haze": Color(0.62, 0.55, 0.82), "cast": Color(1.08, 1.03, 1.08), "hue": 0.76,
 		"wet": 0.0, "grime": 0.7, "cracks": 1.4, "streaks": 0.6, "dust": 1.0, "burn": 0.25, "rust": 0.0},
 	# The factory keeps its own many lamps; only a little of everything.
 	"factory": {"lift": 1.0, "key": Color(0.85, 0.9, 1.0), "second": Color(1.0, 0.85, 0.65), "bulb": Color(1.0, 0.74, 0.46), "amb": Color(0.27, 0.31, 0.34), "haze": Color(0.62, 0.66, 0.68), "cast": Color(1.02, 1.0, 0.96), "hue": 0.56,
 		"wet": 0.9, "grime": 1.1, "cracks": 1.1, "streaks": 1.0, "dust": 0.3, "burn": 0.15, "rust": 0.35},
 }
+
+# Where the extra pools hang in the hand-built levels, as [x, z, strength, reach].
+const POOLS := [[-13.0, -9.0, 2.2, 9.0], [-5.0, -9.0, 2.0, 9.0], [13.5, -8.0, 2.4, 9.0], [-10.0, 1.0, 2.8, 10.0], [2.0, 0.5, 3.2, 11.0],
+	[13.5, 1.0, 3.2, 10.0], [-11.0, 10.0, 2.8, 10.0], [6.0, 10.5, 2.8, 10.0]]
 
 static var current := {}
 
@@ -102,9 +104,12 @@ static func dress(level: Node3D) -> void:
 
 # They hang well up, so each reads as a wide soft pool, and they dim with the mains like the rest.
 static func _fill(room: Node3D) -> void:
-	for f: Array in current.get("fill", []):
-		var l := B.lamp(room, colour("second", Color.WHITE), f[2], f[3], Vector3(f[0], 4.2, f[1]))
-		room.lamps.append({"l": l, "e": f[2], "seed": -2.0})
+	var much: float = current.get("fill", 0.0)
+	if much <= 0.0:
+		return
+	for f: Array in POOLS:
+		var l := B.lamp(room, colour("second", Color.WHITE), f[2] * much, f[3], Vector3(f[0], 4.2, f[1]))
+		room.lamps.append({"l": l, "e": f[2] * much, "seed": -2.0})
 
 # Low light down in the drop, so the broken columns show as shapes.
 static func _glows(room: Node3D, half: Vector2) -> void:
