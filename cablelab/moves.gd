@@ -59,6 +59,8 @@ var _wheel_was := false
 var _held_for := 0.0
 var _charge := 0.0
 var _long := false
+var _firm := 60.0
+var _dt := 0.016
 var _foe := -1                   # the one he last hit in this string of blows
 var _stop := 0.0               # his arm checks for a moment as a blow lands; the cable runs on round it
 var _reach := CLUB
@@ -228,6 +230,7 @@ func step(inp: Dictionary, delta: float) -> bool:
 		_fit = 0.0
 	_wheel_was = inp.get("tip", 0) != 0
 	_t += delta
+	_dt = delta
 	_ev = {"travel": 0.0}
 	if mode == "":
 		if room.state != "" or room._grab < 1.0:
@@ -646,7 +649,10 @@ func hold(at: Vector3, shift: Vector3) -> void:
 	room.sim.set_air(c, Vector3.ZERO)
 	match mode:
 		"club":
-			_ask("set_stiff", [c, room.tune.club_stiff])
+			# Firm while it is swung, and it hangs by its own weight once the blow is spent.
+			var spent: bool = not combo.busy() or combo.t > float(combo.MOVES[combo.move].cancel) + 0.1
+			_firm = lerpf(_firm, room.tune.club_stiff * 0.1 if spent else room.tune.club_stiff, 1.0 - exp(-_dt * (6.0 if spent else 30.0)))
+			_ask("set_stiff", [c, _firm])
 			_ask("set_fast", [c, 24.0 if combo.busy() else 0.0])
 		"shoot", "fly":
 			_ask("set_stiff", [c, -1.0])
