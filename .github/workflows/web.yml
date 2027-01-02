@@ -138,6 +138,17 @@ jobs:
           ~/godot/godot --headless --path "$RUNNER_TEMP/puzzle" --export-release Web "$PWD/builds/web/puzzle/index.html"
           test -s builds/web/puzzle/index.pck
 
+      # The rope-only test room: a released demo plus the files in riglab/, at /ropeonly/.
+      - name: Export the rope room
+        continue-on-error: true
+        run: |
+          git checkout "$GITHUB_SHA" -- riglab
+          riglab/build.sh "$RUNNER_TEMP/rig"
+          mkdir -p builds/web/ropeonly
+          ~/godot/godot --headless --path "$RUNNER_TEMP/rig" --import
+          ~/godot/godot --headless --path "$RUNNER_TEMP/rig" --export-release Web "$PWD/builds/web/ropeonly/index.html"
+          test -s builds/web/ropeonly/index.pck
+
       # The music tool, from main, at /composer/ (plain files, nothing to build).
       - name: Copy the music tool
         continue-on-error: true

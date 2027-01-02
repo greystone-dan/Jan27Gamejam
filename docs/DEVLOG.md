@@ -5,6 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Rope room (`riglab/`, /ropeonly/): a try-out with no guns. Hip carabiners join things on the cable and four clip-ons go on the loop. The demo is unchanged.
 - Added the picked factory stains, wall wear, vents and ambient loops (`assets/factory`, `scripts/dressing.gd`). Not placed in any level.
 - Put free decals, effects, critters and ambient sounds for the factory on a page to pick from. None added yet.
 - Hanging blocks are a puzzle sandbox piece now, and in the demo their floor ring turns green while a robot stands under one.
