@@ -19,6 +19,7 @@ const GREEN := Color(0.3, 1.0, 0.6)
 const ROOMS := {
 	"wake": {
 		"name": "Level 1: Wake up", "goal": "", "cable": 72.0, "loop": true,
+		"loads": [Vector2(-5.5, 3.4)],
 		"bulkheads": [Rect2(-19, -3.8, 23.5, 0.6), Rect2(7.5, -3.8, 11.5, 0.6), Rect2(-19, 5.4, 4, 0.6), Rect2(-12, 5.4, 31, 0.6)],
 		"gates": [{"r": Rect2(4.5, -3.8, 3, 0.6), "step": 1}, {"r": Rect2(-15, 5.4, 3, 0.6), "step": 4}],
 		"blocks": [Vector2(0.5, 10)], "plates": [Vector2(-5.5, 10)], "pad": Vector2(15, 11),
@@ -51,6 +52,7 @@ const ROOMS := {
 			"lamps": [[Vector3(6, 2.6, -3.0), AMBER, 2.2, 5.0, 3.0], [Vector3(-13.5, 2.6, 6.4), AMBER, 2.2, 5.0, 5.0], [Vector3(15, 2.8, 11), GREEN, 2.0, 5.0, -1.0], [Vector3(-15.5, 2.4, -10), AMBER, 1.8, 6.0, 4.0], [Vector3(-3.5, 2.8, 1.8), COLD, 1.6, 6.0, -2.0], [Vector3(-5.5, 2.8, 10), AMBER, 1.6, 5.0, -1.0]]}},
 	"drop": {
 		"name": "Level 2: The drop", "goal": "", "cable": 25.0,
+		"loads": [Vector2(10, 3.4)],
 		"gaps": [Rect2(-20, -5, 40, 5), Rect2(-20, 5.5, 40, 4)],
 		"rings": [Vector2(-5, 1.6), Vector2(6, 10.8)], "sockets": [Vector2(1, 2.8)], "pad": Vector2(-13.5, 11.8),
 		# Three decks over two drops. The middle one is narrow with no rail: anything knocked hard enough goes over.
@@ -78,6 +80,7 @@ const ROOMS := {
 			"lamps": [[Vector3(1, 2.2, 2.8), AMBER, 1.6, 4.0, -1.0], [Vector3(-13.5, 2.8, 11.8), GREEN, 2.0, 5.0, -1.0], [Vector3(-5, 2.6, -6), COLD, 2.0, 5.0, -1.0], [Vector3(6, 2.6, 5), COLD, 1.8, 5.0, 3.0]]}},
 	"dark": {
 		"name": "Level 3: Lights out", "goal": "", "cable": 74.0,
+		"loads": [Vector2(5, 6)],
 		"bulkheads": [Rect2(-19, 0, 13, 0.6), Rect2(-3, 0, 22, 0.6)],
 		"gates": [{"r": Rect2(-6, 0, 3, 0.6), "by": [0]}],
 		"cleats": [Vector2(6, -6), Vector2(-9, 7.6), Vector2(4, 7.6)], "pairs": [[1, 2]], "pad": Vector2(14.5, 11),
@@ -104,6 +107,7 @@ const ROOMS := {
 			"lamps": [[Vector3(14.5, 2.8, 11), GREEN, 2.0, 5.0, -1.0], [Vector3(12, 2.4, -2), WHITE, 2.0, 6.0, 4.0]]}},
 	"hold": {
 		"name": "Level 4: Hold the lift", "goal": "", "toys": true, "cable": 34.0,
+		"loads": [Vector2(0, -4.5)],
 		"sockets": [Vector2(0, 4)], "pad": Vector2(0, 7.5), "rings": [Vector2(-14, 1), Vector2(14, 0)], "cleats": [Vector2(-6, 9.5), Vector2(6, 9.5)],
 		# A gantry over the lift and a broken ring of barriers round it, a walled side lane east and west,
 		# and two dead assembly lines to fall back along from the north.
@@ -129,6 +133,7 @@ const ROOMS := {
 			"lamps": [[Vector3(-13, 2.4, 9), RED, 2.0, 6.0, 2.0], [Vector3(13, 2.4, -10), RED, 2.0, 6.0, 6.0]]}},
 	"shift": {
 		"name": "Level 5: Night shift", "goal": "", "cable": 92.0,
+		"loads": [Vector2(5, 1.8)],
 		"bulkheads": [Rect2(-19, -4, 6, 0.6), Rect2(-10, -4, 29, 0.6), Rect2(-19, 5, 31, 0.6), Rect2(15, 5, 4, 0.6)],
 		"blocks": [Vector2(1, 9.5)], "sockets": [Vector2(-11.5, -2.2), Vector2(13.5, 7.0)], "pad": Vector2(15.5, 11.5),
 		"items": [["crank", Vector2(7, -7.5), 1], ["door", Rect2(-13, -4, 3, 0.6), 1],
@@ -165,6 +170,7 @@ const ROOMS := {
 				[Vector3(7, 3.2, -6.5), AMBER, 2.0, 6.0, -1.0], [Vector3(-16.5, 2.4, 2.5), RED, 1.6, 4.0, -1.0], [Vector3(-2, 2.6, 2), AMBER, 1.4, 5.0, 2.0], [Vector3(-1.5, 3.0, 9.5), WHITE, 2.0, 7.0, -1.0], [Vector3(-9, 3.0, -10), AMBER, 1.6, 6.0, 2.0], [Vector3(-10, 3.0, 1.5), COLD, 1.5, 7.0, -1.0], [Vector3(7, 3.0, 10), COLD, 1.4, 7.0, -1.0]]}},
 	"crossing": {
 		"name": "Level 6: The crossing", "goal": "", "cable": 88.0,
+		"loads": [Vector2(3, 10.8)],
 		"gaps": [Rect2(-20, -6, 40, 4), Rect2(-20, 3, 40, 6)],
 		"cleats": [Vector2(9, 0.5)], "sockets": [Vector2(-5.5, -0.9), Vector2(-1.5, 10.3)], "pad": Vector2(13, 11.8), "light": true,
 		"items": [["lever", Vector2(6, -8.5), 1], ["bridge", Rect2(-7, -6.2, 3, 4.4), 1],
@@ -196,6 +202,7 @@ const ROOMS := {
 			"lamps": [[Vector3(-5.5, 1.6, -1.6), AMBER, 1.6, 4.0, -1.0], [Vector3(-1.5, 1.4, 2.4), COLD, 1.6, 4.0, 4.0], [Vector3(13, 2.8, 11.8), GREEN, 2.0, 5.0, -1.0]]}},
 	"round": {
 		"name": "Level 7: The long way round", "goal": "", "cable": 70.0, "light": true,
+		"loads": [Vector2(1.5, 5.5)],
 		"bulkheads": [Rect2(-19, 3, 30, 0.6), Rect2(14, 3, 5, 0.6), Rect2(-9.6, 3.6, 0.6, 6.2), Rect2(-9.6, 13.2, 0.6, 0.8)],
 		"posts": [Vector2(-13, -8), Vector2(-13, -1), Vector2(13, -8)], "sockets": [Vector2(12.5, 5.0)], "pad": Vector2(-14, 10.5),
 		"items": [["post", Vector2(-13, -8), 6], ["far", Vector2(5, 0.5), 1, 30.0], ["latch", Rect2(11, 3, 3, 0.6), 1],
@@ -224,6 +231,7 @@ const ROOMS := {
 			"lamps": [[Vector3(12.5, 2.8, 3.8), AMBER, 2.2, 5.0, 3.0], [Vector3(5, 2.4, 0.5), WHITE, 1.4, 4.0, -1.0], [Vector3(-14, 2.8, 10.5), GREEN, 2.0, 5.0, -1.0]]}},
 	"factory": {
 		"name": "Level 8: The factory", "goal": "", "cable": 55.0,
+		"loads": [Vector2(7, -23), Vector2(29, -12)],
 		# 80 x 60 m: a home hub, four wings off it and side rooms off those. North is up.
 		"half": Vector2(40, 30), "home": Vector2(-6, -4), "base": Vector2(-6, -5.35),
 		"floors": [
