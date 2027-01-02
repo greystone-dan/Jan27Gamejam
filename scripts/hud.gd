@@ -122,6 +122,15 @@ func _menu(box: Node) -> void:
 			lab.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			lab.custom_minimum_size = Vector2(380, 84)
 		b.custom_minimum_size = Vector2(300 if pick[0] in ["wake", "arena"] else 170, 84)
+	var more := HBoxContainer.new()
+	more.alignment = BoxContainer.ALIGNMENT_CENTER
+	more.add_theme_constant_override("separation", 20)
+	box.add_child(more)
+	for pick in [["shift", "LEVEL 5"]]:
+		var b := _button(more, pick[1], func() -> void: game.start_at(pick[0]))
+		b.add_theme_font_size_override("font_size", 34)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		b.custom_minimum_size = Vector2(170, 84)
 
 func _build_panel() -> void:
 	panel = PanelContainer.new()
@@ -704,7 +713,9 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 			_label(font, r.p, 2.3, "HOOK", Color(0.55, 0.85, 1.0))
 	for q in z.pulleys:
 		if q.p.distance_to(game.player.pos2) < game.hook.reach_now() and game.hook.state in ["off", "ready"] and not (q.live and q.kind == "bridge"):
-			_label(font, q.p, 3.5, "PULLEY", Color(0.55, 0.85, 1.0))
+			# Levers and cranks carry their own names.
+			if not q.kind in ["lever", "crank"]:
+				_label(font, q.p, 3.5, "PULLEY", Color(0.55, 0.85, 1.0))
 	for b in z.blocks:
 		if not b.held and b.p.distance_to(game.player.pos2) < 4.5 and z._corners_on(b).size():
 			_label(font, b.p, 1.8, "REEL IN TO DRAG" if game.touch.active else "HOLD Q TO DRAG", AMBER)
