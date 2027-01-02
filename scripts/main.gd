@@ -323,6 +323,9 @@ func apply_look() -> void:
 	env.ambient_light_energy += 0.5 if washed else 0.0
 	# A level with a look of its own gets a bit more in the shadows, so its colour reads.
 	env.ambient_light_energy *= Looks.num("lift", 1.0)
+	# The plain renderer has no lit haze to fill the dark, so its shadows get more light.
+	if graphics == 0 and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		env.ambient_light_energy += 0.3
 	env.volumetric_fog_albedo = Color(0.75, 0.7, 0.45) if washed else Style.haze(Color(0.62, 0.68, 0.7))
 	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Style.haze(Color(0.62, 0.68, 0.7)) * 0.11  # plain fog glows by itself, so it has to be dark
 
