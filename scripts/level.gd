@@ -6,7 +6,8 @@ const T := preload("res://scripts/tune.gd")
 const Cover := preload("res://scripts/cover.gd")
 const Room := preload("res://scripts/room.gd")
 const Concrete := preload("res://scripts/concrete.gd")
-const HALF := Vector2(19.0, 14.0)
+# Half the size of the floor. A level can ask for a bigger one with "half"; see levels.gd.
+var HALF := Vector2(19.0, 14.0)
 
 # How close to a low wall you must be to lean over it.
 const REACH := 1.25
@@ -88,7 +89,7 @@ func _fog() -> void:
 		m.edge_fade = 0.4
 		var v := FogVolume.new()
 		v.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
-		v.size = Vector3(46, 1.6 + i, 36)
+		v.size = Vector3(HALF.x * 2.0 + 8.0, 1.6 + i, HALF.y * 2.0 + 8.0)
 		v.position = Vector3(i * 5.0, 0.5 + i * 0.2, i * -4.0)
 		v.material = m
 		add_child(v)

@@ -77,7 +77,7 @@ func _centre(b: Array) -> Vector2:
 
 func _top_buttons() -> Array:
 	var x := _size().x / 2.0
-	return [["pause", "PAUSE", Vector2(x + 260.0, 64.0), 52.0], ["menu", "MENU", Vector2(x + 400.0, 64.0), 52.0], ["camera", "CAMERA", Vector2(x + 540.0, 64.0), 52.0]]
+	return [["pause", "PAUSE", Vector2(x + 200.0, 64.0), 52.0], ["menu", "MENU", Vector2(x + 340.0, 64.0), 52.0], ["camera", "CAMERA", Vector2(x + 480.0, 64.0), 52.0]]
 
 func _input(event: InputEvent) -> void:
 	# A real click or key puts the ordinary controls back. Mouse movement alone
@@ -164,7 +164,7 @@ func _read() -> void:
 
 func _paint() -> void:
 	var size := _size()
-	var font := ThemeDB.fallback_font
+	var font: Font = preload("res://scripts/ui.gd").HEAD
 	# Held upright, the game is far too small to play.
 	if size.y > size.x and DisplayServer.is_touchscreen_available():
 		draw.draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.02, 0.03, 0.95))
