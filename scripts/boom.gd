@@ -110,11 +110,11 @@ static func small(fx: Node3D, at: Vector3, size: float) -> void:
 	air.burner(Vector3(at.x, 0.1, at.z), randf_range(1.6, 3.2), 0.16, Vector4(2.6 * thick, 0.8 + 4.0 * rich, 3.0 * rich, 0), {"vel": Vector3(0, 1.4, 0), "mix": 0.2, "rag": 0.6})
 	fx.light(at, Color(1.0, 0.72, 0.42), 10.0 * float(T.v.boom_flash), 7.0, 0.09, 0.5)
 
-# The coil's charge going off. It pulls the smoke into a knot, holds it for a blink, and bursts into a
-# ball of lightning that lingers as glowing threads in whatever smoke is left.
-static func plasma(fx: Node3D, at: Vector3, radius: float, tint: Color, _targets: Array) -> void:
+# The coil's charge going off. It pulls the smoke into a knot, holds it for a blink, and bursts: a front, and
+# then half a second of lightning lashing out of it at the floor and at whoever is near, in dirty smoke.
+static func plasma(fx: Node3D, at: Vector3, radius: float, tint: Color, targets: Array) -> void:
 	var air: Node3D = fx.air
-	at.y = maxf(at.y, 0.45)
+	at.y = maxf(at.y, 0.6)
 	air.ion_color = tint
 	# In.
 	for i in 3 if float(T.v.plasma_pull) > 0.0 else 0:
@@ -124,17 +124,36 @@ static func plasma(fx: Node3D, at: Vector3, radius: float, tint: Color, _targets
 	air.sparks(at, Vector3.UP, 30, 2.0, 1.4, 0.4, 1.0, tint, {"radius": radius * 0.8, "wind": 14.0, "size": 0.8})
 	# Out.
 	air.later(0.12, func() -> void:
-		air.puff(at, at + Vector3.UP * 0.2, radius * 0.5, Vector4(0.25, 0.1, 0, 0.1), {"out": 17.0, "ions": 2.0, "swell": 32.0, "swirl": 15.0, "rag": 0.9})
+		air.puff(at, at + Vector3.UP * 0.2, radius * 0.5, Vector4(0.9, 0.05, 0, 0.6), {"out": 17.0, "ions": 1.3, "swell": 26.0, "swirl": 15.0, "rag": 1.0})
 		for i in randi_range(5, 8):
 			var d := way(0.0)
-			air.puff(at + d * 0.2, at + d * randf_range(0.7, 1.1) * radius, randf_range(0.16, 0.26), Vector4(0.1, 0, 0, 0), {"vel": d * randf_range(9, 20), "mix": 0.8, "ions": randf_range(1.4, 2.6), "swirl": 9.0, "rag": 0.7})
-		for i in 4:
+			air.puff(at + d * 0.2, at + d * randf_range(0.7, 1.1) * radius, randf_range(0.16, 0.26), Vector4(0.5, 0, 0, 0.3), {"vel": d * randf_range(9, 20), "mix": 0.8, "ions": randf_range(0.6, 1.3), "swirl": 9.0, "rag": 0.8})
+		air.sparks(at, Vector3.UP * 0.3, 170, 21.0, 1.4, 0.5, 1.3, tint, {"radius": radius * 0.25, "size": 0.9})
+		air.sparks(Vector3(at.x, 0.15, at.z), Vector3.UP * 0.2, 90, 12.0, 1.5, 1.1, 1.2, tint, {"radius": radius * 0.2, "wind": 0.5, "bounce": 0.6, "size": 0.8})
+		air.sparks(at, Vector3.UP * 0.5, 50, 5.0, 1.4, 1.8, 1.1, tint, {"radius": radius * 0.5, "wind": 6.0, "size": 0.7})
+		fx.light(at + Vector3.UP * 0.5, tint.lerp(Color(0.8, 0.8, 1.0), 0.4), 18.0, radius * 5.0, 0.1, 0.06)
+		if not fx.dark:
+			fx.view.blink(0.6)
+		fx.wave(at, radius * 2.2, 8.0, 0.9 * float(T.v.boom_ring), 0.6))
+	# Bolts, thick at first and then fewer and fewer.
+	for i in some(float(T.v.plasma_arcs) * 4.0):
+		var wait := 0.12 + 0.6 * pow(randf(), 2.2)
+		air.later(wait, func() -> void:
 			var d := way(0.0)
-			air.burner(at + d * 0.3, randf_range(0.3, 0.8), 0.2, Vector4.ZERO, {"run": d * randf_range(6, 13), "slow": 2.0, "fall": 5.0, "ions": 26.0, "swirl": 4.0, "rag": 0.6})
-		for i in some(T.v.plasma_arcs):
-			var d := way(0.0)
-			fx.arc(at + d * 0.3 * radius, at + d * randf_range(0.8, 1.35) * radius, randf_range(0.07, 0.2), 0.024, true)
-		air.sparks(at, Vector3.UP * 0.3, 90, 17.0, 1.4, 0.55, 1.1, tint, {"radius": radius * 0.45, "size": 0.8})
-		air.sparks(at, Vector3.UP * 0.5, 80, 5.0, 1.4, 1.8, 1.1, tint, {"radius": radius * 0.5, "wind": 6.0, "size": 0.7})
-		fx.light(at + Vector3.UP * 0.5, tint.lerp(Color(0.6, 0.45, 1.0), 0.5), 14.0, radius * 5.0, 0.16, 0.06)
-		fx.wave(at, radius * 2.0, 7.0, 0.8 * float(T.v.boom_ring), 0.4))
+			var to := at + Vector3(d.x, 0, d.z).normalized() * randf_range(0.6, 1.5) * radius
+			to.y = 0.03
+			if not targets.is_empty() and randf() < 0.3:
+				to = targets.pick_random()
+			elif randf() < 0.3:
+				to = at + d * radius * randf_range(0.6, 1.1)
+			fx.arc(at + way(-1.0) * 0.25, to, randf_range(0.05, 0.13), randf_range(0.02, 0.045), true)
+			if to.y < 0.1:
+				air.sparks(to, Vector3.UP, 9, 6.0, 0.9, 0.4, 1.3, tint, {"size": 0.7})
+			if randf() < 0.6:
+				fx.light(at.lerp(to, 0.5) + Vector3.UP * 0.4, Color(0.62, 0.55, 1.0), randf_range(5.0, 11.0), radius * 3.0, 0.07, 0.1))
+	# And it goes on ticking across the floor for a moment.
+	for i in some(7.0):
+		air.later(randf_range(0.5, 1.5), func() -> void:
+			var d := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+			var from := Vector3(at.x, 0.05, at.z) + d * randf_range(0.1, 0.9) * radius
+			fx.arc(from, from + Vector3(randf_range(-0.5, 0.5), 0.02, randf_range(-0.5, 0.5)), 0.07, 0.018, true))

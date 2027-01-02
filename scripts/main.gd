@@ -1385,6 +1385,17 @@ func _front(w: Dictionary, was: float, now: float) -> void:
 			if hard > 0.6:
 				e.push += (e.pos2 - centre).normalized() * hard * 0.8 * float(T.v.knockback) / e.mass
 				e.stagger = maxf(e.stagger, minf(0.35, hard * 0.05))
+	# What is left of earlier robots is blown about too.
+	for s in scraps:
+		if not is_instance_valid(s) or s.is_in_group("loose"):
+			continue
+		var gap: float = s.position.distance_to(w.at)
+		if gap > was and gap <= now:
+			var hard: float = fx.force(w, s.position + Vector3.UP * 0.2)
+			var out: Vector3 = s.position - w.at
+			out.y = 0.0
+			s.fling += (out.normalized() + Vector3.UP * randf_range(0.3, 0.7)) * hard * 0.7
+			s.spin += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * hard * 2.0
 	var far: float = player.pos2.distance_to(centre)
 	if far > was and far <= now:
 		camera_kick((player.pos2 - centre).normalized() * fx.force(w, Vector3(player.pos2.x, 1.0, player.pos2.y)) * 0.02, 0.0)

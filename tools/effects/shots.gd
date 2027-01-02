@@ -90,7 +90,7 @@ func _begin() -> void:
 				foe(["gunner", "scrapper", "gunner"][randi() % 3], at)
 			aim = Vector2(1, 0.15).normalized()
 		"boom":
-			# One blast straight away, no grenade. foes=0 leaves the robots out, spot=x,y puts it elsewhere.
+			# One blast straight away, no grenade. foes=0 leaves the robots out, spot=x,y puts it elsewhere, kind=plasma for the coil's charge.
 			game.still = true
 			if arg.get("foes", "1") != "0":
 				for at in [Vector2(3.9, -0.6), Vector2(1.1, 2.9), Vector2(5.4, 2.4)]:
@@ -138,6 +138,9 @@ func _act() -> void:
 		"boom":
 			if once("boom", 0.1):
 				var at: String = arg.get("spot", "2.9,1.2")
+				if arg.get("kind", "") == "plasma":
+					game.plasma_blast(Vector3(float(at.get_slice(",", 0)), 0.4, float(at.get_slice(",", 1))), float(load("res://scripts/tune.gd").v.plasma_size))
+					return
 				game._blast(Vector3(float(at.get_slice(",", 0)), 0.4, float(at.get_slice(",", 1))), float(load("res://scripts/tune.gd").v.nade_size), 90.0, 0.0)
 		"plasma":
 			if t > 0.3 and t < 1.0:
