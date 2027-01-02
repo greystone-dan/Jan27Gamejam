@@ -1,9 +1,17 @@
 # Dev log
 
 Newest day first. A few short bullets a day: what changed, what was decided, what's next.
+- Faster video drafts: `tools/film.sh` records at 720p without anti-aliasing, about 3 times less time per frame than a 1080p final (`--final`).
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Our own props kit for the factory (scripts/clutter.gd): 29 props, most with a broken version. Pictures out for review; not in any level yet.
+- Hanging blocks are a puzzle sandbox piece now, and in the demo their floor ring turns green while a robot stands under one.
+- Puzzle sandbox now runs on the latest demo (concrete rooms): one tap of E works a lever or crank, no G for cleats or contacts, floor hoses removed so only your cable looks like cable, bolder floor wiring.
+- Gore, later that night: guts that spill and stretch between halves, holes blown through torsos, twitching bodies, and a much shorter stall when the club cuts.
+- Gore, night pass: new blood (shaped splats, streaks, mist, wall runs, spreading pools) and flying meat and bone that sticks to walls and slides off.
+- Human enemies, after feedback: looser ragdolls that stick to walls and slide down them, severed parts go limp too, and layered clothing (coats, scarves, pockets).
+- Human enemies, second pass: masks and darker clothes; they slice along wherever the electric club passes; ragdolls, heavy hits that smear them on walls or tear them in half. All in `humanlab/` (`/humans/`), not in the game yet.
 - Changing levels crashed a real graphics card. The smoke simulation now lasts through every level, and graphics settings are put in place once per level instead of all the way up and down again.
 - The sandbox is now one big test lab: a puzzle yard with a door per mechanic, a gun range with marked distances, a fight pit with a console for every enemy, a scrap yard to wreck, and an asset yard that shows every concrete piece plus anything dropped into `lab/shelf/`. Walk to a console and press E; Tab jumps between zones.
 - Fixed a crash when a robot vanished while a throw was aimed at it, grenades stuck inside walls, and errors when a level restarts in mid-blow. Found by a test player that mashes random buttons.
