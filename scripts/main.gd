@@ -27,6 +27,7 @@ const HOME := Vector2(-2, -11.4)
 const Surface := preload("res://scripts/surface.gd")
 const Vhs := preload("res://scripts/vhs.gd")
 const Style := preload("res://scripts/style.gd")
+const Props := preload("res://scripts/props.gd")
 const Coil := preload("res://scripts/coil.gd")
 const Nades := preload("res://scripts/nades.gd")
 
@@ -94,6 +95,8 @@ var mouse_speed := Vector2.ZERO
 # Flat surfaces, plain lights, no shadows, fog or glow. Remembered between runs.
 # Pieces of robot lying about, for scrappers to use.
 var scraps: Array = []
+# Loose objects with real weight.
+var props: Node3D
 # 0 is everything, 1 flat surfaces and plain light, 2 bare shapes for phones and the browser.
 var graphics := 0
 var simple := false
@@ -372,6 +375,10 @@ func _start() -> void:
 	cord.socket = level.room.BASE
 	cord.winch = level.room.winch
 	world.add_child(cord)
+	props = Props.new()
+	props.game = self
+	world.add_child(props)
+	props.scatter(Puzzle.data(room_name), room_name)
 	player.pos2 = home_at
 	cord.reset(home_at)
 	look = home_at
@@ -1181,6 +1188,7 @@ func _move_bullets(delta: float) -> void:
 		b.life -= delta
 		var was: Vector2 = b.p
 		var hit := _fly(b, delta, b.skip + open, _enemy_between.bind(b.get("spare")))
+		props.shot(was, b.p, b.d, b)
 		if b.p.distance_to(was) < 4.0:
 			fx.wake(Vector3(was.x, Player.GUN_Y, was.y), Vector3(b.p.x, Player.GUN_Y, b.p.y), 0.16 if b.pellet else 0.22)
 		if hit.has("who") and _glance(hit, b):
