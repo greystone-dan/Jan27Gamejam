@@ -164,4 +164,5 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Thirteen factory machines of our own (arms, conveyors, presses, furnace, ladle, hopper, vat, crane, build cradle and table) in `scripts/kit_machines.gd`, with moving parts. Not in any level yet; review pictures come from `tools/machines/`.
 - Our own concrete kit for the robot factory (textures and pieces built by script), with a Style page and five ready-made looks in the Tab panel.
 - Each level now has its own light, colour and wear, broken scenery round it, and a pale gold beam on the next thing to do. Floor stripes that looked like the cable are gone.
+- Our own steel and pipework kit (28 pieces: pipes, ducts, vents, girders, catwalks, stairs, railings, grates), built by script. Waiting on review before it goes into levels.
 - Our own doors and home hub pieces, built by script (`scripts/hubkit.gd`, `shaders/plant_paint.gdshader`): blast door, shutter, drop gate, crank door, cage gate, hatch, freight lift, call post, winch station, upgrade console, repair bay, breaker board and five lamps. Awaiting review; not in any level yet.
