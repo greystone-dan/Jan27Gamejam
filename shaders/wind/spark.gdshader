@@ -40,6 +40,7 @@ void vertex() {
 }
 
 void fragment() {
+	if (!(abs(along) < 9.0 && abs(across) < 9.0)) discard;
 	float t = clamp(hot, 0.0, 1.7);
 	vec3 c = vec3(smoothstep(0.0, 0.4, t), smoothstep(0.15, 1.5, t) * 0.62, smoothstep(0.9, 1.7, t) * 0.45);
 	// Blue ones are electricity: they fade through their own colour instead of through red.
@@ -48,5 +49,5 @@ void fragment() {
 	float smoke = texture(picture, SCREEN_UV).a * smoothstep(-0.3, 0.6, away - texture(picture_depth, SCREEN_UV).g);
 	ALBEDO = c * (0.8 + t * t * 4.0) * bright * (1.0 - smoke * 0.85);
 	// With smoothed edges the card can ask about a point just outside the spark, hence the clamp.
-	ALPHA = clamp(1.0 - across * across, 0.0, 1.0) * mix(0.0, 1.0, along * along * 0.75 + 0.25 * along) * smoothstep(0.0, 0.1, t);
+	ALPHA = clamp(1.0 - across * across, 0.0, 1.0) * clamp(along * along * 0.75 + 0.25 * along, 0.0, 1.0) * smoothstep(0.0, 0.1, t);
 }

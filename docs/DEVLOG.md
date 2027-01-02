@@ -29,7 +29,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Bullets leave thin tracers instead of glowing beams, and knock dust and chips off concrete.
 - Walls take damage: bullets bite chunks out of concrete, dent metal and splinter wood, and a blast peppers and blackens the walls near it. A close blast leaves his ears ringing (slider). His lamp no longer burns a wall white up close.
 - Bullets on armor splash: sparks fly out flat along the plate, on the side that was hit, with flakes of metal. His lamp also eases off robots right in front of him, so you see their paint and damage. The scattergun tears out a shower of sparks and scraps instead of a white blob.
-- Bullets on armor splash: sparks fly out flat along the plate, on the side that was hit, with flakes of metal. His lamp also eases off robots right in front of him, so you see their paint and damage.
+- The coil shield is a magnetic field now: filings of light stream out from its middle, part round every shot that goes in, and the air bends at its rim. Small bolts feed it from the loop, and shots it sends back glow blue.
 - Menus and HUD redone, since Daniel found them clunky: new start screen, level picker, settings, pause, controls page (keys or gamepad), sandbox panel with its pages down the side, and framed readouts in three new fonts. One shared style in `scripts/ui.gd`.
 - Enemies find their way round cover now. Before, gunners often stood pushing against a corner, for up to 50 seconds.
 - Puzzles need fewer steps: E works a lever, crank or cleat you stand beside, sockets plug in as you walk over them, and you can shove a loose battery.
