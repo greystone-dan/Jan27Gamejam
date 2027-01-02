@@ -210,7 +210,7 @@ const GROUPS := [
 		["enemy_miss", 2.9, "Gunner inaccuracy (degrees)", 0.0, 15.0, 0.1],
 		["enemy_bullet", 27.0, "Enemy bullet speed", 8.0, 80.0, 1.0],
 		["enemy_guns", 2.0, "Gunners firing at once", 1.0, 8.0, 1.0],
-		["enemy_flank", 0.3, "How many gunners flank", 0.0, 1.0, 0.05],
+		["enemy_flank", 0.5, "How many gunners flank", 0.0, 1.0, 0.05],
 		["enemy_grenade", 9.0, "Seconds between grenades", 2.0, 40.0, 1.0],
 	]],
 	["Robots", [
