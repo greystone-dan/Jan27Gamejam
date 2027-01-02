@@ -41,3 +41,18 @@ func draw(line: PackedVector3Array, zero := 0.0, cut := -1) -> void:
 		_side[i] = Vector4(n.x, n.y, n.z, 0.0)
 	_mat.set_shader_parameter("pts", _pts)
 	_mat.set_shader_parameter("side", _side)
+
+# The same with the stripes' place given at every point.
+func lay(line: PackedVector3Array, marks: PackedFloat32Array) -> void:
+	var n := Vector3.UP
+	var last := line.size() - 1
+	for i in LONG:
+		var k := mini(i, last)
+		if i <= last:
+			var d := (line[mini(i + 1, last)] - line[maxi(i - 1, 0)]).normalized()
+			n = n - d * n.dot(d)
+			n = n.normalized() if n.length() > 0.01 else d.cross(Vector3.RIGHT).normalized()
+		_pts[i] = Vector4(line[k].x, line[k].y, line[k].z, marks[k])
+		_side[i] = Vector4(n.x, n.y, n.z, 0.0)
+	_mat.set_shader_parameter("pts", _pts)
+	_mat.set_shader_parameter("side", _side)

@@ -90,6 +90,8 @@ struct Chain {
 	double stiff = -1.0;  // its own bending stiffness, N m^2. Below 0 is the room's
 	int pair_from = 0, pair_to = 0;  // folded double: points i and n-1-i for these i stay side by side
 	double pair_gap = 0.08, pair_hold = 0.0;
+	double twist = 0.0;   // those two strands wound round each other, in turns from the fist to the fold
+	std::vector<V> wind;  // with a twist: where each point sits, from the middle line between the strands
 	std::vector<Hit> hits;
 	V air;                // the drag slows it to this speed, not to a stop: a loop carried by someone hangs with them
 	double held = 0.0;    // how fast the quickest held point moves, m/s
@@ -190,6 +192,31 @@ public:
 		k.pair_to = std::min(to, int(k.pt.size()) / 2);
 		k.pair_gap = gap;
 		k.pair_hold = std::min(1.0, std::max(0.0, hold));
+	}
+	// Winds a folded cable's two strands round each other: this many turns from the held end to the
+	// fold. Needs set_pair. Bending then works on the pair as one rope, not on each strand's own coil.
+	void set_twist(int c, double turns) { chains[c].twist = turns; }
+	// How long a folded cable must be for points i and n-1-i to be just this far from its ends, pulled
+	// straight, with the twist it has. A tip's clamp holds a few points close together, so for a shot
+	// give the first point in the clamp.
+	double pair_length(int c, int i, double reach) const {
+		const Chain &k = chains[c];
+		int n = int(k.pt.size());
+		double on = reach / std::max(1, index(k, i)), across = k.pair_gap * std::sin(3.141592653589793 * k.twist / (n / 2));
+		return std::sqrt(on * on + across * across) * (n - 1);
+	}
+	// Which way point n-1-i lies from point i, so a tip at the fold can turn with the twist.
+	Vector3 pair_dir(int c, int i) {
+		Chain &k = chains[c];
+		i = index(k, i);
+		int n = int(k.pt.size());
+		if (k.twist != 0 && k.pair_hold > 0) {
+			wind_up(k);
+			return (k.wind[n - 1 - i] * (2.0 / k.pair_gap)).g();
+		}
+		V d = k.pt[n - 1 - i].p - k.pt[i].p;
+		double l = d.len();
+		return l > 1e-6 ? (d * (1.0 / l)).g() : Vector3(1, 0, 0);
 	}
 	void set_point_weight(int c, int i, double kg) {
 		Point &p = chains[c].pt[index(chains[c], i)];
@@ -420,7 +447,11 @@ private:
 		for (int it = 0; it < passes; it++) {
 			sync_ties();
 			for (Chain &c : chains) if (c.active) solve_links(c, h);
-			for (Chain &c : chains) if (c.active) solve_bend(c, it == 0);
+			for (Chain &c : chains) if (c.active) {
+				if (c.pair_hold > 0 && c.twist != 0) wind_up(c);
+				else c.wind.clear();
+				solve_bend(c, it == 0);
+			}
 			for (Chain &c : chains) if (c.active && c.pair_hold > 0) solve_pair(c);
 			bodies_apart();
 			for (Body &b : bodies) solve_body(b);
@@ -563,6 +594,7 @@ private:
 				double sum = 4.0 * weight(m) + weight(a) + weight(b);
 				if (sum <= 0) continue;
 				V d = a.p + b.p - m.p * 2.0;
+				if (!c.wind.empty()) d -= c.wind[i - s] + c.wind[i + s] - c.wind[i] * 2.0;
 				V had = s == 1 ? c.bent[i] : V();
 				V f = (d - had * give) * (1.0 / (sum + give));
 				if (s == 1) c.bent[i] = had + f;
@@ -570,6 +602,32 @@ private:
 				bend_push(c, i - s, f * -1.0);
 				bend_push(c, i + s, f * -1.0);
 			}
+		}
+	}
+	// Where each strand of a twisted pair belongs: round the middle line, a little further on at every
+	// point. The side vector is carried along the line from the held end, so only the twist turns it.
+	void wind_up(Chain &c) {
+		int n = int(c.pt.size()), half = n / 2;
+		c.wind.assign(n, V());
+		V side = c.pt[n - 1].p - c.pt[0].p, along;
+		auto mid = [&](int i) { return (c.pt[i].p + c.pt[n - 1 - i].p) * 0.5; };
+		double step = 6.283185307179586 * c.twist / half;
+		for (int i = 0; i < half; i++) {
+			V t = mid(std::min(i + 1, half - 1)) - mid(std::max(i - 1, 0));
+			double l = t.len();
+			if (l > 1e-6) along = t * (1.0 / l);
+			V flat = side - along * side.dot(along);
+			l = flat.len();
+			if (l < 1e-6) {
+				V other = std::abs(along.y) < 0.9 ? V(0, 1, 0) : V(1, 0, 0);
+				flat = other - along * other.dot(along);
+				l = flat.len();
+			}
+			side = flat * (1.0 / l);
+			V up(along.y * side.z - along.z * side.y, along.z * side.x - along.x * side.z, along.x * side.y - along.y * side.x);
+			V out = (side * std::cos(step * i) + up * std::sin(step * i)) * (c.pair_gap * 0.5);
+			c.wind[i] = out * -1.0;
+			c.wind[n - 1 - i] = out;
 		}
 	}
 	// Folded double, its two strands stay side by side and swing as one thick rope.
@@ -586,7 +644,9 @@ private:
 			V d = b.p - a.p;
 			double far = d.len();
 			if (far < 1e-6) continue;
-			V by = d * ((far - gap) / far * c.pair_hold / (wa + wb));
+			// Twisted, it matters not only how far apart they are but which way.
+			V off = c.wind.empty() ? d * ((far - gap) / far) : d - c.wind[i] * -2.0;
+			V by = off * (c.pair_hold / (wa + wb));
 			double most = 0.05 / std::max(wa, wb), size = by.len();
 			if (size > most) by = by * (most / size);
 			a.p += by * wa;
@@ -816,6 +876,9 @@ protected:
 		ClassDB::bind_method(D_METHOD("set_fast", "chain", "mps"), &CableSim::set_fast);
 		ClassDB::bind_method(D_METHOD("set_stiff", "chain", "newton_m2"), &CableSim::set_stiff);
 		ClassDB::bind_method(D_METHOD("set_pair", "chain", "from", "to", "gap", "hold"), &CableSim::set_pair);
+		ClassDB::bind_method(D_METHOD("set_twist", "chain", "turns"), &CableSim::set_twist);
+		ClassDB::bind_method(D_METHOD("pair_length", "chain", "i", "reach"), &CableSim::pair_length);
+		ClassDB::bind_method(D_METHOD("pair_dir", "chain", "i"), &CableSim::pair_dir);
 		ClassDB::bind_method(D_METHOD("set_point_weight", "chain", "i", "kg"), &CableSim::set_point_weight);
 		ClassDB::bind_method(D_METHOD("hits", "chain"), &CableSim::hits);
 		ClassDB::bind_method(D_METHOD("set_air", "chain", "velocity"), &CableSim::set_air);

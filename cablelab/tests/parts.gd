@@ -56,6 +56,48 @@ func swing(seconds: float) -> Dictionary:
 		long = maxf(long, sim.real_length(c) / sim.get_length(c))
 	return {"fast": fastest, "wide": wide, "long": long}
 
+# The fold is flown out straight, 7 m at 42 m/s, and held there. How straight is the cable behind it?
+func shoot(turns: float, fps: int) -> Dictionary:
+	var at := Vector3(0, 1.2, 0)
+	make(1.15, at)
+	sim.set_pair(c, 1, LN / 2, 0.08, 1.0)
+	sim.set_fast(c, 48.0)
+	var line := PackedVector3Array()
+	for i in LN:
+		line.append(at + Vector3(0.55 * (1.0 - absf(2.0 * float(i) / (LN - 1) - 1.0)), 0, -0.04 if i < LN / 2 else 0.04))
+	sim.reset_chain(c, line)
+	var out := 0.5
+	var off := 0.0
+	var long := 0.0
+	var stir := 0.0
+	var turned := 0.0
+	for f in fps * 3 / 2:
+		out = minf(7.0, out + 42.0 / fps)
+		sim.set_twist(c, turns * out)
+		sim.set_length(c, sim.pair_length(c, 34, out - 0.045) * 0.98)
+		for k in 2:
+			var on := Vector3(k * sim.get_length(c) / (LN - 1), 0, 0)
+			sim.pin(c, k, at + on + Vector3(0, 0, -0.04))
+			sim.pin(c, LN - 1 - k, at + on + Vector3(0, 0, 0.04))
+		# The clamp of the tip turns with the twist.
+		var x: Vector3 = sim.pair_dir(c, 34) if turns > 0.0 else Vector3.BACK
+		x = (x - Vector3.RIGHT * x.x).normalized()
+		for k in 4:
+			sim.pin(c, 34 + k, at + Vector3(out - (0.045 if k in [0, 3] else 0.0), 0, 0) + x * [-0.045, -0.022, 0.022, 0.045][k])
+		var was: PackedVector3Array = sim.points(c)
+		sim.step(1.0 / fps)
+		var now: PackedVector3Array = sim.points(c)
+		for i in LN / 2:
+			var mid := (now[i] + now[LN - 1 - i]) * 0.5
+			off = maxf(off, Vector2(mid.y - at.y, mid.z).length())
+			if f > fps:
+				stir = maxf(stir, now[i].distance_to(was[i]) * fps)
+				if turns > 0.0 and i > 2 and i < 33:
+					turned = maxf(turned, (sim.pair_dir(c, i) as Vector3).angle_to(now[LN - 1 - i] - now[i]))
+		if f > fps:
+			long = maxf(long, sim.real_length(c) / sim.get_length(c))
+	return {"off": off, "stir": stir, "long": long, "turned": turned}
+
 func _init() -> void:
 	_go.call_deferred()
 
@@ -134,5 +176,24 @@ func _go() -> void:
 			check("a swing that lands says what it hit and how hard", not best.is_empty() and best.body == dummy and best.speed > 4.0 and best.push > 0.0 and moved > 0.01, "%s, moved it %.2f m" % [str(best), moved])
 		else:
 			check("a swing below something passes under it", best.is_empty() and moved < 0.01, str(best))
+	# Fed just under what it takes, a shot flies straight. Twisted, the two strands make one rope, which
+	# is still once it is there. Side by side they go on shivering.
+	for fps in [30, 60, 144]:
+		var plain := shoot(0.0, fps)
+		var wound := shoot(1.6, fps)
+		check("twisted, a shot flies straight at %d frames a second" % fps, wound.off < 0.17 and wound.long < 1.03 and wound.stir < minf(0.8, plain.stir * 0.5) and wound.turned < 0.1, "%.2f m off the line, %.2f m without; afterwards %.2f m/s, %.2f m/s without; stretched x%.3f, pairs %.2f rad off at most" % [wound.off, plain.off, wound.stir, plain.stir, wound.long, wound.turned])
+	# And it unwinds again without flying apart.
+	shoot(1.6, 60)
+	var burst := 0.0
+	for i in 90:
+		sim.set_twist(c, maxf(0.0, 1.6 * 7.0 * (1.0 - i / 40.0)))
+		for k in range(34, 38):
+			sim.free_point(c, k)
+		var was: PackedVector3Array = sim.points(c)
+		sim.step(1.0 / 60.0)
+		var now: PackedVector3Array = sim.points(c)
+		for k in LN:
+			burst = maxf(burst, now[k].distance_to(was[k]) * 60.0)
+	check("let go, it falls and unwinds", tip().y < 0.3 and apart() < 0.2 and burst < 18.0, "tip at %.2f m, strands %.2f m apart, %.1f m/s at most" % [tip().y, apart(), burst])
 	print("failures: ", fails)
 	quit(1 if fails else 0)

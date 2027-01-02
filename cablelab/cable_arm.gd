@@ -43,6 +43,10 @@ var slack := PackedVector3Array()     # that slack, fist to left hand, in the wo
 var slack_hand := Vector3(0.22, 0.19, 0.42)   # where he holds it, from his hips
 var cut := 0                     # where in what dress() gave the cable lies still on him
 var _lead: MeshInstance3D
+# Turns the two strands of the folded loop are wound round each other, the same as given to the sim's
+# set_twist. Wound, that stretch has a finer tube of its own, as a coil needs more points than a loop.
+var wound := 0.0
+var _rope: MeshInstance3D
 var _arch := 0.05                # how high the lead stands, so that its length comes out right
 var _left_now := Vector3.INF
 var _LF := Transform3D()
@@ -66,6 +70,10 @@ static func on(to: Node3D) -> Node3D:
 	me._lead = Tube.new(LEAD_N)
 	me._lead.top_level = true
 	me.add_child(me._lead)
+	me._rope = Tube.new(Tube.LONG)
+	me._rope.top_level = true
+	me._rope.visible = false
+	me.add_child(me._rope)
 	var steel := StandardMaterial3D.new()
 	steel.albedo_color = Color(0.50, 0.51, 0.53)
 	steel.metallic = 0.85
@@ -394,5 +402,66 @@ func _draw() -> void:
 		run -= line[i].distance_to(line[i - 1])
 		_pts[i0 + i] = Vector4(line[i].x, line[i].y, line[i].z, run)
 		_side[i0 + i] = Vector4(n.x, n.y, n.z, 0.0)
+	_rope.visible = absf(wound) > 0.02 and one >= 0.5
+	if _rope.visible:
+		_draw_wound()
+		for i in range(ALL - NH - N, ALL - NH):
+			_side[i].w = 1.0
 	cable_mat.set_shader_parameter("pts", _pts)
 	cable_mat.set_shader_parameter("side", _side)
+
+# The twisted pair. Between two points of the simulation a strand may go more than half way round, so
+# it is not drawn point to point: the middle line and the turn of each pair are, and the strands follow.
+func _draw_wound() -> void:
+	var n := strands.size()
+	var half := n / 2
+	var ends := half - 3          # from here on the fold is drawn as it is
+	var mid := PackedVector3Array()
+	var sides := PackedVector3Array()
+	var ups := PackedVector3Array()
+	var turn := PackedFloat32Array()
+	var wide := PackedFloat32Array()
+	for i in half:
+		mid.append((strands[i] + strands[n - 1 - i]) * 0.5)
+	var side := strands[n - 1] - strands[0]
+	for i in half:
+		var along := (mid[mini(i + 1, half - 1)] - mid[maxi(i - 1, 0)]).normalized()
+		side = side - along * side.dot(along)
+		side = side.normalized() if side.length() > 0.0001 else along.cross(Vector3.UP).normalized()
+		var up := along.cross(side)
+		var off := (strands[n - 1 - i] - strands[i]) * 0.5
+		var due := TAU * wound * i / half
+		var is_ := atan2(off.dot(up), off.dot(side))
+		sides.append(side)
+		ups.append(up)
+		turn.append(due + wrapf(is_ - due, -PI, PI))
+		wide.append(Vector2(off.dot(up), off.dot(side)).length())
+	var one_way := PackedVector3Array()
+	var back_ := PackedVector3Array()
+	var at := PackedFloat32Array()
+	var many := (Tube.LONG - 16) / 2
+	for k in many:
+		var x := float(ends) * k / (many - 1)
+		var i := mini(int(x), ends - 1)
+		var f := x - i
+		var m := mid[i].cubic_interpolate(mid[i + 1], mid[maxi(i - 1, 0)], mid[i + 2], f)
+		var a := lerpf(turn[i], turn[i + 1], f)
+		var out_ := (sides[i].lerp(sides[i + 1], f) * cos(a) + ups[i].lerp(ups[i + 1], f) * sin(a)) * lerpf(wide[i], wide[i + 1], f)
+		one_way.append(m - out_)
+		back_.append(m + out_)
+		at.append(x)
+	# Round the fold.
+	var line := one_way.duplicate()
+	var place := at.duplicate()
+	var far := n - 1 - ends
+	for k in range(1, 17):
+		var x := lerpf(ends, far, k / 17.0)
+		var i := int(x)
+		line.append(strands[i].cubic_interpolate(strands[i + 1], strands[i - 1], strands[i + 2], x - i))
+		place.append(x)
+	for k in range(many - 1, -1, -1):
+		line.append(back_[k])
+		place.append(n - 1 - at[k])
+	for k in place.size():
+		place[k] = (loop_len * (1.0 - place[k] / (n - 1))) / K
+	_rope.lay(line, place)
