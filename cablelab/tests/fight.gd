@@ -128,7 +128,7 @@ func _play() -> void:
 		check("the long swing reaches out", far > 2.0 and m.moves.hits > was, "%.1f m from his fist, %d hits" % [far, m.moves.hits - was])
 		await act(to, 200)
 		sane("long swing")
-	for k in 4:
+	for k in 3:
 		var what: String = m.moves.TIPS[k]
 		if not begin(what):
 			continue
@@ -138,17 +138,17 @@ func _play() -> void:
 		var was: int = m.moves.hits
 		tag = what; n = 0
 		await act(to, 4)
-		await act(to, 70 if k in [1, 3] else 8, false, true)
+		await act(to, 70 if k == 1 else 8, false, true)
 		await act(to, 60)
 		tag = ""
 		var now: Vector3 = m.sim.body_pos(3)
 		var gone := now.z - from.z
 		check("%s hits" % what, m.moves.hits > was, "moved it %.2f m" % gone)
-		check("%s does its job" % what, gone < -1.5 if k in [1, 3] else gone > 0.4, "")
+		check("%s does its job" % what, gone < -1.5 if k == 1 else gone > 0.4, "")
 		await act(to, 120)
 		sane(what)
 	if begin("post"):
-		m.moves.tip = 3
+		m.moves.tip = 1
 		await walk(Vector2(-1.0, 0.6))
 		var far: Vector2 = m.posts[4].p
 		await act(far, 20)
@@ -157,8 +157,8 @@ func _play() -> void:
 			await act(far, 10, false, true)
 			print("  ", m.moves.mode, " ", m.pos(), " cable %.2f pull %.0f base %.1f" % [m.loop_len, m.sim.tension_at(m.loop_c, false), m.sim.tension_at(m.main_c, false)])
 		tag = ""
-		check("the grapple pulls him over the drop", m.pos().x > 5.0, str(m.pos()))
+		check("the magnet pulls him over the drop", m.pos().x > 5.0, str(m.pos()))
 		await act(far, 120)
-		sane("grapple")
+		sane("post")
 	print("fails ", fails)
 	quit(mini(fails, 1))

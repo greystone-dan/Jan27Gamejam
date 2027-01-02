@@ -82,13 +82,13 @@ func _play() -> void:
 			await act(to, 70)
 			roll("a", false)
 			await act(to, 60)
-		"ram", "magnet", "charge", "grab":
+		"ram", "magnet", "charge":
 			m.moves.tip = m.moves.TIPS.find(shot_)
 			m.moves._fit = 1.0
 			var to: Vector2 = await face_up(4.4)
 			from = Vector3(-4.1, 2.2, 3.0); at = Vector3(0.2, 0.55, 2.1)
 			set_up({"ram": "The rope gun: two strands twist into one and fly straight.", "magnet": "Magnet tip: sticks to steel and winds it in.",
-				"charge": "Explosive tip: blows up where it lands.", "grab": "Grabber: shoots, locks, yanks"}[shot_])
+				"charge": "Explosive tip: blows up where it lands."}[shot_])
 			roll("a", false)
 			await act(to, 75)
 			roll("a", true)
@@ -97,18 +97,6 @@ func _play() -> void:
 			await act(to, 20 if shot_ == "magnet" else 70)
 			roll("a", false)
 			await act(to, 50)
-		"grapple":
-			m.moves.tip = 3
-			await walk(Vector2(-1.0, 0.6))
-			var far: Vector2 = m.posts[4].p
-			await act(far, 30)
-			spot = Vector3(3.2, 0, 0.3)
-			from = Vector3(-0.6, 4.6, 6.6); at = Vector3(0.1, 0.2, -0.3)
-			set_up("Grabber: locks on a post and yanks him over the drop")
-			roll("a", false)
-			await act(far, 50)
-			await act(far, 150, false, true)
-			await act(far, 50)
 		"throw":
 			await walk(Vector2(-4.4, 1.4))
 			await walk(Vector2(-3.9, 3.2))
@@ -126,53 +114,70 @@ func _play() -> void:
 			await act(m.aim_at, 30)
 			await clip_()
 			await act(m.aim_at, 70)
-		"mouse":
+		"shoot":
 			from = Vector3.ZERO
 			set_up("")
-			await walk(Vector2(-4.4, -2.6))
-			var b: Vector3 = m.sim.body_pos(4)
-			var to := Vector2(b.x, b.z)
-			await hold(to, 40)
-			roll("a", false)
 			words.offset_top = -160
-			words.text = "All on the mouse. The wheel picks."
-			await hold(to, 50)
-			for k in 4:
-				await hold(to, 26, false, false, 1)
-			await hold(to, 30)
-			words.text = "Hold right to aim, left to shoot."
+			await walk(Vector2(-4.4, -2.6))
+			var to := spot_of(4)
 			await pick("ram", to)
 			await hold(to, 60)
-			await hold(to, 80, false, true)
-			await hold(to, 4, true, true)
-			await hold(to, 80, false, true)
-			b = m.sim.body_pos(3)
-			to = Vector2(b.x, b.z)
-			words.text = "Grabber: one click, and it comes to him."
-			await pick("grab", to)
-			await hold(to, 60, false, true)
-			await hold(to, 4, true, true)
-			await hold(to, 45)
-			words.text = "Left alone swings."
-			for k in 3:
-				b = m.sim.body_pos(3)
-				await hold(Vector2(b.x, b.z), 5, true)
-				await hold(Vector2(b.x, b.z), 32)
-			await hold(to, 40)
-		"zip":
-			await walk(Vector2(-1.0, 0.6))
-			await pick("grab", m.posts[4].p)
-			await hold(m.posts[4].p, 50)
-			spot = Vector3(3.2, 0, 0.3)
-			from = Vector3(-0.6, 4.2, 6.2); at = Vector3(0.1, 0.3, -0.3)
-			set_up("On a post it pulls him, over the drop.")
+			m.keys_shown = false
 			roll("a", false)
-			await hold(m.posts[4].p, 60, false, true)
+			words.text = "Press right and drag back."
+			await hold(to, 50)
+			await sling(toward(spot_of(4)).rotated(0.06), 0.95, 90, 50, Vector2(800, 380))
+			words.text = "Let go."
 			roll("a", true)
-			await hold(m.posts[4].p, 4, true, true)
-			await hold(m.posts[4].p, 70)
+			await hold(to, 60)
 			roll("a", false)
-			await hold(m.posts[4].p, 40)
+			await hold(to, 70)
+		"fling":
+			from = Vector3.ZERO
+			set_up("")
+			words.offset_top = -160
+			var to: Vector2 = await face_up(3.6)
+			await pick("magnet", to)
+			await hold(to, 60)
+			m.keys_shown = false
+			roll("a", false)
+			words.text = "The magnet: drag back, let go, and it sticks."
+			await hold(to, 30)
+			await sling(toward(spot_of(3)), 0.8, 60, 30)
+			roll("a", true)
+			await hold(to, 30)
+			roll("a", false)
+			await hold(to, 60)
+			words.text = "Now drag again, the way you want it to go."
+			await sling(Vector2(0.12, 1), 1.0, 70, 50)
+			words.text = "Let go."
+			roll("a", true)
+			await hold(to, 60)
+			roll("a", false)
+			await hold(to, 80)
+		"launch":
+			from = Vector3.ZERO
+			set_up("")
+			words.offset_top = -160
+			var far: Vector2 = m.posts[4].p
+			await walk(Vector2(-0.6, 0.5))
+			await pick("loop", far)
+			await hold(far, 90)
+			m.keys_shown = false
+			roll("a", false)
+			words.text = "The loop throws the same way."
+			await hold(far, 40)
+			await sling(toward(far), 0.9, 70, 40)
+			roll("a", true)
+			await hold(far, 50)
+			roll("a", false)
+			await hold(far, 60)
+			words.text = "On a post, the next pull sends him to it."
+			await sling(toward(far), 1.0, 70, 50)
+			roll("a", true)
+			await hold(far, 70)
+			roll("a", false)
+			await hold(far, 80)
 		"game":
 			from = Vector3.ZERO
 			set_up("From the game's own camera, full speed.")

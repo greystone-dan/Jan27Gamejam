@@ -8,8 +8,8 @@ const AMBER := Color(1.0, 0.66, 0.16)
 const PALE := Color(0.93, 0.91, 0.85)
 const DIM := Color(0.93, 0.91, 0.85, 0.45)
 const INK := Color(0.03, 0.03, 0.035, 0.78)
-const NAMES := {"loop": "Loop", "ram": "Ram", "magnet": "Magnet", "charge": "Explosive", "grab": "Grabber"}
-const SAYS := {"loop": "throw it round something", "ram": "hits hard", "magnet": "sticks to steel, wind it in", "charge": "blows up where it lands", "grab": "locks on and yanks"}
+const NAMES := {"loop": "Loop", "ram": "Ram", "magnet": "Magnet", "charge": "Explosive"}
+const SAYS := {"loop": "throw it round something", "ram": "hits hard", "magnet": "sticks to steel, then fling it", "charge": "blows up where it lands"}
 
 var room: Node3D
 var _turn := 0.0                 # where the picker is, eased
@@ -26,11 +26,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var m: RefCounted = room.mouse
-	_turn = lerpf(_turn, _turn + angle_difference(_turn * TAU / 5.0, m.pick * TAU / 5.0) * 5.0 / TAU, 1.0 - exp(-delta * 18.0))
+	_turn = lerpf(_turn, _turn + angle_difference(_turn * TAU / 4.0, m.pick * TAU / 4.0) * 4.0 / TAU, 1.0 - exp(-delta * 18.0))
 	# Gone again at once when he sends something, so it never hides what he is aiming at.
 	var open: bool = m.rolled < 0.8 and room.state in ["", "draw", "home"] and not room.moves.mode in ["fly", "stuck"]
 	_show = move_toward(_show, 1.0 if open else 0.0, delta * (9.0 if open else 5.0))
-	_aim = move_toward(_aim, 1.0 if m.aiming else 0.0, delta * 8.0)
+	_aim = move_toward(_aim, 1.0 if m.aiming or m.tugging else 0.0, delta * 12.0)
 	_kick = move_toward(_kick, 0.0, delta * 5.0)
 	if room.moves.mode != _was:
 		if room.moves.mode == "fly":
@@ -44,6 +44,8 @@ func _process(delta: float) -> void:
 # Where the pointer is. A test has no mouse, so there it is the spot he aims at.
 func _pointer() -> Vector2:
 	if room.bot != null:
+		if room.bot.has("at"):
+			return room.mouse.at
 		return room.cam.unproject_position(Vector3(room.aim_at.x, 0.8, room.aim_at.y))
 	return get_local_mouse_position()
 
@@ -52,8 +54,12 @@ func _draw() -> void:
 	if not get_rect().grow(300.0).has_point(at):
 		return
 	_prompts()
-	if _aim > 0.0:
+	if room.mouse.aiming:
 		_line_of_fire(at)
+	elif room.mouse.tugging:
+		_tug()
+	if room.mouse.aiming and room.mouse._dragged or room.mouse.tugging:
+		_band(at)
 	_reticle(at)
 	if _show > 0.0:
 		_picker(at)
@@ -83,7 +89,8 @@ func _line_of_fire(at: Vector2) -> void:
 		out = aim.out
 		for i in 33:
 			pts.append(room.cam.unproject_position(a.lerp(end, i / 32.0)))
-	var col := AMBER if good else PALE
+	var col: Color = PALE if not good else _hot(room.mouse.pull) if room.mouse._dragged else AMBER
+	var wide: float = 2.6 + 2.0 * room.mouse.pull
 	col.a = _aim * (0.95 if good else 0.5)
 	# Dashes that run toward the target.
 	var run := 0.0
@@ -99,18 +106,81 @@ func _line_of_fire(at: Vector2) -> void:
 			step = maxf(step, 0.5)
 			if k < 11.0:
 				var fade := smoothstep(0.0, 0.18, (i + s / maxf(long, 0.01)) / 32.0)
-				draw_line(p.lerp(q, s / long), p.lerp(q, minf(1.0, (s + step) / long)), Color(0, 0, 0, 0.45 * col.a * fade), 6.0)
-				draw_line(p.lerp(q, s / long), p.lerp(q, minf(1.0, (s + step) / long)), Color(col, col.a * fade), 2.6, true)
+				draw_line(p.lerp(q, s / long), p.lerp(q, minf(1.0, (s + step) / long)), Color(0, 0, 0, 0.45 * col.a * fade), wide + 3.5)
+				draw_line(p.lerp(q, s / long), p.lerp(q, minf(1.0, (s + step) / long)), Color(col, col.a * fade), wide, true)
 			s += step
 		run += long
-	# Where it ends up, when that is not under the pointer.
+	# The handle at the far end, as on a drawn curve, or brackets round what it is locked on.
 	var hit := pts[-1]
-	if what != "loop" and hit.distance_to(at) > 26.0:
-		if out:
-			draw_arc(hit, 9.0, 0, TAU, 24, Color(PALE, 0.6 * _aim), 2.0, true)
-		else:
-			for s in [-1.0, 1.0]:
-				draw_line(hit + Vector2(-7, -7 * s), hit + Vector2(7, 7 * s), Color(col, _aim), 3.0, true)
+	if room.mouse.locked != Vector2.INF:
+		_brackets(room.cam.unproject_position(Vector3(room.mouse.locked.x, 0.7, room.mouse.locked.y)), 34.0 - 6.0 * room.mouse.pull, AMBER)
+	elif out or not good:
+		draw_arc(hit, 8.0, 0, TAU, 24, Color(PALE, 0.7 * _aim), 2.0, true)
+
+func _brackets(c: Vector2, r: float, col: Color) -> void:
+	for i in 4:
+		var s := Vector2(1 if i in [0, 3] else -1, 1 if i < 2 else -1)
+		for pass_ in 2:
+			draw_polyline([c + s * Vector2(r, r * 0.5), c + s * r, c + s * Vector2(r * 0.5, r)], Color(0, 0, 0, 0.6) if pass_ == 0 else col, 6.0 if pass_ == 0 else 3.0, true)
+
+# A small square where a line is anchored, a dot where it is held.
+func _handle(c: Vector2, col: Color, dot: bool) -> void:
+	if dot:
+		draw_circle(c, 8.0, Color(0, 0, 0, 0.65), true, -1.0, true)
+		draw_circle(c, 6.0, col, true, -1.0, true)
+	else:
+		draw_rect(Rect2(c - Vector2(7, 7), Vector2(14, 14)), Color(0, 0, 0, 0.65))
+		draw_rect(Rect2(c - Vector2(5, 5), Vector2(10, 10)), col, false, 2.4)
+
+func _hot(pull: float) -> Color:
+	return PALE.lerp(AMBER, minf(1.0, pull * 2.0)).lerp(Color(1.0, 0.28, 0.08), maxf(0.0, pull * 2.0 - 1.0))
+
+# The pull itself: a band stretched from where he pressed to the pointer, thinner the farther it is
+# drawn, and the same handle mirrored the other way, where it will go.
+func _band(at: Vector2) -> void:
+	var m: RefCounted = room.mouse
+	var a: Vector2 = m.from
+	var d := at - a
+	if d.length() < 2.0:
+		return
+	var col := _hot(m.pull)
+	var side := d.normalized().orthogonal() * lerpf(15.0, 11.0, m.pull)
+	var thick := lerpf(6.0, 2.6, m.pull)
+	var shake := Vector2(sin(_spin * 9.0), cos(_spin * 11.0)) * maxf(0.0, m.pull - 0.85) * 9.0
+	for pass_ in 2:
+		for s in [-1.0, 1.0]:
+			draw_line(a + side * s, at + shake, Color(0, 0, 0, 0.55) if pass_ == 0 else col, thick + (3.5 if pass_ == 0 else 0.0), true)
+	if not m.tugging:
+		var b := a - d * 0.55
+		draw_line(a, b, Color(0, 0, 0, 0.45), 4.5, true)
+		draw_line(a, b, Color(col, 0.75), 1.8, true)
+		_handle(b, col, true)
+	_handle(a, col, false)
+	_handle(at + shake, col, true)
+
+# What he has caught, and where this pull will send it.
+func _tug() -> void:
+	var it: Dictionary = room.caught()
+	if it.is_empty():
+		return
+	var m: RefCounted = room.mouse
+	var col := _hot(m.pull)
+	var a := Vector3.ZERO
+	var b := Vector3.ZERO
+	if it.has("at"):
+		a = Vector3(room.pos().x, 0.5, room.pos().y)
+		b = Vector3(it.at.x, 0.5, it.at.y)
+	else:
+		a = room.sim.body_pos(room.crates[it.i].body)
+		b = a + Vector3(m.way.x, 0, m.way.y) * lerpf(0.8, 3.2, m.pull)
+	var p: Vector2 = room.cam.unproject_position(a)
+	var q: Vector2 = room.cam.unproject_position(b)
+	var d := (q - p).normalized()
+	for pass_ in 2:
+		var c := Color(0, 0, 0, 0.55) if pass_ == 0 else col
+		var w := 12.0 if pass_ == 0 else 7.0
+		draw_line(p + d * 30.0, q, c, w, true)
+		draw_polyline([q - d * 20.0 + d.orthogonal() * 18.0, q + d * 5.0, q - d * 20.0 - d.orthogonal() * 18.0], c, w, true)
 
 # ---------------- the pointer ----------------
 
@@ -125,10 +195,6 @@ func _reticle(at: Vector2) -> void:
 		var w := i * PI / 2.0 + PI / 4.0 * (1.0 - _aim) + (PI * _kick)
 		for pass_ in 2:
 			draw_arc(at, r, w - 0.42, w + 0.42, 8, Color(0, 0, 0, 0.6) if pass_ == 0 else col, 5.5 if pass_ == 0 else 2.6, true)
-	# Ready to send: the ring closes as he braces.
-	if _aim > 0.0:
-		var ready: float = room._drawn if m.pick == 0 else room.moves._coil
-		draw_arc(at, r + 7.0, -PI / 2.0, -PI / 2.0 + TAU * ready, 40, Color(AMBER, 0.85 * _aim), 2.6, true)
 	if m.held > 0.0:
 		draw_arc(at, r + 7.0, -PI / 2.0, -PI / 2.0 + TAU * m.held, 40, Color(0.5, 0.95, 0.6), 4.0, true)
 	# What is picked rides beside the pointer.
@@ -183,10 +249,6 @@ func _icon(what: String, c: Vector2, k: float, col: Color) -> void:
 			draw_circle(c + Vector2(-1, 3) * k, 9.0 * k, col, true, -1.0, true)
 			draw_polyline([c + Vector2(4, -5) * k, c + Vector2(7, -10) * k, c + Vector2(11, -9) * k], col, w, true)
 			draw_circle(c + Vector2(12, -10) * k, 2.6 * k, col, true, -1.0, true)
-		"grab":
-			draw_line(c + Vector2(0, 12) * k, c + Vector2(0, 2) * k, col, w, true)
-			for s in [-1.0, 1.0]:
-				draw_polyline([c + Vector2(0, 2) * k, c + Vector2(9 * s, -2) * k, c + Vector2(9 * s, -9) * k, c + Vector2(3.5 * s, -12) * k], col, w, true)
 
 # ---------------- what the buttons do now ----------------
 
@@ -194,15 +256,18 @@ func _prompts() -> void:
 	var say: Array = []          # [button, words, is it held]
 	var m: RefCounted = room.mouse
 	var what: String = NAMES[Mouse.PICKS[m.pick]].to_lower()
-	if room.state in ["hooked", "clip"]:
-		say = [["R", "wind in"], ["L", "let go"], ["L", "hold: hook to belt"]]
+	var fling := "go to it" if room.caught().has("at") else "fling it"
+	if m.tugging:
+		say = [["R", "let go: " + fling]]
+	elif room.state in ["hooked", "clip"]:
+		say = [["R", "drag and let go: " + fling], ["R", "hold: wind in"], ["L", "let go"], ["L", "hold: hook to belt"]]
 	elif room.moves.mode == "stuck":
-		say = [["R", "wind in"], ["L", "let go and swing"]] if Mouse.PICKS[m.pick] != "grab" else [["L", "let go and swing"]]
+		say = [["R", "drag and let go: " + fling], ["R", "hold: wind in"], ["L", "let go and swing"]]
 	elif m.aiming:
-		say = [["L", "throw it" if m.pick == 0 else "shoot"], ["W", "change"]]
+		say = [["R", "pull back, let go: " + ("throw" if m.pick == 0 else "shoot")], ["L", "put it away"], ["W", "change"]]
 	else:
-		say = [["L", "swing"], ["L", "hold: long swing"], ["R", "hold: aim the " + what], ["W", "change"]]
-	var wide := 0.0
+		say = [["L", "swing"], ["L", "hold: long swing"], ["R", "drag back: " + what], ["W", "change"]]
+	var wide: float = 0.0
 	for s in say:
 		wide += 40.0 + BODY.get_string_size(s[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 26.0
 	var x := size.x * 0.5 - wide * 0.5 + 13.0

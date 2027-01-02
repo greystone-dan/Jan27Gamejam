@@ -121,6 +121,9 @@ var slack_len := 0.9
 var _hung := PackedVector3Array() # how the loop hung as it was thrown
 var _clip_t := 0.0
 var _drawn := 0.0                # how far back he has coiled for the throw, 0 to 1
+var _power := 0.5                # how hard it is thrown, 0 to 1
+var _free := 0.0                 # seconds his reel still runs free behind something he flung away
+var _sling := {}                 # what was caught being flung, or him to a post: {i or at, v, t}
 var _heave := 0.0                # above 0, he is throwing and the loop has not left yet
 var mouse: RefCounted
 var keys_shown := false
@@ -417,7 +420,7 @@ func _input_now() -> Dictionary:
 			return bot
 		# A test holding the mouse: L, R and wheel.
 		var b: Dictionary = bot.duplicate()
-		b.merge(mouse.read(b.L, b.R, b.get("wheel", 0), _dt), true)
+		b.merge(mouse.read(b.L, b.R, b.get("wheel", 0), b.get("at", mouse.at if b.R and mouse._r else cam.unproject_position(Vector3(b.aim.x, 0.8, b.aim.y))), b.aim, _dt), true)
 		b["wheel"] = 0
 		bot["wheel"] = 0
 		return b
@@ -431,9 +434,9 @@ func _input_now() -> Dictionary:
 	if d.y < -0.05:
 		var hit := o + d * (o.y - 0.8) / -d.y
 		aim = Vector2(hit.x, hit.z)
-	var out: Dictionary = mouse.read(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not _on_panel(), Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT), _wheel, _dt)
+	var out: Dictionary = mouse.read(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not _on_panel(), Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT), _wheel, m, aim, _dt)
 	_wheel = 0
-	out.merge({"move": move.limit_length(1.0), "aim": aim, "q": Input.is_physical_key_pressed(KEY_Q), "z": Input.is_physical_key_pressed(KEY_Z), "spool": _spool_keys()})
+	out.merge({"move": move.limit_length(1.0), "q": Input.is_physical_key_pressed(KEY_Q), "z": Input.is_physical_key_pressed(KEY_Z), "spool": _spool_keys()})
 	# The keys for the loop still work beside the mouse.
 	out.e = out.e or Input.is_physical_key_pressed(KEY_E)
 	out.c = out.c or Input.is_physical_key_pressed(KEY_F)
@@ -483,10 +486,13 @@ func _process(delta: float) -> void:
 		var gains := maxf(0.0, _drift.dot(walk.normalized())) * 1.3 + 0.25
 		walk = walk.limit_length(lerpf(walk.length(), minf(walk.length(), gains), smoothstep(float(tune.heavy_from) * 4.0, float(tune.heavy_from) * 12.0, _load)))
 	walk = moves.walk(walk, delta)
+	if inp.has("fling"):
+		_fling(inp.fling)
+	walk = _slung(walk, delta)
 	sim.drive_body(me, walk)
 	# Hauling something loose, he digs his heels in.
 	# Over the drop his feet have nothing to push on.
-	sim.set_body_push(me, 4.0 if PIT.grow(-0.15).has_point(here) else 110.0 if _hauls_crate() or moves.busy() else 40.0)
+	sim.set_body_push(me, 260.0 if _sling.has("at") else 4.0 if PIT.grow(-0.15).has_point(here) else 110.0 if _hauls_crate() or moves.busy() else 40.0)
 	_base_winch(inp, delta)
 	_was_q = inp.q
 
@@ -504,6 +510,70 @@ func _process(delta: float) -> void:
 		moves.hold(at, shift)
 	sim.step(delta)
 	_after(delta, walk)
+
+# Hit or flung hard, a thing may go faster than the cable would ever drag it, and slides on a little.
+func knock_loose(c: Dictionary) -> void:
+	c["loose"] = 0.55
+	sim.set_body_limits(c.body, 4000.0, 16.0)
+
+# What is on his cable: {"i": which crate or robot} or {"at": a spot that will not move}, or nothing.
+func caught() -> Dictionary:
+	if state in ["hooked", "clip"]:
+		return {"i": hooked.i} if hooked.kind == "crate" else {"at": posts[hooked.i].p}
+	return moves.caught()
+
+# He puts his back into it. What he holds goes the way he pulls, as far as the cable lets it.
+# Something that will not move, he goes to it instead.
+func _fling(by: Vector2) -> void:
+	var it := caught()
+	if it.is_empty():
+		return
+	var hard := by.length()
+	_knock = 0.6 + hard
+	snd.once("throw", -2.0, 1.1 - 0.3 * hard)
+	if it.has("at"):
+		var far: float = pos().distance_to(it.at)
+		var quick := lerpf(7.0, 17.0, hard)
+		_sling = {"at": it.at, "v": quick, "t": far / quick + 0.25}
+		return
+	var c: Dictionary = crates[it.i]
+	_sling = {"i": it.i, "v": by.normalized() * lerpf(4.0, 12.0, hard), "t": 0.24 + 0.1 * hard}
+	var b: Vector3 = sim.body_pos(c.body)
+	_free = 0.8 if by.dot(pos() - Vector2(b.x, b.z)) < 0.3 * hard * pos().distance_to(Vector2(b.x, b.z)) else 0.0
+	if c.has("tip_v"):
+		c.tip_v -= by.normalized() * 7.0 * hard
+
+func _slung(walk: Vector2, delta: float) -> Vector2:
+	_free = maxf(0.0, _free - delta)
+	if _sling.is_empty():
+		return walk
+	_sling.t -= delta
+	if caught().is_empty() or _sling.t <= 0.0:
+		_sling = {}
+		return walk
+	if _sling.has("at"):
+		var to: Vector2 = _sling.at - pos()
+		if to.length() < 1.2:
+			# There. The cable comes off and he carries on a little.
+			_sling = {}
+			if state == "hooked":
+				_drop()
+			else:
+				moves.let_go()
+			return to.normalized() * 3.0
+		return to.normalized() * float(_sling.v)
+	var c: Dictionary = crates[_sling.i]
+	var b: Vector3 = sim.body_pos(c.body)
+	var off := pos() - Vector2(b.x, b.z)
+	var v: Vector2 = _sling.v
+	if off.length() < 1.5 and v.dot(off) > 0.0:
+		# It stops in front of him, where the club can reach it.
+		_sling = {}
+		v = Vector2.ZERO
+	knock_loose(c)
+	var now: Vector3 = sim.body_velocity(c.body)
+	sim.kick_body(c.body, Vector3(v.x - now.x, 0, v.y - now.z))
+	return walk
 
 # He turns like something heavy: the mouse says where, his hips take a moment to get there.
 # Holding something on the loop, he keeps his front to it.
@@ -622,9 +692,10 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 		var to := _mark()
 		ring_mark.visible = true
 		ring_mark.position = Vector3(to.p.x, 0.06 if to.kind == "" else 1.62 if to.kind == "post" else float(to.over) - 0.2, to.p.y)
-		_drawn = minf(1.0, _drawn + delta / 0.55)
+		_drawn = move_toward(_drawn, maxf(0.3, inp.pull), delta / 0.16) if inp.has("pull") else minf(1.0, _drawn + delta / 0.55)
 		if _heave <= 0.0 and (released or _e_next and not e):
 			_heave = 0.001
+			_power = inp.get("pull", 0.5)
 		if _heave > 0.0:
 			# His hips go first, then his chest, then the arm. The loop leaves at the top of it.
 			_heave += delta
@@ -641,7 +712,14 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 			# While he swings back from the throw into his stance, the reel takes up or gives what that needs.
 			if _settle > 0.0:
 				loop_len = maxf(_takes(), loop_len - 9.0 * delta)
-			if haul or e and not _e_caught and _e_down > 0.22:
+			if _free > 0.0:
+				arm.hauling = false
+				loop_len = maxf(loop_len, _takes() + 0.3)
+			elif not _sling.is_empty():
+				# The reel screams in whatever hangs loose.
+				loop_len = move_toward(loop_len, maxf(_takes(), TAU * _wide() + 1.6), 34.0 * delta) if loop_len > _takes() else loop_len
+				arm.hauling = true
+			elif haul or e and not _e_caught and _e_down > 0.22:
 				_haul = lerpf(_haul, maxf(sim.tension_at(loop_c, false), sim.tension_at(loop_c, true)), 1.0 - exp(-delta * 10.0))
 				var tight: float = sim.real_length(loop_c) - sim.get_length(loop_c)
 				var ease_off := (1.0 - smoothstep(4000.0, 9000.0, _haul)) * clampf(1.0 - tight / 0.12, 0.0, 1.0)
@@ -908,10 +986,14 @@ func _swivel(open: float, at: Vector3) -> float:
 	return open + clampf(off * 7.0, -3.0, 3.0) * _dt
 
 # Where a throw would go, and what it would catch: the thing nearest the pointer.
+# How far he can throw the loop, with what is left in the pack.
+func reach_now() -> float:
+	return clampf((float(tune.pack) - _clipped_out() - 2.6) / 2.14, 0.8, REACH)
+
 func _mark() -> Dictionary:
 	var here := pos()
 	# What is out on the clips cannot be thrown.
-	var reach := clampf((float(tune.pack) - _clipped_out() - 2.6) / 2.14, 0.8, REACH)
+	var reach := reach_now()
 	var to := here + (aim_at - here).limit_length(reach)
 	var best := {"kind": "", "p": to}
 	var near := 1.2
@@ -948,7 +1030,7 @@ func _throw(to: Dictionary) -> void:
 			if b.top < 1.2 and (b.rect as Rect2).grow(0.45).has_point(to.p):
 				high = maxf(high, b.top + R + 0.04)
 	_fly_to = Vector3(to.p.x, high, to.p.y)
-	_fly_time = (0.16 + from.distance_to(_fly_to) * 0.05) * float(tune.throw_time)
+	_fly_time = (0.16 + from.distance_to(_fly_to) * 0.05) * float(tune.throw_time) * lerpf(1.2, 0.62, _power)
 
 # The points that make the open loop, and where each goes round a circle.
 # `slide` is how far the cable has run round it, from his right strand's side to the left's.
@@ -1192,7 +1274,12 @@ func _crates(delta: float) -> void:
 		else:
 			c.y = lerpf(c.y, -0.45 if inside else 0.0, 1.0 - exp(-delta * 9.0))
 		# On the floor it drags. Hanging, nothing slows it.
-		sim.set_body_push(c.body, 1.5 if inside else float(c.get("push", 12.0)))
+		var loose: float = c.get("loose", 0.0)
+		if loose > 0.0:
+			c.loose = loose - delta
+			if c.loose <= 0.0:
+				sim.set_body_limits(c.body, 4000.0, 7.0 if c.has("tip") else 4.5)
+		sim.set_body_push(c.body, 1.5 if inside else float(c.get("push", 12.0)) * (0.6 if loose > 0.0 else 1.0))
 		c.node.position = Vector3(at.x, float(c.stand) + c.y, at.z)
 		if c.has("tip"):
 			_rock(c, delta)
@@ -1250,7 +1337,7 @@ func _goals(here: Vector2) -> void:
 			goals.haul = true
 	var t := ""
 	if keys_shown:
-		t = "Mouse\n   left: swing    left held: long swing\n   right held: aim    then left: send it\n   on a catch    right: wind in    left: let go    left held: hook it on his belt\n   wheel: pick the loop or a tip\nKeys\n   WASD: walk    Q: wind him home    Z: lock the base winch\n   1 2 3: wind that hook in    with Shift: let it out\n   E: throw the loop    F: belt hook    Enter: restart    Tab: tuning    M: sound\n"
+		t = "Mouse\n   left: swing    left held: long swing\n   right, pull back, let go: shoot or throw, like a slingshot    left first: put it away\n   on a catch    right, drag, let go: fling it, or him to a post    right held still: wind in\n                      left: let go    left held: hook it on his belt\n   wheel: pick the loop or a tip\nKeys\n   WASD: walk    Q: wind him home    Z: lock the base winch\n   1 2 3: wind that hook in    with Shift: let it out\n   E: throw the loop    F: belt hook    Enter: restart    Tab: tuning    M: sound\n"
 	else:
 		t = "H: all controls\n"
 	t += "\n%s Wrap the cable right round a post\n%s Drag the crate onto the green plate\n%s Cross the drop: catch the far post and winch over\n%s Bring a crate across: hook it on first\n" % [_tick(goals.wrap), _tick(goals.crate), _tick(goals.cross), _tick(goals.haul)]
@@ -1265,11 +1352,15 @@ func _tick(done: bool) -> String:
 	return "[done]" if done else "[    ]"
 
 func _camera(delta: float, here: Vector2) -> void:
-	_lean = _lean.lerp((aim_at - here).limit_length(7.0) * (0.45 if mouse.aiming else 0.28), 1.0 - exp(-delta * (5.0 if mouse.aiming else 3.0)))
+	# While he pulls, it looks to where the pull will send things, not to the pointer.
+	var to := aim_at
+	if mouse.tugging:
+		to = caught().get("at", here + mouse.way * 6.0)
+	_lean = _lean.lerp((to - here).limit_length(7.0) * (0.45 + 0.2 * mouse.pull if mouse.aiming or mouse.tugging else 0.28), 1.0 - exp(-delta * (5.0 if mouse.aiming or mouse.tugging else 3.0)))
 	var lean := _lean
 	var look := Vector3(here.x + lean.x, 0.5, here.y + lean.y)
 	# Closer in while nothing is thrown.
-	_near = lerpf(_near, 1.0 if state != "" or mouse.aiming or moves.mode in ["fly", "stuck"] else 0.84, 1.0 - exp(-delta * 1.6))
+	_near = lerpf(_near, 1.0 + 0.1 * mouse.pull if mouse.aiming else 1.0 if state != "" or moves.mode in ["fly", "stuck"] else 0.84, 1.0 - exp(-delta * 1.6))
 	var want := look + Vector3(0, 7.6, 5.4) * _near
 	cam.position = want if _clock < 0.1 else cam.position.lerp(want, 1.0 - exp(-delta * 7.0))
 	cam.look_at(cam.position - Vector3(0, 7.6, 5.4), Vector3.UP)
