@@ -1,7 +1,7 @@
 extends Node3D
 # Blood, limp bodies and the solid shapes they fall on. Only rooms with people in them have one.
 # Blood drops and splats began as the stand-in from the human enemy lab.
-const BODIES := 14
+const BODIES := 22   # guts count too
 const Blood := preload("res://scripts/human/blood.gd")
 
 var game: Node
