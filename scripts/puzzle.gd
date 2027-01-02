@@ -86,6 +86,8 @@ var cleats: Array = []
 var gates: Array = []
 var pad := {}
 var near_socket := {}
+# Places in "mends" whose repair cell has been put out.
+var _mended := {}
 var towing := 0.0
 var was_done := false
 # How far you are through a level's steps, and the robots this step sent.
@@ -572,6 +574,11 @@ func step(delta: float) -> void:
 	if now != before or Engine.get_process_frames() % 15 == 0:
 		_recolour()
 	_push_blocks(delta)
+	# Repair cells left lying in side rooms: put out as he comes up to them, once each.
+	for at: Vector2 in info.get("mends", []):
+		if not _mended.has(at) and game.player.hp < 100.0 and at.distance_to(p) < 3.5:
+			_mended[at] = true
+			game.repairs.put(at)
 	near_socket = {}
 	for s in sockets:
 		var reach := 1.9 if s.has("base") else maxf(1.5, float(info.get("snap", 0.0)))
