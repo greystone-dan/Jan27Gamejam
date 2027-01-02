@@ -4,6 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Menus and HUD redone, since Daniel found them clunky: new start screen, level picker, settings, pause, controls page (keys or gamepad), sandbox panel with its pages down the side, and framed readouts in three new fonts. One shared style in `scripts/ui.gd`.
 - Enemies find their way round cover now. Before, gunners often stood pushing against a corner, for up to 50 seconds.
 - Levels 5 to 7 reviewed picture by picture: lamps on the switches, plug-in points on the way, clearer hints, Level 6 eased. The tape noise now stays off the hint line.
 - Dying no longer leaves you facing a shut door with the wrong hint: doors you have been through stay open, and the hint goes back a step when it has to. Tested with a death at every step of all seven levels.

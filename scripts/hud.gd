@@ -2,22 +2,16 @@ extends CanvasLayer
 # Crosshair, readouts, title card, and the sandbox panel.
 const T := preload("res://scripts/tune.gd")
 const Hook := preload("res://scripts/hook.gd")
+const UI := preload("res://scripts/ui.gd")
 const MENU := "res://scripts/menu.gd"
-const PANEL_WIDTH := 640.0
-const CYAN := Color(0.4, 1.0, 0.92)
-const AMBER := Color(1.0, 0.72, 0.25)
-const WHITE := Color(0.85, 0.88, 0.88)
-const GREY := Color(0.55, 0.65, 0.66)
+const PANEL_WIDTH := 814.0
+# Under the hull and cable readout.
+const PANEL_TOP := 150.0
+const CYAN := UI.CYAN
+const AMBER := UI.AMBER
+const WHITE := UI.WHITE
+const GREY := UI.GREY
 const SWITCHES := [["still", "Freeze enemies  (H)"], ["slow", "Slow motion  (J)"], ["god", "Cannot die  (K)"], ["endless_ammo", "Endless ammo"], ["drag_throw", "Throw by dragging back (E)"], ["waves_on", "Enemy waves"], ["cord_on", "Power cable"], ["simple", "Graphics level  (L)"]]
-
-# Enough to start with. The rest is taught as you play, and on the controls page.
-const KEYS := [
-	["WASD  +  mouse", "move and look"],
-	["Right button", "hold to aim and shoot"],
-	["Left button", "club: click for a string, drag and let go for a heavy blow"],
-	["E", "throw the cable: hold, point, let go. Hold again to wind in"],
-	["F", "block"],
-	["Space     Shift", "jump     dash"]]
 
 var game: Node
 var draw: Control
@@ -55,112 +49,85 @@ func _ready() -> void:
 	draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	draw.draw.connect(_paint)
 	add_child(draw)
-	_build_title()
 	_build_panel()
 	_build_view()
 	menu = load(MENU).new()
 	menu.game = game
 	add_child(menu)
+	title = menu.title
 
 func _text(parent: Node, text: String, size: int, color: Color) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
+	var l := UI.label(parent, text, size, color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	parent.add_child(l)
 	return l
 
-func _build_title() -> void:
-	title = ColorRect.new()
-	title.color = Color(0.0, 0.02, 0.03, 0.72)
-	title.set_anchors_preset(Control.PRESET_FULL_RECT)
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(title)
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 22)
-	title.add_child(box)
-	_text(box, "REMOTE OPERATOR LINK", 72, Color(0.4, 1.0, 0.92))
-	_text(box, "an old analog robot, wired to the wall by one long cable", 30, Color(0.6, 0.7, 0.72))
-	_menu(box)
-	if DisplayServer.is_touchscreen_available():
-		_text(box, "Left thumb moves      Right thumb aims, push past the orange ring to fire\nTHROW: hold, pull back and let go to throw a loop of cable. Hold it again to wind in, tap to let go\nCLUB: tap for slashes, hold for a heavy blow\nREEL IN pulls you home along the cable      LOCK holds it tight      CAMERA and MENU have the settings", 34, Color(0.88, 0.9, 0.9))
-		return
-	var keys := GridContainer.new()
-	keys.columns = 2
-	keys.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	keys.add_theme_constant_override("h_separation", 40)
-	keys.add_theme_constant_override("v_separation", 10)
-	box.add_child(keys)
-	for row in KEYS:
-		for i in 2:
-			var l := _text(keys, row[i], 30, AMBER if i == 0 else Color(0.88, 0.9, 0.9))
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if i == 0 else HORIZONTAL_ALIGNMENT_LEFT
-	var more := _button(box, "ALL CONTROLS AND GAMEPAD", func() -> void: menu.show_page(title))
-	more.add_theme_font_size_override("font_size", 26)
-	more.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	more.custom_minimum_size = Vector2(460, 60)
-	_text(box, "Esc pauses, with sound and graphics settings", 22, GREY)
-
-# Where to begin: the levels in order, then the places to try things out.
-func _menu(box: Node) -> void:
-	var levels := _row(box)
-	for pick in [["wake", "START   (Enter)"], ["drop", "LEVEL 2"], ["dark", "LEVEL 3"], ["hold", "LEVEL 4"], ["shift", "LEVEL 5"], ["crossing", "LEVEL 6"], ["round", "LEVEL 7"]]:
-		var b := _pick(levels, pick[1], 300 if pick[0] == "wake" else 170, func() -> void: game.start_at(pick[0]))
-		if pick[0] == "wake":
-			b.add_theme_color_override("font_color", AMBER)
-	var rooms := _row(box)
-	_pick(rooms, "SANDBOX   (0)", 300, func() -> void: game.start_at("arena"))
-	if game.can_simulate():
-		_pick(rooms, "EXPLOSION LAB   (5)", 380, func() -> void: game.start_lab())
-
-func _row(box: Node) -> HBoxContainer:
-	var r := HBoxContainer.new()
-	r.alignment = BoxContainer.ALIGNMENT_CENTER
-	r.add_theme_constant_override("separation", 20)
-	box.add_child(r)
-	return r
-
-func _pick(row: Node, words: String, wide: float, go: Callable) -> Button:
-	var b := _button(row, words, go)
-	b.add_theme_font_size_override("font_size", 34)
-	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	b.custom_minimum_size = Vector2(wide, 84)
-	return b
+# Which pages sit under which heading down the side. A new group in tune.gd lands under the last.
+const SECTIONS := [
+	["PLAY", ["Spawn", "Guns", "Recoil", "Move", "Cable", "Aim + lean", "Cover"]],
+	["ELECTRIC CLUB", ["Electric", "Current", "Arcs", "Sparks"]],
+	["WORLD", ["Enemies", "Robots", "Materials"]],
+	["EFFECTS", ["Explosions", "Smoke + fire", "Grenades"]],
+	["PICTURE", ["Look"]]]
 
 func _build_panel() -> void:
 	panel = PanelContainer.new()
-	panel.position = Vector2(24, 92)
+	panel.theme = UI.theme()
+	panel.position = Vector2(20, PANEL_TOP)
 	panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0)
 	panel.visible = false
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.02, 0.05, 0.06, 0.9)
-	style.set_content_margin_all(16)
-	style.set_border_width_all(2)
-	style.border_color = Color(0.25, 0.8, 0.75)
-	panel.add_theme_stylebox_override("panel", style)
 	add_child(panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
-	_text(box, "SANDBOX   (Tab to close)", 24, CYAN)
 
-	var tabs := _grid(box, 6)
-	var pages: Array[Control] = []
-	var heads: Array[Button] = []
-	var one_lit := ButtonGroup.new()
+	var top := HBoxContainer.new()
+	box.add_child(top)
+	UI.label(top, "SANDBOX", 30, CYAN, UI.HEAD).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var shut := _button(top, "CLOSE  (Tab)", func() -> void: game.touch_button("menu"))
+	shut.size_flags_horizontal = Control.SIZE_SHRINK_END
+
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 14)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(body)
+	var side := VBoxContainer.new()
+	side.custom_minimum_size.x = 170
+	side.add_theme_constant_override("separation", 2)
+	body.add_child(side)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y = 660
+	body.add_child(scroll)
+	var holder := MarginContainer.new()
+	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	holder.add_theme_constant_override("margin_right", 12)
+	scroll.add_child(holder)
+
 	var names := ["Spawn"]
 	for group in T.GROUPS:
 		names.append(group[0])
-	for i in names.size():
-		heads.append(_button(tabs, names[i], func() -> void: _show_tab(i, pages, heads), true))
-		heads[i].button_group = one_lit
-	var holder := VBoxContainer.new()
-	# Tall enough for the longest page, so the buttons below stay put.
-	holder.custom_minimum_size.y = 512
-	box.add_child(holder)
+	var pages: Array[Control] = []
+	var heads: Array[Button] = []
+	heads.resize(names.size())
+	var one_lit := ButtonGroup.new()
+	var left_over := names.duplicate()
+	for s in SECTIONS.size():
+		var shown: Array = SECTIONS[s][1].filter(func(n: String) -> bool: return n in names)
+		for n: String in shown:
+			left_over.erase(n)
+		if s == SECTIONS.size() - 1:
+			shown += left_over
+		UI.label(side, SECTIONS[s][0], 16, GREY, UI.HEAD).custom_minimum_size.y = 26
+		for n: String in shown:
+			var i: int = names.find(n)
+			var head := _button(side, n, func() -> void:
+				_show_tab(i, pages, heads)
+				scroll.scroll_vertical = 0, true)
+			head.button_group = one_lit
+			head.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			heads[i] = head
+
 	pages.append(_sandbox_page(holder))
 	for group in T.GROUPS:
 		if group[0] in ["Explosions", "Smoke + fire", "Grenades"]:
@@ -169,7 +136,7 @@ func _build_panel() -> void:
 		pages.append(_slider_page(holder, group[1]))
 		if group[0] == "Electric":
 			# Whole looks for the electric club, above its sliders' numbers.
-			_text(pages[-1], "Ready-made looks", 18, GREY)
+			_caption(pages[-1], "READY-MADE LOOKS")
 			var looks := _grid(pages[-1], 3)
 			var kinds: Array = preload("res://scripts/volt.gd").PRESETS
 			for i in kinds.size():
@@ -177,16 +144,19 @@ func _build_panel() -> void:
 					T.volt_look(i)
 					_refresh("%s club" % kinds[i][0].capitalize()))
 	_show_tab(game.panel_tab, pages, heads)
-	_open = func(i: int) -> void: _show_tab(i, pages, heads)
+	_open = func(i: int) -> void:
+		_show_tab(i, pages, heads)
+		scroll.scroll_vertical = 0
 
-	_text(box, "Feel presets", 18, GREY)
-	var presets := _grid(box, 4)
+	box.add_child(HSeparator.new())
+	var presets := _grid(box, 5)
+	_caption(presets, "FEEL")
 	for name in T.PRESETS:
 		_button(presets, name, func() -> void:
 			T.use_preset(name)
 			_refresh("%s feel" % name))
-	_text(box, "My own settings", 18, GREY)
-	var mine := _grid(box, 6)
+	var mine := _grid(box, 7)
+	_caption(mine, "MINE")
 	for i in range(1, T.SLOTS + 1):
 		var slot := str(i)
 		var load_button := _button(mine, "Load " + slot, func() -> void:
@@ -217,12 +187,16 @@ func _build_panel() -> void:
 		else:
 			say("No settings on the clipboard", 1.5))
 
+func _caption(parent: Node, text: String) -> void:
+	var l := UI.label(parent, text, 17, GREY, UI.HEAD)
+	l.custom_minimum_size = Vector2(58, 26)
+
 # Big sliders for the camera, made for a thumb. The robot stays in sight above them.
 var view_panel: PanelContainer
 func _build_view() -> void:
 	view_panel = PanelContainer.new()
 	view_panel.visible = false
-	view_panel.add_theme_stylebox_override("panel", panel.get_theme_stylebox("panel"))
+	view_panel.theme = UI.theme()
 	add_child(view_panel)
 	view_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	view_panel.offset_left = -620.0
@@ -249,8 +223,8 @@ func _build_view() -> void:
 		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		slider.focus_mode = Control.FOCUS_NONE
 		slider.scrollable = false
-		slider.add_theme_icon_override("grabber", _knob(CYAN))
-		slider.add_theme_icon_override("grabber_highlight", _knob(Color.WHITE))
+		slider.add_theme_icon_override("grabber", UI.knob(CYAN, 64))
+		slider.add_theme_icon_override("grabber_highlight", UI.knob(Color.WHITE, 64))
 		row.add_child(slider)
 		var value := _text(row, "", 32, CYAN)
 		value.custom_minimum_size.x = 120
@@ -283,18 +257,6 @@ func _build_view() -> void:
 		b.custom_minimum_size.y = 76
 		b.add_theme_font_size_override("font_size", 28)
 
-func _knob(color: Color) -> Texture2D:
-	var g := GradientTexture2D.new()
-	g.width = 64
-	g.height = 64
-	g.fill = GradientTexture2D.FILL_RADIAL
-	g.fill_from = Vector2(0.5, 0.5)
-	g.fill_to = Vector2(1.0, 0.5)
-	g.gradient = Gradient.new()
-	g.gradient.offsets = PackedFloat32Array([0.88, 0.98])
-	g.gradient.colors = PackedColorArray([color, Color(color, 0.0)])
-	return g
-
 func _grid(parent: Node, columns: int) -> GridContainer:
 	var g := GridContainer.new()
 	g.columns = columns
@@ -310,15 +272,16 @@ func _button(parent: Node, text: String, action: Callable, toggles := false) -> 
 	# Never takes the keyboard, so Space and Tab stay with the game.
 	b.focus_mode = Control.FOCUS_NONE
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_size_override("font_size", 19)
-	b.add_theme_color_override("font_pressed_color", Color(0.02, 0.05, 0.06))
-	var on := StyleBoxFlat.new()
-	on.bg_color = CYAN
-	on.set_corner_radius_all(3)
-	on.set_content_margin_all(4)
-	b.add_theme_stylebox_override("pressed", on)
-	b.add_theme_stylebox_override("hover_pressed", on)
-	b.add_theme_color_override("font_hover_pressed_color", Color(0.02, 0.05, 0.06))
+	b.add_theme_font_override("font", UI.BODY)
+	b.add_theme_font_size_override("font_size", 20)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var s: StyleBoxFlat = UI.theme().get_stylebox(state, "Button").duplicate()
+		s.border_width_left = 3
+		s.content_margin_left = 10.0
+		s.content_margin_right = 8.0
+		s.content_margin_top = 2.0
+		s.content_margin_bottom = 2.0
+		b.add_theme_stylebox_override(state, s)
 	b.pressed.connect(action)
 	parent.add_child(b)
 	return b
@@ -339,8 +302,8 @@ func _sandbox_page(parent: Node) -> Control:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 8)
 	parent.add_child(page)
-	_text(page, "Click to add one nearby, or press the key to place it at the crosshair", 18, GREY)
-	var spawns := _grid(page, 4)
+	_caption(page, "CLICK TO ADD NEARBY, OR PRESS ITS KEY TO PUT IT AT THE CROSSHAIR")
+	var spawns := _grid(page, 3)
 	for i in game.SPAWNS.size():
 		var row: Array = game.SPAWNS[i]
 		_button(spawns, "%s  (%d)" % [row[1], (i + 3) % 10], func() -> void: game.spawn_near(row[0]))
@@ -356,20 +319,20 @@ func _sandbox_page(parent: Node) -> Control:
 	_button(spawns, "10 scrappers", func() -> void:
 		for i in 10:
 			game.spawn_near("scrapper"))
-	_text(page, "Cover: click to add, B puts the last one at the crosshair", 18, GREY)
-	var kinds := _grid(page, 4)
+	_caption(page, "COVER  (B PUTS THE LAST ONE AT THE CROSSHAIR)")
+	var kinds := _grid(page, 3)
 	for kind in game.Cover.KINDS:
 		_button(kinds, game.Cover.KINDS[kind].name, func() -> void: game.build_near(kind))
-	_text(page, "Switches", 18, GREY)
+	_caption(page, "SWITCHES")
 	var flips := _grid(page, 2)
 	for row in SWITCHES:
 		switches[row[0]] = _button(flips, row[1], func() -> void: game.toggle(row[0]), true)
-	_text(page, "Levels and cable rooms (N for the next one)", 18, GREY)
-	var rooms := _grid(page, 4)
+	_caption(page, "LEVELS AND CABLE ROOMS  (N FOR THE NEXT)")
+	var rooms := _grid(page, 2)
 	for name in game.Puzzle.ORDER:
 		_button(rooms, game.Puzzle.data(name).name, func() -> void: game.go_to_room(name))
 	_button(page, "Set the camera view  (O)", func() -> void: game.set_view())
-	_text(page, "Clean up", 18, GREY)
+	_caption(page, "CLEAN UP")
 	var clean := _grid(page, 2)
 	_button(clean, "Clear enemies  (Backspace)", func() -> void: game.clear_all())
 	_button(clean, "Mend all cover  (M)", func() -> void: game.level.mend())
@@ -382,7 +345,7 @@ func _lab_page(parent: Node, group: Array) -> Control:
 	page.add_theme_constant_override("separation", 4)
 	parent.add_child(page)
 	lab_costs.append(_text(page, "", 15, GREY))
-	var row := _grid(page, 6)
+	var row := _grid(page, 3)
 	_button(row, "Blast", func() -> void: game.lab_blast("blast"))
 	_button(row, "Plasma", func() -> void: game.lab_blast("plasma"))
 	_button(row, "Robot dies", func() -> void: game.lab_blast("robot"))
@@ -390,7 +353,7 @@ func _lab_page(parent: Node, group: Array) -> Control:
 		var b := _button(row, what[1], func() -> void: game.toggle(what[0]), true)
 		lab_switches.append([what[0], b])
 	if group[0] != "Grenades":
-		var looks := _grid(page, 6)
+		var looks := _grid(page, 3)
 		for name in T.BOOMS:
 			_button(looks, name.to_upper(), func() -> void:
 				T.boom_look(name)
@@ -409,18 +372,19 @@ func _slider_page(parent: Node, rows: Array) -> Control:
 		var row := HBoxContainer.new()
 		page.add_child(row)
 		var label := _text(row, s[2], 19, WHITE)
-		label.custom_minimum_size.x = 288
+		label.custom_minimum_size.x = 250
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var slider := HSlider.new()
 		slider.min_value = s[3]
 		slider.max_value = s[4]
 		slider.step = s[5]
-		slider.custom_minimum_size = Vector2(180, 26)
+		slider.custom_minimum_size = Vector2(170, 30)
 		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		slider.focus_mode = Control.FOCUS_NONE
 		slider.scrollable = false
 		row.add_child(slider)
-		var value := _text(row, "", 19, WHITE)
+		var value := UI.label(row, "", 19, WHITE, UI.MONO, HORIZONTAL_ALIGNMENT_RIGHT)
 		value.custom_minimum_size.x = 62
 		var back := Button.new()
 		back.text = "x"
@@ -492,59 +456,68 @@ func _process(delta: float) -> void:
 	draw.queue_redraw()
 
 func _paint() -> void:
-	if title.visible or menu.page.visible or menu.pause.visible:
+	if title.visible or menu.covering():
 		return
-	var font := ThemeDB.fallback_font
+	var font: Font = UI.BODY
 	var size := draw.size
 	# Centred messages keep clear of the panel.
 	var left := PANEL_WIDTH + 24.0 if panel.visible else 0.0
 	var room := size.x - left
 	var p: Node = game.player
-	var cyan := Color(0.45, 1.0, 0.92)
-	var amber := Color(1.0, 0.72, 0.25)
-	if game.graphics > 0:
-		draw.draw_string(font, Vector2(size.x - 130, size.y - 24), "%d FPS" % Engine.get_frames_per_second(), HORIZONTAL_ALIGNMENT_RIGHT, 110, 20, Color(cyan, 0.5))
+	var cyan := CYAN
+	var amber := AMBER
 
-	draw.draw_string(font, Vector2(36, 52), "HULL" + ("   CANNOT DIE" if game.god else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, cyan)
-	draw.draw_rect(Rect2(36, 64, 364, 22), Color(0, 0, 0, 0.55))
-	game.fight.paint(draw, font)
+	# Hull and cable, top left. The melee's overload bar sits under the hull.
+	UI.plate(draw, Rect2(20, 20, 730 if game.cord_on else 400, 92))
 	var frac := clampf(p.hp / 100.0, 0.0, 1.0)
-	draw.draw_rect(Rect2(38, 66, 360 * frac, 18), (cyan if frac > 0.3 else Color(1.0, 0.25, 0.2)).lerp(Color(0.25, 1.0, 0.55), healed))
-	draw.draw_string(font, Vector2(size.x - 760, 52), ("WAVE %d    KILLS %d" % [game.wave, game.kills]) if game.waves_on else "%s    KILLS %d" % [game.puzzle.info.name.to_upper(), game.kills], HORIZONTAL_ALIGNMENT_RIGHT, 724, 28, cyan)
-
+	var blood := (cyan if frac > 0.3 else UI.RED).lerp(Color(0.25, 1.0, 0.55), healed)
+	UI.text(draw, Vector2(38, 55), "HULL" + ("  CANNOT DIE" if game.god else ""), 24, cyan if frac > 0.3 else UI.RED, UI.HEAD)
+	UI.text(draw, Vector2(38, 55), "%d" % ceili(p.hp), 28, WHITE, UI.MONO, 360, HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.bar(draw, Rect2(36, 64, 364, 22), frac, blood, 10)
+	game.fight.paint(draw, font)
 	if game.cord_on:
-		_paint_cord(font)
+		_paint_cord()
 
-	var base := Vector2(36, size.y - 40)
-	var name: String = ["CARBINE", "SCATTERGUN"][p.gun]
-	draw.draw_string(font, base + Vector2(0, -44), name + "   (1 / 2)", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, amber)
-	var width := minf(10.0 if p.gun == 0 else 34.0, 420.0 / float(p.mag[p.gun]) - 3.0)
-	width = maxf(width, 1.5)
-	for i in p.mag[p.gun]:
-		var c := amber if i < p.ammo[p.gun] else Color(0.25, 0.2, 0.12, 0.8)
-		draw.draw_rect(Rect2(base.x + i * (width + 3), base.y - 28, width, 28), c)
-	# Grenades left, and the next one filling.
-	for i in game.nades.most():
-		var c: Vector2 = base + Vector2(452 + i * 34, -14)
-		draw.draw_circle(c, 11.0, Color(0, 0, 0, 0.55))
-		draw.draw_circle(c, 9.0 * clampf(game.nades.left - i, 0.0, 1.0), amber if game.nades.left >= i + 1 else Color(amber, 0.35))
-	draw.draw_string(font, base + Vector2(440, -44), "V", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, amber)
-	if p.reload_time > 0.0:
-		draw.draw_string(font, base + Vector2(0, 30), "RELOADING", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
+	# Where you are, top right.
+	var place: String = "Wave %d" % game.wave if game.waves_on else str(game.puzzle.info.name)
+	var number := ""
+	if place.begins_with("Level "):
+		number = place.get_slice(": ", 0).to_upper()
+		place = place.get_slice(": ", 1)
+	var clock: float = game.room_clock
+	var tally := "KILLS %d   %d:%02d" % [game.kills, int(clock) / 60, int(clock) % 60]
+	if number != "":
+		tally = number + "   " + tally
+	var wide := maxf(UI.wide_of(tally, 25, UI.MONO), UI.wide_of(place.to_upper(), 28, UI.HEAD)) + 48.0
+	wide = maxf(wide, 300.0)
+	var corner := size.x - wide - 20.0
+	UI.plate(draw, Rect2(corner, 20, wide, 92), amber)
+	UI.text(draw, Vector2(corner, 55), place.to_upper(), 28, WHITE, UI.HEAD, wide - 20.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.text(draw, Vector2(corner, 94), tally, 25, WHITE, UI.MONO, wide - 20.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	if game.graphics > 0:
+		UI.text(draw, Vector2(size.x - 220, 134), "%d FPS" % Engine.get_frames_per_second(), 18, Color(GREY, 0.7), UI.MONO, 200, HORIZONTAL_ALIGNMENT_RIGHT)
 
-	if banner_time > 0.0:
-		var a := minf(1.0, banner_time * 2.0)
-		draw.draw_multiline_string(font, Vector2(left, size.y * 0.22), banner, HORIZONTAL_ALIGNMENT_CENTER, room, 56, -1, Color(amber, a))
+	# The sandbox panel and the camera sliders sit over the bottom of the screen.
+	if not panel.visible and not view_panel.visible:
+		_paint_arms(p)
+
 	if game.mode == "dead":
 		draw.draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0, 0, 0.25))
-		draw.draw_string(font, Vector2(left, size.y * 0.16), "SIGNAL LOST", HORIZONTAL_ALIGNMENT_CENTER, room, 84, Color(1.0, 0.3, 0.25))
-		draw.draw_string(font, Vector2(left, size.y * 0.21), "Pulling you back to base. Hold on, or click or tap to speed it up.", HORIZONTAL_ALIGNMENT_CENTER, room, 32, Color.WHITE)
+		var band := Rect2(left, size.y * 0.16, room, 190)
+		draw.draw_rect(band, Color(0.04, 0.0, 0.0, 0.72))
+		draw.draw_rect(Rect2(band.position, Vector2(room, 3)), UI.RED)
+		draw.draw_rect(Rect2(band.position + Vector2(0, band.size.y - 3), Vector2(room, 3)), UI.RED)
+		UI.text(draw, band.position + Vector2(0, 104), "SIGNAL LOST", 90, UI.RED, UI.HEAD, room, HORIZONTAL_ALIGNMENT_CENTER)
+		UI.text(draw, band.position + Vector2(0, 158), "Pulling you back to base. Click or tap to speed it up.", 30, WHITE, UI.BODY, room, HORIZONTAL_ALIGNMENT_CENTER)
+	elif banner_time > 0.0:
+		_paint_banner(left, room)
 
 	if game.mode == "play":
 		_paint_cover(font, p, cyan)
-		_paint_puzzle(font, left, room)
+		_paint_puzzle(UI.HEAD, left, room)
 		_paint_damage(font)
-		game.tips.paint(draw, font)
+		if not panel.visible:
+			game.tips.paint(draw, font)
 
 	if game.mode == "play" and game.hook.state == "ready" and game.hook.power > 0.06:
 		_paint_sling(font, p)
@@ -667,23 +640,96 @@ func _what_for(h: Node, got: Dictionary) -> String:
 			return "WIND IT"
 	return "PULL YOU IN"
 
+# Ammunition and grenades, bottom left.
+func _paint_arms(p: Node) -> void:
+	var size := draw.size
+	var base := Vector2(38, size.y - 38)
+	var most: int = game.nades.most()
+	UI.plate(draw, Rect2(20, size.y - 136, 452.0 + most * 34.0, 116), AMBER)
+	var name_: String = ["CARBINE", "SCATTERGUN"][p.gun]
+	UI.text(draw, base + Vector2(0, -60), name_, 26, AMBER, UI.HEAD)
+	var after := UI.wide_of(name_, 26, UI.HEAD) + 18.0
+	if p.reload_time > 0.0:
+		UI.text(draw, base + Vector2(after, -60), "RELOADING", 24, WHITE, UI.HEAD)
+	else:
+		UI.text(draw, base + Vector2(after, -60), "1 / 2 to swap", 22, GREY)
+	var low: bool = p.ammo[p.gun] <= p.mag[p.gun] / 4
+	UI.text(draw, base + Vector2(0, -58), "%d" % p.ammo[p.gun], 38, UI.RED if low else WHITE, UI.MONO, 420, HORIZONTAL_ALIGNMENT_RIGHT)
+	var width := minf(10.0 if p.gun == 0 else 34.0, 420.0 / float(p.mag[p.gun]) - 3.0)
+	width = maxf(width, 1.5)
+	for i in p.mag[p.gun]:
+		var c := AMBER if i < p.ammo[p.gun] else Color(0.25, 0.2, 0.12, 0.8)
+		draw.draw_rect(Rect2(base.x + i * (width + 3), base.y - 40, width, 30), c)
+	# Grenades left, and the next one filling.
+	UI.text(draw, base + Vector2(442, -60), "V", 24, AMBER, UI.HEAD)
+	for i in most:
+		var c: Vector2 = base + Vector2(452 + i * 34, -25)
+		draw.draw_circle(c, 12.0, Color(0, 0, 0, 0.6))
+		draw.draw_circle(c, 10.0 * clampf(game.nades.left - i, 0.0, 1.0), AMBER if game.nades.left >= i + 1 else Color(AMBER, 0.35))
+
+# A title card for a new room, a result, or a short notice.
+func _paint_banner(left: float, room: float) -> void:
+	var a := minf(1.0, banner_time * 2.0)
+	var lines := banner.split("\n")
+	var wide := UI.wide_of(lines[0], 56, UI.HEAD)
+	for i in range(1, lines.size()):
+		wide = maxf(wide, UI.wide_of(lines[i], 30))
+	wide = minf(wide + 120.0, room - 40.0)
+	var high := 104.0 + (lines.size() - 1) * 44.0 + (8.0 if lines.size() > 1 else 0.0)
+	var r := Rect2(left + (room - wide) / 2.0, draw.size.y * 0.25, wide, high)
+	draw.draw_rect(r, Color(UI.PANEL, 0.8 * a))
+	draw.draw_rect(Rect2(r.position, Vector2(wide, 3)), Color(AMBER, a))
+	draw.draw_rect(Rect2(r.position + Vector2(0, high - 3), Vector2(wide, 3)), Color(AMBER, a))
+	UI.text(draw, r.position + Vector2(0, 72), lines[0], 56, Color(AMBER, a), UI.HEAD, wide, HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(1, lines.size()):
+		UI.text(draw, r.position + Vector2(0, 86 + i * 44), lines[i], 30, Color(WHITE, a), UI.BODY, wide, HORIZONTAL_ALIGNMENT_CENTER)
+
 # How much cord is left, and how many corners it is caught on.
-func _paint_cord(font: Font) -> void:
+func _paint_cord() -> void:
 	var left: float = game.cord.left()
 	var full: float = game.cord.longest()
 	var caught: int = game.cord.corners.size()
-	var tone := CYAN if left > 6.0 else (AMBER if left > 2.0 else Color(1.0, 0.25, 0.2))
-	var text := "CABLE   %d m" % floori(left) if left > 0.3 else "CABLE   TIGHT"
-	if caught > 0:
-		text += "     CAUGHT ON %d" % caught
+	var tone := CYAN if left > 6.0 else (AMBER if left > 2.0 else UI.RED)
+	var text := "CABLE"
+	var count := "%d m" % floori(left) if left > 0.3 else "TIGHT"
 	if game.cord.braced:
-		text = "CABLE   LOCKED"
+		text = "CABLE LOCKED"
 		tone = Color(0.55, 0.85, 1.0)
 	elif game.player.reeling:
-		text = "CABLE   DRAGGING" if game.puzzle.towing > 0.0 else "CABLE   REELING IN"
-	draw.draw_string(font, Vector2(430, 52), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, tone)
-	draw.draw_rect(Rect2(430, 64, 304, 22), Color(0, 0, 0, 0.55))
-	draw.draw_rect(Rect2(432, 66, 300 * clampf(left / full, 0.0, 1.0), 18), tone)
+		text = "DRAGGING" if game.puzzle.towing > 0.0 else "REELING IN"
+	elif caught > 0:
+		text = "CABLE  CAUGHT ON %d" % caught
+	UI.text(draw, Vector2(430, 55), text, 24, tone, UI.HEAD)
+	UI.text(draw, Vector2(430, 55), count, 28, WHITE, UI.MONO, 302, HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.bar(draw, Rect2(430, 64, 304, 22), left / full, tone)
+
+# The task at hand, in a plate under the readouts. Keys written in brackets go on their own line.
+func _paint_task(goal: String, count: String, left: float, room: float) -> void:
+	var keys := PackedStringArray()
+	var words := goal
+	while words.contains("(") and words.find(")", words.find("(")) > 0:
+		var from := words.find("(")
+		var to := words.find(")", from)
+		keys.append(words.substr(from + 1, to - from - 1))
+		words = words.substr(0, from).strip_edges() + " " + words.substr(to + 1).strip_edges()
+	words = words.replace("   ", " ").strip_edges()
+	if count != "":
+		words += "   " + count
+	var hint := "   ".join(keys)
+	var most := minf(940.0, room - 80.0)
+	var body := UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, most, 30)
+	var under := Vector2.ZERO
+	if hint != "":
+		under = UI.BODY.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_CENTER, most, 24)
+	var wide := maxf(body.x, under.x) + 56.0
+	var r := Rect2(left + (room - wide) / 2.0, 128.0, wide, body.y + under.y + 20.0)
+	UI.plate(draw, r, CYAN)
+	var x := left + (room - most) / 2.0
+	var y := r.position.y + 10.0 + UI.BODY.get_ascent(30)
+	draw.draw_multiline_string(UI.BODY, Vector2(x, y), words, HORIZONTAL_ALIGNMENT_CENTER, most, 30, -1, WHITE)
+	if hint != "":
+		y = r.position.y + 10.0 + body.y + UI.BODY.get_ascent(24)
+		draw.draw_multiline_string(UI.BODY, Vector2(x, y), hint, HORIZONTAL_ALIGNMENT_CENTER, most, 24, -1, AMBER)
 
 # What to do in a cable room, and prompts beside things you can use.
 func _paint_puzzle(font: Font, left: float, room: float) -> void:
@@ -696,11 +742,12 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 		for swap in [["(E", "(THROW"], ["click the left button, or hold it, drag and let go for a heavy blow", "tap CLUB"], ["(hold Z)", "(LOCK)"], ["(WASD)", "(left thumb)"], ["hold the right button, R reloads", "push the right thumb out"], ["Cover is C", "Cover is COVER"]]:
 			goal = goal.replace(swap[0], swap[1])
 	if goal != "":
+		var count := ""
 		if z.total() > 0 and (z.stage < 0 or z.steps()[z.stage].has("live")):
-			goal += "     %d / %d" % [z.live(), z.total()]
+			count = "%d / %d" % [z.live(), z.total()]
 		if z.pad.live and z.total() > 0 and z.pulleys.is_empty() and z.stage < 0:
 			goal = "The lift has power. Stand on it to go on"
-		draw.draw_string(font, Vector2(left, 128), goal, HORIZONTAL_ALIGNMENT_CENTER, room, 30 if z.stage >= 0 else 24, WHITE)
+		_paint_task(goal, count, left, room)
 	_paint_goal(font, z.goal_at())
 	if z.near_socket.size() and game.cord_on:
 		_label(font, z.near_socket.p, 1.2, "PLUG IN" if game.touch.active else "E   PLUG IN", CYAN)
@@ -740,7 +787,7 @@ func _paint_goal(font: Font, at: Vector2) -> void:
 
 func _label(font: Font, at: Vector2, high: float, text: String, color: Color) -> void:
 	var spot: Vector2 = game.camera.unproject_position(Vector3(at.x, high, at.y))
-	draw.draw_string(font, spot + Vector2(-150, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 300, 22, color)
+	UI.text(draw, spot + Vector2(-150, 0), text, 22, color, font, 300, HORIZONTAL_ALIGNMENT_CENTER)
 
 # Damage dealt to each practice target in this burst, and how fast.
 func _paint_damage(font: Font) -> void:
