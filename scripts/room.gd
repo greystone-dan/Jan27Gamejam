@@ -4,6 +4,7 @@ extends Node3D
 const Winch := preload("res://scripts/base_winch.gd")
 const B := preload("res://scripts/build.gd")
 const S := preload("res://scripts/surface.gd")
+const Weld := preload("res://scripts/weld.gd")
 const HALF := Vector2(19.0, 14.0)
 
 # Floor openings: centre of each 4 x 4 grate, and the colour burning underneath.
@@ -30,6 +31,10 @@ func _ready() -> void:
 		_hoses()
 		_debris()
 		_steam()
+	# None of this ever moves. The far walls stay apart, because they drop out of sight by themselves.
+	Weld.under(north)
+	Weld.under(west)
+	Weld.under(self, [north, west, winch])
 
 func _floor() -> void:
 	var kinds := ["Platform_DarkPlates", "Platform_Metal", "Platform_Squares", "Platform_DarkPlates", "Platform_X", "Platform_Metal2"]
