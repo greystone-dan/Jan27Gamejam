@@ -17,6 +17,8 @@ const S := preload("res://scripts/surface.gd")
 const T := preload("res://scripts/tune.gd")
 const Levels := preload("res://scripts/levels.gd")
 const Works := preload("res://scripts/works.gd")
+const C := preload("res://scripts/concrete.gd")
+const Weld := preload("res://scripts/weld.gd")
 # The sandbox, the levels, then the practice rooms.
 const ORDER := ["arena", "wake", "drop", "dark", "hold", "shift", "crossing", "round", "factory", "posts", "battery", "sockets", "gap", "pulleys", "wire"]
 const LIVE := Color(0.25, 1.0, 0.75)
@@ -88,6 +90,9 @@ var pad := {}
 var near_socket := {}
 # Places in "mends" whose repair cell has been put out.
 var _mended := {}
+var _loosed := false
+# Pieces of the concrete kit you can shoot and shove things over; the rest stop everything.
+const WAIST := ["barrier", "block", "steps", "ramp", "rubble", "pipe", "conveyor", "plinth", "wall_broken"]
 var towing := 0.0
 var was_done := false
 # How far you are through a level's steps, and the robots this step sent.
@@ -106,6 +111,7 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 	var tape := S.worn("post_tape", Color(0.6, 0.36, 0.05), 0.0, 0.75, {"grime": 0.8, "scuffs": 1.0, "scale": 2.5})
 	# The winch at the base is the first socket.
 	sockets.append({"p": level.room.BASE, "home": game.home_at, "base": true})
+	_scenery(info.get("concrete", []))
 	for r: Rect2 in info.get("bulkheads", []):
 		_solid(r)
 		var c := r.get_center()
@@ -178,6 +184,19 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 		add_child(works)
 		works.build(self)
 	_recolour()
+
+# "concrete": [kind, where, turn, options] from the kit (concrete.gd), each as solid as it looks.
+func _scenery(list: Array) -> void:
+	if list.is_empty():
+		return
+	var holder := Node3D.new()
+	add_child(holder)
+	for d: Array in list:
+		var at: Vector2 = d[1]
+		var n := C.piece(d[0], holder, Vector3(at.x, 0, at.y), d[2] if d.size() > 2 else 0.0, d[3] if d.size() > 3 else {})
+		for r: Rect2 in C.rects(n):
+			_solid(r, d[0] in WAIST)
+	Weld.under(holder)
 
 # Two stubs and a bar with horns, bolted to a plate.
 func _build_cleat(at: Vector2, steel: Material, black: Material, tape: Material) -> Dictionary:
@@ -574,6 +593,12 @@ func step(delta: float) -> void:
 	if now != before or Engine.get_process_frames() % 15 == 0:
 		_recolour()
 	_push_blocks(delta)
+	# "loose": things the level puts where they can be used, on top of what lies about by chance.
+	if not _loosed and game.props:
+		_loosed = true
+		for d: Array in info.get("loose", []):
+			var size: Variant = game.props.KINDS[d[0]].size
+			game.props.add(d[0], Vector3(d[1].x, size.y * 0.5 + 0.01, d[1].y), Basis(Vector3.UP, d[1].x * 7.0))
 	# Repair cells left lying in side rooms: put out as he comes up to them, once each.
 	for at: Vector2 in info.get("mends", []):
 		if not _mended.has(at) and game.player.hp < 100.0 and at.distance_to(p) < 3.5:
