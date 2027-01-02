@@ -68,6 +68,13 @@ var _kick := 0.0
 var _near_on := 0
 
 func _ready() -> void:
+	# The same build holds the electric club: on the web at #volt, on the PC when the program is called ElectricClub.
+	var wanted := str(JavaScriptBridge.eval("location.hash")) == "#volt" if OS.has_feature("web") else OS.get_executable_path().get_file().begins_with("ElectricClub")
+	if wanted and (get_script() as Script).resource_path.ends_with("/main.gd"):
+		set_process(false)
+		set_process_input(false)
+		get_tree().change_scene_to_file.call_deferred("res://volt.tscn")
+		return
 	var args := OS.get_cmdline_user_args()
 	var cheap := OS.has_feature("web") or "light" in args
 	sfx = Sfx.new()
