@@ -424,6 +424,11 @@ var _maps_of := 0
 var _ways := {}
 var _ways_from := 0
 
+# The whole way from one place to another, round whatever is in the way.
+func route(from: Vector2, goal: Vector2, r: float) -> PackedVector2Array:
+	var map := _map(r)
+	return map.get_point_path(_free_cell(map, from), _free_cell(map, goal), true)
+
 func steer(from: Vector2, goal: Vector2, r: float) -> Vector2:
 	if _walkable(from, goal, r):
 		return (goal - from).normalized()

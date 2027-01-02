@@ -211,7 +211,7 @@ const ROOMS := {
 			{"r": Rect2(26, 8, 5, 1), "step": 11}, {"r": Rect2(-3, 8, 6, 1), "step": 11}],
 		"cleats": [Vector2(8, -24), Vector2(-33, -9), Vector2(32, -11)],
 		# The doorway of every hall has a socket wide enough that walking through plugs you in.
-		"sockets": [Vector2(0, -11), Vector2(-18.5, 0), Vector2(15, 0), Vector2(0, 12)], "snap": 3.0, "pad": Vector2(0, 24), "light": true,
+		"sockets": [Vector2(0, -11), Vector2(-18.5, 0), Vector2(15, 0), Vector2(0, 12)], "snap": 3.0, "pad": Vector2(0, 24), "light": true, "board": Vector2(-8.4, -6.4),
 		"mends": [Vector2(25, -24), Vector2(29, -24), Vector2(-30, 21), Vector2(-26, 21), Vector2(26, 21), Vector2(31, 19)],
 		"items": [["crank", Vector2(-8, 3.5), 1], ["door", Rect2(-16, -3, 1, 6), 1],
 			["lever", Vector2(33, -0.5), 3], ["bridge", Rect2(26.5, -7.2, 4, 4.4), 3],
@@ -250,6 +250,8 @@ const ROOMS := {
 			{"say": "The loader has the lift. Take it off them", "kill": true, "more": 20.0, "foes": [["loader", Vector2(6, 25)], ["scrapper", Vector2(-11, 18)], ["gunner", Vector2(11, 26)]]},
 			{"say": "The lift has power", "pad": true, "more": 24.0}],
 		"mood": {"pit": Color(1.0, 0.3, 0.05), "mains": [1.0, 1.0, 1.0, 1.1, 1.1, 1.1, 1.1, 1.2, 1.2, 1.2, 1.2, 1.2, 1.35, 1.35, 1.35],
+			"signs": [["ASSEMBLY", Vector2(0, -4.6), Vector2.UP], ["STORES", Vector2(-6.8, 0.4), Vector2.LEFT], ["FOUNDRY", Vector2(5.6, 0.4), Vector2.RIGHT],
+				["LIFT", Vector2(0, 4.6), Vector2.DOWN], ["PAINT", Vector2(13, -23.5), Vector2.RIGHT], ["WORKSHOP", Vector2(-29.5, 5.6), Vector2.DOWN], ["CONTROL", Vector2(28.5, 5.6), Vector2.DOWN]],
 			"props": [
 				# broken columns, heaps of what came down, and dead assembly lines
 				["pillar_broken", Vector2(-12, -6), 0.0, Vector2(1.2, 1.2)], ["rubble", Vector2(-36, -2), 0.0], ["rubble", Vector2(13, -27), 40.0], ["rubble", Vector2(36.5, -1), 0.0], ["rubble", Vector2(-12.5, 16.5), 70.0],

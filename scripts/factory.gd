@@ -34,6 +34,7 @@ func _ready() -> void:
 	_base()
 	_dress()
 	_debris()
+	_signs()
 	_light()
 	_dust()
 	# Big squares: the factory is far larger than a room, and most of it is out of sight anyway.
@@ -215,6 +216,32 @@ func _dress() -> void:
 		var size: Vector2 = d[3] if d.size() > 3 else Vector2.ZERO
 		if size != Vector2.ZERO:
 			_solid(at, size)
+
+# "signs" in the mood: [words, where, which way the arrow points]. Stencilled on the floor, worn.
+func _signs() -> void:
+	var paint := Color(0.86, 0.72, 0.38, 0.85)
+	var flat := B.mat(Color(0.5, 0.4, 0.17), 0.0, 0.9, Color(0.5, 0.4, 0.17), 0.25)
+	for d: Array in mood.get("signs", []):
+		var at: Vector2 = d[1]
+		var way: Vector2 = d[2]
+		var l := Label3D.new()
+		l.text = d[0]
+		l.font = preload("res://assets/fonts/chakra_petch_600.woff2")
+		l.font_size = 120
+		l.pixel_size = 0.0048
+		l.modulate = paint
+		l.shaded = true
+		l.outline_size = 0
+		l.position = Vector3(at.x, 0.02, at.y)
+		l.rotation_degrees.x = -90.0
+		add_child(l)
+		# A chevron past the words, on the side it points to.
+		var reach := 1.0 if way.y != 0.0 else 0.85 + str(d[0]).length() * 0.17
+		var tip := at + way * reach
+		for s in [-1.0, 1.0]:
+			var arm := (-way).rotated(s * 0.7)
+			var mid := tip + arm * 0.3
+			B.box(self, Vector3(0.6, 0.012, 0.13), flat, Vector3(mid.x, 0.008, mid.y), Vector3(0, -arm.angle(), 0))
 
 # Grit and broken concrete, thick along the foot of the walls.
 func _debris() -> void:

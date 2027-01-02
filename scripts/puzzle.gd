@@ -17,6 +17,7 @@ const S := preload("res://scripts/surface.gd")
 const T := preload("res://scripts/tune.gd")
 const Levels := preload("res://scripts/levels.gd")
 const Works := preload("res://scripts/works.gd")
+const Guide := preload("res://scripts/guide.gd")
 const C := preload("res://scripts/concrete.gd")
 const Weld := preload("res://scripts/weld.gd")
 # The sandbox, the levels, then the practice rooms.
@@ -183,6 +184,11 @@ func build(name: String, of: Node3D, game_: Node) -> void:
 		works = Works.new()
 		add_child(works)
 		works.build(self)
+	# A level with floors of its own is big enough to get lost in.
+	if info.has("floors"):
+		var guide := Guide.new()
+		add_child(guide)
+		guide.build(self)
 	_recolour()
 
 # "concrete": [kind, where, turn, options] from the kit (concrete.gd), each as solid as it looks.
