@@ -123,6 +123,36 @@ func _clear_old() -> void:
 		if i < all.size() - BODIES or all[i].global_position.y < -12.0:
 			all[i].queue_free()
 
+# ---------------- loose things ----------------
+
+# A body in flight, or a half of one, takes crates and drums with it.
+func _physics_process(delta: float) -> void:
+	if not game.props:
+		return
+	var things: Array = []
+	var asked := false
+	for h in get_children():
+		if not h.is_in_group("gore") or h.get("limp") == null or h.limp.asleep():
+			continue
+		for part: String in ["pelvis", "chest"]:
+			if not h.limp.on[h.limp.names.find(part)]:
+				continue
+			var at: Vector3 = h.limp.at(part)
+			var was: Variant = h.get_meta(part, null)
+			h.set_meta(part, at)
+			if was == null:
+				continue
+			var speed: Vector3 = (at - (was as Vector3)) / delta
+			if speed.length() < 2.5:
+				continue
+			if not asked:
+				things = game.props.live()
+				asked = true
+			for b in things:
+				var to: Vector3 = b.global_position - at
+				if b.hot <= 0.0 and Vector2(to.x, to.z).length() < b.r + 0.28 and absf(to.y) < b.high * 0.5 + 0.35:
+					b.knock((speed.normalized() + to.normalized() * 0.5 + Vector3.UP * 0.3).normalized(), minf(speed.length() * 0.8, 7.0), at)
+
 # ---------------- blood ----------------
 # The camera stands high, so everything is drawn a size up.
 
