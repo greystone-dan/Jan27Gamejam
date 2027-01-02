@@ -104,6 +104,7 @@ var fan: MeshInstance3D
 var beam: MeshInstance3D
 var glint: OmniLight3D
 # How hard its blows land and how long it takes to throw them (the boss hits softer for its size and shows it longer).
+static var cut_told := -20000
 var might := 1.0
 var spit := 0.0
 var ponder := 1.0
@@ -763,7 +764,11 @@ func _chew(game: Node, delta: float) -> Vector2:
 		return game.level.steer(pos2, at, radius)
 	if stagger <= 0.0:
 		if game.cord.sick <= 0.0:
-			game.hud.say("SOMETHING IS CUTTING THE CABLE", 1.4)
+			# A pack of them lets go and bites again all fight long: said at most every 20 seconds.
+			var now := Time.get_ticks_msec()
+			if now - cut_told >= 20000:
+				cut_told = now
+				game.hud.say("SOMETHING IS CUTTING THE CABLE", 1.4)
 			game.sfx.play("wrench", -4.0, 1.2)
 		game.cord.sick = 0.3
 		if randf() < delta * 9.0:
