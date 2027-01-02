@@ -43,6 +43,8 @@ void main() {
 		// Measured to the far side of the box, not to what stands in the smoke: otherwise the rays either side of a
 		// hidden edge step differently and the edge shows through.
 		float gap = clamp((min(min(hi.x, hi.y), hi.z) - t0) / 30.0, H * 0.75, H * 2.2);
+		// A room full of smoke is soft all over, and can be looked through in longer steps.
+		gap *= 1.0 + 0.45 * smoothstep(0.3, 0.65, eye.w);
 		float start = fract(52.9829189 * fract(dot(vec2(px) + 5.588238 * mod(clock.z, 8.0), vec2(0.06711056, 0.00583715))));
 		float t = t0 + gap * start;
 		// Straight to the first bricks with something to see in them, and past the empty ones between.
@@ -53,6 +55,12 @@ void main() {
 		t += gap * max(0.0, ceil((max(max(lo.x, lo.y), lo.z) - t) / gap));
 		t1 = seen_high.x < seen_low.x ? t0 : min(t1, min(min(hi.x, hi.y), hi.z));
 		ivec3 last = dims.xyz / 4 - 1;
+		// Smoke between the camera and the player thins out, and the more the nearer it is to that line, so a fight
+		// inside a cloud can still be followed. A wisp, such as gun smoke, is left alone.
+		vec3 to_hero = hero.xyz - eye.xyz;
+		float hero_far = length(to_hero);
+		to_hero /= max(hero_far, 0.01);
+		float beside = length(cross(ray, to_hero)), along_ = dot(ray, to_hero);
 		vec4 was = vec4(0.0);       // how far the last bit had come, and where it was
 		for (int i = 0; i < 72 && t < t1; i++) {
 			vec3 p = eye.xyz + ray * t;
@@ -90,12 +98,13 @@ void main() {
 			float wear = look.y * (1.0 - bumps);
 			float body = max(raw - wear * (0.25 + 0.75 * smoothstep(1.6, 0.1, raw)), 0.0);
 			body *= 0.3 + 1.4 * bumps;
+			body *= 1.0 - hero.w * smoothstep(3.1, 0.7, beside * t) * smoothstep(0.9, -0.6, along_ * t - hero_far) * smoothstep(0.08, 0.4, sum.a);
 			vec4 glow_ = textureLod(lit, uvw, 0.0);
 			// Each lump is lit from above and shaded below, which the coarse grid alone is too soft to show.
 			float above = textureLod(noise, (q + vec3(0.05, 0.13, 0.04)) * 0.42, 0.0).r;
 			float relief = clamp(1.0 + (n1.r - above) * 5.0, 0.3, 1.9);
-			// Soot is nearly black, dust is pale.
-			vec3 skin = mix(vec3(0.07, 0.065, 0.063), vec3(0.2, 0.19, 0.175), m.w / max(raw, 0.001));
+			// Soot is nearly black where it is thick and grey where light gets through it. Dust is pale.
+			vec3 skin = mix(mix(vec3(0.15, 0.145, 0.14), vec3(0.075, 0.07, 0.068), smoothstep(0.15, 1.3, raw)), vec3(0.21, 0.2, 0.185), m.w / max(raw, 0.001));
 			vec3 color = skin * glow_.rgb * relief;
 			float cover = 1.0 - exp(-body * look.x * gap);
 			// Fire. The lumps cool and go dark first, while the cracks between them still glow.
@@ -112,7 +121,7 @@ void main() {
 			float block = clamp(cover + smoothstep(0.35, 1.2, hot) * gap * 1.1, 0.0, 1.0);
 			deep += t * block * through;
 			sum.a += block * through;
-			if (sum.a > 0.985) break;
+			if (sum.a > 0.97) break;
 			t += gap;
 		}
 	}

@@ -57,6 +57,8 @@ var _fire_now: Array[Dictionary] = []
 var _later: Array = []
 var _heard := PackedFloat32Array()
 var _lamps: Array = []
+# The player: smoke between them and the camera thins out.
+var hero: Node3D
 var _lamps_at := 0.0
 
 func setup(cam: Camera3D, world_env: WorldEnvironment) -> void:
@@ -223,6 +225,9 @@ func burner(where: Variant, seconds: float, radius: float, add: Vector4, more :=
 		_burners.pop_front()
 	return b
 
+func v_clear() -> float:
+	return clampf(float(T.v.get("air_clear", 0.8)), 0.0, 1.0)
+
 # Whether there may be anything in the air to see.
 func smoky() -> bool:
 	return clock < _until
@@ -318,8 +323,8 @@ func _process(delta: float) -> void:
 	var ready := _look_up()
 	_sheet.visible = ready and smoking
 	_mmi.visible = ready and flying
-	var rate: float = LEVELS[quality].rate
-	# With smoke all over the room, the pressure is worked out a little less finely.
+	# With smoke all over the room the air moves in fewer steps, and the pressure is worked out a little less finely.
+	var rate: float = LEVELS[quality].rate * lerpf(1.0, 0.68, smoothstep(0.25, 0.6, air.share))
 	air.passes = roundi(lerpf(LEVELS[quality].passes, 6.0, smoothstep(0.4, 0.75, air.share)))
 	air.spread_out = Engine.get_frames_per_second() > rate * 1.2 and not Engine.has_meta("film")
 	_left += delta
@@ -345,6 +350,9 @@ func _process(delta: float) -> void:
 	air.fly_now = true
 	_throws = []
 	air.into = into
+	if is_instance_valid(hero):
+		var h := into * (hero.global_position + Vector3.UP * 0.9)
+		air.hero = Vector4(h.x, h.y, h.z, v_clear())
 	_show.set_shader_parameter("to_air", Projection(into))
 	_show.set_shader_parameter("corner", corner)
 	_show.set_shader_parameter("span", Vector3(air.dims) * air.cell)
@@ -416,17 +424,29 @@ func _solids() -> PackedByteArray:
 var _shape_count := 0
 var _asked_quality := -1
 
+var _watching := false
+
+func _new_lamp(n: Node) -> void:
+	if n is Light3D and not _lamps.has(n):
+		_lamps.append(n)
+
 # The lights of the room that matter most here, so smoke takes their colour.
 func _find_lamps() -> Array:
+	if not _watching:
+		# Every lamp there is, once, and from then on each new one as it arrives: looking through the whole
+		# room again took three thousandths of a second.
+		_watching = true
+		_lamps = get_tree().root.find_children("*", "Light3D", true, false)
+		get_tree().node_added.connect(_new_lamp)
 	if clock >= _lamps_at:
-		_lamps_at = clock + 0.4
-		_lamps = get_tree().root.find_children("*", "Light3D", true, false).filter(func(l: Light3D) -> bool:
-			return not l is DirectionalLight3D and not l.has_meta("fire"))
+		_lamps_at = clock + 2.0
+		_lamps = _lamps.filter(func(l: Variant) -> bool:
+			return is_instance_valid(l) and not l is DirectionalLight3D and not l.has_meta("fire"))
 	var size := Vector3(air.dims) * air.cell
 	var mid := corner + size * 0.5
 	var best := []
 	for l: Variant in _lamps:
-		if not is_instance_valid(l) or not l.is_inside_tree() or not l.is_visible_in_tree() or l.light_energy < 0.02:
+		if not is_instance_valid(l) or not l.is_inside_tree() or not l.is_visible_in_tree() or l.light_energy < 0.02 or l.has_meta("fire"):
 			continue
 		var reach: float = l.omni_range if l is OmniLight3D else l.spot_range
 		var p := into * (l.global_position as Vector3)

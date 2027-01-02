@@ -19,9 +19,9 @@ const RUBBLE_MOST := 46
 const KINDS := {
 	"crate": {"mass": 9.0, "size": Vector3(0.56, 0.5, 0.56), "hp": 45.0, "sound": "wood"},
 	"case": {"mass": 13.0, "size": Vector3(0.72, 0.34, 0.42), "sound": "clank"},
-	"drum": {"mass": 17.0, "size": Vector2(0.27, 0.82), "sound": "clank"},
-	"bottle": {"mass": 9.0, "size": Vector2(0.115, 0.72), "sound": "clank"},
-	"pipe": {"mass": 5.0, "size": Vector2(0.045, 1.25), "sound": "clank"},
+	"drum": {"mass": 17.0, "size": Vector2(0.27, 0.82), "sound": "clank", "ring": "drum"},
+	"bottle": {"mass": 9.0, "size": Vector2(0.115, 0.72), "sound": "clank", "ring": "flask"},
+	"pipe": {"mass": 5.0, "size": Vector2(0.045, 1.25), "sound": "clank", "ring": "flask"},
 	"lump": {"mass": 22.0, "size": Vector3(0.5, 0.36, 0.42), "hp": 110.0, "sound": "stone"},
 	"block": {"mass": 12.0, "size": Vector3(0.44, 0.22, 0.22), "hp": 60.0, "sound": "stone"},
 	# What is left of them.
@@ -94,7 +94,7 @@ func _solidify() -> void:
 	_box(Rect2(half.x, -half.y, 1.0, half.y * 2.0), 0.0, 6.0)
 	for b in items:
 		if is_instance_valid(b):
-			b.sleeping = false
+			b.wake()
 
 func _box(f: Rect2, from: float, to: float) -> void:
 	var c := CollisionShape3D.new()
@@ -119,11 +119,12 @@ func add(kind: String, at: Vector3, turn := Basis.IDENTITY, speed := Vector3.ZER
 		b.r = maxf(size.x, size.z) * 0.5
 		b.high = size.y
 	else:
+		b.thin = size.x
 		b.r = maxf(size.x, 0.2) if kind != "pipe" else 0.35
 		b.high = size.y
 	b.collision_layer = THINGS
 	b.collision_mask = GROUND | THINGS
-	b.angular_damp = 0.6
+	b.angular_damp = 0.35 if size is Vector2 else 0.9
 	b.linear_damp = 0.25
 	var m := PhysicsMaterial.new()
 	m.friction = 0.75 if k.sound == "stone" else 0.5
@@ -496,7 +497,7 @@ func pull(b: RigidBody3D, toward: Vector3, speed: float) -> void:
 	var to := toward - b.global_position
 	to.y = 0.0
 	if to.length() > 0.05:
-		b.sleeping = false
+		b.wake()
 		var go := to.normalized() * speed
 		b.linear_velocity = Vector3(go.x, minf(b.linear_velocity.y, 1.0), go.z)
 
@@ -582,11 +583,50 @@ func sound(b: RigidBody3D, jolt: float) -> void:
 	var kind: Dictionary = KINDS[b.kind]
 	if b.life < 900.0 and jolt < 4.0:
 		return
-	var near: float = b.global_position.distance_to(Vector3(game.player.pos2.x, 0, game.player.pos2.y))
-	var loud := clampf(-24.0 + jolt * 1.7 - near * 0.6, -36.0, -6.0)
-	game.sfx.play(kind.sound, loud, clampf(1.5 - b.mass * 0.035, 0.55, 1.4), 0.15, 45)
+	var loud := _loud(b, -24.0 + jolt * 1.7, -6.0)
+	# A hard knock is duller and deeper than a tap. Hollow things ring.
+	var pitch := clampf(1.5 - b.mass * 0.035, 0.55, 1.4) * clampf(1.12 - jolt * 0.018, 0.85, 1.1)
+	if kind.has("ring"):
+		game.sfx.play(kind.ring, loud + 3.0, clampf(1.12 - jolt * 0.018, 0.85, 1.1), 0.1, 45)
+		loud -= 7.0
+	game.sfx.play(kind.sound, loud, pitch, 0.15, 45)
 	if jolt > 6.0 and kind.sound == "clank":
 		game.fx.spray(b.global_position - Vector3.UP * b.high * 0.4, Vector3.UP, Color(1.0, 0.8, 0.45), 6, 6.0, 1.0, 0.25)
+
+func _loud(b: RigidBody3D, want: float, most: float) -> float:
+	return clampf(want - b.global_position.distance_to(Vector3(game.player.pos2.x, 0, game.player.pos2.y)) * 0.6, -40.0, most)
+
+# It comes down on the floor: dust goes out low, all the way round.
+func land(b: RigidBody3D, speed: float) -> void:
+	if b.mass < 4.0:
+		return
+	var at := Vector3(b.global_position.x, 0.06, b.global_position.z)
+	var much := clampf(speed * sqrt(b.mass) / 30.0, 0.25, 1.0)
+	game.fx.smoke(at, 0.5 + much * 0.7, 0.6, Color(0.42, 0.41, 0.39, 0.32 * much))
+	if much > 0.6 and KINDS[b.kind].sound != "clank":
+		game.fx.debris(at, Vector3.UP * 0.3, Color(0.5, 0.49, 0.46), 4, 2.5, 0.35)
+
+# Along the floor: metal throws sparks and screeches, stone and wood leave dust. Rolling does neither.
+func slide(b: RigidBody3D) -> void:
+	var v: Vector3 = b.linear_velocity
+	v.y = 0.0
+	if v.length() < 2.0:
+		return
+	var low: float = b.global_position.y
+	var slip := v + b.angular_velocity.cross(Vector3(0, -low, 0))
+	slip.y = 0.0
+	var rub := slip.length()
+	var at := Vector3(b.global_position.x, 0.04, b.global_position.z)
+	var metal: bool = KINDS[b.kind].sound == "clank"
+	if rub < 2.2:
+		if b.kind == "drum":
+			game.sfx.play("drum", _loud(b, -25.0 + v.length(), -14.0), 0.6, 0.12, 110)
+		return
+	if metal:
+		game.fx.spray(at, slip.normalized() * 0.8 + Vector3.UP * 0.35, Color(1.0, 0.78, 0.42), 2 + int(rub * 0.4), rub * 0.9, 0.35, 0.22)
+	elif b.mass > 4.0 and randf() < 0.5:
+		game.fx.smoke(at, 0.4, 0.5, Color(0.42, 0.41, 0.39, 0.2))
+	game.sfx.play("scrape" if metal else "grind", _loud(b, -27.0 + rub * 1.4, -12.0), clampf(1.2 - b.mass * 0.02, 0.8, 1.2), 0.12, 90)
 
 func _physics_process(delta: float) -> void:
 	if game == null or not is_instance_valid(game.level) or not game.player:
@@ -634,7 +674,7 @@ func _shoulder(who: Node3D, wide: float, up: float, now: Dictionary, delta: floa
 		var v := Vector2(b.linear_velocity.x, b.linear_velocity.z)
 		var has := v.dot(out)
 		if has < need:
-			b.sleeping = false
+			b.wake()
 			v += out * (need - has) * 0.6
 			b.linear_velocity = Vector3(v.x, b.linear_velocity.y + (0.9 if pace > 6.0 and b.linear_velocity.y < 1.0 else 0.0), v.y)
 			b.angular_velocity += Vector3(out.y, randf() - 0.5, -out.x) * minf(need, 6.0) * 0.12

@@ -10,6 +10,9 @@ extends RefCounted
 #         [place, colour, strength, reach, flicker], "pit" the glow under the grates, and "mains"
 #         how much of it all has power from which step on.
 const ORDER := ["wake", "drop", "dark", "hold", "shift", "crossing", "round", "factory"]
+const PAINT_LANE := Color(0.42, 0.33, 0.07)
+const PAINT_RED := Color(0.34, 0.07, 0.04)
+const PAINT_TEAL := Color(0.05, 0.24, 0.24)
 const AMBER := Color(1.0, 0.56, 0.2)
 const COLD := Color(0.24, 0.66, 0.85)
 const WHITE := Color(0.85, 0.92, 1.0)
@@ -251,6 +254,22 @@ const ROOMS := {
 		"items": [["crank", Vector2(-8, 3.5), 1], ["door", Rect2(-16, -3, 1, 6), 1],
 			["lever", Vector2(33, -0.5), 3], ["bridge", Rect2(26.5, -7.2, 4, 4.4), 3],
 			["reel", Vector2(-28, 20), 8.0], ["reel", Vector2(29, 20), 8.0]],
+		# What each hall is for: lines in assembly, stacks in stores, plant in the foundry, crates round the dock,
+		# a bench in the workshop and desks in the control room. The control room's switch lights the place up.
+		"concrete": [["conveyor", Vector2(-7.5, -17.6), 0.0, {"long": 5.0}], ["conveyor", Vector2(8, -17.6), 0.0, {"long": 5.0}], ["plinth", Vector2(-15, -20)],
+			["pipe", Vector2(-2, -27.2)], ["block", Vector2(14.6, -17)],
+			["blocks", Vector2(-36.6, -6), 90.0, {"long": 2.4}], ["block", Vector2(-36.8, 1.5), 90.0, {"long": 2.2}], ["block", Vector2(-21.4, -6.5), 90.0, {"long": 2.2}],
+			["plinth", Vector2(36.5, 0.2)], ["pipe", Vector2(21.4, 4.5), 90.0], ["pipe", Vector2(36.8, 2.5), 90.0], ["block", Vector2(22, -10), 90.0, {"long": 2.0}],
+			["blocks", Vector2(-12.6, 20), 90.0, {"long": 2.4}], ["block", Vector2(12.8, 21), 90.0, {"long": 2.4}],
+			["block", Vector2(-32.5, 22.5), 0.0, {"long": 2.6}], ["plinth", Vector2(-23.5, 15.5)],
+			["barrier", Vector2(24.5, 22.6), 0.0, {"long": 2.4}]],
+		"loose": [["crate", Vector2(-35.4, -10)], ["crate", Vector2(-35.3, -1.6)], ["crate", Vector2(-35.6, -2.6)], ["case", Vector2(-27, 6.6)], ["crate", Vector2(-21.5, -9)], ["drum", Vector2(-21.3, 6)],
+			["pipe", Vector2(-6, -16.2)], ["lump", Vector2(6, -27)], ["case", Vector2(-10.5, -27)], ["drum", Vector2(12.6, -27.2)],
+			["drum", Vector2(36.5, -8)], ["drum", Vector2(36.6, -9)], ["lump", Vector2(22, 1.5)],
+			["drum", Vector2(22, -27)], ["drum", Vector2(22.9, -27.1)], ["drum", Vector2(22.2, -26)], ["drum", Vector2(33, -20.4)], ["drum", Vector2(32.2, -20.2)],
+			["crate", Vector2(-12.8, 23.5)], ["crate", Vector2(12.8, 24)], ["pipe", Vector2(-12, 16.4)],
+			["case", Vector2(-33, 24)], ["pipe", Vector2(-24, 23.6)], ["crate", Vector2(23.5, 15.5)]],
+		"floodlights": Vector2(23.4, 21.5),
 		"covers": [
 			# home
 			["concrete", Vector2(3, -2.5), Vector2(2.5, 0.7)],
@@ -285,12 +304,21 @@ const ROOMS := {
 			{"say": "The Foreman has the lift. Take it apart", "kill": true, "more": 20.0, "foes": [["boss", Vector2(1, 24)]]},
 			{"say": "The lift has power", "pad": true, "more": 24.0}],
 		"mood": {"pit": Color(1.0, 0.3, 0.05), "mains": [1.0, 1.0, 1.0, 1.1, 1.1, 1.1, 1.1, 1.2, 1.2, 1.2, 1.2, 1.2, 1.35, 1.35, 1.35],
+			"paint": [
+				# yellow lanes from home into the halls, bay lines round the dock and stores, red round the furnace, spills in the paint bay
+				[Rect2(-2.6, -15, 0.16, 8), PAINT_LANE], [Rect2(2.44, -15, 0.16, 8), PAINT_LANE], [Rect2(-2.6, 7, 0.16, 8), PAINT_LANE], [Rect2(2.44, 7, 0.16, 8), PAINT_LANE],
+				[Rect2(-20, -2.6, 10, 0.16), PAINT_LANE], [Rect2(-20, 2.44, 10, 0.16), PAINT_LANE], [Rect2(10, -2.6, 10, 0.16), PAINT_LANE], [Rect2(10, 2.44, 10, 0.16), PAINT_LANE],
+				[Rect2(-15, -24.6, 30, 0.16), PAINT_LANE], [Rect2(-15, -18.9, 30, 0.16), PAINT_LANE],
+				[Rect2(-35.4, -12, 0.16, 18), PAINT_LANE], [Rect2(-31.1, -8, 0.16, 14), PAINT_LANE], [Rect2(-23.2, -8, 0.16, 14), PAINT_LANE],
+				[Rect2(-10, 17, 20, 0.2), PAINT_LANE], [Rect2(-10, 27, 20, 0.2), PAINT_LANE], [Rect2(-10, 17, 0.2, 10), PAINT_LANE], [Rect2(9.8, 17, 0.2, 10), PAINT_LANE],
+				[Rect2(20.5, -7.8, 5.6, 0.34), PAINT_RED], [Rect2(31, -7.8, 6.5, 0.34), PAINT_RED], [Rect2(20.5, -2.9, 5.6, 0.34), PAINT_RED], [Rect2(31, -2.9, 6.5, 0.34), PAINT_RED],
+				[Rect2(23, -25.6, 1.4, 1.1), PAINT_RED], [Rect2(29.5, -22.4, 1.8, 0.9), PAINT_TEAL], [Rect2(31, -26, 0.9, 1.6), PAINT_LANE], [Rect2(22.5, -21.5, 1.2, 1.5), PAINT_TEAL]],
 			"signs": [["ASSEMBLY", Vector2(0, -4.6), Vector2.UP], ["STORES", Vector2(-6.8, 0.4), Vector2.LEFT], ["FOUNDRY", Vector2(5.6, 0.4), Vector2.RIGHT],
 				["LIFT", Vector2(0, 4.6), Vector2.DOWN], ["PAINT", Vector2(13, -23.5), Vector2.RIGHT], ["WORKSHOP", Vector2(-29.5, 5.6), Vector2.DOWN], ["CONTROL", Vector2(28.5, 5.6), Vector2.DOWN]],
 			"props": [
 				# broken columns, heaps of what came down, and dead assembly lines
 				["pillar_broken", Vector2(-12, -6), 0.0, Vector2(1.2, 1.2)], ["rubble", Vector2(-36, -2), 0.0], ["rubble", Vector2(13, -27), 40.0], ["rubble", Vector2(36.5, -1), 0.0], ["rubble", Vector2(-12.5, 16.5), 70.0],
-				["pillar_broken", Vector2(22, -12), 0.0, Vector2(1.2, 1.2)], ["fallen", Vector2(-35, 10), 20.0], ["slab_cracked", Vector2(12, 17), 10.0], ["gantry", Vector2(0, 26), 0.0],
+				["pillar_broken", Vector2(22, -12), 0.0, Vector2(1.2, 1.2)], ["fallen", Vector2(-35, 6.4), 8.0], ["slab_cracked", Vector2(12, 17), 10.0], ["gantry", Vector2(0, 26), 0.0],
 				["great_pillar", Vector2(8.2, 5.2), 0.0, Vector2(3.0, 3.0), {"high": 2.7, "wide": 2.4}],
 				["door_frame", Vector2(0, -7), 0.0, Vector2.ZERO, {"gap": 6.0}], ["door_frame", Vector2(0, 7), 0.0, Vector2.ZERO, {"gap": 6.0}], ["door_frame", Vector2(-10, 0), 90.0, Vector2.ZERO, {"gap": 6.0}], ["door_frame", Vector2(10, 0), 90.0, Vector2.ZERO, {"gap": 6.0}],
 				["Prop_Computer", Vector2(4, -6.3), 0.0, Vector2(1.0, 1.0)], ["Prop_Computer", Vector2(5, -6.3), 0.0, Vector2(1.0, 1.0)], ["Prop_Chest", Vector2(-3, -6.3), 0.0, Vector2(1.5, 1.1)],

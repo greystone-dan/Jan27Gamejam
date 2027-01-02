@@ -34,6 +34,8 @@ func step(delta: float) -> void:
 	_watch(p)
 	if now != "":
 		age += delta
+		if now == "reload" and p.reload_time > 0.0:
+			age = maxf(age, SHOW - 0.3) # he is at it
 		if age > SHOW or used.has(now) and age > 0.8:
 			now = ""
 			_rest = 3.5

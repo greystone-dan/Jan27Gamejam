@@ -146,6 +146,10 @@ func lost() -> int:
 func attach() -> bool:
 	return false
 
+# Thrown by something real: the cable, a crane load.
+func e_flung() -> bool:
+	return get_parent().get_parent().push.length() > 9.0 and game.fight.victim == null and not game.club.busy()
+
 # Dead. How it goes depends on what did it: the club cuts or smashes, a blast throws it to pieces, and
 # shots drop it, sometimes without a limb.
 func burst(dir: Vector2, _world: Node3D) -> void:
@@ -159,6 +163,9 @@ func burst(dir: Vector2, _world: Node3D) -> void:
 	# With a wall near enough behind, the blow is made to carry them into it: that is the thing to see.
 	var wall: Dictionary = game.level.strike(Vector2(at.x, at.z), Vector2(at.x, at.z) + dir.normalized() * 5.0, []) if clubbed else {}
 	var reach: bool = not wall.is_empty() and (wall.i < 0 or not game.level.low[wall.i])
+	game.gore().leash = (wall.t * 5.0 + 0.6) if reach else 2.8
+	if e_flung():
+		game.gore().leash = 9.0
 	if clubbed:
 		game.gore().lamp(at + d * (wall.t * 5.0 - 0.6 if reach else 1.0))
 	if clubbed and (game.club.was_heavy or game.fight.victim != null):
@@ -170,7 +177,11 @@ func burst(dir: Vector2, _world: Node3D) -> void:
 		h.slice(at + Vector3.UP * ([1.1, 1.25, 1.58].pick_random() as float), tilt, d * (9.0 if reach else 3.0) + Vector3.UP * 1.5, true)
 		h.ragdoll(d * (10.0 if reach else 4.5) + Vector3.UP * (2.0 if reach else 1.0))
 	elif _last >= 40.0:
-		h.impact(chest, d * 5.0, 3.0 if _last > 60.0 else 2.0)
+		# A blast, or something as big: it comes apart, and paints the floor all round.
+		h.impact(chest, d * 5.5, 3.0)
+		if randf() < 0.6:
+			h.burst_head(d * 4.0)
+		game.gore().blown(chest)
 	else:
 		if not clubbed:
 			game.gore().lamp(chest + d * 0.9)  # lit at once, or the first second of it is lost in the dark

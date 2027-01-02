@@ -13,6 +13,7 @@ const Fx := preload("res://scripts/fx.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const Cover := preload("res://scripts/cover.gd")
 const Hud := preload("res://scripts/hud.gd")
+const Records := preload("res://scripts/records.gd")
 const Touch := preload("res://scripts/touch.gd")
 
 
@@ -286,10 +287,11 @@ func apply_graphics() -> void:
 		if not l.has_meta("shadow"):
 			l.set_meta("shadow", l.shadow_enabled)
 		l.shadow_enabled = full and l.get_meta("shadow")
-		if l != player.torch and not fx.is_ancestor_of(l) and not (is_instance_valid(air) and air.is_ancestor_of(l)):
+		if l != player.torch and l != player.halo and not fx.is_ancestor_of(l) and not (is_instance_valid(air) and air.is_ancestor_of(l)):
 			if not l.has_meta("lit"):
 				l.set_meta("lit", l.visible)
 			l.visible = l.get_meta("lit") and not plain
+	player.halo.visible = not plain
 	fx.dark = plain
 	fill_light.light_energy = 0.035 if full else (1.5 if plain else 0.45)
 	fill_light.light_color = Color(0.9, 0.9, 0.95) if plain else Color(0.55, 0.65, 0.9)
@@ -314,6 +316,7 @@ func apply_look() -> void:
 	for f in level.fogs:
 		f.material.density = T.v.ground_fog
 	player.torch.light_energy = T.v.torch
+	player.halo.light_energy = T.v.halo
 	player.torch.spot_angle = T.v.torch_wide
 	player.torch.light_volumetric_fog_energy = T.v.torch_beam
 	hud.screen.set_shader_parameter("edges", T.v.edges)
@@ -372,6 +375,7 @@ func _start() -> void:
 	player = Player.new()
 	player.game = self
 	world.add_child(player)
+	fx.puffs.hero = player
 	home_at = Puzzle.data(room_name).get("home", HOME)
 	cord = null
 	puzzle = Puzzle.new()
@@ -456,6 +460,7 @@ func _wind() -> void:
 		world.add_child(air)
 		air.setup(camera, surround)
 		air.movers = _stirring
+		air.hero = player
 	fx.air = air
 
 # What shoves the air about: everyone on their feet, and how fast they are going.
@@ -577,6 +582,9 @@ func clear_room() -> void:
 	if room_name in Puzzle.Levels.ORDER and not bot.is_valid():
 		tally = {"id": room_name, "name": name, "time": room_clock, "kills": kills, "run": hud.best_hits, "pulled": pulled_back,
 			"cable": int(T.v.cord_prize) if won else 0}
+	# Saved before the next room is built, so the menus there know about it.
+	if not tally.is_empty():
+		tally.was = Records.finish(tally.id, tally.time)
 	next_room()
 	if not tally.is_empty():
 		tally.next = room_name if room_name != "arena" else ""
@@ -1229,11 +1237,12 @@ func _wall_effect(kind: String, at2: Vector2, dir: Vector2, normal: Vector2, pel
 		"concrete", "pillar":
 			fx.chip(at, back, k.debris, not pellet)
 		"wood":
-			fx.debris(at, back, k.debris, int(5 * few), 5.0, 0.55, 5.0)
+			fx.shards.splinters(at, back, int(12 * few), k.debris, 5.5)
 			if not pellet or randf() < 0.3:
 				fx.smoke(at + back * 0.2, 0.45, 0.7, Color(0.4, 0.29, 0.18, 0.3))
 		"glass":
-			fx.debris(at, Vector3(dir.x, 0.1, dir.y), k.debris, int(5 * few), 4.0, 0.35, 2.0)
+			for i in int(10 * few):
+				fx.shards.add(at, Vector3(dir.x, 0.1, dir.y) * randf_range(1.0, 5.0) + Vector3(randf_range(-1, 1), randf_range(-0.5, 1.5), randf_range(-1, 1)), 4.0, randf_range(0.02, 0.06), randf_range(0.01, 0.04), Color(0.035, 0.07, 0.08, 1.0))
 	sfx.play(k.sound, -9.0, 1.0, 0.15, 40)
 
 func _move_bullets(delta: float) -> void:
@@ -1423,7 +1432,22 @@ func _kill(e: Node, dir: Vector2) -> void:
 			fx.oil(at, Vector3.UP, 50, 11.0, 1.3)
 			fx.mark(at, Color(0.01, 0.01, 0.012, 0.9), 5.0)
 			sfx.play("wrench", 4.0, 0.5)
-			_blast(at, 3.2, 70.0, 0.0)
+			if club.striking() and player.pos2.distance_to(e.pos2) < 5.0:
+				# Beaten apart rather than blown up: sparks, grit and a thump, and nothing that hides the next one.
+				fx.pop(at, 1.9)
+				fx.spray(at, d3 + Vector3.UP * 0.5, Color(1.0, 0.75, 0.4), 50, 17.0, 1.1, 0.5)
+				fx.spray(at, Vector3.UP, Color(0.6, 0.85, 1.0), 20, 9.0, 1.4, 0.4)
+				fx.wave(at, 5.5, 11.0, 0.8, 0.7)
+				fx.light(at + Vector3.UP * 0.5, Color(1.0, 0.85, 0.65), 8.0, 9.0, 0.14)
+				sfx.play("boom", -2.0, 0.9)
+				level.shaken = maxf(level.shaken, 0.6)
+				for o in enemies.duplicate():
+					var far: Vector2 = o.pos2 - e.pos2
+					if not o.dead and far.length() < 3.4:
+						o.push += far.normalized() * 11.0 / sqrt(o.mass)
+						o.fall(far.normalized(), 1.1)
+			else:
+				_blast(at, 3.2, 70.0, 0.0)
 			_freeze(100)
 			camera_kick(dir * 0.2, 0.35)
 

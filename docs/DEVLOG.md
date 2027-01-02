@@ -4,12 +4,19 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- A soft pool of light goes with the player so he never sinks into the dark, the instruction box steps aside when he is under it, and gunners with no clear shot come looking for you.
+- Explosions, polish round: smoke has light and shape instead of being a black wall, clears in about 2.5 seconds, and thins out in front of the player. Glass bursts into shards that stay on the floor, wood throws splinters, concrete blows its dust outward, and the scattergun leaves smoke.
+- Speed: browser sparks, shards and splinters are flown by the graphics card, a small hitch every 0.4 s while smoke is about is gone, and a room full of smoke costs about 40% less to draw.
+- Loose objects behave more like what they are made of: drums ring and roll, dragged metal screeches and throws sparks, concrete lands in dust, and crates flung into a wall break. They come to rest sooner and then cost nothing.
+- The Foreman wakes up when you get close, charges down a marked lane (a wall or a tight cable stops it), glows and sheds parts as it fails, and no longer blows up on a level restart. Badly hurt robots spit sparks.
+- Level 8 now ends on a boss, the Foreman: break its armor off with heavy blows, loop or trip it with the cable to bring it down, and hit the core. It calls two scrappers at half strength.
+- Big robots beaten with the club come apart in sparks and grit instead of a fireball that hid the next one. Dodges kick up dust and scrape sparks.
+- The factory halls are dressed to tell them apart (painted lanes and bays, spills, conveyors, stacks, pipes, desks), and a switch in the control room turns the floodlights on.
 - Gore: blood reads red instead of black, club hits that don't kill draw blood, and finished bodies stay on screen.
 - From a play-through: short notices are a small line instead of a big card, the cover key stops showing once used, and the result screen can replay the level.
 - Level 5's hall was going black in places: it now has soft extra pools of light over the middle floor and the lift bay, with brighter shadows (more again on the browser's renderer).
 - Faster video drafts: `tools/film.sh` records at 720p without anti-aliasing, about 3 times less time per frame than a 1080p final (`--final`).
 - Falling in a gap no longer kills you outright: the cable catches you, costs 20 hull and swings you back to the edge.
-- Level 8 now ends on a boss, the Foreman: break its armor off with heavy blows, loop or trip it with the cable to bring it down, and hit the core. It calls two scrappers at half strength.
 - Levels 6 and 7 have more shape too, and in every level a pool of light now sits over the next goal.
 - Robot builds now fight differently: scatter and cannon gunners, shield users, three drone styles, flail and fork loaders, and a floor sweep for the factory arms. Fixed gunners dithering in the open instead of shooting.
 - Browser: fixed every second level loading with no floor or walls. Walls take damage now, and the thrown loop can yank in loose things.
@@ -62,6 +69,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - New robot hero, picked by Daniel: a faceted helmet with one huge eye, and big uneven armor plates (heavy left side, bare right side with one big shin guard). Same skeleton, so every move still works.
 - Lighter robot hero that looks the same: 68k triangles instead of 163k, and 21k in simple graphics. A whole frame of the arena drops from 289k to 167k triangles.
 - Level 4: once the lift is up, the winch lets out more cable, so a cable wound round the cover in the fight can't strand you.
+- Menus and HUD, three rounds of review: best times and cleared levels are saved, Continue on the start screen, counting results, a shake setting, fades and ticks. Prompts now name the right button on a gamepad, and readouts no longer sit on each other or on the touch buttons. Hook, plug and cover prompts hide during a fight.
 
 ## Jan 1, 2027 (day 1 of 28)
 

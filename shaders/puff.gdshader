@@ -35,6 +35,7 @@ void fragment() {
 	// What still burns shows in the cracks between the lumps, and only for a moment.
 	float hot = how.z * smoothstep(0.62, 0.3, n + how.x * 2.2);
 	vec3 fire = vec3(2.6, 0.75, 0.14) * hot;
-	ALBEDO = COLOR.rgb * shade + fire;
-	ALPHA = clamp(thick * COLOR.a * smoothstep(1.0, 0.55, how.x) * smoothstep(0.0, 0.03, how.x + 0.01), 0.0, 1.0);
+	// Soot thins to a grey haze.
+	ALBEDO = mix(COLOR.rgb, max(COLOR.rgb, vec3(0.27, 0.27, 0.28)), smoothstep(0.05, 0.6, how.x)) * shade + fire;
+	ALPHA = clamp(thick * COLOR.a * smoothstep(1.0, 0.3, how.x) * smoothstep(0.0, 0.03, how.x + 0.01), 0.0, 1.0);
 }

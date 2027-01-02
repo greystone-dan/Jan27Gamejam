@@ -54,8 +54,11 @@ void main() {
 	m.x += used * burn.z;
 	// Hot things cool fast; what is no longer glowing soon goes cold too, so nothing hangs about dull red.
 	m.y /= 1.0 + DT * (0.55 + heat.w * m.y * m.y + (2.0 + 1.5 * heat.w) * smoothstep(0.95, 0.35, m.y));
-	m.x = max(m.x * exp(-DT * fade.x) - DT * 0.2, 0.0);
-	m.w = max(m.w * exp(-DT * fade.y) - DT * 0.2, 0.0);
+	// Thick smoke is pulled apart quicker than thin, so a blast blackens the view for a moment and no longer.
+	// As it cools it turns from soot to a pale haze.
+	float pale = m.x * (1.0 - exp(-DT * 0.9 * smoothstep(0.5, 0.1, m.y)));
+	m.x = max((m.x - pale) * exp(-DT * fade.x) / (1.0 + DT * fade.x * 0.7 * m.x) - DT * 0.2, 0.0);
+	m.w = max((m.w + pale * 0.7) * exp(-DT * fade.y) / (1.0 + DT * fade.y * 0.7 * m.w) - DT * 0.2, 0.0);
 	// It thins out near the top and the sides, so the edge of the simulated box never shows.
 	vec3 rim = min(here, size - here) / vec3(5.0, 1.0, 5.0);
 	float top = (size.y - here.y) / 7.0;

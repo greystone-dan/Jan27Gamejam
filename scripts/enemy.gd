@@ -104,7 +104,9 @@ var fan: MeshInstance3D
 var beam: MeshInstance3D
 var glint: OmniLight3D
 # How hard its blows land and how long it takes to throw them (the boss hits softer for its size and shows it longer).
+static var cut_told := -20000
 var might := 1.0
+var spit := 0.0
 var ponder := 1.0
 var glint_was := 0.0
 var hot_shown := false
@@ -214,9 +216,29 @@ func _find_cover(game: Node) -> void:
 		state = "move"
 		timer = 5.0
 
+# How long it has gone without a clear line to you, and whether it has got up to do something about it.
+var unseen := 0.0
+var stalking := false
+
 func _gunner(game: Node, delta: float, dir: Vector2, dist: float) -> Vector2:
 	var want := Vector2.ZERO
 	crouched = false
+	var clear: bool = game.level.ray(pos2, game.player.pos2, game.level.near_cover(pos2)) > 1.0
+	unseen = 0.0 if clear else unseen + delta
+	if stalking:
+		if clear and dist < 12.0:
+			# There you are: it shoots from where it stands, then looks for cover again.
+			stalking = false
+			cover = -1
+			state = "peek"
+			timer = _warn()
+		else:
+			return game.level.steer(pos2, game.player.pos2, radius)
+	elif unseen > 10.0 and state in ["move", "hide"] and not game.enemies.any(func(e: Node) -> bool: return e != self and not e.dead and e.stalking):
+		stalking = true
+		avoid = cover
+		cover = -1
+		state = "move"
 	if cover >= 0 and state != "cook":
 		var level: Node = game.level
 		var lost: bool = not level.shelters(cover, spot if state == "move" else pos2, radius + 0.7)
@@ -762,7 +784,11 @@ func _chew(game: Node, delta: float) -> Vector2:
 		return game.level.steer(pos2, at, radius)
 	if stagger <= 0.0:
 		if game.cord.sick <= 0.0:
-			game.hud.say("SOMETHING IS CUTTING THE CABLE", 1.4)
+			# A pack of them lets go and bites again all fight long: said at most every 20 seconds.
+			var now := Time.get_ticks_msec()
+			if now - cut_told >= 20000:
+				cut_told = now
+				game.hud.say("SOMETHING IS CUTTING THE CABLE", 1.4)
 			game.sfx.play("wrench", -4.0, 1.2)
 		game.cord.sick = 0.3
 		if randf() < delta * 9.0:
@@ -811,6 +837,15 @@ func think(delta: float, game: Node) -> void:
 		was_lit = lit
 		for m in meshes:
 			m.material_overlay = flash_mat if lit else null
+	# Badly hurt, a machine spits sparks and smokes.
+	if rig and who == "" and born <= 0.0 and hp < hp_full * 0.45 and not practice():
+		spit -= delta
+		if spit <= 0.0:
+			spit = randf_range(0.25, 0.8) * (0.4 + hp / hp_full)
+			var at := position + Vector3(randf_range(-0.3, 0.3), randf_range(0.0, 0.5), randf_range(-0.3, 0.3))
+			game.fx.spray(at, Vector3.UP, Color(1.0, 0.75, 0.35), 5, 5.0, 1.2, 0.25)
+			if hp < hp_full * 0.25 and randf() < 0.25:
+				game.fx.smoke(at, 0.3, 0.7, Color(0.08, 0.08, 0.08, 0.22))
 	if rig:
 		var look: Vector2 = (game.player.pos2 - pos2).normalized()
 		rig.low = move_toward(rig.low, 1.0 if crouched else 0.0, delta * 7.0)

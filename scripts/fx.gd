@@ -19,12 +19,16 @@ const SOOT := 3
 const PEPPER := 22
 const View := preload("res://scripts/blast_view.gd")
 const Puffs := preload("res://scripts/puffs.gd")
+const Shards := preload("res://scripts/shards.gd")
 
 # Each particle: pos, vel, life, max, size, color, gravity, drag, stretch
 var _bolts: Array[Dictionary] = []
-var sparks: Array = []
 var chunks: Array = []
+# Sparks without the simulated air: set going here, and flown by shaders/spark.gdshader.
 var spark_mm: MultiMesh
+var spark_look: ShaderMaterial
+var _spark_next := 0
+var _sparks_till := 0.0
 var chunk_mm: MultiMesh
 var marks: Array[MeshInstance3D] = []
 var mark_next := 0
@@ -38,6 +42,8 @@ var air: Node3D
 var rocks: Array = []
 var rock_mm: MultiMesh
 var litter: Array = []
+# Where each of them lies, far below the floor if there is none: quick to go through as a front passes.
+var _litter_at := PackedVector3Array()
 var litter_mm: MultiMesh
 var _litter_next := 0
 var scorches: Array[Dictionary] = []
@@ -50,6 +56,7 @@ var _pit_next := 0
 var waves: Array = []
 var view: CanvasLayer
 var puffs: Puffs                 # smoke for when there is no simulated air
+var shards: Shards               # broken glass and splinters
 var on_front := Callable()
 # The level, for its walls, low cover and gaps.
 var ground: Node
@@ -61,12 +68,14 @@ var _soon: Array = []
 
 func _ready() -> void:
 	blob_tex = B.blob(0.35)
-	spark_mm = _pool(Vector3.ONE, true)
-	chunk_mm = _pool(Vector3(0.1, 0.06, 0.08), false)
-	rock_mm = _pool(Vector3.ONE, false, _rock())
-	litter_mm = _pool(Vector3.ONE, false, _rock())
+	_spark_pool()
+	chunk_mm = _pool(Vector3(0.1, 0.06, 0.08))
+	rock_mm = _pool(Vector3.ONE, _rock())
+	litter_mm = _pool(Vector3.ONE, _rock())
 	litter_mm.instance_count = MAX_LITTER
 	litter.resize(MAX_LITTER)
+	_litter_at.resize(MAX_LITTER)
+	_litter_at.fill(Vector3(0, -999, 0))
 	var face := QuadMesh.new()
 	face.size = Vector2.ONE
 	var hurt := ShaderMaterial.new()
@@ -88,6 +97,8 @@ func _ready() -> void:
 	add_child(view)
 	puffs = Puffs.new()
 	add_child(puffs)
+	shards = Shards.new()
+	add_child(shards)
 	for i in MAX_SCORCH:
 		var flat := PlaneMesh.new()
 		flat.size = Vector2.ONE
@@ -127,20 +138,40 @@ func _rock() -> ArrayMesh:
 			st.add_vertex(at[i])
 	return st.commit()
 
-func _pool(size: Vector3, glowing: bool, shape: Mesh = null) -> MultiMesh:
+func _spark_pool() -> void:
+	var face := QuadMesh.new()
+	spark_look = ShaderMaterial.new()
+	spark_look.shader = preload("res://shaders/spark.gdshader")
+	spark_look.render_priority = 25
+	face.material = spark_look
+	spark_mm = MultiMesh.new()
+	spark_mm.transform_format = MultiMesh.TRANSFORM_3D
+	spark_mm.use_colors = true
+	spark_mm.mesh = face
+	spark_mm.instance_count = MAX_PARTS
+	spark_mm.visible_instance_count = 0
+	var all := MultiMeshInstance3D.new()
+	all.multimesh = spark_mm
+	all.custom_aabb = AABB(Vector3(-100, -10, -100), Vector3(200, 40, 200))
+	all.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(all)
+
+func _spark(pos: Vector3, vel: Vector3, life: float, size: float, color: Color, gravity := 15.0, drag := 2.2) -> void:
+	spark_mm.set_instance_transform(_spark_next, Transform3D(Basis(vel, Vector3(_clock, life, size), Vector3(gravity, drag, randf())), pos))
+	spark_mm.set_instance_color(_spark_next, color)
+	_spark_next = (_spark_next + 1) % MAX_PARTS
+	spark_mm.visible_instance_count = maxi(spark_mm.visible_instance_count, _spark_next if _spark_next else MAX_PARTS)
+	_sparks_till = maxf(_sparks_till, _clock + life)
+
+func _pool(size: Vector3, shape: Mesh = null) -> MultiMesh:
 	var mesh: Mesh = shape
 	if mesh == null:
 		mesh = BoxMesh.new()
 		mesh.size = size
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
-	if glowing:
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	else:
-		m.roughness = 0.5 if shape == null else 0.9
-		m.metallic = 0.3 if shape == null else 0.0
+	m.roughness = 0.5 if shape == null else 0.9
+	m.metallic = 0.3 if shape == null else 0.0
 	if shape:
 		shape.surface_set_material(0, m)
 	else:
@@ -172,7 +203,7 @@ func spray(pos: Vector3, dir: Vector3, color: Color, count: int, speed: float, c
 	life *= float(T.v.spark_life) * 1.25
 	for i in roundi(count * 1.8 * float(T.v.sparks)):
 		var d := (dir + Vector3(randf_range(-cone, cone), randf_range(-cone * 0.4, cone), randf_range(-cone, cone))).normalized()
-		_add(sparks, pos, d * speed * randf_range(0.15, 1.3), life * randf_range(0.3, 1.0) * (3.0 if randf() < 0.12 else 1.0), randf_range(0.5, 1.2), color, 15.0, 2.2)
+		_spark(pos, d * speed * randf_range(0.15, 1.3), life * randf_range(0.3, 1.0) * (3.0 if randf() < 0.12 else 1.0), randf_range(0.5, 1.2), color)
 
 func gibs(pos: Vector3, dir: Vector3, color: Color, count: int, speed := 7.0) -> void:
 	for i in count:
@@ -378,6 +409,19 @@ func chip(at: Vector3, back: Vector3, color: Color, heavy := true) -> void:
 		var big := randf()
 		_add(rocks, at + n * 0.05, d * randf_range(2.0, 8.0), 6.0, 0.12 + 0.55 * big * big, color * randf_range(0.6, 1.1), 20.0, 0.6, randf_range(0.7, 1.5))
 
+# A piece of wall giving way: dust blown out along `way`, and more that rolls off along the floor.
+func crumble(at: Vector3, way: Vector3) -> void:
+	if air:
+		for i in 2:
+			var d := (way + Vector3(randf_range(-0.7, 0.7), randf_range(-0.1, 0.7), randf_range(-0.7, 0.7))).normalized()
+			air.puff(at + d * 0.1, at + d * randf_range(0.5, 0.9), randf_range(0.2, 0.32), Vector4(0, 0, 0, randf_range(0.5, 0.9)), {"vel": d * randf_range(4, 9), "mix": 0.8, "rag": 1.0})
+		air.puff(Vector3(at.x, 0.15, at.z), Vector3(at.x, 0.2, at.z) + way * 0.5, 0.3, Vector4(0, 0, 0, 0.5), {"vel": way * 3.0, "out": 4.0, "mix": 0.5, "rag": 1.0})
+		air.sparks(at, way + Vector3.UP * 0.4, 5, 8.0, 0.8, 0.5, 1.4, Color.WHITE, {"bounce": 0.5})
+		return
+	for i in 2:
+		puffs.add(at + Vector3(randf_range(-0.3, 0.3), randf_range(-0.4, 0.4), randf_range(-0.3, 0.3)), way * randf_range(1.0, 4.0) + Vector3(randf_range(-1, 1), randf_range(0, 1), randf_range(-1, 1)),
+			randf_range(0.7, 1.1), randf_range(1.2, 2.2), Color(0.42, 0.4, 0.37, 0.55) * randf_range(0.8, 1.1), 2.0, 0.0, 3.6, 0.1)
+
 # A round skipping off armour: a long flat blade of sparks the way it goes on, and a hot streak of smoke.
 func glance(at: Vector3, normal: Vector3, on: Vector3, heavy := true) -> void:
 	if air == null:
@@ -447,7 +491,10 @@ func muzzle(pos: Vector3, dir: Vector3, big: bool, tint := Color(1.0, 0.62, 0.22
 	if air:
 		# Burning gas that the next shot pushes aside, then a haze that hangs over a long fight.
 		var far := 0.7 if big else 0.25
-		air.puff(pos + dir * 0.06, pos + dir * far, 0.17 if big else 0.12, Vector4(0.5 if big else 0.14, 0.5 if big else 0.3, 0.1 if big else 0.0, 0), {"vel": dir * (16.0 if big else 9.0), "mix": 0.8, "rag": 0.7})
+		air.puff(pos + dir * 0.06, pos + dir * far, 0.17 if big else 0.12, Vector4(0.5 if big else 0.1, 0.5 if big else 0.3, 0.1 if big else 0.0, 0.9 if big else 0.1), {"vel": dir * (16.0 if big else 9.0), "mix": 0.8, "rag": 0.7})
+		if big:
+			# What is left in the barrel drifts out after it.
+			air.burner(pos + dir * 0.05, 0.5, 0.1, Vector4(0.6, 0.3, 0, 2.2), {"vel": dir * 1.6 + Vector3.UP * 0.5, "mix": 0.4, "rag": 0.9})
 		air.sparks(pos, dir, 20 if big else 4, 19.0, 0.35, 0.22, 1.5, Color.WHITE, {"size": 0.7})
 		return
 	if big or randf() < 0.3:
@@ -627,19 +674,21 @@ func _run_waves(delta: float) -> void:
 		var w: Dictionary = waves[i]
 		w.t += delta / w.all
 		var now: float = w.reach * Boom.front_at(w.t)
+		var mid: Vector3 = w.at
+		# Between these two, squared, is what it passes this time.
+		var near2: float = w.was * w.was
+		var far2 := now * now
 		for list: Array in [chunks, rocks]:
 			for c in list:
-				var far: float = (c.p as Vector3).distance_to(w.at)
-				if far > w.was and far <= now and far > 0.4:
+				var far := mid.distance_squared_to(c.p)
+				if far > near2 and far <= far2 and far > 0.16:
 					c.v += _thrown(w, c.p, 1.1)
-		for j in litter.size():
-			var l: Variant = litter[j]
-			if l == null:
-				continue
-			var far: float = (l.p as Vector3).distance_to(w.at)
-			if far > w.was and far <= now:
+		for j in litter_mm.visible_instance_count:
+			var far := mid.distance_squared_to(_litter_at[j])
+			if far > near2 and far <= far2:
+				var l: Dictionary = litter[j]
 				var v := _thrown(w, l.p, randf_range(0.3, 1.0) / (0.5 + 0.5 * float(l.size)))
-				if v.length() > 1.2:
+				if v.length_squared() > 1.44:
 					_lift(j, v)
 		if is_inside_tree():
 			for n in get_tree().get_nodes_in_group("loose"):
@@ -660,8 +709,16 @@ func _thrown(w: Dictionary, p: Vector3, much: float) -> Vector3:
 func _lift(j: int, v: Vector3) -> void:
 	var l: Dictionary = litter[j]
 	litter[j] = null
+	_litter_at[j] = Vector3(0, -999, 0)
 	litter_mm.set_instance_transform(j, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -9, 0)))
 	_add(rocks, l.p + Vector3.UP * 0.05, v, 6.0, l.size, l.c, 20.0, 0.6, l.s)
+
+# Clears the floor of it.
+func sweep() -> void:
+	litter.fill(null)
+	_litter_at.fill(Vector3(0, -999, 0))
+	_litter_next = 0
+	litter_mm.visible_instance_count = 0
 
 # What lies about is dull and dusty, whatever colour it broke off from.
 static func _dull(c: Color) -> Color:
@@ -724,6 +781,7 @@ func _tumble(delta: float) -> void:
 
 func _lay(p: Dictionary, turned: Basis) -> void:
 	litter[_litter_next] = {"p": p.p, "size": p.size, "s": p.s, "c": p.c}
+	_litter_at[_litter_next] = p.p
 	litter_mm.set_instance_transform(_litter_next, Transform3D(turned, p.p))
 	litter_mm.set_instance_color(_litter_next, _dull(p.c))
 	_litter_next = (_litter_next + 1) % litter.size()
@@ -752,16 +810,17 @@ func explosion(pos: Vector3, radius: float) -> void:
 		flash(pos, Color(1.0, 0.85, 0.6), s * 1.3, 0.09, 0.6)
 		light(pos + Vector3.UP * 0.6, Color(1.0, 0.8, 0.55), 11.0, s * 4.0, 0.12)
 		light(pos + Vector3.UP * 0.3, Color(1.0, 0.45, 0.15), 2.5, s * 2.2, 0.6)
-		spray(pos, Vector3.UP * 0.5, Color(1.0, 0.7, 0.35), 90, 22.0, 1.6, 0.45)
-		spray(pos, Vector3.UP, Color(1.0, 0.55, 0.2), 30, 9.0, 1.3, 1.1)
-		for i in 6:
+		var many := float(v.boom_sparks)
+		spray(pos, Vector3.UP * 0.5, Color(1.0, 0.7, 0.35), roundi(100 * many), 22.0, 1.6, 0.45)
+		spray(pos, Vector3.UP, Color(1.0, 0.55, 0.2), roundi(50 * many), 9.0, 1.3, 1.1)
+		for i in 9:
 			# In sheaves, where the casing tore.
-			spray(pos, Boom.way(0.05), Color(1.0, 0.72, 0.38), 14, randf_range(20.0, 30.0), 0.25, 0.5)
+			spray(pos, Boom.way(0.05), Color(1.0, 0.72, 0.38), roundi(randf_range(10, 30) * many), randf_range(22.0, 34.0), 0.22, 0.5)
 		var thick := float(v.boom_smoke) * float(v.smoke) * (0.5 if dark else 1.0)
 		for i in roundi(20.0 * thick):
 			# Dark smoke that is flung out, stops dead in the air and climbs. The first few still burn inside.
 			var d := Boom.way(0.05)
-			puffs.add(pos + d * s * 0.2, d * (randf_range(3.0, 7.5) if i % 3 else 1.0) * s * 0.5, s * randf_range(0.7, 1.15), randf_range(1.8, 4.6), Color(0.2, 0.196, 0.2, 0.85) * randf_range(0.75, 1.15),
+			puffs.add(pos + d * s * 0.2, d * (randf_range(3.0, 7.5) if i % 3 else 1.0) * s * 0.5, s * randf_range(0.7, 1.15), randf_range(1.3, 3.2), Color(0.2, 0.196, 0.2, 0.85) * randf_range(0.75, 1.15),
 				randf_range(1.7, 2.4), (1.0 if i < 6 else 0.25) * minf(1.0, 0.4 + float(v.boom_fuel) * 2.4), 4.2, randf_range(0.25, 0.85))
 	wave(pos, s * 2.9, 12.0 * float(v.boom_wave), float(v.boom_ring), 0.9 * float(v.boom_dust))
 	if not dark:
@@ -779,8 +838,7 @@ func explosion(pos: Vector3, radius: float) -> void:
 		sfx.play("blast%d" % (randi() % 3), 1.0, clampf(1.25 - s * 0.1, 0.8, 1.15), 0.05, 40)
 
 func _process(delta: float) -> void:
-	_step(sparks, spark_mm, delta, true)
-	_step(chunks, chunk_mm, delta, false)
+	_step(chunks, chunk_mm, delta)
 	for s in lights:
 		if s.life > 0.0:
 			s.life -= delta
@@ -788,9 +846,16 @@ func _process(delta: float) -> void:
 			l.light_energy = s.energy * clampf(s.life / s.max, 0.0, 1.0)
 			l.visible = s.life > 0.0
 	_clock += delta
+	if _clock > _sparks_till:
+		_spark_next = 0
+		spark_mm.visible_instance_count = 0
+	else:
+		spark_look.set_shader_parameter("now", _clock)
+		spark_look.set_shader_parameter("big", float(T.v.spark_size))
 	for i in range(_soon.size() - 1, -1, -1):
 		if _clock >= _soon[i][0]:
 			_soon.pop_at(i)[1].call()
+	puffs.clear = float(T.v.air_clear)
 	_run_waves(delta)
 	_tumble(delta)
 	for z in _bolts:
@@ -814,7 +879,7 @@ func _process(delta: float) -> void:
 		f.m.albedo_color.a = f.a * k
 		f.n.position.y += f.get("rise", 0.0) * delta
 
-func _step(list: Array, mm: MultiMesh, delta: float, streak: bool) -> void:
+func _step(list: Array, mm: MultiMesh, delta: float) -> void:
 	var i := list.size() - 1
 	while i >= 0:
 		var p: Dictionary = list[i]
@@ -836,24 +901,8 @@ func _step(list: Array, mm: MultiMesh, delta: float, streak: bool) -> void:
 	for j in list.size():
 		var p: Dictionary = list[j]
 		var k: float = clampf(p.life / p.max, 0.0, 1.0)
-		var basis: Basis
-		var vel: Vector3 = p.v
-		if streak:
-			# A hair-thin line as long as the spark travels in a blink, so slow ones are just dots.
-			var fast := vel.length()
-			var way := vel / fast if fast > 0.05 else Vector3.FORWARD
-			var thin: float = 0.011 * p.size * float(T.v.spark_size)
-			basis = Basis.looking_at(way, Vector3.UP if absf(way.y) < 0.98 else Vector3.RIGHT)
-			basis = basis.scaled_local(Vector3(thin, thin, maxf(thin, fast * 0.022 * p.size * float(T.v.spark_size))))
-		else:
-			var rest: bool = p.p.y <= 0.07 and absf(vel.y) < 0.4
-			var roll: float = 0.0 if rest else float(p.spin) + p.life * 14.0
-			basis = Basis.from_euler(Vector3(roll, p.spin, roll * 0.5)).scaled_local(Vector3(p.size, p.size, p.size * p.s) * minf(1.0, k * 5.0))
+		var rest: bool = p.p.y <= 0.07 and absf(p.v.y) < 0.4
+		var roll: float = 0.0 if rest else float(p.spin) + p.life * 14.0
+		var basis := Basis.from_euler(Vector3(roll, p.spin, roll * 0.5)).scaled_local(Vector3(p.size, p.size, p.size * p.s) * minf(1.0, k * 5.0))
 		mm.set_instance_transform(j, Transform3D(basis, p.p))
-		var c: Color = p.c
-		if streak:
-			# Sparks start white-hot and cool to a dull red.
-			var heat := clampf((k - 0.65) / 0.35, 0.0, 1.0)
-			c = c.lerp(Color(1.0, 0.95, 0.85), heat * 0.8).lerp(Color(c.r, c.g * 0.25, c.b * 0.2), clampf(1.0 - k * 2.0, 0.0, 1.0)) * 6.0
-			c.a = minf(1.0, k * 1.6)
-		mm.set_instance_color(j, c)
+		mm.set_instance_color(j, p.c)

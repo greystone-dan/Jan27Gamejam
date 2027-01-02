@@ -11,6 +11,7 @@ var _solid_of := 0
 var _check := 0.0
 var _lamps: Array[OmniLight3D] = []   # a dim light left over the latest dead, or the dark swallows them
 var _lamp := 0
+var leash := 3.0   # how far the next kill's remains may travel before they are reined in
 
 func _ready() -> void:
 	blood = Blood.new()
@@ -24,7 +25,7 @@ func _ready() -> void:
 		var lamp := OmniLight3D.new()
 		lamp.light_color = Color(1.0, 0.78, 0.66)
 		lamp.light_energy = 0.0
-		lamp.omni_range = 3.2
+		lamp.omni_range = 3.8
 		lamp.light_volumetric_fog_energy = 0.0
 		lamp.visible = false
 		add_child(lamp)
@@ -87,6 +88,7 @@ func take(h: Node3D) -> void:
 	h.scale = Vector3.ONE
 	h.splattered.connect(splatter)
 	h.burst.connect(blood.chunks)
+	h.material.set_shader_parameter("fill", 1.8)
 	h.add_to_group("gore")
 
 func pool(h: Node3D) -> void:
@@ -97,11 +99,11 @@ func _pool_now(id: int) -> void:
 	if h and h.is_inside_tree():
 		var at: Vector3 = h.skeleton.global_transform * h._pose(h.bone("hips")).origin
 		if at.y < 1.0 and at.y > -0.5:
-			_light(Vector3(at.x, 1.2, at.z))
+			_light(Vector3(at.x, 2.3, at.z))
 			blood.pool(Vector3(at.x, 0.0, at.z), 1.25, 5.0)
 
 func lamp(at: Vector3) -> void:
-	_light(Vector3(at.x, 1.2, at.z))
+	_light(Vector3(at.x, 2.3, at.z))
 
 # It comes up softly, holds while there is something to see, and dies away.
 func _light(at: Vector3) -> void:
@@ -113,7 +115,7 @@ func _light(at: Vector3) -> void:
 	lamp.light_energy = 0.0
 	lamp.visible = true
 	var fade := lamp.create_tween()
-	fade.tween_property(lamp, "light_energy", 5.0, 0.4)
+	fade.tween_property(lamp, "light_energy", 1.8, 0.4)
 	fade.tween_interval(5.0)
 	fade.tween_property(lamp, "light_energy", 0.0, 4.0)
 	fade.tween_callback(lamp.hide)
@@ -137,6 +139,7 @@ func _physics_process(delta: float) -> void:
 	for h in get_children():
 		if not h.is_in_group("gore") or h.get("limp") == null or h.limp.asleep():
 			continue
+		_rein(h)
 		for part: String in ["pelvis", "chest"]:
 			if not h.limp.on[h.limp.names.find(part)]:
 				continue
@@ -156,6 +159,33 @@ func _physics_process(delta: float) -> void:
 				if b.hot <= 0.0 and Vector2(to.x, to.z).length() < b.r + 0.28 and absf(to.y) < b.high * 0.5 + 0.35:
 					b.knock((speed.normalized() + to.normalized() * 0.5 + Vector3.UP * 0.3).normalized(), minf(speed.length() * 0.8, 7.0), at)
 
+# Nothing flies out of the picture: past its leash a piece loses the speed that is carrying it away.
+func _rein(h: Node) -> void:
+	var limp: RefCounted = h.limp
+	var i: int = limp.on.find(true)
+	if i < 0:
+		return
+	var at: Vector3 = limp.p[i]
+	if not h.has_meta("from"):
+		h.set_meta("from", at)
+		h.set_meta("leash", leash)
+		return
+	var from: Vector3 = h.get_meta("from")
+	var out := Vector3(at.x - from.x, 0.0, at.z - from.z)
+	var far: float = out.length()
+	var most: float = h.get_meta("leash")
+	var k := clampf((far - most * 0.6) / (most * 0.4), 0.0, 1.0)
+	if k <= 0.0:
+		return
+	out /= far
+	var q: PackedVector3Array = limp.q
+	var p: PackedVector3Array = limp.p
+	for j in p.size():
+		var away := Vector3(p[j].x - q[j].x, 0.0, p[j].z - q[j].z).dot(out)
+		if away > 0.0:
+			q[j] += out * away * 0.3 * k
+	limp.q = q
+
 # ---------------- blood ----------------
 # The camera stands high, so everything is drawn a size up.
 
@@ -171,6 +201,20 @@ func struck(at: Vector3, way: Vector3, amount: float) -> void:
 	splat(floor_, clampf(amount / 60.0, 0.2, 0.55), 0.15)
 	if amount >= 14.0:
 		blood.chunks(at + out * 0.15, out + Vector3.UP * 0.5, clampi(int(amount / 8.0), 2, 6), 2.4)
+
+# Blown apart: a ring of it thrown out over the floor from where they stood.
+func blown(at: Vector3) -> void:
+	var from := Vector3(at.x, 0.0, at.z)
+	blood.chunks(at, Vector3.UP, 14, 4.5)
+	splat(from, 1.1, 0.2)
+	for i in 22:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 22.0 + randf_range(-0.2, 0.2))
+		var p := from + way * randf_range(0.7, 2.4)
+		if not game.level.gap_at(Vector2(p.x, p.z)):
+			blood.streak(p, randf_range(0.08, 0.2), Vector3.UP, way * 6.0)
+			if i % 4 == 0:
+				splat(p + way * 0.25, randf_range(0.25, 0.5), 0.15)
+	_light(Vector3(at.x, 2.3, at.z))
 
 # A killing shot goes out the back: a fan of it thrown across the floor behind.
 func through(at: Vector3, way: Vector3) -> void:
