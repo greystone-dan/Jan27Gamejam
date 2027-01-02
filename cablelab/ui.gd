@@ -172,7 +172,7 @@ func _tug() -> void:
 		b = Vector3(it.at.x, 0.5, it.at.y)
 	else:
 		a = room.sim.body_pos(room.crates[it.i].body)
-		b = a + Vector3(m.way.x, 0, m.way.y) * lerpf(0.8, 3.2, m.pull)
+		b = a + Vector3(m.way.x, 0, m.way.y) * lerpf(0.8, 4.4, m.pull)
 	var p: Vector2 = room.cam.unproject_position(a)
 	var q: Vector2 = room.cam.unproject_position(b)
 	var d := (q - p).normalized()

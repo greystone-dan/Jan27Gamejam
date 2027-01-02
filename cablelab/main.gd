@@ -1356,6 +1356,10 @@ func _camera(delta: float, here: Vector2) -> void:
 	var to := aim_at
 	if mouse.tugging:
 		to = caught().get("at", here + mouse.way * 6.0)
+	elif caught().has("i"):
+		# What he holds stays in the picture, however far he flung it.
+		var b: Vector3 = sim.body_pos(crates[caught().i].body)
+		to = to.lerp(here + (Vector2(b.x, b.z) - here) * 2.0, smoothstep(2.0, 4.0, here.distance_to(Vector2(b.x, b.z))))
 	_lean = _lean.lerp((to - here).limit_length(7.0) * (0.45 + 0.2 * mouse.pull if mouse.aiming or mouse.tugging else 0.28), 1.0 - exp(-delta * (5.0 if mouse.aiming or mouse.tugging else 3.0)))
 	var lean := _lean
 	var look := Vector3(here.x + lean.x, 0.5, here.y + lean.y)
