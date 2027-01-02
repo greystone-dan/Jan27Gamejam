@@ -52,7 +52,7 @@ func _say(ok: bool, what: String) -> void:
 func _marks() -> int:
 	var near := 0
 	for p: Variant in game.fx._pits:
-		if p != null and absf(p.x - 2.0) < 1.8 and absf(p.z) < 0.6:
+		if p != null and absf(p.x) < 1.7 and absf(p.z - 3.2) < 0.6:
 			near += 1
 	return near
 
@@ -183,16 +183,14 @@ func _process(_d: float) -> bool:
 		7:
 			if not seen.has("a"):
 				seen.a = true
-				game.player.pos2 = Vector2(2.0, 4.0)
-				game.build_at("concrete", Vector2(2.0, 0.0))
-				game.fx.clear_pits(AABB(Vector3(-50, -1, -50), Vector3(100, 9, 100)))
-				game.level.damage(game.level.covers.back().pieces[0], Vector2(2.0, 0.35), 5.0, Vector2(0, -1), Vector2(0, 1))
+				game.level.mend()
+				game.level.damage(game.level.covers[0].pieces[0], Vector2(0.2, 3.55), 5.0, Vector2(0, -1), Vector2(0, 1))
 				_say(_marks() == 1, "a bullet leaves a hole in concrete")
-				game._blast(Vector3(2.0, 0.4, 1.3), 3.0, 0.0, 0.0)
+				game._blast(Vector3(0.0, 0.4, 4.5), 3.0, 0.0, 0.0)
 			if k > 0.5 and not seen.has("b"):
 				seen.b = _marks()
 				_say(seen.b > 3, "a blast peppers the cover beside it (%d marks)" % seen.b)
-				game.level.blast(Vector2(2.0, 0.0), 3.0, 9999.0)
+				game.level.blast(Vector2(0.0, 3.2), 3.0, 9999.0)
 				_say(_marks() == 0, "broken cover takes its marks with it (%d left)" % _marks())
 				game.sfx.dull = 0.0
 				game._blast(Vector3(game.player.pos2.x + 1.5, 0.4, game.player.pos2.y), 3.0, 0.0, 0.0)
