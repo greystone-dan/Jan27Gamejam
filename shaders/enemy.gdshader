@@ -82,5 +82,5 @@ void fragment() {
 	AO = open;
 	AO_LIGHT_AFFECT = 0.45;
 	EMISSION = (slot == 6 ? colors[6].rgb * 1.1 * power : vec3(0.0)) + hurt
-		+ edge * open * (rim * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0) + ALBEDO * 0.35);
+		+ edge * open * (rim * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0) + ALBEDO * 0.7);
 }

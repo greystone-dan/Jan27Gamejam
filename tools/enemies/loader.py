@@ -4,6 +4,7 @@ LEG=(.5,.6)
 
 def build():
     hips(); torso(); head(); ram(); ramhead(); claw(); thigh(); shin(); foot()
+    treads(); head_cab(); fork('fork_r',-1); fork('fork_l',1); wball(); ball_on_chain(); sawarm(); bigblade(); torso_furnace()
 
 def hips():
     with new('hips'):
@@ -131,3 +132,93 @@ def foot():
             box((x,-.018,.18),(.11,.062,.17),'steel',.016); box((x,.018,.14),(.075,.035,.12),'panel2',.01)
             piston((x*.9,.10,-.03),(x,.02,.15),.02)
         box((0,-.02,-.17),(.14,.055,.10),'rubber',.014)
+
+def treads():
+    with new('treads'):   # pivot: the floor
+        tracks(.58,1.15,.27,.30,'panel')
+        stripes((0,.44,.42),.74,.09,.05,9); stripes((0,.44,-.42),.74,.09,.05,9)
+        lathe((0,.55,0),Y,[(0,0),(.36,0),(.38,.06),(.30,.12),(0,.12)],'steel',40)
+        cyl((0,.62,0),(0,1.02,0),.16,'dark',28,.012)
+        for s in(-1,1): piston((s*.30,.58,-.18),(s*.20,1.02,-.12),.055)
+
+def head_cab():
+    "the cab it was built with, lamp still on"
+    with new('head_cab'):
+        cyl((0,0,0),(0,.16,.06),.11,'dark',22)
+        with at((0,.30,.10)):
+            box((0,-.08,0),(.46,.08,.34),'panel',.018); box((0,.17,-.02),(.50,.055,.40),'panel',.018)
+            for x in(-.21,.21):
+                for z in(-.15,.13): cyl((x,-.05,z),(x*.96,.16,z-.02),.018,'dark',10)
+            eye((0,.04,.12),(0,0,1),.085,1)
+            box((0,.04,-.06),(.26,.16,.14),'dark',.03)
+            lathe((0,.20,-.02),Y,[(0,0),(.055,0),(.055,.03),(0,.03)],'dark',18); ball((0,.25,-.02),.05,'glow',14,7)
+
+def fork(name,s):
+    "a lifting mast and one long tine. s: which side"
+    with new(name):
+        ball((s*.04,0,0),.14,'chrome',24,12)
+        e=V((s*.22,-.24,.04)); strut((s*.05,-.02,0),e,.075)
+        for x in(-.07,.07): box((e.x+x,-.20,.16),(.05,.78,.07),'dark',.012)
+        for y in(-.52,-.30,.0,.14): box((e.x,y,.16),(.19,.06,.09),'steel',.012)
+        piston((e.x,-.56,.08),(e.x,.10,.08),.05)
+        box((e.x,-.60,.24),(.20,.26,.09),'panel',.02)
+        box((e.x,-.69,.74),(.17,.075,.94),'steel',.02); box((e.x,-.69,1.24),(.10,.05,.12),'rust',.014)
+        stripes((e.x,-.645,.95),.17,.012,.26,4)
+        bundle([(s*.02,.13,-.08),(s*.28,.10,-.12),(e.x,-.18,.08)],.022)
+
+def wball():
+    "a wrecking ball on a short chain, on its right"
+    with new('wball'):
+        ball((-.04,0,0),.15,'chrome',28,14)
+        e=V((-.30,.06,.10)); strut((-.06,0,0),e,.08); joint(e,.12,X,'chrome','rust')
+        piston((-.10,-.22,-.08),e+V((0,-.08,.04)),.05)
+        slab((-.18,.12,0),(-.6,1,0),.28,.30,.04,'panel',.24,up=Z,trim='panel3')
+        cyl(e,e+V((0,-.02,.28)),.07,'dark',18); ring(e+V((0,-.02,.28)),Z,.05,.09,.06,'rust',24)
+
+def ball_on_chain():
+    with new('chainball'):   # pivot: where the chain hangs from
+        for i in range(5):
+            torus((0,-.07-i*.095,0),X if i%2 else Z,.052,.017,'dark',20,7)
+        ball((0,-.78,0),.27,'dark',34,18)
+        ring((0,-.78,0),Y,.262,.29,.07,'panel3',40); ring((0,-.53,0),Y,.06,.12,.05,'rust',24)
+        for d in((1,0,0),(-1,0,0),(0,0,1),(0,0,-1),(0,-1,0),(.7,-.7,0),(-.7,-.7,0),(0,-.7,.7),(0,-.7,-.7)):
+            d=V(d).normalized(); lathe(V((0,-.78,0))+d*.25,d,[(.062,0),(.012,.14),(0,.14)],'steel',10)
+
+def sawarm():
+    "a cutting arm on its left"
+    with new('sawarm'):
+        ball((.02,0,0),.12,'chrome',24,12)
+        e,h=V((.34,-.20,-.02)),V((.34,-.38,.38)); strut((.03,0,0),e,.06); joint(e,.09,X); strut(e,h,.052,'dark'); piston((.12,-.18,-.08),h+V((0,-.08,-.1)),.036)
+        slab((.16,.04,0),(.5,1,0),.24,.30,.035,'panel',.24,up=Z)
+        joint(h,.075,X,'chrome','rust')
+        curved(h+V((0,.0,.16)),(0,1,0),(.07,.30,.30),34,64,'panel3',.018,bolt=False)
+        bundle([(.05,.08,-.08),(.40,-.04,-.14),(.40,-.30,.1),(.36,-.32,.32)],.018)
+
+def bigblade():
+    with new('bigblade'):   # pivot: its axle
+        cyl((-.024,0,0),(.024,0,0),.25,'steel',44,.004)
+        for s in(-1,1): pad((s*.024,0,0),(s,0,0),.08,.05,'dark',24); ring((s*.027,0,0),X,.14,.16,.008,'rust',40)
+        for i in range(18):
+            a=i*TAU/18; box((0,math.sin(a)*.27,math.cos(a)*.27),(.032,.045,.06),'dark',.004,R=rot('X',-math.degrees(a)+28))
+
+def torso_furnace():
+    "a standing boiler with its firebox door open on the fire"
+    with new('torso_furnace'):   # pivot: the turntable, like the other body
+        lathe((0,0,0),Y,[(0,0),(.22,0),(.34,.06),(.40,.12),(.40,.20),(.43,.22),(.43,.28),(.40,.30),(.40,.62),(.43,.64),(.43,.70),(.40,.72),(.34,.86),(.16,.92),(0,.92)],'panel2',44,ang=35)
+        for i in range(12):
+            a=i*TAU/12; 
+            for y in(.25,.67): ball((math.cos(a)*.432,y,math.sin(a)*.432),.022,'steel',8,5)
+        box((0,.44,.39),(.46,.34,.07),'dark',.025); box((0,.44,.43),(.34,.22,.02),'glow',.006)
+        for i in range(5): cyl(((i-2)*.075,.31,.45),((i-2)*.075,.57,.45),.016,'black',10)
+        stripes((0,.17,.40),.52,.08,.05,7)
+        cyl((-.72,.50,0),(.72,.50,0),.09,'steel',24,.01)
+        for s in(-1,1):
+            ring((s*.52,.50,0),X,.09,.19,.14,'dark',32,.01)
+            slab((s*.66,.74,0),(s*.4,1,0),.36,.40,.05,'panel',.22,up=Z,trim='panel3')
+            bundle([(s*.30,.10,-.26),(s*.55,.24,-.24),(s*.62,.42,-.08)],.026)
+        # one tall chimney and a side tank
+        cyl((-.20,.74,-.22),(-.22,1.46,-.34),.12,'rust',26,.01); lathe((-.22,1.46,-.34),(0,1,-.15),[(.12,0),(.17,.03),(.17,.11),(.12,.11),(.11,.04),(0,.04)],'black',24)
+        for y in(.90,1.15,1.36): ring((-.21,y,-.22-(y-.74)*.166),Y,.115,.14,.03,'dark',30)
+        cyl((.24,.30,-.44),(.24,.86,-.44),.13,'panel3',26,.02); ring((.24,.58,-.44),Y,.125,.15,.04,'dark',28)
+        cyl((-.30,.94,.04),(.30,.94,.04),.025,'dark',12)
+        for x in(-.30,.30): cyl((x,.72,.10),(x,.94,.04),.022,'dark',10)

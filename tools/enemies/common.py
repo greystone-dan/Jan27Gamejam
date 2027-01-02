@@ -70,3 +70,20 @@ def slab(c,pole,w,h,t=.016,mat='panel',chamfer=.28,up=Y,bolts_=True,rib=True,tri
         for x,y in((-1,-1),(1,-1),(1,1),(-1,1)): lathe(c+R@V((x*(a*.72 if y>0 else a2*.72),y*b*.70,t*.45)),n,[(.011,0),(.011,.007),(.007,.011),(0,.011)],'steel',6,ang=25)
     if rib: box(c+R@V((0,0,t*.5)),(w*.10,h*.62,t*.7),'dark',.004,R=R)
     if trim: box(c+R@V((0,b*.42,t*.5)),(w*.66,h*.12,t*.55),trim,.003,R=R)
+
+def tracks(half,length,r,width,mat='panel'):
+    "a pair of crawler tracks under a low hull, standing on the floor"
+    for s in(-1,1):
+        x=s*half
+        loop=[]
+        for i in range(9): a=math.pi/2+math.pi*i/8; loop.append(V((-length/2+math.cos(a)*r,r+math.sin(a)*r)))
+        for i in range(9): a=-math.pi/2+math.pi*i/8; loop.append(V((length/2+math.cos(a)*r,r+math.sin(a)*r)))
+        inner=[V((p.x*.9,r+(p.y-r)*.68)) for p in loop]
+        side(loop,x,width,'rubber',[inner],.006)
+        for z in(-length/2,0,length/2):
+            disc((x,r,z),X,r*.62,width*.8,'dark',24); pad((x+s*width*.42,r,z),(s,0,0),r*.3,r*.16,'steel',16)
+        for i in range(int(length/.07)+1):
+            z=-length/2+i*length/int(length/.07)
+            for y in(.012,r*2-.012): box((x,y,z),(width*1.12,.026,.04),'black',.003)
+        slab((x+s*width*.62,r*1.55,0),(s,.25,0),length*.9,r*.9,.022,mat,.25,rib=False)
+    box((0,r*1.5,0),(half*2-width,r*1.1,length*.7),'dark',.03)

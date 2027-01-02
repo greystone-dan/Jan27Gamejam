@@ -111,7 +111,6 @@ Any edit or new build needs another scan and review, so submit early. Leave the 
 ## AI tool log
 
 | Tool | Used for | First used |
-|---|---|---|
 | Claude | Rules research, planning, project setup, code, code-made sound effects and 3D models, the music tool, and music written or edited in it at Daniel's request | Jan 1, 2027 |
 
 ## Asset and code log

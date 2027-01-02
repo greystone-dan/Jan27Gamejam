@@ -25,10 +25,22 @@ static var library := {}
 const PALETTE := [["6d6960", 0.85, 0.55], ["33312e", 0.8, 0.6], ["1c1b1a", 0.55, 0.65], ["a5a29a", 1.0, 0.28],
 	["5e3822", 0.4, 0.8], ["1a0503", 0.3, 0.1], ["e01808", 0.0, 0.3], ["121110", 0.0, 0.55],
 	[], [], [], ["141312", 0.0, 0.9]]
-const PAINT := {"gunner": ["46231c", "35362c", "5c4418"], "loader": ["4e3b14", "33302a", "6e5210"],
-	"scrapper": ["333b37", "44291a", "473f22"], "drone": ["4c4a41", "283034", "5c4418"], "assembler": ["473815", "2f2c27", "63490f"]}
+# Three coats for each kind, so a crowd is not one colour: the kind's own first.
+const PAINT := {"gunner": [["5a261c", "3a3b30", "6e5014"], ["3f4a2c", "2e3026", "7a6a3a"], ["2e4152", "33363a", "8a4a1c"]],
+	"loader": [["6a4c10", "35312a", "8a6a10"], ["6e2c10", "36302c", "8a7a5a"], ["5c6458", "2e3430", "8a3a14"]],
+	"scrapper": [["34463f", "4e2c18", "524a24"], ["6a3410", "3c3c36", "5c5030"], ["55522a", "3a2418", "6e4414"]],
+	"drone": [["66645a", "283034", "6e5014"], ["243446", "3c3c38", "8a4a1c"], ["7a5c10", "2a2a28", "66645a"]],
+	"assembler": [["5a4614", "2f2c27", "7a5c10"], ["70340e", "302a26", "8a6a18"], ["445044", "2c302c", "8a7a1c"]]}
+
+# Builds asked for by name, for pictures and tests: {"legs": "track"}. Empty means mixed.
+static var forced := {}
+static var turns := {}
 
 var kind := "scrapper"
+# Which pieces this one was put together from.
+var made := {}
+var rolled := 0.0
+var coat := 0
 # Each: up, low (nodes), a, b (bone lengths), p (shoulder, joint, end), gone, hurt and how it sits.
 var limbs: Array = []
 var trunk: Node3D
@@ -43,6 +55,8 @@ var yaw := 0.0
 var tip := Vector2.ZERO
 var low := 0.0
 var grown := 0
+# How high its hips ride.
+var stand := 0.93
 # The assembler's striking arm: which, where it is going, and how far along it is.
 var striker := -1
 var wound := 0.0
@@ -74,29 +88,46 @@ static func _load(kind_: String) -> Dictionary:
 	if library.has(kind_):
 		return library[kind_]
 	var out := {}
+	var coats: Array = []
+	for scheme: Array in PAINT[kind_]:
+		var pair := []
+		for light in [false, true]:
+			var mat := ShaderMaterial.new()
+			mat.shader = load("res://shaders/enemy_simple.gdshader" if light else "res://shaders/enemy.gdshader")
+			var colors := PackedColorArray()
+			var metal := PackedVector2Array()
+			for i in 16:
+				var p: Array = PALETTE[mini(i, PALETTE.size() - 1)]
+				if p.is_empty():
+					p = [scheme[i - 8], 0.35, 0.65]
+				colors.append(Color(p[0]))
+				metal.append(Vector2(p[1], p[2]))
+			mat.set_shader_parameter("colors", colors)
+			if not light:
+				mat.set_shader_parameter("metal_rough", metal)
+				mat.set_shader_parameter("wear", Body._wear_map())
+			pair.append(mat)
+		coats.append(pair)
+	out["coats"] = coats
 	for light in [false, true]:
-		var mat := ShaderMaterial.new()
-		mat.shader = load("res://shaders/enemy_simple.gdshader" if light else "res://shaders/enemy.gdshader")
-		var colors := PackedColorArray()
-		var metal := PackedVector2Array()
-		for i in 16:
-			var p: Array = PALETTE[mini(i, PALETTE.size() - 1)]
-			if p.is_empty():
-				p = [PAINT[kind_][i - 8], 0.35, 0.65]
-			colors.append(Color(p[0]))
-			metal.append(Vector2(p[1], p[2]))
-		mat.set_shader_parameter("colors", colors)
-		if not light:
-			mat.set_shader_parameter("metal_rough", metal)
-			mat.set_shader_parameter("wear", Body._wear_map())
 		var scene: Node = load("res://assets/enemies/%s%s.glb" % [kind_, "_lite" if light else ""]).instantiate()
 		for n in scene.find_children("*", "MeshInstance3D", true, false):
-			var mesh: Mesh = n.mesh
-			mesh.surface_set_material(0, mat)
-			out[String(n.name) + ("~" if light else "")] = mesh
+			n.mesh.surface_set_material(0, coats[0][int(light)])
+			out[String(n.name) + ("~" if light else "")] = n.mesh
 		scene.free()
 	library[kind_] = out
 	return out
+
+# Swap the robots already standing between the two.
+static func simplify(on: bool, world: Node) -> void:
+	if on == plain:
+		return
+	plain = on
+	for n in world.find_children("*", "MeshInstance3D", true, false):
+		if n.has_meta("full"):
+			n.mesh = n.get_meta("flat" if on else "full")
+			n.set_surface_override_material(0, n.get_meta("coat")[int(on)])
+			_cheap_shadow(n, n.get_meta("flat"), not on)
 
 # Shadows are drawn once for every lamp that casts one, so the light model casts them.
 static func _cheap_shadow(n: MeshInstance3D, flat: Mesh, on: bool) -> void:
@@ -111,16 +142,6 @@ static func _cheap_shadow(n: MeshInstance3D, flat: Mesh, on: bool) -> void:
 		proxy.visible = on
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
-# Swap the robots already standing between the two.
-static func simplify(on: bool, world: Node) -> void:
-	if on == plain:
-		return
-	plain = on
-	for n in world.find_children("*", "MeshInstance3D", true, false):
-		if n.has_meta("full"):
-			n.mesh = n.get_meta("flat" if on else "full")
-			_cheap_shadow(n, n.get_meta("flat"), not on)
-
 func _part(parent: Node3D, name_: String, at := Vector3.ZERO) -> MeshInstance3D:
 	var meshes := _load(kind)
 	var n := MeshInstance3D.new()
@@ -129,6 +150,8 @@ func _part(parent: Node3D, name_: String, at := Vector3.ZERO) -> MeshInstance3D:
 	n.mesh = flat if plain else full
 	n.set_meta("full", full)
 	n.set_meta("flat", flat)
+	n.set_meta("coat", meshes.coats[coat])
+	n.set_surface_override_material(0, meshes.coats[coat][int(plain)])
 	if not plain and meshes.has(name_ + "~"):
 		_cheap_shadow(n, flat, true)
 	if n.mesh.get_surface_count() > 1:
@@ -150,57 +173,131 @@ func _leg(style: int, a: float, b: float, extra: Dictionary) -> void:
 	d.merge(extra)
 	_limb(a, b, "up", "low%d" % style, d)
 
+# No two the same: what it stands on goes round in turn, everything else is a free pick.
+func _pick(slot: String, options: Array, in_turn := false) -> String:
+	var i := randi()
+	if in_turn:
+		var key := kind + slot
+		i = turns.get(key, i % options.size())
+		turns[key] = i + 1
+	made[slot] = forced[slot] if forced.has(slot) and options.has(forced[slot]) else options[i % options.size()]
+	return made[slot]
+
+func _walker(x: float, a: float, b: float, up: String, lower: String, foot: String, hip: Vector2, knee: float) -> void:
+	limbs.append({"a": a, "b": b, "up": _part(self, up), "low": _part(self, lower), "pad": _part(self, foot),
+		"p": [Vector3.ZERO, Vector3.UP, Vector3.UP], "gone": false, "hurt": 0.0, "hip": Vector2(x * hip.x, hip.y), "knee": knee, "foot": Vector2.INF, "step": 1.0, "from": Vector2.ZERO})
+
 func build(kind_: String, eyes: StandardMaterial3D) -> void:
 	kind = kind_
 	eye = eyes
+	coat = forced.coat.to_int() if forced.has("coat") else randi() % 3
 	time = randf() * 20.0
 	match kind:
 		"scrapper":
-			trunk = _part(self, "body", Vector3(0, 0.66, 0))
-			part.head = _part(trunk, "head", Vector3(0, 0.02, -0.22))
-			part.tail = _part(trunk, "tail", Vector3(0, 0.18, 0.14))
 			yaw = randf() * TAU
-			for i in 5:
-				var dir := Vector2.from_angle(TAU * i / 5.0 + randf_range(-0.15, 0.15))
-				_leg([0, 2, 1, 0, 2][i], 0.62, 0.86, {"dir": dir, "long": randf_range(0.98, 1.2)})
-			loose = [part.head, part.tail, trunk]
+			match _pick("body", ["spider", "hauler", "wheel"], true):
+				"spider":
+					trunk = _part(self, "body", Vector3(0, 0.66, 0))
+					part.head = _part(trunk, "head", Vector3(0, 0.02, -0.22))
+					part.tail = _part(trunk, "tail", Vector3(0, 0.18, 0.14))
+					for i in 5:
+						var dir := Vector2.from_angle(TAU * i / 5.0 + randf_range(-0.15, 0.15))
+						_leg([0, 2, 1, 0, 2][i], 0.62, 0.86, {"dir": dir, "long": randf_range(0.98, 1.2)})
+					loose = [part.head, part.tail, trunk]
+				"hauler":
+					trunk = _part(self, "hauler", Vector3(0, 0.55, 0))
+					part.head = _part(trunk, "hhead", Vector3(0, 0.38, -0.22))
+					# Two big arms that drag it, and what is left of one leg.
+					for x in [-1.0, 1.0]:
+						_limb(0.62, 0.86, "up", "fist", {"foot": Vector2.INF, "step": 1.0, "from": Vector2.ZERO, "dir": Vector2(x, 0), "side": x})
+					loose = [part.head, trunk]
+				"wheel":
+					trunk = _part(self, "wheelbody", Vector3(0, 0.6, 0))
+					part.wheel = _part(trunk, "wheel")
+					part.head = _part(trunk, "whead", Vector3(0, 0.66, -0.06))
+					for x in [-1.0, 1.0]:
+						_limb(0.62, 0.86, "up", "bladearm", {"dir": Vector2(x, 0), "side": x})
+					loose = [part.head, part.wheel, trunk]
 		"gunner":
-			trunk = _part(self, "hips", Vector3(0, 0.93, 0))
-			part.torso = _part(trunk, "torso", Vector3(0, 0.1, 0))
-			part.head = _part(part.torso, "head", Vector3(0, 0.52, -0.03))
-			part.gun = _part(part.torso, "gun", Vector3(0, 0.47, 0))
-			part.shield = _part(part.torso, "shield", Vector3(-0.3, 0.47, 0.02))
-			loose = [part.head, part.gun, part.shield, part.torso, trunk]
-			for x in [-1.0, 1.0]:
-				var d := {"a": 0.48, "b": 0.52, "up": _part(self, "thigh"), "low": _part(self, "shin"), "pad": _part(self, "foot"),
-					"p": [Vector3.ZERO, Vector3.UP, Vector3.UP], "gone": false, "hurt": 0.0, "hip": Vector2(x * 0.15, 0.0), "knee": -1.0, "foot": Vector2.INF, "step": 1.0, "from": Vector2.ZERO}
-				limbs.append(d)
+			var legs := _pick("legs", ["bird", "piston", "track"], true)
+			stand = 0.7 if legs == "track" else 0.93
+			trunk = _part(self, "hips", Vector3(0, stand, 0))
+			part.torso = _part(trunk, _pick("torso", ["torso", "torso_drum"]), Vector3(0, 0.1, 0))
+			part.head = _part(part.torso, _pick("head", ["head", "head_crt", "head_dish"]), Vector3(0, 0.52, -0.03))
+			part.gun = _part(part.torso, _pick("gun", ["gun", "gun_scatter", "gun_cannon"]), Vector3(0, 0.47, 0))
+			var back := _pick("back", ["shield", "tank"])
+			part.back = _part(part.torso, back, Vector3(-0.3, 0.47, 0.02))
+			loose = [part.head, part.gun, part.back, part.torso, trunk]
+			if legs == "track":
+				part.base = _part(self, "tracks")
+				loose.append(part.base)
+			else:
+				var end := "_p" if legs == "piston" else ""
+				for x in [-1.0, 1.0]:
+					_walker(x, 0.48, 0.52, "thigh" + end, "shin" + end, "foot" + end, Vector2(0.15 if end == "" else 0.19, 0), -1.0)
 		"loader":
-			trunk = _part(self, "hips", Vector3(0, 1.0, 0))
-			part.torso = _part(trunk, "torso", Vector3(0, 0.18, 0))
-			part.head = _part(part.torso, "head", Vector3(0, 0.72, -0.3))
-			# Its ram is on its own right.
-			part.ram = _part(part.torso, "ram", Vector3(0.72, 0.5, 0))
-			part.ramhead = _part(part.ram, "ramhead", Vector3(0.22, -0.34, -0.47))
-			part.claw = _part(part.torso, "claw", Vector3(-0.72, 0.5, 0))
-			loose = [part.head, part.ramhead, part.ram, part.claw, part.torso, trunk]
-			for x in [-1.0, 1.0]:
-				var d := {"a": 0.5, "b": 0.6, "up": _part(self, "thigh"), "low": _part(self, "shin"), "pad": _part(self, "foot"),
-					"p": [Vector3.ZERO, Vector3.UP, Vector3.UP], "gone": false, "hurt": 0.0, "hip": Vector2(x * 0.42, 0.05), "knee": 1.0, "foot": Vector2.INF, "step": 1.0, "from": Vector2.ZERO}
-				limbs.append(d)
+			var legs := _pick("legs", ["walk", "treads"], true)
+			stand = 1.05 if legs == "treads" else 1.0
+			trunk = _part(self, "hips", Vector3(0, stand, 0))
+			part.torso = _part(trunk, _pick("torso", ["torso", "torso_furnace"]), Vector3(0, 0.18, 0))
+			part.head = _part(part.torso, _pick("head", ["head", "head_cab"]), Vector3(0, 0.72, -0.3))
+			loose = [part.head]
+			# Its right arm does the hitting.
+			match _pick("arm", ["ram", "fork", "ball"], true):
+				"ram":
+					part.right = _part(part.torso, "ram", Vector3(0.72, 0.5, 0))
+					part.ramhead = _part(part.right, "ramhead", Vector3(0.22, -0.34, -0.47))
+					loose.append(part.ramhead)
+				"fork":
+					part.right = _part(part.torso, "fork_r", Vector3(0.72, 0.5, 0))
+				"ball":
+					part.right = _part(part.torso, "wball", Vector3(0.72, 0.5, 0))
+					part.chain = _part(part.right, "chainball", Vector3(0.3, 0.04, -0.38))
+					loose.append(part.chain)
+			match _pick("hand", ["claw", "fork", "saw"] if made.arm != "ball" else ["claw", "saw"]):
+				"claw":
+					part.left = _part(part.torso, "claw", Vector3(-0.72, 0.5, 0))
+				"fork":
+					part.left = _part(part.torso, "fork_l", Vector3(-0.72, 0.5, 0))
+				"saw":
+					part.left = _part(part.torso, "sawarm", Vector3(-0.72, 0.5, 0))
+					part.saw = _part(part.left, "bigblade", Vector3(-0.34, -0.38, -0.54))
+					loose.append(part.saw)
+			loose.append_array([part.right, part.left, part.torso, trunk])
+			if legs == "treads":
+				part.base = _part(self, "treads")
+				loose.append(part.base)
+			else:
+				for x in [-1.0, 1.0]:
+					_walker(x, 0.5, 0.6, "thigh", "shin", "foot", Vector2(0.42, 0.05), 1.0)
 		"drone":
-			trunk = _part(self, "body")
-			for x in [-1.0, 1.0]:
-				fans.append(_part(trunk, "fan", Vector3(x * 0.54, 0.1, 0)))
-				part["arm%d" % int(x)] = _part(trunk, "arm", Vector3(x * 0.115, -0.17, -0.02))
-			part.gun = _part(trunk, "gun", Vector3(0, -0.2, -0.05))
-			loose = [part["arm-1"], part.arm1, part.gun, fans[0], fans[1], trunk]
+			match _pick("frame", ["twin", "halo", "quad"], true):
+				"twin":
+					trunk = _part(self, "body")
+					for x in [-1.0, 1.0]:
+						fans.append(_part(trunk, "fan", Vector3(x * 0.54, 0.1, 0)))
+						part["arm%d" % int(x)] = _part(trunk, "arm", Vector3(x * 0.115, -0.17, -0.02))
+					part.gun = _part(trunk, "gun", Vector3(0, -0.2, -0.05))
+					loose = [part["arm-1"], part.arm1, part.gun, fans[0], fans[1], trunk]
+				"halo":
+					trunk = _part(self, "halo")
+					fans.append(_part(trunk, "rotor", Vector3(0, 0.23, 0)))
+					loose = [fans[0], trunk]
+				"quad":
+					trunk = _part(self, "quad")
+					for i in 4:
+						var at := Vector2.from_angle(i * TAU / 4.0 + TAU / 8.0) * 0.5
+						fans.append(_part(trunk, "qfan", Vector3(at.x, 0.08, at.y)))
+					part.saw = _part(trunk, "qsaw", Vector3(0, -0.24, -0.02))
+					loose = fans + [part.saw, trunk]
 		"assembler":
 			_part(self, "base")
 			trunk = _part(self, "core")
 			var turn := randf() * TAU
+			var hands := [0, 1, 2, 3]
+			hands.shuffle()
 			for i in 3:
-				var style: int = [0, 1, 0][i]
+				var style: int = hands[i]
 				var d := _limb(2.3, 2.1, "armu", "arml", {"thick": true, "ang": turn + TAU * i / 3.0, "out": 1.9, "tall": [1.5, 1.9, 1.2][i]})
 				d["hand"] = _part(self, "claw%d" % style)
 				if style == 1:
@@ -283,7 +380,7 @@ func _move_gunner(delta: float, vel: Vector2, state: String) -> void:
 	aim = move_toward(aim, want * (1.0 - downed), delta * (5.0 if firing else 2.5))
 	var k := smoothstep(0.0, 1.0, aim)
 	var torso: Node3D = part.torso
-	var stride: float = limbs[0].step - limbs[1].step
+	var stride: float = limbs[0].step - limbs[1].step if limbs.size() else sin(time * 23.0) * minf(1.0, vel.length()) * 0.12
 	torso.rotation = Vector3(-0.08 - 0.3 * low - 0.06 * minf(vel.length(), 4.0) * 0.5 + recoil * 0.07 + jolt.y * 0.9,
 		clampf(look, -0.8, 0.8) * 0.4 * k + stride * 0.09 + jolt.x * 0.5, -jolt.x * 0.7 + sin(time * 1.7) * 0.015)
 	# It looks about while it waits, in sharp little moves, and locks on when it shoots.
@@ -294,28 +391,54 @@ func _move_gunner(delta: float, vel: Vector2, state: String) -> void:
 	var gun: Node3D = part.gun
 	gun.rotation = Vector3(lerpf(-0.75, -torso.rotation.x, k) + recoil * 0.13 + _flail(3.0), clampf(look - torso.rotation.y, -0.7, 0.7) * k + 0.5 * (1.0 - k), _flail(4.0))
 	gun.position = gun.get_meta("rest") + Vector3(0, -0.04 * (1.0 - k), recoil * 0.07)
-	part.shield.rotation = Vector3(stride * 0.12 + jolt.y, 0, absf(stride) * 0.08 + jolt.x + recoil * 0.05)
+	part.back.rotation = Vector3(stride * 0.12 + jolt.y, 0, absf(stride) * 0.08 + jolt.x + recoil * 0.05)
 
 func _move_loader(delta: float, vel: Vector2, state: String) -> void:
 	# -1 drawn right back, 1 thrown forward.
 	var want := -1.0 if state == "windup" else (1.0 if state == "charge" else 0.0)
 	charge = move_toward(charge, want, delta * (9.0 if state == "charge" else 2.8))
-	var stride: float = limbs[0].step - limbs[1].step
+	var stride: float = limbs[0].step - limbs[1].step if limbs.size() else 0.0
 	var torso: Node3D = part.torso
-	torso.rotation = Vector3(-0.05 - maxf(charge, 0.0) * 0.18 + jolt.y * 0.35, charge * 0.42 + stride * 0.1 + jolt.x * 0.2, stride * 0.05 + sin(time * 1.3) * 0.012)
+	torso.rotation = Vector3(-0.05 - maxf(charge, 0.0) * 0.18 + jolt.y * 0.35, charge * (0.75 if made.arm == "ball" else 0.42) + stride * 0.1 + jolt.x * 0.2, stride * 0.05 + sin(time * 1.3) * 0.012)
 	var shake := sin(time * 47.0) * 0.012 * maxf(-charge, 0.0)
-	torso.position = torso.get_meta("rest") + Vector3(shake, sin(time * 2.6) * 0.012, 0)
-	var ram: Node3D = part.ram
-	ram.rotation = Vector3(charge * (0.75 if charge < 0.0 else 0.6) - stride * 0.15 + _flail(1.0), 0, maxf(-charge, 0.0) * 0.2)
-	part.ramhead.position = part.ramhead.get_meta("rest") + Vector3(0, 0, -charge * (0.24 if charge < 0.0 else 0.32))
-	part.claw.rotation = Vector3(-charge * 0.5 + stride * 0.3 + _flail(2.5), 0, -0.08 - absf(charge) * 0.25 + _flail(3.5))
+	torso.position = torso.get_meta("rest") + Vector3(shake, sin(time * (19.0 if part.has("base") else 2.6)) * 0.012, 0)
+	var right: Node3D = part.right
+	match made.arm:
+		"ram":
+			right.rotation = Vector3(charge * (0.75 if charge < 0.0 else 0.6) - stride * 0.15 + _flail(1.0), 0, maxf(-charge, 0.0) * 0.2)
+			part.ramhead.position = part.ramhead.get_meta("rest") + Vector3(0, 0, -charge * (0.24 if charge < 0.0 else 0.32))
+		"fork":
+			_fork(right, stride, 1.0)
+		"ball":
+			right.rotation = Vector3(charge * 0.7 + _flail(1.0), 0, 0.15 + maxf(-charge, 0.0) * 0.5)
+			# The ball lags behind whatever the arm does.
+			part.chain.rotation = Vector3(charge * 1.1 + sin(time * 3.3) * 0.16 - swung.y * 0.12 + _flail(2.0), 0, sin(time * 2.1) * 0.14 + swung.x * 0.1)
+	var left: Node3D = part.left
+	if made.hand == "fork":
+		_fork(left, stride, -1.0)
+	else:
+		left.rotation = Vector3(-charge * 0.5 + stride * 0.3 + _flail(2.5), 0, -0.08 - absf(charge) * 0.25 + _flail(3.5))
+	if part.has("saw") and is_instance_valid(part.saw):
+		part.saw.rotation.x += delta * (7.0 + 30.0 * absf(charge))
 	part.head.rotation = Vector3(jolt.y + _flail(5.0) * 0.5, clampf(look - torso.rotation.y, -0.9, 0.9), 0)
+
+# Dips and draws back, then drives forward and up.
+func _fork(arm: Node3D, stride: float, way: float) -> void:
+	arm.position = arm.get_meta("rest") + Vector3(0, charge * (0.22 if charge > 0.0 else 0.14), -charge * 0.35 + stride * 0.08 * way)
+	arm.rotation = Vector3(maxf(charge, 0.0) * 0.25 + _flail(way), 0, 0)
 
 func _move_drone(delta: float, vel: Vector2, state: String) -> void:
 	for i in fans.size():
-		fans[i].rotation.y += delta * (38.0 if i else -38.0)
+		fans[i].rotation.y += delta * (38.0 if i % 2 else -38.0) * (0.55 if made.frame == "halo" else 1.0)
 	var aiming := state == "aim"
 	trunk.rotation = Vector3(jolt.y * 1.2 + sin(time * 2.3) * 0.04, jolt.x * 0.7, -swung.x * 0.07 - jolt.x + sin(time * 1.9) * 0.05)
+	if part.has("saw"):
+		part.saw.rotation.y += delta * (30.0 if aiming else 12.0)
+		trunk.rotation.x -= swung.length() * 0.06
+	if made.frame == "halo":
+		trunk.rotation.y = sin(time * 0.9) * 0.25 * float(not aiming)
+	if not part.has("gun"):
+		return
 	# The arms hang behind the way it goes, and draw up when it takes aim.
 	for x in [-1, 1]:
 		var arm: Node3D = part["arm%d" % x]
@@ -340,6 +463,73 @@ func _step(d: Dictionary, ideal: Vector2, slack: float, rate: float, delta: floa
 	return 0.0
 
 func _move_scrapper(delta: float, here: Vector3, vel: Vector2, state: String, face: Vector2) -> void:
+	match made.body:
+		"spider":
+			_move_spider(delta, here, vel, state, face)
+		"hauler":
+			_move_hauler(delta, here, vel, state, face)
+		"wheel":
+			_move_wheel(delta, here, vel, state, face)
+
+# Reaches out, plants a fist and hauls itself up to it, one arm after the other.
+func _move_hauler(delta: float, here: Vector3, vel: Vector2, state: String, face: Vector2) -> void:
+	var at := Vector2(here.x, here.z)
+	if face.length() > 0.1:
+		yaw = lerp_angle(yaw, atan2(-face.x, -face.y), minf(1.0, delta * 5.0))
+	var size := 1.0 + 0.1 * grown
+	var pulling := 0.0
+	var turn := Basis(Vector3.UP, yaw)
+	for i in limbs.size():
+		var d: Dictionary = limbs[i]
+		var x: float = d.side
+		var local := Vector2(x * 0.6, -0.62)
+		d.dir = local.normalized().rotated(-yaw)
+		var ideal: Vector2 = at + local.rotated(-yaw) * size + vel * 0.35
+		var free: bool = limbs[1 - i].step >= 1.0 or limbs[1 - i].gone
+		var lift := _step(d, ideal, 0.42, 4.6, delta, free)
+		pulling += lift * x
+		var end: Vector2 = d.foot - at
+		if end.length() > 1.4 * size:
+			end = end.normalized() * 1.4 * size
+			d.foot = at + end
+		var hip := Vector3(0, 0.55, 0) + turn * Vector3(x * 0.3, 0.2, -0.08) * size
+		var reach := Vector3(end.x, 0.03 + lift * 0.55 + downed * maxf(0.0, sin(time * 14.0 + d.seed)) * 0.5, end.y)
+		# Rears both fists before it throws itself at you.
+		if state == "coil" or state == "lunge":
+			var spot := turn * Vector3(x * 0.4, 0, -0.4 if state == "coil" else -1.25)
+			reach = reach.lerp(Vector3(spot.x, 1.25 if state == "coil" else 0.25, spot.z), 0.85)
+		_bend(d, hip, reach, Vector3.UP + turn * Vector3(x * 0.8, 0, 0.3))
+	var rear: float = 0.35 if state == "coil" else (-0.3 if state == "lunge" else 0.0)
+	trunk.basis = turn * Basis(Vector3.BACK, pulling * 0.28 + jolt.x) * Basis(Vector3.RIGHT, rear + jolt.y + absf(pulling) * 0.14) * Basis.from_scale(Vector3.ONE * size)
+	trunk.position = Vector3(0, 0.55 * size + absf(pulling) * 0.1 - 0.06 * lost(), 0)
+	part.head.rotation = Vector3(sin(time * 2.1) * 0.12 - absf(pulling) * 0.2 + _flail(1.0), sin(time * 1.3) * 0.35 * float(state == "move"), sin(time * 4.3) * 0.1)
+
+# Rolls, leans into it, and carries two long blades out wide.
+func _move_wheel(delta: float, here: Vector3, vel: Vector2, state: String, face: Vector2) -> void:
+	if face.length() > 0.1:
+		yaw = lerp_angle(yaw, atan2(-face.x, -face.y), minf(1.0, delta * 4.0))
+	var turn := Basis(Vector3.UP, yaw)
+	var ahead := turn.inverse() * Vector3(vel.x, 0, vel.y)
+	rolled += ahead.z / 0.58 * delta
+	part.wheel.rotation.x = rolled
+	tip = tip.lerp(Vector2(ahead.x, ahead.z), minf(1.0, delta * 5.0))
+	var lean := clampf(tip.y * 0.07, -0.25, 0.25)
+	trunk.basis = turn * Basis(Vector3.BACK, clampf(-tip.x * 0.12, -0.35, 0.35) + sin(time * 3.7) * 0.03 + jolt.x) * Basis.from_scale(Vector3.ONE * (1.0 + 0.1 * grown))
+	trunk.position = Vector3(0, 0.6, 0)
+	var spin_up := sin(time * 16.0) * 0.5 if state == "build" else 0.0
+	for d in limbs:
+		var x: float = d.side
+		d.dir = Vector2(x, 0).rotated(-yaw)
+		var reach := Vector3(x * 0.95, 0.55 + sin(time * 2.6 + x) * 0.08 + spin_up * x, -0.35 - tip.y * 0.05)
+		if state == "coil":
+			reach = Vector3(x * 1.15, 1.6, 0.35)
+		elif state == "lunge":
+			reach = Vector3(x * 0.2, 0.4, -1.35)
+		reach.y += _flail(x * 2.0) * 1.2
+		_bend(d, Vector3(0, 0.6, 0) + turn * Vector3(x * 0.2, 0.42, 0.1), turn * reach, Vector3.UP + turn * Vector3(x, 0, 0.4))
+	part.head.rotation = Vector3(lean * -1.5 + jolt.y + _flail(1.0) + (0.25 if state == "coil" else 0.0), sin(time * 1.7) * 0.4 * float(state == "move"), sin(time * 2.9) * 0.08)
+
+func _move_spider(delta: float, here: Vector3, vel: Vector2, state: String, face: Vector2) -> void:
 	var at := Vector2(here.x, here.z)
 	squash = lerpf(squash, 0.55 if state == "coil" else (1.25 if state == "lunge" else (0.75 if state == "build" else 1.0 + 0.05 * sin(time * 7.0))), minf(1.0, delta * 14.0))
 	tip = tip.lerp(vel * 0.05, minf(1.0, delta * 6.0))
@@ -375,10 +565,10 @@ func _walk(delta: float, here: Vector3, vel: Vector2, turn: float) -> void:
 	var world := Basis(Vector3.UP, turn)
 	var back := world.inverse()
 	var fast := vel.length()
-	var hips := lerpf(1.0 if big else 0.93, 0.42, low) + 0.025 * sin(time * 2.0)
+	var hips := lerpf(stand, stand - 0.45 if part.has("base") else 0.42, low) + (0.008 * sin(time * 31.0) if part.has("base") else 0.025 * sin(time * 2.0))
 	var rate := clampf(fast * (1.5 if big else 1.9), 5.0, 12.0)
 	var rise := 0.0
-	for i in 2:
+	for i in limbs.size():
 		var d: Dictionary = limbs[i]
 		var out := world * Vector3(d.hip.x * (1.25 + 0.5 * low), 0, d.hip.y)
 		var ideal := at + Vector2(out.x, out.z) + vel * (0.2 if big else 0.13)
@@ -402,8 +592,11 @@ func _walk(delta: float, here: Vector3, vel: Vector2, turn: float) -> void:
 	# The trunk rides on the hips and leans into the run.
 	var ahead := back * Vector3(vel.x, 0, vel.y)
 	tip = tip.lerp(Vector2(ahead.x, ahead.z) * (0.02 if big else 0.035), minf(1.0, delta * 8.0))
+	if part.has("base"):
+		part.base.rotation.x = tip.y * 0.35
+		part.base.position.y = absf(sin(time * 29.0)) * 0.012 * minf(1.0, fast)
 	trunk.position = Vector3(0, hips + 0.05 * rise, 0)
-	trunk.rotation = Vector3(tip.y, 0.0, -tip.x + (limbs[0].step - limbs[1].step) * 0.03)
+	trunk.rotation = Vector3(tip.y, 0.0, -tip.x + (limbs[0].step - limbs[1].step if limbs.size() else 0.0) * 0.03)
 
 func _move_assembler(delta: float, face: Vector2) -> void:
 	var sway := float(T.v.arm_sway)
