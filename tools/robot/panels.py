@@ -28,7 +28,7 @@ def blob(c,r,n=8,sq=1,turn=0,wob=0):
 def slot(c,w,h,turn=0):
     a=math.radians(turn); return ('hole',c,[(x*math.cos(a)-y*math.sin(a),x*math.sin(a)+y*math.cos(a)) for x,y in fillet2([(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)],min(w,h)*.3)])
 def fillet2(P,r): return [(p.x,p.y) for p in fillet([V((*p,0)) for p in P],r,1)]
-def panel(f,outline,mat,t=.010,lift=0,holes=(),folds=(),vf=(),ins=(0,0,0),edge=.0045,bev=.0028,step=.030,corner=.007,back=True):
+def panel(f,outline,mat,t=.010,lift=0,holes=(),folds=(),vf=(),ins=(0,0,0),edge=.0045,bev=.0028,step=.030,corner=.007,back=True,rim=0):
     "outline in (u,v). edge: how far the black backing shows round it, like an inked line"
     ins=V(ins)
     def scale(p):
@@ -110,6 +110,8 @@ def panel(f,outline,mat,t=.010,lift=0,holes=(),folds=(),vf=(),ins=(0,0,0),edge=.
     solid([O]+H,small,lift,lift+t,lift+t-bev if bev else lift+t,mat)
     if edge and not kit.LITE: solid([move(O,edge)],[move(O,edge)],lift-.002,lift+t*.42,lift+t*.42,'slot')
     elif H: solid([O],[O],lift-.002,lift+t*.3,lift+t*.3,'slot')
+    if rim and not kit.LITE:   # a second line just inside the edge, like a folded lip
+        Q=move(O,-rim); Q=[q for q in Q if not any(inside(q,move(h,.004)) for h in H)]; seam(f,Q+[Q[0]],lift+t,ins,.0013,1)
 def ink(f,uv,lift,ins,r=.0015,twice=False):
     "a drawn panel line; twice: a second, shorter stroke beside it"
     seam(f,uv,lift,ins,r)
@@ -122,3 +124,15 @@ def dots(f,ps,lift,ins,r=.0035):
     if kit.LITE: return
     for p in ps: q,n=norm(f,*p,V(ins)); disc(q+n*(lift+.0004),n,r,.0012,'slot',8,0)
 def whisk(pts,r=.0026): hose(pts,r,'black',5,5,False)
+def sheet(us,vs,P):
+    "flat faces between a grid of points: P[row][col], rows from v=-1 up to v=1"
+    def f(u,v):
+        i=max(0,min(len(us)-2,sum(1 for a in us[1:-1] if u>=a))); j=max(0,min(len(vs)-2,sum(1 for a in vs[1:-1] if v>=a)))
+        a=(u-us[i])/(us[i+1]-us[i]); b=(v-vs[j])/(vs[j+1]-vs[j])
+        return V(P[j][i]).lerp(V(P[j][i+1]),a).lerp(V(P[j+1][i]).lerp(V(P[j+1][i+1]),a),b)
+    return f
+def hatch(f,a,b,n,lift,ins,r=.0011):
+    "a small boxed patch of pen strokes between corners a and b"
+    if kit.LITE: return
+    (x0,y0),(x1,y1)=a,b; seam(f,[(x0,y0),(x1,y0),(x1,y1),(x0,y1),(x0,y0)],lift,ins,r*1.2,2)
+    for i in range(1,n): t=i/n; seam(f,[(x0+(x1-x0)*t,y0),(x0+(x1-x0)*min(1,t+.12),y1)],lift,ins,r*.8,2)
