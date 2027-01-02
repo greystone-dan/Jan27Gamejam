@@ -560,6 +560,8 @@ func _show() -> void:
 	var w: Array = WORDS["feed_more" if now == "feed" and k > 0 else now]
 	_big.text = w[0]
 	_small.text = (w[1] % [k + 1, k] if now == "feed" and k > 0 else w[1] % (k + 1)) if "%d" in w[1] else w[1]
+	if now == "ready" and k > 0:
+		_small.text = "Everything clipped stays clipped while he throws the next one."
 	if k == 0 and now == "ready" and not playing:
 		_small.text += " Tap PLAY or NEXT. Drag to turn him."
 	_count.text = "%d of 3 loops clipped" % (k + (1 if now in ["grab", "feed"] or _handed else 0)) if k < 3 else "3 of 3 loops clipped"
