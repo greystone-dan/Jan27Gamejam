@@ -1,4 +1,5 @@
 extends RefCounted
+const More := preload("res://scripts/moves.gd")
 # Whole-body club combos as keyframes. Pure logic: it draws nothing and moves nothing.
 #
 #   var combo = Combo.new()
@@ -50,7 +51,7 @@ static var MOVES := {
 		[0.58, "out", {"hip": Vector3(-0.07, 0.57, 0.17), "chest_turn": -0.78, "lean": 0.27, "hand": Vector3(-0.43, -0.49, 0.26), "club": Vector2(-1.60, -0.50)}]]},
 
 	"l2": {"name": "Slash from the left", "kind": "cut", "dmg": 30.0, "shove": 7.0, "hit": [0.26, 0.38], "cancel": 0.5, "end": 0.98,
-		"next": {"l": "l3", "h": "whirl"}, "keys": [
+		"next": {"l": "a3", "h": "whirl"}, "keys": [
 		[0.18, "out", {"hip": Vector3(-0.07, 0.65, -0.06), "hip_turn": -0.35, "chest_turn": -0.62, "lean": -0.04, "roll": -0.10, "footR": Vector3(0.28, 0.08, 0.34),
 			"hand": Vector3(-0.42, 0.28, 0.24), "elbow": Vector3(0.2, -1.0, 0.3), "club": Vector2(-1.40, 1.30), "gunarm": Vector2(-0.35, 0.25), "gun": Vector2(-0.05, 0.05)}],
 		[0.25, "io", {"hip": Vector3(-0.08, 0.64, -0.08), "chest_turn": -0.72, "lean": -0.07, "hand": Vector3(-0.45, 0.33, 0.18), "club": Vector2(-1.58, 1.42)}],
@@ -60,8 +61,8 @@ static var MOVES := {
 			"hand": Vector3(0.56, -0.44, 0.24), "elbow": Vector3(0.9, -0.5, -0.7), "club": Vector2(1.40, -0.46), "gunarm": Vector2(0.25, 0.35), "gun": Vector2(-0.55, -0.1)}],
 		[0.58, "out", {"hip": Vector3(0.07, 0.57, 0.17), "chest_turn": 0.78, "lean": 0.27, "hand": Vector3(0.62, -0.48, 0.12), "club": Vector2(1.60, -0.50)}]]},
 
-	# The third hit ends the string: reared right back, then everything comes down through them.
-	"l3": {"name": "Felling cut", "kind": "cut", "dmg": 50.0, "shove": 12.0, "hit": [0.42, 0.56], "cancel": 0.86, "end": 1.34,
+	# The fifth hit ends the string: reared right back, then everything comes down through them.
+	"a5": {"name": "Felling cut", "kind": "cut", "dmg": 50.0, "shove": 12.0, "hit": [0.42, 0.56], "cancel": 0.86, "end": 1.34,
 		"next": {"l": "l1", "h": "upper"}, "keys": [
 		[0.28, "out", {"hip": Vector3(0.08, 0.70, -0.10), "hip_turn": 0.45, "chest_turn": 0.75, "lean": -0.2, "roll": 0.1, "footR": Vector3(0.28, 0.0, -0.14), "footL": Vector3(0.24, 0.12, 0.34),
 			"hand": Vector3(0.30, 0.46, -0.04), "elbow": Vector3(1.0, 0.1, -0.2), "club": Vector2(0.9, 2.1), "gunarm": Vector2(-0.9, 0.35), "gun": Vector2(-0.1, 0.1)}],
@@ -219,6 +220,9 @@ var _queued := ""
 var _queued_for := 0.0
 var _slammed := false
 
+static func _static_init() -> void:
+	MOVES.merge(More.MOVES, true)
+
 func busy() -> bool:
 	return move != "" and t < float(MOVES[move].end)
 
@@ -259,7 +263,7 @@ func stop() -> void:
 	_speed = {}
 
 func step(delta: float, light: bool, heavy: bool, heavy_down: bool, jump := false, dash := false) -> Dictionary:
-	var ev := {"travel": 0.0, "hit": false, "kind": "", "slam": false, "again": false, "started": "", "dmg": 0.0, "shove": 0.0}
+	var ev := {"travel": 0.0, "hit": false, "kind": "", "slam": false, "again": false, "started": "", "dmg": 0.0, "shove": 0.0, "final": false}
 	if jump and (not busy() or (ready_for_more() and move != "jump")):
 		_start("jump", ev)
 	elif dash and (not busy() or ready_for_more()):
@@ -314,7 +318,7 @@ func step(delta: float, light: bool, heavy: bool, heavy_down: bool, jump := fals
 			if name == "spin":
 				d = wrapf(d, -PI, PI)
 			_speed[name] = d / delta
-	ev.travel = maxf(0.0, float(_now.adv) - before) * 1.08
+	ev.travel = (float(_now.adv) - before) * 1.08
 	var up := t < float(m.end) + hold_guard
 	weight = move_toward(weight, 1.0 if up else 0.0, delta * (12.0 if up else 3.5))
 	if m.kind != "":
@@ -322,6 +326,11 @@ func step(delta: float, light: bool, heavy: bool, heavy_down: bool, jump := fals
 		ev.dmg = float(m.dmg) * (1.0 + 0.8 * charge)
 		ev.shove = float(m.shove) * (1.0 + 0.5 * charge)
 		ev.hit = t >= float(m.hit[0]) and t <= float(m.hit[1])
+	for b in m.get("beats", []):
+		if was < b and t >= b:
+			ev.again = true
+	if m.has("final") and was < float(m.final) and t >= float(m.final):
+		ev.final = true
 	if m.has("slam") and not _slammed and t >= float(m.slam):
 		_slammed = true
 		ev.slam = true
@@ -341,6 +350,7 @@ func _start(to: String, ev: Dictionary) -> void:
 	var speed: Dictionary = _speed.duplicate() if weight > 0.3 else {}
 	from.adv = 0.0
 	from.spin = wrapf(from.spin, -PI, PI)
+	from.club = Vector2(wrapf(from.club.x, -PI, PI), wrapf(from.club.y, -PI, PI))
 	move = to
 	t = 0.0
 	charge = 0.0
@@ -367,6 +377,7 @@ func _start(to: String, ev: Dictionary) -> void:
 	home.hip += far
 	home.footR += far
 	home.footL += far
+	home.club.y += roundf(float(last.club.y) / TAU) * TAU
 	home.spin = roundf(float(last.spin) / TAU) * TAU
 	_keys.append([float(MOVES[to].end), "io", home])
 	_curve(MOVES[to], speed)
