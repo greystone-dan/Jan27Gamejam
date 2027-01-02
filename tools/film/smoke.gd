@@ -26,4 +26,19 @@ func _process(d: float) -> bool:
 			elif n % (4 if n < 1 else 14) == 0:
 				g.fx.puffs.add(at3, Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3)), 1.3, 7.0, Color(0.5, 0.49, 0.47, 0.5), 1.3, 0.0, 3.0, 0.03)
 	if n in [0, 1] : g.T.v.air_dust_fade = 0.12
+	if OS.has_environment("PROBE"): _probe()
 	return r
+
+# PROBE=1 writes the picture into the log as letters, dark to light, so two machines can be compared without sending files.
+# It goes by the weakest of red, green and blue, which picks out grey smoke from a coloured floor.
+func _probe() -> void:
+	if n % 5 == 0 and g.air: print("PROBE ", w, " ", n, " share ", snappedf(g.air.air.share, 0.001), " waiting ", g.air._sources.size(), " quality ", g.air.quality, " picture ", g.air.air.picture_size, " cost ", g.air.air.cost)
+	if n not in [6, 20, 40]: return
+	var i := root.get_texture().get_image()
+	i.resize(72, 24, Image.INTERPOLATE_TRILINEAR)
+	for y in 24:
+		var line := ""
+		for x in 72:
+			var c := i.get_pixel(x, y)
+			line += " .:-=+*#%@"[clampi(int(minf(c.r, minf(c.g, c.b)) * 14.0), 0, 9)]
+		print("PIC ", line)
