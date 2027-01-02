@@ -19,6 +19,7 @@ const PIT := Rect2(2.2, -8.0, 2.8, 16.0)
 const BODY_Y := 0.5
 const OVER_POST := 1.72          # how high the loop comes in
 const OVER_CRATE := 0.92
+const GRAB := 0.62               # seconds for his left hand to pull out the next loop after a hook shuts
 const CINCH := 0.24              # seconds to drop round it and close
 
 # What can be tuned from the panel (Tab).
@@ -97,6 +98,8 @@ var _beat := 0
 var _c_was := false
 var _from := [Vector3.ZERO, Vector3.ZERO]  # where a loop taken off a clip was, from his feet
 var _from_t := 1.0
+var _grab := 1.0                 # below 1, his left hand is getting hold of the cable for the next loop
+var _e_next := false             # he was told to throw before it was ready
 var _hung := PackedVector3Array() # how the loop hung as it was thrown
 var _clip_t := 0.0
 var _cinch := 0.0                # 0 as the loop drops over what it caught, 1 once it has closed
@@ -336,6 +339,9 @@ func _reset() -> void:
 		loop_c = sim.add_chain(line, 1.0, 1.0 / (LN - 1), false)
 		sim.set_active(loop_c, false)
 	_feel()
+	_grab = 1.0
+	_e_next = false
+	arm.grab = 1.0
 	_new_loop()
 	_vel = Vector2.ZERO
 	_drift = Vector2.ZERO
@@ -491,7 +497,8 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 	if pressed:
 		_e_down = 0.0
 		_e_caught = false
-		if state in ["", "lie", "home"]:
+		_e_next = state == "" and _grab < 1.0
+		if state in ["", "lie", "home"] and not _e_next:
 			_stow()
 			_from_t = 1.0
 			state = "draw"
@@ -508,7 +515,7 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 		var to := _mark()
 		ring_mark.visible = true
 		ring_mark.position = Vector3(to.p.x, 0.06 if to.kind == "" else 1.62 if to.kind == "post" else 0.72, to.p.y)
-		if released:
+		if released or _e_next and not e:
 			_throw(to)
 	else:
 		ring_mark.visible = false
@@ -552,7 +559,16 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 			if loop_len <= _slack() + 0.01:
 				_stow()
 		"", "draw":
-			loop_len = move_toward(loop_len, _slack(), delta * (4.0 if loop_len < REST + 1.0 else 40.0))
+			if _grab < 1.0:
+				_grab = minf(1.0, _grab + delta / GRAB)
+				# Short while he reaches for it, then the reel lets out a loop as he pulls.
+				var bare: float = arm.fist().distance_to(arm.held()) * 1.04 + 0.03
+				loop_len = lerpf(bare, maxf(bare, _slack()), smoothstep(0.44, 1.0, _grab))
+				if _grab >= 1.0 and _e_next:
+					state = "draw"
+					_e_caught = true
+			else:
+				loop_len = move_toward(loop_len, _slack(), delta * (4.0 if loop_len < REST + 1.0 else 40.0))
 	# Pulled harder than it can hold, the reel slips instead of the cable stretching.
 	var over: float = sim.real_length(loop_c) - sim.get_length(loop_c)
 	if state != "fly" and over > (0.1 if state != "" else 0.02):
@@ -571,7 +587,7 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 
 # What hangs between his hands at rest, and never less than it takes to reach from one to the other.
 func _slack() -> float:
-	return maxf(REST, arm.fist().distance_to(arm.left()) * 1.06 + 0.25)
+	return maxf(REST, arm.fist().distance_to(arm.held()) * 1.06 + 0.25)
 
 func _stow() -> void:
 	state = ""
@@ -582,11 +598,11 @@ func _stow() -> void:
 # A fresh length of cable between his hands.
 func _new_loop() -> void:
 	var a: Vector3 = arm.fist()
-	var b: Vector3 = arm.left()
+	var b: Vector3 = arm.held()
 	var line := PackedVector3Array()
 	for i in LN:
 		var u := float(i) / (LN - 1)
-		line.append(a.lerp(b, u) + Vector3.DOWN * 0.15 * sin(PI * u))
+		line.append(a.lerp(b, u) + Vector3.DOWN * (0.15 if _grab >= 1.0 else 0.03) * sin(PI * u))
 	sim.reset_chain(loop_c, line)
 	sim.set_active(loop_c, true)
 	_stow()
@@ -598,7 +614,7 @@ func _new_loop() -> void:
 func _in_hand(here: Vector2, shift: Vector3) -> void:
 	var at := Vector3(here.x, BODY_Y, here.y)
 	var a: Vector3 = arm.fist() + shift
-	var b: Vector3 = arm.left() + shift
+	var b: Vector3 = arm.held() + shift
 	if _from_t < 1.0:
 		# Just taken off a clip, it comes across to his hands.
 		_from_t = minf(1.0, _from_t + _dt / 0.16)
@@ -661,6 +677,8 @@ func _clip_on() -> void:
 	_knock = 0.6
 	snd.once("clip_on", -6.0)
 	arm.clipped = clips.size()
+	_grab = 0.0
+	arm.grab = 0.0
 	_new_loop()
 
 # The last one on comes back into his hand, still holding what it holds.
@@ -670,6 +688,9 @@ func _unclip() -> void:
 	_from = [ends[0] - robot.position, ends[1] - robot.position]
 	_from_t = 0.0
 	arm.clipped = clips.size()
+	_grab = 1.0
+	_e_next = false
+	arm.grab = 1.0
 	sim.set_active(loop_c, false) # what hung between his hands goes back on the reel
 	loop_c = k.c
 	hooked = k.h
@@ -765,6 +786,7 @@ func _throw(to: Dictionary) -> void:
 	snd.once("throw", -8.0, 0.75)
 	hooked = to
 	_fly_t = 0.0
+	_e_next = false
 	_slide = 0.0
 	_fly_from = from
 	_head = from
@@ -931,6 +953,7 @@ func _after(delta: float, walk: Vector2) -> void:
 	arm.base_tension = lerpf(arm.base_tension, smoothstep(30.0, 600.0, sim.tension_at(main_c, false)), 1.0 - exp(-delta * 8.0))
 	arm.loop_len = loop_len
 	arm.clipped = clips.size()
+	arm.grab = _grab
 	arm.opening = move_toward(arm.opening, 1.0 if state == "clip" else 0.0, delta * 8.0)
 	arm.open_len = loop_len * 0.5 if state in ["", "draw"] else TAU * (_wide() if state in ["hooked", "clip"] else _open_wide())
 	arm.set_mode(state)
@@ -977,7 +1000,7 @@ func _after(delta: float, walk: Vector2) -> void:
 func _sounds(delta: float) -> void:
 	var base: float = absf(sim.get_length(main_c) - _was_out) / maxf(delta, 0.001)
 	_was_out = sim.get_length(main_c)
-	var loop: float = absf(loop_len - _was_loop) / maxf(delta, 0.001) if state != "" else 0.0
+	var loop: float = absf(loop_len - _was_loop) / maxf(delta, 0.001) if state != "" or _grab < 1.0 else 0.0
 	_was_loop = loop_len
 	_reel_speed = lerpf(_reel_speed, maxf(maxf(base, loop * 0.5), _spooling * 0.5), 1.0 - exp(-delta * 10.0))
 	var motor: bool = arm.hauling or (_was_q and base > 0.3) or _spooling > 0.3

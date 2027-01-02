@@ -158,6 +158,7 @@ func _play() -> void:
 	await spools()
 	await strung()
 	await hands()
+	await next_loop()
 	await walk(Vector2(7.0, 3.0), 200)
 	print("walked to ", m.pos(), " stretch ", stretch(0))
 	# Frame cost of the cable alone.
@@ -289,3 +290,51 @@ func hands() -> void:
 			was = now
 		var mean := sum * fps / (fps - 1) / was.size()
 		check("the loop hangs still between his hands, " + how, mean < 0.5 and low < 0.9, "%.2f m/s, lowest point %.2f m" % [mean, low])
+
+# After a hook shuts he pulls out the next loop. It must come out calmly, and a throw asked for
+# while he is still at it goes as soon as it can.
+func next_loop() -> void:
+	m._reset()
+	await walk(Vector2(-4.4, -0.2))
+	for k in 3:
+		await catch_(m.posts[k].p)
+		await run(idle(m.posts[k].p, Vector2.ZERO, true), 30)
+		await run(idle(m.posts[k].p), 10)
+		var press := idle(m.aim_at)
+		press["c"] = true
+		m.bot = press
+		for i in fps:
+			await process_frame
+			if m.clips.size() > k:
+				break
+		m.bot = idle(m.posts[(k + 1) % 3].p)
+		var fastest := 0.0
+		var over := 0.0
+		var was := PackedVector3Array()
+		var took := 0
+		while m._grab < 1.0 and took < 2 * fps:
+			await process_frame
+			took += 1
+			var now: PackedVector3Array = m.sim.points(m.loop_c)
+			if was.size() == now.size(): # how much faster the cable is than his hands
+				var hands_ := maxf(now[0].distance_to(was[0]), now[-1].distance_to(was[-1]))
+				for i in was.size():
+					fastest = maxf(fastest, (now[i].distance_to(was[i]) - hands_) * fps)
+			was = now
+			over = maxf(over, m.sim.real_length(m.loop_c) - m.sim.get_length(m.loop_c))
+		check("he pulls out a new loop over hook %d" % (k + 1), m.loop_len > 1.1 and took < fps and fastest < 5.0 and over < 0.12, "%.2f s, at most %.1f m/s faster than his hands, over by %.2f m" % [float(took) / fps, fastest, over])
+		if k < 2:
+			await run(idle(m.posts[k + 1].p), 30)
+	# A throw asked for while his left hand is still busy.
+	m._reset()
+	await walk(Vector2(-4.4, -0.2))
+	await catch_(m.posts[0].p)
+	m.bot = idle(m.posts[0].p)
+	m.bot["c"] = true
+	for i in fps:
+		await process_frame
+		if m._grab < 0.5:
+			break
+	await run(idle(m.posts[1].p, Vector2.ZERO, true), 4)
+	await run(idle(m.posts[1].p), 110)
+	check("a throw asked for too early goes when he is ready", m.clips.size() == 1 and m.state == "hooked" and m.hooked.i == 1, "%d on, hand %s" % [m.clips.size(), m.state])

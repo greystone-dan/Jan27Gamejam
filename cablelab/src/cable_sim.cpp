@@ -53,7 +53,7 @@ struct Body {
 	double fast = 20.0;    // nor drags it along faster than this, m/s
 	double low = 0.0;     // ...from this height
 	double torso = 0.3;   // how wide that is, if it wears cable
-	bool own = false;     // it wears cable: that does not push it, and the last bit by where it is tied passes
+	bool own = false;     // it wears cable: that only touches its torso, and the last bit by where it is tied passes
 	double top = 0.0;     // if above 0, it is in the cable's way up to this height, and in other bodies' way
 };
 
@@ -635,6 +635,8 @@ private:
 					// Eased out, so stepping into it does not fling it.
 					double k_ = (r - d) / d * 0.2;
 					p.p.x += dx * k_; p.p.z += dz * k_;
+					// It pushes back. Without this, a tight strand across his chest drives him along by itself.
+					if (!c.gentle && p.w > 0) { bd.p.x -= dx * k_ * bd.w / p.w; bd.p.z -= dz * k_ * bd.w / p.w; }
 					continue;
 				}
 				// The lighter gives way more.

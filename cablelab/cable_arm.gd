@@ -11,6 +11,7 @@ const OUTER := 0.100
 const GRAB := 0.505              # from the left elbow to the cable in that hand
 const LOOP_OUT := Vector3(0.12, -0.012, 0.13)    # where a clipped loop leaves its clip, and comes back
 const LOOP_IN := Vector3(-0.12, -0.012, 0.19)
+const NECK := Vector3(-0.10, 0.006, 0.035)       # where the cable from his arm goes into the last hook
 const TAIL := 44                 # points from a clipped loop on to the next clip, or his head
 
 # Taking the loop to the hook on his belt.
@@ -26,6 +27,9 @@ var open_len := 1.0                    # how much of it is in the open loop
 var _want := PackedFloat32Array()
 var clipped := 0                 # how many loops are on his belt
 var opening := 0.0               # the next clip's jaw: 1 is open
+# After a hook shuts, 0 to 1: the left hand lets go, takes the cable between the right fist and that
+# hook, and pulls. The reel turns and a new loop comes down the right arm.
+var grab := 1.0
 var hand_l := Vector3.ZERO       # where the left hand holds the cable, on the robot
 var _left_now := Vector3.INF
 var _LF := Transform3D()
@@ -39,15 +43,13 @@ static func on(to: Node3D) -> Node3D:
 	me.skel = to.skel
 	me._build()
 	me._want.resize(N)
-	var belt: Node = (load("res://assets/arm/belt.glb") as PackedScene).instantiate()
-	var chest: Node = (load("res://assets/arm/clips.glb") as PackedScene).instantiate()
+	var kit: Node = (load("res://assets/arm/clips.glb") as PackedScene).instantiate()
 	for what in ["Bar", "Ring", "Clip", "Clip", "Clip", "Jaw", "Jaw", "Jaw"]:
 		var m := MeshInstance3D.new()
-		m.mesh = ((chest if what == "Ring" else belt).get_node(what) as MeshInstance3D).mesh
+		m.mesh = (kit.get_node(what) as MeshInstance3D).mesh
 		me.add_child(m)
 		me._bits.append(m)
-	belt.free()
-	chest.free()
+	kit.free()
 	return me
 
 func fist() -> Vector3:
@@ -56,6 +58,13 @@ func fist() -> Vector3:
 # Where the left hand holds it.
 func left() -> Vector3:
 	return skel.global_transform * hand_l
+
+# Where the loop in hand ends: in his left hand. Until that hand has it, the cable goes on to the hook.
+func held() -> Vector3:
+	return skel.global_transform * _held()
+
+func _held() -> Vector3:
+	return hand_l if grab >= 1.0 or clipped == 0 else (_clip(clipped - 1) * NECK).lerp(hand_l, smoothstep(0.34, 0.46, grab))
 
 # Where hooked loop `k` leaves his belt, and comes back.
 func loop_ends(k: int) -> Array:
@@ -66,7 +75,12 @@ func loop_ends(k: int) -> Array:
 func rest_hand() -> Transform3D:
 	var along := Vector3(0.75, -0.15, 0.55).normalized()
 	var x := Vector3.UP.cross(along).normalized()
-	return skel.global_transform * _bone("Pelvis") * Transform3D(Basis(x, along, x.cross(along)), Vector3(-0.30, 0.16, 0.46))
+	var at := Vector3(-0.30, 0.16, 0.46)
+	if grab < 1.0 and clipped > 0:
+		# Out of the way, so the other hand can get at the cable.
+		var c: Vector3 = PLACES[clipped - 1]
+		at = at.lerp(Vector3(minf(-0.34, c.x - 0.24), c.y - 0.02, 0.48), smoothstep(0.0, 0.25, grab) * (1.0 - smoothstep(0.65, 1.0, grab)))
+	return skel.global_transform * _bone("Pelvis") * Transform3D(Basis(x, along, x.cross(along)), at)
 
 func clamp_at() -> Vector3:
 	return skel.global_transform * (_D * CLAMP) if _ready_ else robot.winch().origin
@@ -172,6 +186,7 @@ func _clip(k: int) -> Transform3D:
 func drive(delta: float) -> void:
 	_left_arm(clampf(delta, 0.0, 0.04))
 	super(delta)
+	robot._pistons() # again, now that his left arm has moved
 	for i in _bits.size():
 		_bits[i].transform = _bone("Pelvis") if i == 0 else _bone("Chest") * Transform3D(Basis(), RING) if i == 1 else _clip((i - 2) % 3)
 		if i >= 5:
@@ -181,13 +196,24 @@ func drive(delta: float) -> void:
 func _left_arm(dt: float) -> void:
 	var hips := _bone("Pelvis")
 	var at := Vector3(0.20, 0.20, 0.50)
+	var quick := 11.0
+	if clipped > 0:
+		# High enough to keep the hooks in sight, and over the last one used.
+		at = Vector3(PLACES[clipped - 1].x * 0.6 + 0.12, 0.40, 0.50)
+	if grab < 0.46 and clipped > 0:
+		# Off the hook and out to the side, then onto the cable half way to the right fist.
+		quick = 30.0
+		var c := PLACES[clipped - 1] as Vector3
+		at = c + Vector3(0.16, 0.05, 0.30) if grab < 0.16 else hips.affine_inverse() * ((_clip(clipped - 1) * NECK).lerp(_H * Vector3(0, 0.085, 0), 0.5)) + Vector3(0.0, 0.0, 0.01)
+	elif grab < 1.0:
+		quick = 16.0
 	match mode:
 		"draw", "fly":
 			at = Vector3(0.24, 0.26, 0.44)
 		"clip":
 			at = hips.affine_inverse() * (_clip(mini(clipped, 2)) * Vector3(0.20, 0.03, 0.22))
 	var goal := hips * at
-	_left_now = goal if _left_now == Vector3.INF else _left_now.lerp(goal, 1.0 - exp(-dt * 11.0))
+	_left_now = goal if _left_now == Vector3.INF else _left_now.lerp(goal, 1.0 - exp(-dt * quick))
 	var s := _bone("UpperArmL").origin
 	var upper: Vector3 = robot._rest("ForearmL")
 	var fore: Vector3 = (robot._rest("Muzzle0") as Vector3).normalized()
@@ -235,6 +261,23 @@ func _from_left() -> PackedVector3Array:
 		key.append_array([c * Vector3(-0.115, 0.012, 0.055), c * Vector3(-0.055, 0, INNER), c * Vector3(0, 0, INNER)])
 	return key
 
+# The same while he is still getting hold of it: from the loop's end straight into the hook.
+func _from_held(n: int) -> PackedVector3Array:
+	var full := _keys(_from_left(), n)
+	if grab >= 1.0 or clipped == 0:
+		return full
+	var c := _clip(clipped - 1)
+	var e := _held()
+	var into := PackedVector3Array([e])
+	if e.distance_to(c * NECK) > 0.04:
+		into.append_array([e.lerp(c * NECK, 0.5), c * NECK])
+	into.append_array([c * Vector3(-0.055, 0, INNER), c * Vector3(0, 0, INNER)])
+	var short := _keys(into, n)
+	var u := smoothstep(0.46, 0.95, grab)
+	for i in n:
+		full[i] = short[i].lerp(full[i], u)
+	return full
+
 func _ring_to_head() -> PackedVector3Array:
 	var q := _bone("Chest")
 	var sock := _socket()
@@ -272,7 +315,7 @@ func _draw() -> void:
 	super()
 	if strands.size() < 2:
 		return
-	var line := _keys(_from_left(), NH + 1)
+	var line := _from_held(NH + 1)
 	var i0 := ALL - NH - 1
 	var n := Vector3(_side[i0].x, _side[i0].y, _side[i0].z)
 	var run := _pts[i0].w
