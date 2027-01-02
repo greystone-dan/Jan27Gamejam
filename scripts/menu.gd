@@ -229,7 +229,7 @@ func _build_title() -> void:
 		which.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_button(box, "START FROM THE BEGINNING", func() -> void: game.start_at(Levels.ORDER[0]))
 	_button(box, "CHOOSE A LEVEL", func() -> void: show_sheet(levels, title))
-	_button(box, "SANDBOX", func() -> void: game.start_at("arena"))
+	_button(box, "SANDBOX", func() -> void: game.start_at("lab"))
 	if game.can_simulate():
 		_button(box, "EXPLOSION LAB", func() -> void: game.start_lab())
 	_button(box, "CONTROLS", func() -> void: show_page(title))
@@ -535,7 +535,7 @@ func open(on: bool) -> void:
 		_arrive(pause)
 		_rename()
 		var z: Node = game.puzzle
-		_where.text = ("SANDBOX" if z.which == "arena" else str(z.info.name)).to_upper()
+		_where.text = ("SANDBOX" if z.which in ["arena", "lab"] else str(z.info.name)).to_upper()
 		var quick := Records.best(z.which)
 		if quick >= 0.0:
 			_where.text += "     BEST " + Records.clock(quick)
