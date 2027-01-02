@@ -19,7 +19,7 @@ const TIPS := ["ram", "magnet", "charge", "grab"]
 const MODELS := {"ram": "Ram", "magnet": "Magnet", "charge": "Charge", "grab": "Grab"}
 const NAMES := {"ram": "Ram: punches", "magnet": "Magnet: sticks to steel and pulls it in", "charge": "Charge: blows up where it lands", "grab": "Grabber: locks on and yanks"}
 const KILOS := {"ram": 10.0, "magnet": 4.0, "charge": 3.0, "grab": 3.5}
-const TWIST := 0.9               # turns a metre: in the air the two strands are wound round each other
+const TWIST := 1.6               # turns a metre: in the air the two strands are wound round each other
 const YANK := 0.10               # the grabber holds this long before it pulls
 
 # Right arm out straight at what he aims at, feet set.
@@ -300,14 +300,15 @@ func step(inp: Dictionary, delta: float) -> bool:
 # winds home free of everything, as a thrown loop does.
 func _slip(delta: float) -> void:
 	var over: float = room.sim.real_length(room.loop_c) - room.sim.get_length(room.loop_c)
-	_caught = _caught + delta if over > (0.4 if combo.busy() else 0.16) and mode != "stuck" else 0.0
-	if _caught > 0.05 and mode != "fly" or mode == "shoot" and room.loop_len > GUN + 0.3:
+	_caught = _caught + delta if over > (0.4 if combo.busy() else 0.16) and not mode in ["fly", "stuck"] else 0.0
+	# The tip feels its own way through the air, so the line behind it is clear, and rubs on nothing.
+	if _caught > 0.05 or mode == "fly" or mode == "shoot" and room.loop_len > GUN + 0.3:
 		_free = true
-	elif mode in ["fly", "stuck"] or over < 0.05 and room.loop_len <= CLUB + 0.05:
+	elif mode == "stuck" or over < 0.05 and room.loop_len <= CLUB + 0.05:
 		_free = false
 	room.sim.set_ghost(room.loop_c, _free)
 	if _caught > 0.0 and is_finite(over):
-		room.loop_len = minf(room.sim.get_length(room.loop_c) + over * (1.0 if mode == "fly" else 0.5), RANGE * 2.2)
+		room.loop_len = minf(room.sim.get_length(room.loop_c) + over * 0.5, RANGE * 2.2)
 		_reach = maxf(_reach, room.loop_len)
 var _caught := 0.0
 var _free := false
@@ -333,8 +334,7 @@ func _away() -> void:
 	_ask("set_pair", [room.loop_c, 0, 0, 0.0, 0.0])
 	_ask("set_fast", [room.loop_c, 0.0])
 	_ask("set_stiff", [room.loop_c, -1.0])
-	_ask("set_twist", [room.loop_c, 0.0])
-	_turns = 0.0
+	_twist(0.0)
 	room.sim.set_ghost(room.loop_c, false)
 
 func _loosen() -> void:
@@ -409,7 +409,7 @@ func _ready_shot(delta: float) -> void:
 	_reach = CLUB
 	_coil = minf(1.0, _coil + delta / 0.45)
 	# The fist winds the two strands round each other, and that is what makes the shot fly straight.
-	_turns = move_toward(_turns, 0.8 * _coil, delta * 5.0)
+	_twist(move_toward(_turns, 0.8 * _coil, delta * 5.0))
 	# It goes as soon as his arm is up and the tip is clamped on.
 	if not _inp.get("wait", false) and room.in_one_hand >= 0.99 and _w > 0.93 and _t > 0.16 and _fit >= 1.0 and room.loop_len < GUN + 0.12:
 		_shoot()
@@ -434,21 +434,11 @@ func _shoot() -> void:
 	bang.sparks(_pos, _way, 0.45)
 	_ask("set_fast", [room.loop_c, SPEED + 10.0])
 
-# Twisted together the strands hold each other straight. Both are led toward the line from fist to tip.
-func _straight(how: float) -> void:
-	var a: Vector3 = room.arm.fist()
-	var x := Transform3D(_looking((_pos - a).normalized()), a)
-	var far := a.distance_to(_pos)
-	var half: float = room.loop_len * 0.5
-	var seg: float = room.loop_len / (LN - 1)
-	for i in range(1, 34):
-		var s := i * seg
-		if s < HELD + 0.05:
-			continue
-		for e in 2:
-			var w := TAU * _turns * s / half + PI * e
-			var q := x * Vector3(-cos(w) * Arm.FOLD, -sin(w) * Arm.FOLD, minf(s / half, 1.0) * far)
-			room.sim.lead_point(room.loop_c, i if e == 0 else LN - 1 - i, q, how)
+# Wound round each other the two strands are one stiff rope. The sim does it and the arm draws it.
+func _twist(turns: float) -> void:
+	_turns = turns
+	room.sim.set_twist(room.loop_c, turns)
+	room.arm.wound = turns
 
 # What the pointer is on: the middle of a body near it, or the spot itself at chest height.
 func _target() -> Vector3:
@@ -482,9 +472,7 @@ func _fly(r: bool, delta: float) -> void:
 	if not hit.is_empty():
 		_pos = hit.at
 	_feed_to(_pos)
-	_turns = maxf(_turns, TWIST * room.loop_len * 0.5)
-	_carry(Transform3D(_spun(), _pos))
-	_straight(0.55)
+	_carry(_spun())
 	if not hit.is_empty():
 		_land(hit, r)
 	elif _pos.distance_to(room.arm.fist()) > RANGE:
@@ -513,11 +501,19 @@ func path() -> Dictionary:
 
 # Enough cable for the tip to be here, and never less than is already out.
 func _feed_to(at: Vector3) -> void:
-	room.loop_len = maxf(room.loop_len, 2.0 * room.arm.fist().distance_to(at) * 1.025 + 0.22)
+	# Two per cent short of what it needs, it flies taut and hardly waves.
+	var d: float = room.arm.fist().distance_to(at)
+	_twist(maxf(_turns, TWIST * d))
+	room.loop_len = maxf(room.loop_len, room.sim.pair_length(room.loop_c, 34, maxf(0.1, d - 0.045)) * 0.98)
 
 # The tip turns with the strands behind it.
-func _spun() -> Basis:
-	return _looking(_way) * Basis(Vector3.BACK, TAU * _turns)
+func _spun() -> Transform3D:
+	var w: Vector3 = room.sim.pair_dir(room.loop_c, 34)
+	w -= _way * w.dot(_way)
+	if w.length() < 0.1:
+		return Transform3D(_looking(_way), _pos)
+	w = w.normalized()
+	return Transform3D(Basis(w, _way.cross(w), _way), _pos)
 
 # The first thing on the way from one spot to another.
 func _meets(a: Vector3, b: Vector3) -> Dictionary:
@@ -647,12 +643,10 @@ func _hold(r: bool, l_hit: bool, delta: float) -> void:
 	var fist: Vector3 = room.arm.fist()
 	var flat := Vector3(at.x - fist.x, 0, at.z - fist.z)
 	_way = _way.slerp((at - fist).normalized(), 1.0 - exp(-delta * 10.0)) if flat.length() > 0.5 else _way
-	_turns = minf(_turns, maxf(1.0, TWIST * room.loop_len * 0.5))
-	var x := Transform3D(_spun(), at)
-	_tip_at = x
+	_twist(TWIST * fist.distance_to(at))
 	_pos = at
-	if _t < 0.16:
-		_straight(0.5 * (1.0 - _t / 0.16))
+	var x := _spun()
+	_tip_at = x
 	var off := [Vector3(-0.045, 0, -0.045), Vector3(-0.022, 0, 0.0), Vector3(0.022, 0, 0.0), Vector3(0.045, 0, -0.045)]
 	for k in 4:
 		var q: Vector3 = x * off[k]
@@ -703,7 +697,7 @@ func _back(r_hit: bool, l_hit: bool, delta: float) -> void:
 	var quick: float = smoothstep(0.02, 0.22, _t) * (11.0 + room.loop_len * 2.2)
 	room.loop_len = move_toward(room.loop_len, GUN, quick * delta)
 	_kick = 0.0
-	_turns = move_toward(_turns, 0.0, delta * 9.0)
+	_twist(move_toward(_turns, 0.0, delta * 14.0))
 	if l_hit and not _inp.get("r", false):
 		_swing_next = true
 	if _swing_next and room.loop_len <= CLUB + 0.3:
@@ -727,6 +721,7 @@ func _back(r_hit: bool, l_hit: bool, delta: float) -> void:
 var _queue_shot := false
 
 func _unload() -> void:
+	_twist(0.0)
 	_ask("set_fast", [room.loop_c, 0.0])
 	for i in _fold():
 		_ask("set_point_weight", [room.loop_c, i, 0.0])
@@ -765,7 +760,7 @@ func hold(at: Vector3, shift: Vector3) -> void:
 					# Round the fold.
 					var edge: float = room.loop_len * 0.5 - s
 					q = h * Vector3((-1.0 if e == 0 else 1.0) * Arm.FOLD * sqrt(clampf(edge / (Arm.FOLD * 1.4), 0.0, 1.0)), 0, s / Arm.K)
-				if _turns > 0.0 and mode in ["shoot", "fly"]:
+				if _turns > 0.0 and mode == "shoot":
 					var w := TAU * _turns * s / maxf(0.1, room.loop_len * 0.5)
 					var side := (h.affine_inverse() * q).x
 					q = h * Vector3(side * cos(w), side * sin(w), s / Arm.K)
@@ -773,7 +768,6 @@ func hold(at: Vector3, shift: Vector3) -> void:
 			elif k != 0 and k != LN - 1 and not (mode in ["fly", "stuck"] and k in _fold()):
 				room.sim.free_point(c, k)
 	# Past the clamp the two strands stay side by side, like a cable folded on itself.
-	_ask("set_twist", [c, _turns if mode != "club" else 0.0])
 	_ask("set_pair", [c, 2, 36, 2.0 * Arm.FOLD * Arm.K, 1.0 if u > 0.0 else 0.0])
 	room.sim.set_thick(c, 1.0 if combo.busy() or mode != "club" else 5.0)
 	room.sim.set_air(c, Vector3.ZERO)
@@ -785,7 +779,7 @@ func hold(at: Vector3, shift: Vector3) -> void:
 			_ask("set_stiff", [c, _firm])
 			_ask("set_fast", [c, 24.0 if combo.busy() else 0.0])
 		"shoot", "fly":
-			_ask("set_stiff", [c, 40.0])
+			_ask("set_stiff", [c, -1.0])
 		_:
 			_ask("set_stiff", [c, -1.0])
 
@@ -898,7 +892,8 @@ func after(delta: float) -> void:
 		var way := mid - (line[31] + line[40]) * 0.5
 		if way.length() > 0.02:
 			_way = way.normalized() if mode == "shoot" else _way.slerp(way.normalized(), 1.0 - exp(-delta * 18.0))
-		_tip_at = Transform3D(_spun(), mid - _way * 0.02)
+		_pos = mid - _way * 0.02
+		_tip_at = _spun()
 	if what == "grab":
 		if mode in ["shoot", "back"]:
 			_jaw = move_toward(_jaw, 0.25 + 0.75 * _coil if mode == "shoot" else 0.5, delta * 6.0)

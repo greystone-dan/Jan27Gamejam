@@ -27,7 +27,9 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var m: RefCounted = room.mouse
 	_turn = lerpf(_turn, _turn + angle_difference(_turn * TAU / 5.0, m.pick * TAU / 5.0) * 5.0 / TAU, 1.0 - exp(-delta * 18.0))
-	_show = move_toward(_show, 1.0 if m.rolled < 1.0 else 0.0, delta * (9.0 if m.rolled < 1.0 else 3.5))
+	# Gone again at once when he sends something, so it never hides what he is aiming at.
+	var open: bool = m.rolled < 0.8 and room.state in ["", "draw", "home"] and not room.moves.mode in ["fly", "stuck"]
+	_show = move_toward(_show, 1.0 if open else 0.0, delta * (9.0 if open else 5.0))
 	_aim = move_toward(_aim, 1.0 if m.aiming else 0.0, delta * 8.0)
 	_kick = move_toward(_kick, 0.0, delta * 5.0)
 	if room.moves.mode != _was:
@@ -49,12 +51,12 @@ func _draw() -> void:
 	var at := _pointer()
 	if not get_rect().grow(300.0).has_point(at):
 		return
+	_prompts()
 	if _aim > 0.0:
 		_line_of_fire(at)
 	_reticle(at)
 	if _show > 0.0:
 		_picker(at)
-	_prompts()
 
 # ---------------- the line it will take ----------------
 

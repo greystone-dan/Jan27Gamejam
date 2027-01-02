@@ -1,4 +1,4 @@
-extends "res://tests/fight.gd"
+extends "res://tests/mouse.gd"
 # The fighting moves for the camera, one shot each: -- shot=swing strip=/folder
 # It holds still, then plays the move at half speed (every frame kept, 30 a second).
 var shot_ := "swing"
@@ -36,6 +36,7 @@ func set_up(text: String) -> void:
 	m.label.get_parent().add_child(words)
 	if from == Vector3.ZERO:
 		return
+	m.screen.visible = false
 	eye = Camera3D.new()
 	eye.fov = 46
 	root.add_child(eye)
@@ -86,7 +87,7 @@ func _play() -> void:
 			m.moves._fit = 1.0
 			var to: Vector2 = await face_up(4.4)
 			from = Vector3(-4.1, 2.2, 3.0); at = Vector3(0.2, 0.55, 2.1)
-			set_up({"ram": "Rope gun, ram tip: a straight punch at range.", "magnet": "Magnet tip: sticks to steel and winds it in.",
+			set_up({"ram": "The rope gun: two strands twist into one and fly straight.", "magnet": "Magnet tip: sticks to steel and winds it in.",
 				"charge": "Explosive tip: blows up where it lands.", "grab": "Grabber: shoots, locks, yanks"}[shot_])
 			roll("a", false)
 			await act(to, 75)
@@ -113,13 +114,63 @@ func _play() -> void:
 			await walk(Vector2(-3.9, 3.2))
 			spot = Vector3(-3.9, 0, 3.2)
 			from = Vector3(0.4, 3.0, 5.4); at = Vector3(1.3, 0.3, 0.8)
-			set_up("The open loop: throw it, then hook it on his belt")
+			set_up("The throw: coil back, hips first, arm last")
 			roll("a", false)
 			await act(Vector2(-1.2, 4.6), 50)
-			await catch_(Vector2(-1.2, 4.6))
+			roll("a", true)
+			await act(Vector2(-1.2, 4.6), 1)
+			var i := idle(Vector2(-1.2, 4.6), Vector2.ZERO, true)
+			await run(i, 50)
+			await act(Vector2(-1.2, 4.6), 70)
+			roll("a", false)
 			await act(m.aim_at, 30)
 			await clip_()
 			await act(m.aim_at, 70)
+		"mouse":
+			from = Vector3.ZERO
+			set_up("")
+			await walk(Vector2(-4.4, -2.6))
+			var b: Vector3 = m.sim.body_pos(4)
+			var to := Vector2(b.x, b.z)
+			await hold(to, 40)
+			roll("a", false)
+			words.text = "All on the mouse. The wheel picks."
+			await hold(to, 50)
+			for k in 4:
+				await hold(to, 26, false, false, 1)
+			await hold(to, 30)
+			words.text = "Hold right to aim, left to shoot."
+			await pick("ram", to)
+			await hold(to, 80, false, true)
+			await hold(to, 4, true, true)
+			await hold(to, 80, false, true)
+			b = m.sim.body_pos(3)
+			to = Vector2(b.x, b.z)
+			words.text = "Grabber: one click, and it comes to him."
+			await pick("grab", to)
+			await hold(to, 60, false, true)
+			await hold(to, 4, true, true)
+			await hold(to, 45)
+			words.text = "Left alone swings."
+			for k in 3:
+				b = m.sim.body_pos(3)
+				await hold(Vector2(b.x, b.z), 5, true)
+				await hold(Vector2(b.x, b.z), 32)
+			await hold(to, 40)
+		"zip":
+			await walk(Vector2(-1.0, 0.6))
+			await pick("grab", m.posts[4].p)
+			await hold(m.posts[4].p, 50)
+			spot = Vector3(3.2, 0, 0.3)
+			from = Vector3(-0.6, 4.2, 6.2); at = Vector3(0.1, 0.3, -0.3)
+			set_up("On a post it pulls him, over the drop.")
+			roll("a", false)
+			await hold(m.posts[4].p, 60, false, true)
+			roll("a", true)
+			await hold(m.posts[4].p, 4, true, true)
+			await hold(m.posts[4].p, 70)
+			roll("a", false)
+			await hold(m.posts[4].p, 40)
 		"game":
 			from = Vector3.ZERO
 			set_up("From the game's own camera, full speed.")

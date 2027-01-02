@@ -25,7 +25,7 @@ const CLIP := {"hip": Vector3(0.0, 0.66, -0.02), "hip_turn": 0.0, "chest_turn": 
 	"club": Vector2(0.0, 0.3), "gunarm": Vector2(-0.2, 0.15), "gun": Vector2(-0.2, 0.0), "spin": 0.0, "adv": 0.0, "lift": 0.0}
 # The throw of the open loop, overhand. Coiled right back; the heave, led by the hips with the arm last;
 # the follow-through down over his front foot; then the jolt as it bites, and he sits back into it.
-const COIL := {"hip": Vector3(0.13, 0.52, -0.30), "hip_turn": 0.75, "chest_turn": 1.05, "lean": -0.24, "roll": 0.12, "nod": 0.05,
+const COIL := {"hip": Vector3(0.13, 0.52, -0.30), "hip_turn": 0.62, "chest_turn": 0.88, "lean": -0.13, "roll": 0.05, "nod": 0.0,
 	"footR": Vector3(0.34, 0.0, -0.42), "footL": Vector3(0.16, 0.0, 0.50), "hand": Vector3(0.34, 0.44, -0.26), "elbow": Vector3(1.0, 0.1, 0.2),
 	"club": Vector2(0.15, 2.55), "gunarm": Vector2(-0.7, 0.3), "gun": Vector2(-0.3, 0.15), "spin": 0.0, "adv": 0.0, "lift": 0.0}
 const HEAVE := {"hip": Vector3(0.02, 0.60, 0.24), "hip_turn": -0.15, "chest_turn": 0.05, "lean": 0.16, "roll": 0.0, "nod": 0.0,
