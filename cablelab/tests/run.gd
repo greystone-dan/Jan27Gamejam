@@ -160,6 +160,7 @@ func _play() -> void:
 	await hands()
 	await next_loop()
 	await one_hand()
+	await looking()
 	await walk(Vector2(7.0, 3.0), 200)
 	print("walked to ", m.pos(), " stretch ", stretch(0))
 	# Frame cost of the cable alone.
@@ -383,6 +384,36 @@ func one_hand() -> void:
 		if m.state == "fly":
 			break
 	check("a throw asked for with one hand goes once he has both on it", m.state == "fly" and m.in_one_hand <= 0.0, m.state)
+
+# With a crate on the loop he still turns with the mouse, and turns to the crate only to tug it.
+func looking() -> void:
+	m._reset()
+	await walk(Vector2(-4.2, 1.4))
+	await walk(Vector2(-3.9, 3.4))
+	await catch_(Vector2(-1.2, 4.6))
+	await run(idle(Vector2(-1.2, 4.6)), 40)
+	var here: Vector2 = m.pos()
+	var fastest := 0.0
+	var over := 0.0
+	var was: PackedVector3Array = m.sim.points(m.loop_c)
+	for i in 3 * fps:
+		var turn := TAU * float(i) / (1.5 * fps)
+		m.bot = idle(m.pos() + Vector2(sin(turn), cos(turn)) * 5.0)
+		await process_frame
+		var now: PackedVector3Array = m.sim.points(m.loop_c)
+		for k in range(1, mini(was.size(), now.size())):
+			fastest = maxf(fastest, was[was.size() - k].distance_to(now[now.size() - k]) * fps)
+		was = now
+		over = maxf(over, m.sim.real_length(m.loop_c) - m.sim.get_length(m.loop_c))
+	check("turned round twice with a crate on the loop, the cable stays calm", m.state == "hooked" and fastest < maxf(15.0, 0.14 * fps) and over < 0.3, "%s, %.1f m/s at most, over by %.2f m, moved %.2f m" % [m.state, fastest, over, m.pos().distance_to(here)])
+	var back: Vector2 = m.pos() + Vector2(-3.0, -2.0)
+	await run(idle(back), 50)
+	check("he faces where he looks, with his back to the crate", m.aim_dir.dot((back - m.pos()).normalized()) > 0.95, str(m.aim_dir))
+	m.mouse.tugging = true
+	await run(idle(back), 50)
+	var c: Vector3 = m.sim.body_pos(m.crates[0].body)
+	check("and turns to it to tug", m.aim_dir.dot((Vector2(c.x, c.z) - m.pos()).normalized()) > 0.95, str(m.aim_dir))
+	m.mouse.tugging = false
 
 func lead_() -> float:
 	var sum := 0.0

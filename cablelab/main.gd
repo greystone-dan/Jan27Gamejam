@@ -919,10 +919,11 @@ func _slung(walk: Vector2, delta: float) -> Vector2:
 	return walk
 
 # He turns like something heavy: the mouse says where, his hips take a moment to get there.
-# Holding something on the loop, he keeps his front to it.
+# With something on the loop he still goes where he looks, and it trails off his arm. He turns to it to
+# tug or fling it, and while the loop goes onto his belt.
 func _face(here: Vector2, delta: float) -> void:
 	var to: Vector2 = moves.face_at(aim_at)
-	if state == "hooked" or state == "clip":
+	if state == "clip" or state == "hooked" and (mouse.tugging or not _sling.is_empty()):
 		to = Vector2(_spot(hooked).x, _spot(hooked).z)
 	if to.distance_to(here) < 0.3:
 		return
