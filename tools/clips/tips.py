@@ -47,12 +47,17 @@ for z in(.160,.215,.270): lathe((0,0,z),Z,[(.101,0),(.104,.002),(.104,.022),(.10
 for i in range(4):
     a=i*TAU/4+.4; cyl((math.cos(a)*.108,math.sin(a)*.108,.14),(math.cos(a)*.108,math.sin(a)*.108,.32),.010,'steel',8)
 cyl((0,0,.325),(0,0,.360),.030,'dark',16); ball((0,0,.365),.022,'glow',14,8); box((0,.112,.235),(.030,.018,.050),'dark',.003); ball((0,.124,.245),.010,'glow',10,6)
-part('Hook'); clamp()
-cyl((0,0,.13),(0,0,.30),.030,'steel',16); lathe((0,0,.28),Z,[(0,0),(.048,0),(.052,.012),(.045,.05),(.012,.12),(0,.122)],'dark',18)
+part('Grab'); clamp()   # three jaws hinge on its rim; the game places them (Jaw) and shuts them
+lathe((0,0,.13),Z,[(0,0),(.060,0),(.072,.012),(.072,.075),(.050,.10),(.030,.115),(0,.12)],'dark',24)
+lathe((0,0,.13),Z,[(.073,.030),(.078,.034),(.078,.056),(.073,.060)],'orange',24)
 for i in range(3):
     a=i*TAU/3+math.pi/2; c,s=math.cos(a),math.sin(a)
-    sweep(spline([(c*.030,s*.030,.30),(c*.105,s*.105,.325),(c*.165,s*.165,.265),(c*.178,s*.178,.185)],6),.017,'steel',10)
-    lathe((c*.178,s*.178,.190),V((c*.25,s*.25,-1)),[(.019,0),(.012,.030),(0,.065)],'chrome',10)
+    cyl((c*.070-s*.026,s*.070+c*.026,.195),(c*.070+s*.026,s*.070-c*.026,.195),.015,'chrome',12)
+part('Jaw')   # hinge at the origin, reaching toward +Z; +X is outward. Turned about Y it opens
+sweep(spline([(0,0,0),(.050,0,.055),(.062,0,.125),(.028,0,.190)],8),.019,'steel',10)
+box((.052,0,.085),(.018,.046,.095),'dark',.004)
+lathe((.030,0,.186),V((-.45,0,1)),[(.020,0),(.014,.030),(0,.060)],'chrome',10)
+cyl((0,-.020,0),(0,.020,0),.022,'dark',12)
 save(sys.argv[1])
 bpy.ops.wm.read_factory_settings(use_empty=True); parts.clear()
 part('Base')   # stands on the floor at the origin

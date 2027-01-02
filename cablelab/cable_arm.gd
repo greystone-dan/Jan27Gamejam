@@ -23,6 +23,25 @@ const TAIL := 44                 # points from a clipped loop on to the next cli
 const CLIP := {"hip": Vector3(0.0, 0.66, -0.02), "hip_turn": 0.0, "chest_turn": -0.15, "lean": 0.12, "roll": 0.0, "nod": 0.35,
 	"footR": Vector3(0.26, 0.0, -0.16), "footL": Vector3(0.22, 0.0, 0.26), "hand": Vector3(0.2, -0.12, 0.42), "elbow": Vector3(1.0, -0.5, -0.2),
 	"club": Vector2(0.0, 0.3), "gunarm": Vector2(-0.2, 0.15), "gun": Vector2(-0.2, 0.0), "spin": 0.0, "adv": 0.0, "lift": 0.0}
+# The throw of the open loop, overhand. Coiled right back; the heave, led by the hips with the arm last;
+# the follow-through down over his front foot; then the jolt as it bites, and he sits back into it.
+const COIL := {"hip": Vector3(0.13, 0.52, -0.30), "hip_turn": 0.62, "chest_turn": 0.88, "lean": -0.13, "roll": 0.05, "nod": 0.0,
+	"footR": Vector3(0.34, 0.0, -0.42), "footL": Vector3(0.16, 0.0, 0.50), "hand": Vector3(0.34, 0.44, -0.26), "elbow": Vector3(1.0, 0.1, 0.2),
+	"club": Vector2(0.15, 2.55), "gunarm": Vector2(-0.7, 0.3), "gun": Vector2(-0.3, 0.15), "spin": 0.0, "adv": 0.0, "lift": 0.0}
+const HEAVE := {"hip": Vector3(0.02, 0.60, 0.24), "hip_turn": -0.15, "chest_turn": 0.05, "lean": 0.16, "roll": 0.0, "nod": 0.0,
+	"footR": Vector3(0.30, 0.05, -0.36), "footL": Vector3(0.18, 0.0, 0.66), "hand": Vector3(0.16, 0.52, 0.42), "elbow": Vector3(1.0, 0.2, 0.0),
+	"club": Vector2(0.0, 1.2), "gunarm": Vector2(0.3, 0.4), "gun": Vector2(-0.4, 0.0), "spin": 0.0, "adv": 0.0, "lift": 0.0}
+const FOLLOW := {"hip": Vector3(-0.04, 0.50, 0.34), "hip_turn": -0.45, "chest_turn": -0.72, "lean": 0.46, "roll": -0.10, "nod": -0.15,
+	"footR": Vector3(0.28, 0.06, -0.10), "footL": Vector3(0.20, 0.0, 0.70), "hand": Vector3(-0.14, -0.22, 0.70), "elbow": Vector3(0.7, -0.7, 0.1),
+	"club": Vector2(-0.2, -0.35), "gunarm": Vector2(0.5, 0.5), "gun": Vector2(-0.5, -0.1), "spin": 0.0, "adv": 0.0, "lift": 0.0}
+const WATCH := {"hip": Vector3(0.0, 0.58, 0.14), "hip_turn": 0.0, "chest_turn": 0.05, "lean": 0.16, "roll": 0.0, "nod": 0.0,
+	"footR": Vector3(0.28, 0.0, -0.20), "footL": Vector3(0.22, 0.0, 0.52), "hand": Vector3(0.10, -0.06, 0.66), "elbow": Vector3(0.9, -0.5, -0.4),
+	"club": Vector2(0.0, 0.1), "gunarm": Vector2(0.0, 0.25), "gun": Vector2(-0.3, 0.0), "spin": 0.0, "adv": 0.0, "lift": 0.0}
+const BITE := {"hip": Vector3(0.0, 0.54, 0.16), "hip_turn": -0.1, "chest_turn": -0.15, "lean": 0.28, "hand": Vector3(0.06, 0.0, 0.80), "nod": 0.1}
+# Winding in, he throws his weight back and comes up again, over and over.
+const LUG := {"hip": Vector3(0.06, 0.47, -0.34), "hip_turn": 0.55, "chest_turn": 0.70, "lean": -0.30, "hand": Vector3(0.20, -0.24, 0.26), "footR": Vector3(0.32, 0.0, -0.46)}
+const PACE := {"hip": 1.35, "footR": 1.35, "footL": 1.35, "hip_turn": 1.25, "lean": 1.1, "chest_turn": 1.0, "hand": 0.9, "club": 0.75, "gunarm": 0.8}
+var drawn := 0.0                 # how far he has coiled for the throw, 0 to 1
 var mode := ""                   # "", "draw", "fly", "hooked", "lie", "home"
 var hauling := false
 var strands := PackedVector3Array()   # the thrown loop, fist to fist, in the world; empty when in hand
@@ -143,12 +162,31 @@ func _act(dt: float) -> void:
 	var pull := 0.12
 	match mode:
 		"draw":
-			_toward(DRAW, 11.0, dt)
-			pull = 0.4
+			var goal := DRAW.duplicate()
+			var u := smoothstep(0.0, 1.0, drawn)
+			for k in goal:
+				goal[k] = lerp(goal[k], COIL[k], u)
+			# Held, it trembles a little: all his weight is behind it.
+			goal.hand += Vector3(0, sin(_clock * 31.0), sin(_clock * 23.0)) * 0.012 * u
+			_sprung(goal, 12.0, dt)
+			pull = 0.4 + 0.4 * u
+		"heave":
+			_sprung(HEAVE, 34.0, dt)
+			pull = 0.9
 		"fly":
-			_toward(WHIP if t < 0.18 else SHOW, 20.0 if t < 0.18 else 8.0, dt)
+			_sprung(FOLLOW if t < 0.24 else WATCH, 26.0 if t < 0.24 else 9.0, dt)
 		"hooked":
-			_toward(BRACE, 10.0, dt)
+			if t < 0.14:
+				var goal := BRACE.duplicate()
+				goal.merge(BITE, true)
+				_sprung(goal, 24.0, dt)
+			else:
+				var goal := BRACE.duplicate()
+				_beat = _beat + dt * 1.7 if hauling else 0.0
+				var heave_ := 0.5 - 0.5 * cos(TAU * minf(_beat, 1000.0)) if hauling else 0.0
+				for k in LUG:
+					goal[k] = lerp(goal[k], LUG[k], maxf(heave_, 0.35 * float(hauling)))
+				_sprung(goal, 11.0, dt)
 			pull = 1.0 if hauling else 0.55
 		"clip":
 			_toward(CLIP, 16.0, dt)
@@ -163,6 +201,17 @@ func _act(dt: float) -> void:
 	_tight = _spring(_tight, pull, 22.0, 0.45, dt)
 	tension = clampf(_tight.x, -0.1, 1.3)
 	grip = "open" if mode == "fly" else "pair"
+
+var _beat := 0.0
+# Like _toward, but his hips and feet run ahead and his hand and the cable in it follow.
+func _sprung(goal: Dictionary, speed: float, dt: float) -> void:
+	if _rig.is_empty():
+		_toward(goal, speed, dt)
+		return
+	var w := _rig_w
+	for k in goal:
+		_rig_w = w
+		_toward({k: goal[k]}, speed * float(PACE.get(k, 1.0)), dt)
 
 func set_mode(to: String) -> void:
 	if to != mode:
@@ -259,8 +308,14 @@ func _left_arm(dt: float) -> void:
 	elif grab < 1.0:
 		quick = 16.0
 	match mode:
-		"draw", "fly":
-			at = Vector3(0.24, 0.26, 0.44)
+		"draw":
+			# Out in front, along the throw.
+			at = Vector3(0.24, 0.26, 0.44).lerp(Vector3(0.10, 0.40, 0.56), drawn)
+		"heave":
+			at = Vector3(0.26, 0.24, 0.40)
+			quick = 20.0
+		"fly":
+			at = Vector3(0.30, 0.16, 0.34)
 		"clip":
 			at = hips.affine_inverse() * (_clip(mini(clipped, 2)) * Vector3(0.20, 0.03, 0.22))
 	if one > 0.0:

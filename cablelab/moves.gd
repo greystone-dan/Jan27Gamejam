@@ -3,8 +3,7 @@ extends Node3D
 # The cable is the loop in his hand, folded double in his right fist. Everything past the fist is the
 # simulation's (src/cable_sim.cpp): this only moves the fist, lets cable in and out, and says what a hit does.
 #   left click: swing. Hold it and let go: cable is fired out through the arm in mid swing.
-#   right click: shoot the tip at the pointer. Keep holding and it winds in once the tip has bitten.
-#   R or the wheel: next tip.
+#   right: aim the tip, left: shoot it. Right again winds in what it bit. mouse.gd reads the buttons.
 const Combo := preload("res://scripts/combo.gd")
 const Bang := preload("res://bang.gd")
 const Arm := preload("res://cable_arm.gd")
@@ -14,19 +13,23 @@ const CLUB := 2.5                # cable in the folded club, both strands
 const LONG := 6.6                # and at the far end of a full long swing
 const GUN := 1.15                # folded short, the tip sits just past his fist
 const HELD := 0.20               # the fist and its clamp hold this much of each strand
-const RANGE := 9.0
-const SPEED := 26.0              # the tip leaves at this, m/s
-const TIPS := ["ram", "magnet", "charge", "hook"]
-const MODELS := {"ram": "Ram", "magnet": "Magnet", "charge": "Charge", "hook": "Hook"}
-const NAMES := {"ram": "Ram: punches", "magnet": "Magnet: sticks to steel and pulls it in", "charge": "Charge: blows up where it lands", "hook": "Grapple: bites and pulls him over"}
-const KILOS := {"ram": 10.0, "magnet": 4.0, "charge": 3.0, "hook": 3.5}
+const RANGE := 10.0
+const SPEED := 44.0              # the tip leaves at this, m/s
+const TIPS := ["ram", "magnet", "charge", "grab"]
+const MODELS := {"ram": "Ram", "magnet": "Magnet", "charge": "Charge", "grab": "Grab"}
+const NAMES := {"ram": "Ram: punches", "magnet": "Magnet: sticks to steel and pulls it in", "charge": "Charge: blows up where it lands", "grab": "Grabber: locks on and yanks"}
+const KILOS := {"ram": 10.0, "magnet": 4.0, "charge": 3.0, "grab": 3.5}
+const TWIST := 1.6               # turns a metre: in the air the two strands are wound round each other
+const YANK := 0.10               # the grabber holds this long before it pulls
 
 # Right arm out straight at what he aims at, feet set.
 const AIM := {"hip": Vector3(0.03, 0.62, -0.02), "hip_turn": 0.35, "chest_turn": 0.45, "lean": 0.06, "roll": 0.0, "nod": 0.0,
 	"footR": Vector3(0.28, 0.0, -0.22), "footL": Vector3(0.22, 0.0, 0.32), "hand": Vector3(0.10, -0.06, 0.56), "elbow": Vector3(1.0, -0.6, -0.4),
 	"club": Vector2(0.0, 0.0), "gunarm": Vector2(-0.2, 0.15), "gun": Vector2(-0.2, 0.0), "spin": 0.0, "adv": 0.0, "lift": 0.0}
 # The shot throws his arm back and up.
-const KICK := {"hip": Vector3(0.05, 0.58, -0.14), "hip_turn": 0.5, "chest_turn": 0.75, "lean": -0.12, "hand": Vector3(0.20, 0.04, 0.34), "club": Vector2(0.0, 0.14)}
+const KICK := {"hip": Vector3(0.07, 0.55, -0.24), "hip_turn": 0.6, "chest_turn": 0.95, "lean": -0.22, "roll": 0.08, "footR": Vector3(0.32, 0.0, -0.40), "hand": Vector3(0.26, 0.12, 0.20), "club": Vector2(0.0, 0.24)}
+# Coiled behind the shot while he aims.
+const LOAD := {"hip": Vector3(0.04, 0.56, -0.10), "hip_turn": 0.45, "chest_turn": 0.62, "lean": 0.02, "footR": Vector3(0.30, 0.0, -0.32), "footL": Vector3(0.22, 0.0, 0.40), "hand": Vector3(0.16, -0.05, 0.44)}
 # Winding in something heavy.
 const HAUL := {"hip": Vector3(0.04, 0.54, -0.16), "hip_turn": 0.4, "chest_turn": 0.45, "lean": -0.16, "hand": Vector3(0.14, -0.22, 0.44)}
 # On his feet with the club out.
@@ -69,6 +72,12 @@ var _before := PackedVector3Array()
 var _fit := 1.0                  # a fresh tip being clamped on, 0 to 1
 var _aim := Vector3.ZERO
 var _kick := 0.0
+var _coil := 0.0                 # how long he has been braced to shoot, 0 to 1
+var _turns := 0.0                # how often the strands go round each other, fist to fold
+var _inp := {}
+var _jaws: Array = []
+var _jaw := 1.0                  # 1 open, 0 shut
+var _swing_next := false
 var _yank := 0.0
 var _ev := {"travel": 0.0}
 var _wind := 0.0
@@ -91,6 +100,11 @@ static func on(room_: Node3D) -> Node3D:
 		n.visible = false
 		me.add_child(n)
 		me._kit[what] = n
+	for i in 3:
+		var n := MeshInstance3D.new()
+		n.mesh = (kit.get_node("Jaw") as MeshInstance3D).mesh
+		me._kit["grab"].add_child(n)
+		me._jaws.append(n)
 	kit.free()
 	return me
 
@@ -197,6 +211,11 @@ func anchored() -> bool:
 func hauls() -> bool:
 	return mode == "stuck" and _stuck.has("body")
 
+# Clamp another tip on. Out of his hand, the new one shows once the cable is back.
+func fit(k: int) -> void:
+	tip = k
+	_fit = 0.0
+
 # Is he free to look where he likes?
 func locks_aim() -> bool:
 	return combo.busy() and combo.t > 0.2 and mode == "club"
@@ -218,6 +237,8 @@ func bend_speed() -> float:
 
 # Before the step. Says whether it has the loop this frame.
 func step(inp: Dictionary, delta: float) -> bool:
+	_inp = inp
+	var by_mouse := inp.has("wait")
 	var l: bool = inp.get("l", false)
 	var r: bool = inp.get("r", false)
 	var l_hit := l and not _l_was
@@ -238,7 +259,7 @@ func step(inp: Dictionary, delta: float) -> bool:
 		if l_hit:
 			_go("club")
 			combo.stop()
-		elif r_hit:
+		elif r_hit or r and by_mouse:
 			_go("shoot")
 		else:
 			return false
@@ -250,13 +271,16 @@ func step(inp: Dictionary, delta: float) -> bool:
 	match mode:
 		"club":
 			_club(l, l_hit, delta)
-			if r_hit and not combo.swinging():
+			if (r_hit or r and by_mouse) and not combo.swinging():
 				combo.stop()
 				_go("shoot")
 			elif inp.get("e", false) and not combo.busy():
 				_away()
 		"shoot":
-			_ready_shot(r, delta)
+			if inp.get("cancel", false) or by_mouse and not r:
+				_go("back")
+			else:
+				_ready_shot(delta)
 		"fly":
 			_fly(r, delta)
 		"stuck":
@@ -276,14 +300,15 @@ func step(inp: Dictionary, delta: float) -> bool:
 # winds home free of everything, as a thrown loop does.
 func _slip(delta: float) -> void:
 	var over: float = room.sim.real_length(room.loop_c) - room.sim.get_length(room.loop_c)
-	_caught = _caught + delta if over > (0.4 if combo.busy() else 0.16) and mode != "stuck" else 0.0
-	if _caught > 0.05 and mode != "fly" or mode == "shoot" and room.loop_len > GUN + 0.3:
+	_caught = _caught + delta if over > (0.4 if combo.busy() else 0.16) and not mode in ["fly", "stuck"] else 0.0
+	# The tip feels its own way through the air, so the line behind it is clear, and rubs on nothing.
+	if _caught > 0.05 or mode == "fly" or mode == "shoot" and room.loop_len > GUN + 0.3:
 		_free = true
-	elif mode in ["fly", "stuck"] or over < 0.05 and room.loop_len <= CLUB + 0.05:
+	elif mode == "stuck" or over < 0.05 and room.loop_len <= CLUB + 0.05:
 		_free = false
 	room.sim.set_ghost(room.loop_c, _free)
 	if _caught > 0.0 and is_finite(over):
-		room.loop_len = minf(room.sim.get_length(room.loop_c) + over * (1.0 if mode == "fly" else 0.5), RANGE * 2.2)
+		room.loop_len = minf(room.sim.get_length(room.loop_c) + over * 0.5, RANGE * 2.2)
 		_reach = maxf(_reach, room.loop_len)
 var _caught := 0.0
 var _free := false
@@ -297,6 +322,8 @@ func _go(to: String) -> void:
 	mode = to
 	_t = 0.0
 	_idle = 0.0
+	if to == "shoot":
+		_coil = 0.0
 
 # Both hands again.
 func _away() -> void:
@@ -307,6 +334,7 @@ func _away() -> void:
 	_ask("set_pair", [room.loop_c, 0, 0, 0.0, 0.0])
 	_ask("set_fast", [room.loop_c, 0.0])
 	_ask("set_stiff", [room.loop_c, -1.0])
+	_twist(0.0)
 	room.sim.set_ghost(room.loop_c, false)
 
 func _loosen() -> void:
@@ -376,11 +404,14 @@ func _club(down: bool, hit: bool, delta: float) -> void:
 
 # ---------------- the rope gun ----------------
 
-func _ready_shot(r: bool, delta: float) -> void:
+func _ready_shot(delta: float) -> void:
 	room.loop_len = move_toward(room.loop_len, GUN, delta * 9.0)
 	_reach = CLUB
+	_coil = minf(1.0, _coil + delta / 0.45)
+	# The fist winds the two strands round each other, and that is what makes the shot fly straight.
+	_twist(move_toward(_turns, 0.8 * _coil, delta * 5.0))
 	# It goes as soon as his arm is up and the tip is clamped on.
-	if room.in_one_hand >= 0.99 and _w > 0.93 and _t > 0.16 and _fit >= 1.0 and room.loop_len < GUN + 0.12:
+	if not _inp.get("wait", false) and room.in_one_hand >= 0.99 and _w > 0.93 and _t > 0.16 and _fit >= 1.0 and room.loop_len < GUN + 0.12:
 		_shoot()
 
 func _shoot() -> void:
@@ -390,15 +421,24 @@ func _shoot() -> void:
 	var d := to - _pos
 	var far := Vector2(d.x, d.z).length()
 	# Aimed a touch high, for the drop on the way.
-	var time := maxf(0.05, far / SPEED)
+	var time := maxf(0.03, far / SPEED)
 	_speed = Vector3(d.x / maxf(far, 0.01) * SPEED, d.y / time + 0.5 * room.sim_gravity() * time, d.z / maxf(far, 0.01) * SPEED)
 	_way = _speed.normalized()
 	_kick = 1.0
+	_jaw = 1.0
 	_go("fly")
-	room._knock = 0.5
-	room.snd.once("throw", -2.0, 1.25)
-	bang.dust(_pos, 0.22, 5)
-	_ask("set_fast", [room.loop_c, SPEED + 6.0])
+	room._knock = 0.9
+	room.snd.once("throw", 1.0, 1.5)
+	room.snd.once("boom", -15.0, 2.1)
+	bang.dust(_pos, 0.25, 7, _way)
+	bang.sparks(_pos, _way, 0.45)
+	_ask("set_fast", [room.loop_c, SPEED + 10.0])
+
+# Wound round each other the two strands are one stiff rope. The sim does it and the arm draws it.
+func _twist(turns: float) -> void:
+	_turns = turns
+	room.sim.set_twist(room.loop_c, turns)
+	room.arm.wound = turns
 
 # What the pointer is on: the middle of a body near it, or the spot itself at chest height.
 func _target() -> Vector3:
@@ -432,7 +472,7 @@ func _fly(r: bool, delta: float) -> void:
 	if not hit.is_empty():
 		_pos = hit.at
 	_feed_to(_pos)
-	_carry(Transform3D(_looking(_way), _pos))
+	_carry(_spun())
 	if not hit.is_empty():
 		_land(hit, r)
 	elif _pos.distance_to(room.arm.fist()) > RANGE:
@@ -441,9 +481,39 @@ func _fly(r: bool, delta: float) -> void:
 		_speed *= 0.1
 		_let_fall(_speed)
 
+# The line the shot would take, for the screen: where it ends, whether that is something it works on,
+# and whether the cable is too short to get to the pointer.
+func path() -> Dictionary:
+	var a: Vector3 = room.arm.fist()
+	var to := _target()
+	var d := to - a
+	# On through the target a little, so that its near side is found.
+	var far := minf(d.length() + 0.5, RANGE)
+	var b := a + d.normalized() * far
+	var from := Vector3(room.pos().x, a.y, room.pos().y)
+	var hit := _meets(from, a)
+	if hit.is_empty():
+		hit = _meets(a, b)
+	var what: String = TIPS[tip]
+	if hit.is_empty():
+		return {"at": a + d.limit_length(RANGE), "good": false, "out": d.length() > RANGE}
+	return {"at": hit.at, "out": false, "good": hit.what in ["body", "post"] if what == "magnet" else hit.what != "floor" if what == "grab" else hit.what == "body"}
+
 # Enough cable for the tip to be here, and never less than is already out.
 func _feed_to(at: Vector3) -> void:
-	room.loop_len = maxf(room.loop_len, 2.0 * room.arm.fist().distance_to(at) * 1.025 + 0.22)
+	# Two per cent short of what it needs, it flies taut and hardly waves.
+	var d: float = room.arm.fist().distance_to(at)
+	_twist(maxf(_turns, TWIST * d))
+	room.loop_len = maxf(room.loop_len, room.sim.pair_length(room.loop_c, 34, maxf(0.1, d - 0.045)) * 0.98)
+
+# The tip turns with the strands behind it.
+func _spun() -> Transform3D:
+	var w: Vector3 = room.sim.pair_dir(room.loop_c, 34)
+	w -= _way * w.dot(_way)
+	if w.length() < 0.1:
+		return Transform3D(_looking(_way), _pos)
+	w = w.normalized()
+	return Transform3D(Basis(w, _way.cross(w), _way), _pos)
 
 # The first thing on the way from one spot to another.
 func _meets(a: Vector3, b: Vector3) -> Dictionary:
@@ -488,15 +558,15 @@ func _land(hit: Dictionary, r: bool) -> void:
 	var what: String = TIPS[tip]
 	var push := Vector3(_speed.x, 0, _speed.z).normalized()
 	var at: Vector3 = hit.at
-	room._knock = 1.0
+	room._knock = 1.4
 	hits += 1
 	if what == "charge":
 		_blow_up(at)
 		return
 	bang.sparks(at, hit.out, 0.9)
-	var bites: bool = hit.what in ["body", "post"] if what == "magnet" else hit.what in ["body", "post", "wall"] if what == "hook" else false
+	var bites: bool = hit.what in ["body", "post"] if what == "magnet" else hit.what in ["body", "post", "wall"] if what == "grab" else false
 	if hit.what == "body":
-		_shove(room.crates[hit.i], push, KILOS[what] * SPEED * (1.0 if what == "ram" else 0.25), at)
+		_shove(room.crates[hit.i], push, KILOS[what] * 26.0 * (1.5 if what == "ram" else 0.25), at)
 	if bites:
 		room.snd.once("bite", -3.0, 1.1)
 		_stuck = {}
@@ -506,11 +576,15 @@ func _land(hit: Dictionary, r: bool) -> void:
 			_stuck = {"at": at}
 		_yank = 0.0
 		_wind = 0.0
+		if what == "grab":
+			room.snd.once("clip_on", 0.0, 0.7)
 		_go("stuck")
 		return
 	room.snd.once("bite" if what == "ram" else "bite_soft", -1.0, 0.7)
 	if what == "ram":
-		bang.dust(at, 0.4, 7)
+		room.snd.once("boom", -11.0, 1.5)
+		bang.sparks(at, hit.out, 1.5)
+		bang.dust(at, 0.45, 9)
 	# It bounces.
 	var n: Vector3 = hit.out
 	_let_fall((_speed - n * _speed.dot(n) * 1.25) * 0.22 + Vector3.UP * 1.0)
@@ -518,7 +592,7 @@ func _land(hit: Dictionary, r: bool) -> void:
 # A blow in newton seconds, on a crate or a practice robot.
 func _shove(c: Dictionary, way: Vector3, blow: float, at: Vector3) -> void:
 	var kilos: float = c.get("kilos", 40.0)
-	room.sim.kick_body(c.body, way * minf(blow / kilos, 7.0))
+	room.sim.kick_body(c.body, way * minf(blow / kilos, 11.0))
 	if c.has("tip_v"):
 		c.tip_v += Vector2(way.x, way.z) * minf(blow / kilos, 7.0) * 1.5 * clampf(at.y, 0.3, 1.2)
 
@@ -569,7 +643,9 @@ func _hold(r: bool, l_hit: bool, delta: float) -> void:
 	var fist: Vector3 = room.arm.fist()
 	var flat := Vector3(at.x - fist.x, 0, at.z - fist.z)
 	_way = _way.slerp((at - fist).normalized(), 1.0 - exp(-delta * 10.0)) if flat.length() > 0.5 else _way
-	var x := Transform3D(_looking(_way), at)
+	_twist(TWIST * fist.distance_to(at))
+	_pos = at
+	var x := _spun()
 	_tip_at = x
 	var off := [Vector3(-0.045, 0, -0.045), Vector3(-0.022, 0, 0.0), Vector3(0.022, 0, 0.0), Vector3(0.045, 0, -0.045)]
 	for k in 4:
@@ -581,49 +657,74 @@ func _hold(r: bool, l_hit: bool, delta: float) -> void:
 	room.sim.set_gentle(room.loop_c, _t < 0.05)
 	# A click gives it one good tug. Held, it winds in.
 	_yank += delta
-	var pulling := r or _yank < 0.28
+	var grab: bool = TIPS[tip] == "grab"
+	# The grabber does it by itself: the jaws shut, the cable snaps tight, and in it comes.
+	_jaw = move_toward(_jaw, 0.0, delta / 0.06)
+	var pulling := r or _yank < 0.28 or grab
+	if grab:
+		pulling = _yank > YANK
+		if _yank > YANK and _yank - delta <= YANK:
+			room._knock = 1.1
+			room.snd.once("throw", -3.0, 0.8)
 	var tight: float = room.sim.real_length(room.loop_c) - room.loop_len
-	var least := 2.0 * (1.15 if body >= 0 else 0.85) + 0.2
+	var least := 2.0 * (1.35 if body >= 0 else 0.85) + 0.2
 	if pulling:
 		var pull: float = maxf(room.sim.tension_at(room.loop_c, false), room.sim.tension_at(room.loop_c, true))
 		_wind = lerpf(_wind, 1.0 - smoothstep(4000.0, 9000.0, pull), 1.0 - exp(-delta * 14.0))
-		room.loop_len = maxf(least, room.loop_len - 2.0 * room.tune.reel * 1.9 * _wind * clampf(1.0 - tight / 0.2, 0.0, 1.0) * delta)
+		room.loop_len = maxf(least, room.loop_len - 2.0 * room.tune.reel * (4.2 if grab else 1.9) * _wind * clampf(1.0 - tight / 0.2, 0.0, 1.0) * delta)
 		# What hangs loose comes in at once.
 		room.loop_len = maxf(least, minf(room.loop_len, move_toward(room.loop_len, 2.0 * fist.distance_to(at) * 1.02 + 0.2, 22.0 * delta)))
-		if body >= 0 and flat.length() < 1.5:
+		if body >= 0 and flat.length() < (1.9 if grab else 1.5):
 			# Caught: it stops in front of him.
 			var v: Vector3 = room.sim.body_velocity(body)
 			room.sim.kick_body(body, -v * (1.0 - exp(-delta * 14.0)))
 	room.arm.hauling = pulling
 	if tight > 0.12:
 		room.loop_len += minf(tight - 0.12, 0.4)
-	if not pulling or l_hit or tight > 1.5:
+	# A test without the mouse lets go by letting go. With it, a magnet holds on until he clicks.
+	var done := not pulling and not _inp.has("wait") and not grab
+	if grab:
+		done = _yank > 2.2 or _yank > YANK + 0.1 and (flat.length() < 1.45 if body >= 0 else room.pos().distance_to(Vector2(at.x, at.z)) < 1.25)
+	if done or l_hit or tight > 1.5:
+		_swing_next = l_hit
+		if grab and body >= 0 and not l_hit:
+			_shove(room.crates[_stuck.i], -_way, 20.0, at) # it arrives reeling
 		room.snd.once("let_go", -8.0)
 		_let_fall(Vector3.UP * 1.5)
 
 func _back(r_hit: bool, l_hit: bool, delta: float) -> void:
 	# In it comes, faster the more there is, with a moment to drop first.
-	var quick: float = smoothstep(0.02, 0.22, _t) * (9.0 + room.loop_len * 1.6)
+	var quick: float = smoothstep(0.02, 0.22, _t) * (11.0 + room.loop_len * 2.2)
 	room.loop_len = move_toward(room.loop_len, GUN, quick * delta)
 	_kick = 0.0
+	_twist(move_toward(_turns, 0.0, delta * 14.0))
+	if l_hit and not _inp.get("r", false):
+		_swing_next = true
+	if _swing_next and room.loop_len <= CLUB + 0.3:
+		_swing_next = false
+		_unload()
+		_go("club")
+		combo.stop()
+		combo._queued = "l"
+		combo._queued_for = 0.5
+		return
 	if room.loop_len <= GUN + 0.02:
-		_ask("set_fast", [room.loop_c, 0.0])
-		for i in _fold():
-			_ask("set_point_weight", [room.loop_c, i, 0.0])
+		_unload()
 		_idle += delta
-		if r_hit or _queue_shot:
+		if r_hit or _queue_shot or _inp.has("wait") and _inp.get("r", false):
 			_queue_shot = false
 			_go("shoot")
-		elif l_hit:
-			_go("club")
-			combo.stop()
-			combo._queued = "l"
-			combo._queued_for = 0.5
 		elif _idle > 0.6:
 			_away()
 	elif r_hit:
 		_queue_shot = true
 var _queue_shot := false
+
+func _unload() -> void:
+	_twist(0.0)
+	_ask("set_fast", [room.loop_c, 0.0])
+	for i in _fold():
+		_ask("set_point_weight", [room.loop_c, i, 0.0])
 
 # ---------------- his body ----------------
 
@@ -659,6 +760,10 @@ func hold(at: Vector3, shift: Vector3) -> void:
 					# Round the fold.
 					var edge: float = room.loop_len * 0.5 - s
 					q = h * Vector3((-1.0 if e == 0 else 1.0) * Arm.FOLD * sqrt(clampf(edge / (Arm.FOLD * 1.4), 0.0, 1.0)), 0, s / Arm.K)
+				if _turns > 0.0 and mode == "shoot":
+					var w := TAU * _turns * s / maxf(0.1, room.loop_len * 0.5)
+					var side := (h.affine_inverse() * q).x
+					q = h * Vector3(side * cos(w), side * sin(w), s / Arm.K)
 				room.sim.tie(c, k, room.me, now[k].lerp(q, u) - at if u < 1.0 else q - at)
 			elif k != 0 and k != LN - 1 and not (mode in ["fly", "stuck"] and k in _fold()):
 				room.sim.free_point(c, k)
@@ -714,9 +819,12 @@ func pose(delta: float) -> Dictionary:
 				goal.merge(HAUL, true)
 				quick = 9.0
 			elif _kick > 0.0:
-				_kick = maxf(0.0, _kick - delta / 0.16)
+				_kick = maxf(0.0, _kick - delta / 0.2)
 				goal.merge(KICK, true)
-				quick = 30.0
+				quick = 38.0
+			elif mode == "shoot":
+				for k in LOAD:
+					goal[k] = lerp(goal[k], LOAD[k], _coil)
 			_spring(goal, quick, delta)
 			out = _rig
 	# Walking, his legs are his own.
@@ -760,7 +868,8 @@ func walk(wish: Vector2, delta: float) -> Vector2:
 			go = (to - room.pos() as Vector2).normalized() * clampf(far * 11.0, 0.0, 7.0)
 		return wish * 0.25 + go
 	if mode in ["shoot", "fly"]:
-		return wish * 0.55
+		# The shot shoves him back.
+		return wish * 0.55 - (room.aim_dir as Vector2) * 5.0 * _kick * _kick
 	return wish
 
 # ---------------- after the step ----------------
@@ -783,7 +892,14 @@ func after(delta: float) -> void:
 		var way := mid - (line[31] + line[40]) * 0.5
 		if way.length() > 0.02:
 			_way = way.normalized() if mode == "shoot" else _way.slerp(way.normalized(), 1.0 - exp(-delta * 18.0))
-		_tip_at = Transform3D(_looking(_way), mid - _way * 0.02)
+		_pos = mid - _way * 0.02
+		_tip_at = _spun()
+	if what == "grab":
+		if mode in ["shoot", "back"]:
+			_jaw = move_toward(_jaw, 0.25 + 0.75 * _coil if mode == "shoot" else 0.5, delta * 6.0)
+		for i in 3:
+			var turn := Basis(Vector3.BACK, TAU * i / 3.0 + PI * 0.5)
+			_jaws[i].transform = Transform3D(turn * Basis(Vector3.UP, lerpf(-0.12, 0.95, _jaw)), turn * Vector3(0.070, 0, 0.195))
 	_kit[what].global_transform = _tip_at.scaled_local(Vector3.ONE * lerpf(0.3, 1.0, smoothstep(0.0, 1.0, _fit)))
 
 # Kilos behind the blow: the last of a string and the long one have all of him in them.

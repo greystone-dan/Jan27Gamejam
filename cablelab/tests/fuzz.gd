@@ -42,6 +42,12 @@ func _play() -> void:
 			if rng.randf() < 0.04 * per: inp["l"] = not inp.get("l", false)
 			if rng.randf() < 0.04 * per: inp["r"] = not inp.get("r", false)
 			inp["tip"] = int(rng.randf() < 0.01 * per)
+		if "mouse" in OS.get_cmdline_user_args():
+			# The same hands on the mouse instead.
+			inp["L"] = inp.get("l", false)
+			inp["R"] = inp.get("r", false)
+			inp["wheel"] = inp.get("tip", 0)
+			inp.e = false
 		if hand.randf() < 0.02 * per: m.one_hand = not m.one_hand
 		m.bot = inp
 		clipped = maxi(clipped, m.clips.size())
