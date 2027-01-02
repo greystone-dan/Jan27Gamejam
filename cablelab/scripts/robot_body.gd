@@ -19,8 +19,8 @@ extends Node3D
 #   aiming (bool), air (bool), lean (radians, + is its right), shift (Vector2, upper body, metres)
 #   hand (global Transform3D: where the fist grips, Y along the club)
 #   rig, rig_w (a whole-body attack pose from combo.gd, and how much of it to use 0-1)
-const FULL := "res://assets/robot/operator.glb"
-const GAME := "res://assets/robot/operator_game.glb"
+const FULL := "res://assets/robot/bare.glb"
+const GAME := "res://assets/robot/bare.glb"
 const LIGHT := "res://assets/robot/operator_lite.glb"
 const SIZE := 1.08
 # Standing height of the hips, and how far ahead of them the feet sit.

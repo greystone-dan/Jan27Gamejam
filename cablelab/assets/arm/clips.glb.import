@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dfv8gmbldsklc"
-path="res://.godot/imported/operator_game.glb-d0efba0a853a6dc615e733d0cfbeece5.scn"
+uid="uid://ctedsfbkimgwp"
+path="res://.godot/imported/clips.glb-4bfd5c837c06ee7c8f148681bc69b45d.scn"
 
 [deps]
 
-source_file="res://assets/robot/operator_game.glb"
-dest_files=["res://.godot/imported/operator_game.glb-d0efba0a853a6dc615e733d0cfbeece5.scn"]
+source_file="res://assets/arm/clips.glb"
+dest_files=["res://.godot/imported/clips.glb-4bfd5c837c06ee7c8f148681bc69b45d.scn"]
 
 [params]
 

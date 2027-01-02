@@ -1,6 +1,17 @@
 extends "res://scripts/rope_arm.gd"
-# The robot's rope arm, showing the one cable. Nothing here decides where cable goes: the points
-# come from the simulation (main.gd), and this only poses the arm and draws them.
+# The robot's arms, showing the one cable. Nothing here decides where the loops go: their points
+# come from the simulation (main.gd). This poses the arms and draws the cable on him:
+#   loose:    base, back reel, right arm, loop, left hand, chest, head
+#   clipped:  base, back reel, right arm, loop, left hand, clip, what it holds, clip, head
+# The left hand only holds the cable. Clips, ring and left arm are the character design's (cliplab).
+const PLACES := [Vector3(0.22, -0.06, 0.27), Vector3(0.0, -0.085, 0.30), Vector3(-0.22, -0.11, 0.27)]  # on his chest; 1 is at his left
+const RING := Vector3(0.235, 0.10, 0.30)   # the cable always leaves his chest for his head through here
+const INNER := 0.030             # the strand nearer his belly in a clip
+const OUTER := 0.100
+const GRAB := 0.505              # from the left elbow to the cable in that hand
+const LOOP_OUT := Vector3(0.12, -0.012, 0.13)    # where a clipped loop leaves its clip, and comes back
+const LOOP_IN := Vector3(-0.12, -0.012, 0.19)
+const TAIL := 44                 # points from a clipped loop on to the next clip, or his head
 
 # Taking the loop to the clip on his chest.
 const CLIP := {"hip": Vector3(0.0, 0.66, -0.02), "hip_turn": 0.0, "chest_turn": -0.15, "lean": 0.12, "roll": 0.0, "nod": 0.35,
@@ -13,6 +24,13 @@ var tail := PackedVector3Array()      # the last of the cable from the base, end
 var loop_len := CARRY
 var open_len := 1.0                    # how much of it is in the open loop
 var _want := PackedFloat32Array()
+var clipped := 0                 # how many loops are on his chest
+var opening := 0.0               # the next clip's jaw: 1 is open
+var hand_l := Vector3.ZERO       # where the left hand holds the cable, on the robot
+var _left_now := Vector3.INF
+var _LF := Transform3D()
+var _LU := Transform3D()
+var _bits: Array = []            # the clips, drawn
 
 static func on(to: Node3D) -> Node3D:
 	var me: Node3D = load("res://cable_arm.gd").new()
@@ -21,10 +39,32 @@ static func on(to: Node3D) -> Node3D:
 	me.skel = to.skel
 	me._build()
 	me._want.resize(N)
+	var kit: Node = (load("res://assets/arm/clips.glb") as PackedScene).instantiate()
+	for what in ["Bar", "Ring", "Clip", "Clip", "Clip", "Jaw", "Jaw", "Jaw"]:
+		var m := MeshInstance3D.new()
+		m.mesh = (kit.get_node(what) as MeshInstance3D).mesh
+		me.add_child(m)
+		me._bits.append(m)
+	kit.free()
 	return me
 
 func fist() -> Vector3:
 	return skel.global_transform * _H * Vector3(0, 0.085, 0)
+
+# Where the left hand holds it.
+func left() -> Vector3:
+	return skel.global_transform * hand_l
+
+# Where clipped loop `k` leaves his chest, and comes back.
+func loop_ends(k: int) -> Array:
+	var c := skel.global_transform * _clip(k)
+	return [c * LOOP_OUT, c * LOOP_IN]
+
+# With nothing going on, his right fist is up in front too, and the loop hangs between his hands.
+func rest_hand() -> Transform3D:
+	var along := Vector3(0.75, -0.15, 0.55).normalized()
+	var x := Vector3.UP.cross(along).normalized()
+	return skel.global_transform * _bone("Pelvis") * Transform3D(Basis(x, along, x.cross(along)), Vector3(-0.30, 0.16, 0.46))
 
 func clamp_at() -> Vector3:
 	return skel.global_transform * (_D * CLAMP) if _ready_ else robot.winch().origin
@@ -121,3 +161,125 @@ static func _place(line: PackedVector3Array, into: PackedVector3Array, want: Pac
 			seg += 1
 			seg_len = line[seg].distance_to(line[seg + 1])
 		into[i] = line[seg].lerp(line[seg + 1], clampf((want[i] - before) / maxf(seg_len, 0.0001), 0.0, 1.0))
+
+# ---------------- the left arm and the chest (from cliplab) ----------------
+
+func _clip(k: int) -> Transform3D:
+	return _bone("Chest") * Transform3D(Basis(), PLACES[k])
+
+func drive(delta: float) -> void:
+	_left_arm(clampf(delta, 0.0, 0.04))
+	super(delta)
+	var q := _bone("Chest")
+	for i in _bits.size():
+		_bits[i].transform = q if i == 0 else q * Transform3D(Basis(), RING) if i == 1 else _clip((i - 2) % 3)
+		if i >= 5:
+			var wide := opening if i - 5 == clipped else 0.0
+			_bits[i].transform *= Transform3D(Basis(Vector3.RIGHT, -2.1 * wide), Vector3(0, 0.052, 0.132))
+
+func _left_arm(dt: float) -> void:
+	var hips := _bone("Pelvis")
+	var at := Vector3(0.20, 0.20, 0.50)
+	match mode:
+		"draw", "fly":
+			at = Vector3(0.24, 0.26, 0.44)
+		"clip":
+			at = hips.affine_inverse() * (_clip(mini(clipped, 2)) * Vector3(0.20, 0.03, 0.22))
+	var goal := hips * at
+	_left_now = goal if _left_now == Vector3.INF else _left_now.lerp(goal, 1.0 - exp(-dt * 11.0))
+	var s := _bone("UpperArmL").origin
+	var upper: Vector3 = robot._rest("ForearmL")
+	var fore: Vector3 = (robot._rest("Muzzle0") as Vector3).normalized()
+	var l1 := upper.length()
+	var to := _left_now - s
+	var d := clampf(to.length(), absf(l1 - GRAB) + 0.05, (l1 + GRAB) * 0.985)
+	to = to.normalized()
+	var pole := _bone("Chest").basis.orthonormalized() * Vector3(0.9, -0.75, -0.55)
+	var bend := (pole - to * pole.dot(to)).normalized()
+	var along := (l1 * l1 - GRAB * GRAB + d * d) / (2.0 * d)
+	var e := s + to * along + bend * sqrt(maxf(0.0, l1 * l1 - along * along))
+	var w := s + to * d
+	robot._turn_global("UpperArmL", Basis(Quaternion(upper.normalized(), (e - s).normalized())))
+	# The model's forearm was built with its own sideways axis; that is where the cable lies.
+	var x0 := Vector3(0, 1, 0.3).cross(fore).normalized()
+	var z := (w - e).normalized()
+	var x := Vector3(1, 0.12, 0.1)
+	x = (x - z * x.dot(z)).normalized()
+	robot._turn_global("ForearmL", Basis(x, z.cross(x), z) * Basis(x0, fore.cross(x0), fore).inverse())
+	_LF = Transform3D(Basis(x, z.cross(x), z), e)
+	_LU.origin = s
+	hand_l = _LF * Vector3(0, 0, GRAB)
+
+func _keys(key: PackedVector3Array, n: int) -> PackedVector3Array:
+	var far := _smooth(key)
+	var line := PackedVector3Array()
+	for i in n:
+		line.append(_curve.sample_baked(far * i / (n - 1), true))
+	return line
+
+# From the left hand to his chest: into the last clip used, or up through the ring if there is none.
+func _from_left() -> PackedVector3Array:
+	var side := _LF.basis.x
+	var key := PackedVector3Array([hand_l, hand_l + side * 0.075])
+	if clipped == 0:
+		var q := _bone("Chest")
+		key.append((hand_l + side * 0.13).lerp(q * (RING + Vector3(0.05, -0.2, 0.12)), 0.5) + Vector3.DOWN * 0.03)
+		key.append(q * (RING + Vector3(0, -0.08, 0.01)))
+		key.append_array(_ring_to_head())
+	else:
+		var c := _clip(clipped - 1)
+		key.append(hand_l + side * 0.10 + Vector3(0, 0.07, -0.05))
+		key.append(hand_l.lerp(c * Vector3(-0.09, 0.125, 0.15), 0.62) + Vector3(0.03, 0.06, 0.02))
+		key.append(c * Vector3(-0.115, 0.09, 0.13))
+		key.append_array([c * Vector3(-0.115, 0.012, 0.055), c * Vector3(-0.055, 0, INNER), c * Vector3(0, 0, INNER)])
+	return key
+
+func _ring_to_head() -> PackedVector3Array:
+	var q := _bone("Chest")
+	var sock := _socket()
+	var rear := sock * Vector3(0, 0.20, 0)
+	var aside := _LU.origin - rear
+	aside.y = 0.0
+	aside = aside.normalized()
+	return PackedVector3Array([q * RING, q * (RING + Vector3(0, 0.08, -0.01)), _LU.origin + Vector3(-0.03, 0.15, 0.06),
+		rear + aside * 0.17 + Vector3(0, 0.02, 0), rear + aside * 0.08 + Vector3(0, 0.06, 0), rear, sock * Vector3(0, 0.12, 0)])
+
+# A clipped loop as it is drawn: through its clip, along `line` from the simulation, back through the
+# clip, and on to the clip before it or his head.
+func dress(k: int, line: PackedVector3Array) -> PackedVector3Array:
+	var c := _clip(k)
+	var key := PackedVector3Array([c * LOOP_IN, c * Vector3(-0.10, -0.004, 0.125), c * Vector3(-0.055, 0, OUTER), c * Vector3(0, 0, OUTER), c * Vector3(0.055, 0, OUTER)])
+	if k > 0:
+		var q := _clip(k - 1)
+		key.append(c * Vector3(0.10, -0.012, 0.095))
+		key.append((c * Vector3(0.10, -0.03, 0.09)).lerp(q * Vector3(-0.10, -0.03, 0.05), 0.5) + Vector3(0, -0.01, 0))
+		key.append_array([q * Vector3(-0.10, -0.012, 0.035), q * Vector3(-0.055, 0, INNER), q * Vector3(0, 0, INNER)])
+	else:
+		key.append(c * Vector3(0.105, 0.02, 0.10))
+		key.append(_bone("Chest") * (RING + Vector3(0, -0.08, 0.02)))
+		key.append_array(_ring_to_head())
+	var x := skel.global_transform
+	var all := PackedVector3Array([x * (c * Vector3(0, 0, INNER)), x * (c * Vector3(0.055, 0, INNER)), x * (c * Vector3(0.10, -0.004, 0.060))])
+	all.append_array(line)
+	var tail_ := _keys(key, TAIL + 1)
+	for i in range(1, TAIL + 1):
+		all.append(x * tail_[i])
+	return all
+
+# Everything up to the loop is the rope arm's own. Past it the cable goes by the left hand.
+func _draw() -> void:
+	super()
+	if strands.size() < 2:
+		return
+	var line := _keys(_from_left(), NH + 1)
+	var i0 := ALL - NH - 1
+	var n := Vector3(_side[i0].x, _side[i0].y, _side[i0].z)
+	var run := _pts[i0].w
+	for i in range(1, NH + 1):
+		var d := (line[mini(i + 1, NH)] - line[i - 1]).normalized()
+		n = (n - d * n.dot(d)).normalized()
+		run -= line[i].distance_to(line[i - 1])
+		_pts[i0 + i] = Vector4(line[i].x, line[i].y, line[i].z, run)
+		_side[i0 + i] = Vector4(n.x, n.y, n.z, 0.0)
+	cable_mat.set_shader_parameter("pts", _pts)
+	cable_mat.set_shader_parameter("side", _side)

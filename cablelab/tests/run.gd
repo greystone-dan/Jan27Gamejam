@@ -157,6 +157,7 @@ func _play() -> void:
 	await clips()
 	await spools()
 	await strung()
+	await hands()
 	await walk(Vector2(7.0, 3.0), 200)
 	print("walked to ", m.pos(), " stretch ", stretch(0))
 	# Frame cost of the cable alone.
@@ -267,3 +268,24 @@ func strung() -> void:
 			for k in m.clips:
 				over = maxf(over, m.sim.real_length(k.c) - m.sim.get_length(k.c))
 		check("strung between them he does not tremble, " + how, shake < 0.3 and over < 0.2, "%.3f m in a second, clips over by %.2f m" % [shake, over])
+
+# The loop between his hands hangs there. It must not swing by itself or float up.
+func hands() -> void:
+	m._reset()
+	for how in ["standing", "after a walk"]:
+		if how == "after a walk":
+			await run(idle(Vector2(9, 0), Vector2(1, 0)), 90)
+		await run(idle(Vector2(9, 0)), 90)
+		var was := PackedVector3Array()
+		var low := 9.0
+		var sum := 0.0
+		for i in fps:
+			await process_frame
+			var now: PackedVector3Array = m.sim.points(m.loop_c)
+			for k in now.size():
+				low = minf(low, now[k].y)
+				if was.size() == now.size():
+					sum += now[k].distance_to(was[k])
+			was = now
+		var mean := sum * fps / (fps - 1) / was.size()
+		check("the loop hangs still between his hands, " + how, mean < 0.5 and low < 0.9, "%.2f m/s, lowest point %.2f m" % [mean, low])
