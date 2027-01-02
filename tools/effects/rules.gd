@@ -143,6 +143,7 @@ func _process(_d: float) -> bool:
 				_next()
 		6: # the pressure front: staggers robots the blast did not reach, throws loose things, and cover shelters
 			if not seen.has("e"):
+				game.fx.waves.clear() # fronts left over from the step before
 				seen.e = _foe("gunner", Vector2(1.6, 5.4), 400.0)
 				seen.loose = Loose.new()
 				seen.hid = Loose.new()
