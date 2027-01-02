@@ -181,6 +181,9 @@ func _splatter(at: Vector3, normal: Vector3, speed: float) -> void:
 
 
 ## The electric club: a loop of live cable swung across whoever is under the pointer.
+var club_only: Human   # the film script swings at one of them
+
+
 func swing_club(at: Vector3, tilt := 0.0) -> void:
 	if not swing.is_empty():
 		return
@@ -230,7 +233,7 @@ func _run_club(delta: float) -> void:
 	var was: PackedVector3Array = swing.was
 	if was.size() and k > 0.0 and k < 1.0:
 		for h in humans:
-			if h.sweep(was, now):
+			if (club_only == null or h == club_only) and h.sweep(was, now):
 				volt.burst(now[8], (now[8] - was[8]).normalized(), 1.4)
 	swing.was = now
 	volt.drive(delta, now, k > 0.0 and k < 1.0, camera)
@@ -566,21 +569,23 @@ func _film(out: String) -> void:
 	var frame := 0
 	var shots := [
 		[0.0, func(): _look(Vector3(0, 0.98, -0.3), -0.15, 0.1, 4.9)],
-		# the electric club across the raider
-		[1.4, func(): _look(Vector3(-1.0, 1.05, -0.2), 0.55, 0.14, 3.4)],
-		[2.2, func(): swing_club(humans[0].position + Vector3(0, 1.22, 0), 0.45)],
-		[5.0, func(): swing_club(humans[0].position + Vector3(0.1, 0.55, 0), -0.25)],
+		# the electric club across the raider alone
+		[1.4, func(): _look(Vector3(-1.1, 1.0, -0.2), 0.55, 0.16, 3.4)],
+		[2.2, func():
+			club_only = humans[0]
+			swing_club(humans[0].position + Vector3(0, 1.22, 0), 0.45)],
+		[3.1, func(): _look(Vector3(-1.2, 0.4, -0.4), 0.5, 0.55, 3.3)],
 		# the steel arm sends the gunner into the wall
-		[6.6, func(): _look(Vector3(0.0, 0.95, -0.7), 0.85, 0.16, 4.6)],
-		[7.8, func(): smash(humans[1], humans[1].position + Vector3(0, 1.28, 0.12), 1.0)],
+		[5.0, func(): _look(Vector3(-0.1, 0.95, -0.9), -0.64, 0.17, 4.6)],
+		[6.2, func(): smash(humans[1], humans[1].position + Vector3(0, 1.28, 0.12), 1.0)],
 		# and tears the brute in half
-		[10.8, func(): _look(Vector3(0.9, 0.95, -0.5), -0.6, 0.18, 4.6)],
-		[11.8, func(): smash(humans[2], humans[2].position + Vector3(0, 1.15, 0.15), 3.0)],
-		[15.0, func(): _look(Vector3(0, 0.5, -0.9), 0.1, 0.55, 5.0)],
+		[9.0, func(): _look(Vector3(0.9, 0.95, -0.5), -0.6, 0.18, 4.6)],
+		[10.0, func(): smash(humans[2], humans[2].position + Vector3(0, 1.15, 0.15), 3.0)],
+		[13.0, func(): _look(Vector3(0, 0.5, -0.9), 0.1, 0.55, 5.0)],
 	]
 	var t := 0.0
 	var next := 0
-	while t < 18.0:
+	while t < 15.5:
 		while next < shots.size() and t >= shots[next][0]:
 			shots[next][1].call()
 			next += 1
