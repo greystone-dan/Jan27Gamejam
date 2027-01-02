@@ -334,6 +334,7 @@ func _run_work(g: Dictionary, delta: float) -> void:
 				open = g.on
 			elif g.t == "shutter":
 				open = not sig
+			open = open or g.get("kept", false)
 			# It will not close on the cable, a robot or you.
 			if not open and g.k > 0.5 and _under(g.r):
 				open = true
@@ -378,6 +379,14 @@ func _run_work(g: Dictionary, delta: float) -> void:
 				game.fx.spray(Vector3(p.x, 0.8, p.y), Vector3.UP, Color(0.5, 0.8, 1.0), 24, 9.0, 1.0, 0.3)
 				game.sfx.play("glass_tick", 0.0, 0.4)
 				game.fall_in()
+
+func keep(c: int) -> void:
+	for g: Dictionary in works:
+		if g.t == "door" and g.c == c:
+			g.kept = true
+
+func shut(c: int) -> bool:
+	return works.any(func(g: Dictionary) -> bool: return g.t == "door" and g.c == c and g.k < 0.3 and not on_colour.get(c, false))
 
 func step(delta: float) -> void:
 	var all := {}

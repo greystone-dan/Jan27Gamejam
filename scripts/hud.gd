@@ -690,7 +690,7 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 	var z: Node = game.puzzle
 	var goal: String = z.info.goal
 	if z.stage >= 0:
-		goal = z.steps()[z.stage].say
+		goal = z.shown().say
 	if game.touch.active:
 		goal = goal.replace("Hold E", "Hold THROW").replace("hold E", "hold THROW").replace("press E", "tap THROW").replace("(Q)", "(REEL IN)").replace("(G)", "(POWER)").replace("point, let go", "pull back, let go")
 		for swap in [["(E", "(THROW"], ["click the left button, or hold it, drag and let go for a heavy blow", "tap CLUB"], ["(hold Z)", "(LOCK)"], ["(WASD)", "(left thumb)"], ["hold the right button, R reloads", "push the right thumb out"], ["Cover is C", "Cover is COVER"]]:

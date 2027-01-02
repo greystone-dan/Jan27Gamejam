@@ -453,6 +453,9 @@ func _run_steps() -> void:
 
 func _begin(n: int) -> void:
 	stage = n
+	# A door you have been through stays open, so dying later does not shut you out.
+	if works and n > 1 and steps()[n - 1].has("near") and steps()[n - 2].has("on"):
+		works.keep(int(steps()[n - 2].on))
 	brood = []
 	for foe in steps()[n].get("foes", []):
 		var at: Vector2 = foe[1]
@@ -470,11 +473,21 @@ func _begin(n: int) -> void:
 func left_alive() -> Array:
 	return brood.filter(func(e: Variant) -> bool: return is_instance_valid(e) and not e.dead)
 
+# The step to show. When the way has shut again before you got through, that is how to open it.
+func shown() -> Dictionary:
+	var s: Dictionary = steps()[stage]
+	if works and stage > 0 and s.has("near") and steps()[stage - 1].has("on") and works.shut(int(steps()[stage - 1].on)):
+		return steps()[stage - 1]
+	# Dying takes the cable off its cleat.
+	if stage > 0 and s.has("live") and steps()[stage - 1].has("fast") and not cleats[steps()[stage - 1].fast].fast:
+		return steps()[stage - 1]
+	return s
+
 # Where to go next, or INF.
 func goal_at() -> Vector2:
 	if steps().is_empty() or stage < 0:
 		return Vector2.INF
-	var s: Dictionary = steps()[stage]
+	var s := shown()
 	if s.has("at"):
 		return s.at
 	if s.has("near"):
