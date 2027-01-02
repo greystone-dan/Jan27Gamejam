@@ -94,10 +94,16 @@ func _begin() -> void:
 				foe(["gunner", "scrapper", "gunner"][randi() % 3], at)
 			aim = Vector2(1, 0.15).normalized()
 		"boom":
-			# One blast straight away, no grenade. foes=0 leaves the robots out, spot=x,y puts it elsewhere, kind=plasma for the coil's charge.
+			# One blast straight away, no grenade. foes=0 leaves the robots out, spot=x,y puts it elsewhere, kind=plasma for the coil's charge,
+			# things=1 stands crates, drums and lumps of concrete round it.
 			game.still = true
+			var mid: String = arg.get("spot", "2.9,1.2")
+			if arg.has("things"):
+				var kinds := ["drum", "crate", "lump", "crate", "drum", "block", "bottle", "crate", "pipe", "block"]
+				for i in kinds.size():
+					var out := Vector2.from_angle(TAU * (i + randf() * 0.5) / kinds.size()) * randf_range(0.9, 2.3)
+					game.props.add(kinds[i], Vector3(float(mid.get_slice(",", 0)) + out.x, 0.45, float(mid.get_slice(",", 1)) + out.y), Basis(Vector3.UP, randf() * TAU))
 			if arg.get("foes", "1") != "0":
-				var mid: String = arg.get("spot", "2.9,1.2")
 				for at in [Vector2(1.0, -1.8), Vector2(-1.8, 1.7), Vector2(2.5, 1.2)]:
 					foe(["gunner", "scrapper"][randi() % 2], at + Vector2(float(mid.get_slice(",", 0)), float(mid.get_slice(",", 1))), 30.0 if at.x > 2.0 else 400.0)
 			aim = Vector2(1, 0.15).normalized()
