@@ -897,6 +897,19 @@ func attach() -> bool:
 	plate.rotation = Vector3(sin(a) * 0.7, a, -cos(a) * 0.7)
 	return true
 
+# A heavy blow tears something off that it can still walk without. False if it has nothing left to lose.
+func tear(dir: Vector2, world: Node3D) -> bool:
+	var spare: Array = []
+	for name_ in ["back", "ramhead", "saw", "chain", "tail", "arm-1", "arm1"]:
+		if part.has(name_) and is_instance_valid(part[name_]) and part[name_].visible:
+			spare.append(part[name_])
+	if spare.is_empty():
+		return false
+	var n: MeshInstance3D = spare.pick_random()
+	loose.erase(n)
+	_shed(n, dir, world)
+	return true
+
 func burst(dir: Vector2, world: Node3D) -> void:
 	for d in limbs:
 		if not d.gone:

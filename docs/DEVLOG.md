@@ -5,6 +5,9 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Robots are easier to read and take hits harder: a wedge of light that turns white before they act, parts torn off by heavy blows, flung ones smash through crates and drums, gunners flank more and light up before a grenade.
+- Robots fight back: warned attack strings for each type and build, blocking, hopping out of swings, a break-out when you keep hitting them, and up to three attacking at once (new Tab sliders).
+- Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
 - Level 1 rebuilt with more shape: a storeroom pocket, a gatehouse at the door, a wall that splits the middle floor into two lanes, a battery bay and a gantry over the lift, drums and crates to knock about. The lights come up when the battery seats.
 - Browser: fixed every second level loading with no floor or walls. Walls take damage now, and the thrown loop can yank in loose things.
 - Smoother fights: enemies load behind the start screen instead of stalling the first fight, and sight checks are about six times quicker.
@@ -16,8 +19,6 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Explosions rebuilt around impact: a shock wave that bends the picture, sweeps dust along the floor, staggers robots and throws loose things, and cover that shelters from it. Hardly any fire now: a hard white blink, then sparks, grit, smoke and flying concrete that stays on the floor, with scorch marks and cracks. New sliders and six new looks in the Explosion lab.
 - Bullets leave thin tracers instead of glowing beams, and knock dust and chips off concrete.
 - Walls take damage: bullets bite chunks out of concrete, dent metal and splinter wood, and a blast peppers and blackens the walls near it. A close blast leaves his ears ringing (slider). His lamp no longer burns a wall white up close.
-- Robots fight back: warned attack strings for each type and build, blocking, hopping out of swings, a break-out when you keep hitting them, and up to three attacking at once (new Tab sliders).
-- Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
 - Menus and HUD redone, since Daniel found them clunky: new start screen, level picker, settings, pause, controls page (keys or gamepad), sandbox panel with its pages down the side, and framed readouts in three new fonts. One shared style in `scripts/ui.gd`.
 - Enemies find their way round cover now. Before, gunners often stood pushing against a corner, for up to 50 seconds.
 - Puzzles need fewer steps: E works a lever, crank or cleat you stand beside, sockets plug in as you walk over them, and you can shove a loose battery.
