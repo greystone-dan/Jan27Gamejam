@@ -1090,6 +1090,10 @@ func _after(delta: float, walk: Vector2) -> void:
 	if walk.length() > 0.1:
 		var ahead := walk.normalized()
 		going = ahead * maxf(0.4, _vel.dot(ahead)) + going - ahead * going.dot(ahead)
+	elif not clips.is_empty():
+		# Towed about between hooked loops, he shuffles along and keeps facing the same way: each turn
+		# of his hips swings the hooks, and that tows him again. Below 0.4 they do not follow.
+		going = going.limit_length(0.38)
 	robot.drive(delta, going, aim_dir, pose)
 	winch.drive(delta)
 	arm.drive(delta)
@@ -1194,6 +1198,7 @@ func _goals(here: Vector2) -> void:
 	t += "\n%s Wrap the cable right round a post\n%s Drag the crate onto the green plate\n%s Cross the drop: catch the far post and winch over\n%s Bring a crate across: hook it on first\n" % [_tick(goals.wrap), _tick(goals.crate), _tick(goals.cross), _tick(goals.haul)]
 	t += "\nCable out %.1f of %.0f m%s" % [sim.get_length(main_c), tune.length, "   END OF THE CABLE" if sim.get_length(main_c) >= float(tune.length) - 0.05 else ""]
 	t += "\nTip: %s" % moves.NAMES[moves.TIPS[moves.tip]]
+	t += "\n%d frames a second" % Engine.get_frames_per_second()
 	t += "\nIn his pack %.0f of %.0f m    Hooks: %d of %d" % [maxf(0.0, float(tune.pack) - _clipped_out() - loop_len), tune.pack, clips.size(), LOOPS - 1]
 	for i in clips.size():
 		t += "\n   %d: %s, %.1f m" % [i + 1, clips[i].h.kind, clips[i].len]
