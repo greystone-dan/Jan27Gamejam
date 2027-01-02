@@ -269,7 +269,7 @@ func _break(s: Dictionary, where: Vector3, d3: Vector3) -> void:
 			for i in 3:
 				fx.smoke(mid + Vector3(randf_range(-0.3, 0.3), randf_range(-0.3, 0.5), randf_range(-0.3, 0.3)), 1.5, randf_range(1.4, 2.4), Color(0.42, 0.41, 0.39, 0.4))
 			# Rubble, too low to hide behind.
-			var m: Material = shared["concrete0"]
+			var m: Material = Concrete.mat(1.0, 0.0)
 			for i in 4:
 				B.box(s.node, Vector3.ONE * (0.16 + 0.06 * (i % 3)), m, Vector3(randf_range(-0.3, 0.3), 0.07, randf_range(-0.5, 0.5)), Vector3(randf() * 3, randf() * 3, randf() * 3))
 		"wood":
