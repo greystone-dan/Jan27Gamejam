@@ -755,7 +755,7 @@ func _club(e: Node, way: Vector2, at: Vector3) -> void:
 				e.bowled = []
 	e.flinch = way * (0.55 if heavy else 0.38)
 	game.fx.spray(at, Vector3(way.x, 0.4, way.y), Color(1.0, 0.8, 0.45), 16, 13.0, 0.6, 0.25)
-	game.fx.light(at, Color(1.0, 0.75, 0.45), 3.5, 5.0, 0.07)
+	game.fx.light(at + Vector3.UP * 0.6, Color(1.0, 0.75, 0.45), 2.2, 5.0, 0.07)
 	game.sfx.play("clank", 0.0, 0.6, 0.1)
 	game.sfx.play("boom", -14.0, 2.0, 0.1)
 	game.camera_kick(way * 0.3, 0.3)
@@ -809,9 +809,9 @@ func draw() -> void:
 		return
 	var hot: bool = live() or T.v.volt_power > 0.0
 	var tone := Color(0.5, 0.8, 1.0) if hot else Color(1.0, 0.45, 0.1)
-	_lamp.position = tip() + Vector3.UP * 0.15
+	_lamp.position = tip() + Vector3.UP * 0.6
 	_lamp.light_color = tone
-	_lamp.light_energy = 0.5 + charge * 1.6 + (2.0 * randf() if hot else 0.0)
+	_lamp.light_energy = 0.5 + charge * 1.6 + (1.0 * randf() if hot else 0.0)
 	_trail.clear_surfaces()
 	if _past.size() > 2 and T.v.volt_power <= 0.0:
 		_trail.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
