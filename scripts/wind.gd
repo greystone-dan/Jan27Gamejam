@@ -196,7 +196,7 @@ func _advance() -> Array[PackedByteArray]:
 			_fronts.remove_at(i)
 	return out
 
-# Sparks. `more` may hold: wind (how much the air carries them), size, vel (added to all), bounce, radius.
+# Sparks. A spread below 0 throws them out flat all round `dir`, like a splash. `more` may hold: wind (how much the air carries them), size, vel (added to all), bounce, radius.
 func sparks(at: Vector3, dir: Vector3, count: int, speed: float, spread: float, life: float, heat := 1.3, tint := Color(1, 1, 1), more := {}) -> void:
 	count = mini(roundi(count * float(T.v.sparks)) * 3, 4096)
 	if count <= 0 or _throws.size() > 90:

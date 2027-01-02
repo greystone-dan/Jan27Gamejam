@@ -424,6 +424,11 @@ func control(delta: float, input: Dictionary) -> void:
 	# Up close the lamp would burn a wall white, so it draws back as he nears one, the way an eye would.
 	var ahead: Dictionary = game.level.strike(pos2, pos2 + aim * 9.0, [])
 	var near := 1.0 if ahead.is_empty() or (ahead.i >= 0 and game.level.low[ahead.i]) else maxf(0.16, pow(float(ahead.t), 1.4))
+	for e in game.enemies:
+		# Nor bleach whoever stands right in front of him.
+		var to: Vector2 = e.pos2 - pos2
+		if to.length() < 6.0 and to.normalized().dot(aim) > 0.86:
+			near = minf(near, maxf(0.3, pow(to.length() / 6.0, 1.1)))
 	torch_near = lerpf(torch_near, near, 1.0 - exp(-9.0 * delta))
 	torch.light_energy = float(T.v.torch) * torch_near * (randf_range(0.15, 0.9) if cable.sick > 0.0 else 1.0) * (randf_range(0.25, 0.4) if cable.live else 1.0)
 	if cable.sick > 0.0 and not game.god:

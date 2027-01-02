@@ -1304,7 +1304,12 @@ func _hit_enemy(e: Node, b: Dictionary, limb: int, at: Vector3) -> void:
 			_freeze(12)
 		return
 	# The club hits through here too, and it is no pellet.
-	fx.impact(at, -d3, not b.get("pellet", false))
+	# Sparks leave by the side of the body that was hit, not always straight back at him.
+	var out: Vector2 = (Vector2(at.x, at.z) - e.pos2).normalized()
+	if out.dot(dir) > -0.15:
+		out = -dir
+	out = (dir.bounce(out) + out).normalized()
+	fx.impact(at, Vector3(out.x, 0.12, out.y), not b.get("pellet", false))
 	if not e.practice() and e.type != "barrel":
 		fx.oil(at, d3, 4, 7.0, 0.6)
 	sfx.play("clank", -11.0, 1.0, 0.15, 45)
