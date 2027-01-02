@@ -263,6 +263,7 @@ func _break(s: Dictionary, where: Vector3, d3: Vector3) -> void:
 			p.queue_free()
 	_drop_marks(s)
 	var mid := where + Vector3.UP * 0.6
+	get_tree().call_group("props", "crumble", kind, where, d3, span() / sections.size())
 	match kind:
 		"concrete", "pillar":
 			fx.debris(mid, d3, data.debris, 26, 6.0, 2.0)
