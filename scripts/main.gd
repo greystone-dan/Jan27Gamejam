@@ -17,6 +17,7 @@ const Puzzle := preload("res://scripts/puzzle.gd")
 const Machine := preload("res://scripts/machine.gd")
 const Bare := preload("res://scripts/bare.gd")
 const Club := preload("res://scripts/club.gd")
+const Fight := preload("res://scripts/fight.gd")
 const Hook := preload("res://scripts/hook.gd")
 const HOME := Vector2(-2, -11.4)
 const Surface := preload("res://scripts/surface.gd")
@@ -301,6 +302,9 @@ func _start() -> void:
 	hook = Hook.new()
 	hook.game = self
 	world.add_child(hook)
+	fight = Fight.new()
+	fight.game = self
+	world.add_child(fight)
 	club = Club.new()
 	club.game = self
 	world.add_child(club)
@@ -687,7 +691,13 @@ func _input(event: InputEvent) -> void:
 			toggle("god")
 		elif key == KEY_G:
 			cord.power()
-	if pad == JOY_BUTTON_Y or (click and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]):
+	var rolled: bool = click and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]
+	if mode == "play" and key == KEY_X:
+		fight.toggle()
+	if mode == "play" and rolled and Fight.foe(fight.target):
+		# Locked on, the wheel goes round the targets.
+		fight.cycle(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
+	elif pad == JOY_BUTTON_Y or rolled:
 		pressed["swap"] = true
 	if key == KEY_1 and player.gun != 0 or key == KEY_2 and player.gun != 1:
 		pressed["swap"] = true
@@ -844,7 +854,7 @@ func _read_input() -> Dictionary:
 			if aim_moved > 20.0:
 				aim_kept = Vector2.ZERO
 	pulling_back = throwing
-	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "jump": pressed.has("jump"), "low": pressed.has("low"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "drag": _melee_drag(), "block": Input.is_physical_key_pressed(KEY_F) or touch.held("block"), "whip_held": Input.is_physical_key_pressed(KEY_V) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not held_by_panel and not touch.active or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER) or touch.held("whip"), "reel": Input.is_physical_key_pressed(KEY_Q) or Input.is_physical_key_pressed(KEY_X) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or touch.held("brace"), "throw": throwing, "pull": pull, "far": far, "drop": pressed.has("drop"), "flick": flick}
+	return {"lean": lean, "crouch": pressed.has("crouch"), "move": move, "aim": aim, "fire": fire, "peek": peek, "cover": pressed.has("cover"), "jump": pressed.has("jump"), "low": pressed.has("low"), "dash": pressed.has("dash"), "reload": pressed.has("reload"), "swap": pressed.has("swap"), "launch": pressed.has("launch"), "whip": pressed.has("whip"), "drag": _melee_drag(), "block": Input.is_physical_key_pressed(KEY_F) or touch.held("block"), "whip_held": Input.is_physical_key_pressed(KEY_V) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not held_by_panel and not touch.active or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER) or touch.held("whip"), "reel": Input.is_physical_key_pressed(KEY_Q) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN) or touch.held("reel"), "brace": Input.is_physical_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or touch.held("brace"), "throw": throwing, "pull": pull, "far": far, "drop": pressed.has("drop"), "flick": flick}
 
 # A gentle pull toward enemies close to where the right stick points.
 func _assist(dir: Vector2) -> Vector2:
@@ -1040,6 +1050,7 @@ func _kill(e: Node, dir: Vector2) -> void:
 		return
 	e.dead = true
 	enemies.erase(e)
+	fight.gone(e)
 	var at: Vector3 = e.position
 	var d3 := Vector3(dir.x, 0, dir.y)
 	var type: String = e.type
@@ -1118,6 +1129,14 @@ func _move_bolts(delta: float) -> void:
 		b.n.position = Vector3(b.p.x, Player.GUN_Y, b.p.y)
 		if hit.has("who"):
 			hurt_player(b.dmg, b.d)
+			if club.parried == Engine.get_process_frames():
+				# Parried: straight back at whoever is there.
+				var back: Vector2 = -b.d
+				for e in enemies:
+					if absf(back.angle_to(e.pos2 - b.p)) < 0.3:
+						back = (e.pos2 - b.p).normalized()
+						break
+				bullet(b.p, back, 60.0, 40.0, 6.0, 0.6, false)
 		if not hit.is_empty() or b.life <= 0.0:
 			fx.spray(b.n.position, Vector3(-b.d.x, 0, -b.d.y), Color(1.0, 0.55, 0.2), 8, 11.0, 1.0, 0.3)
 			fx.flash(b.n.position, Color(1.0, 0.5, 0.25), 0.6, 0.08)
@@ -1175,6 +1194,9 @@ func hurt_player(amount: float, dir: Vector2) -> void:
 		player.hp -= amount * float(T.v.enemy_damage)
 	player.invuln = 0.6
 	player.push += dir * 9.0
+	fight.hurt()
+	if amount >= 9.0:
+		club.flinch(dir)
 	hud.hurt = 1.0
 	camera_kick(dir * 0.5, 0.5)
 	_freeze(60)
@@ -1233,6 +1255,8 @@ func _cam_offset() -> Vector3:
 	var tilt := deg_to_rad(float(T.v.cam_tilt))
 	return Vector3(0, sin(tilt), cos(tilt)).rotated(Vector3.UP, _turn()) * 18.5 * float(T.v.cam_zoom)
 
+var fight: Node
+var _fight_view := 0.0
 func _camera(delta: float, real: float) -> void:
 	kick_vel += (-kick * 220.0 - kick_vel * 22.0) * real
 	kick += kick_vel * real
@@ -1261,7 +1285,11 @@ func _camera(delta: float, real: float) -> void:
 	lead *= 1.0 + player.aim_blend * float(T.v.aim_look)
 	# However close the camera is, you stay well inside the picture.
 	lead = (lead * float(T.v.cam_zoom)).limit_length(3.4 * float(T.v.cam_zoom))
-	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom)
+	# Locked on, you see both of you. A crowd backs the camera off, a finisher brings it in.
+	if Fight.foe(fight.target) and mode == "play" and not throwing:
+		lead = ((fight.target.pos2 - player.pos2) * 0.5).limit_length(3.8 * float(T.v.cam_zoom))
+	_fight_view = lerpf(_fight_view, (-6.5 if fight.finishing() else 0.0) + (3.5 if fight.crowded() and not fight.finishing() else 0.0) * float(T.v.crowd_view), minf(1.0, real * 4.0))
+	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom) + _fight_view
 	camera.h_offset = lerpf(camera.h_offset, -3.4 * float(T.v.cam_zoom) if hud.panel.visible else 0.0, minf(1.0, real * 8.0))
 	if throwing:
 		lead = ((hook.spot - player.pos2) * 0.45).limit_length(4.6 * float(T.v.cam_zoom))
@@ -1358,12 +1386,14 @@ func _keep_smooth(real: float) -> void:
 func _process(delta: float) -> void:
 	var real := minf(0.05, delta / maxf(Engine.time_scale, 0.001))
 	var frozen := Time.get_ticks_msec() < freeze_until
-	Engine.time_scale = 0.05 if frozen and mode == "play" else (SLOW_SPEED if slow else 1.0)
+	Engine.time_scale = 0.05 if frozen and mode == "play" else (SLOW_SPEED if slow else (0.35 if fight.slow > 0.0 and mode == "play" else 1.0))
 	var running := mode == "play" or mode == "dead"
 	world.process_mode = Node.PROCESS_MODE_INHERIT if not mode in ["paused", "view"] else Node.PROCESS_MODE_DISABLED
 	if running:
 		if mode == "play":
 			var input: Dictionary = bot.call() if bot.is_valid() else _read_input()
+			fight.step(delta)
+			fight.steer(input)
 			player.control(delta, input)
 			if waves_on:
 				_waves(delta)

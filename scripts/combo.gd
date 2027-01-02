@@ -39,7 +39,7 @@ const BIG := 0.6
 # next: what a light or heavy press leads to once past `cancel`.
 static var MOVES := {
 	# The hits you get by mashing: wind up, snap, follow through. Right, left, then a big finisher.
-	"l1": {"name": "Slash from the right", "kind": "cut", "dmg": 30.0, "shove": 7.0, "hit": [0.26, 0.38], "cancel": 0.5, "end": 0.98,
+	"l1": {"name": "Slash from the right", "kind": "cut", "dmg": 16.0, "pause": "whirl", "shove": 7.0, "hit": [0.26, 0.38], "cancel": 0.5, "end": 0.98,
 		"next": {"l": "l2", "h": "ram"}, "keys": [
 		[0.18, "out", {"hip": Vector3(0.07, 0.65, -0.06), "hip_turn": 0.35, "chest_turn": 0.62, "lean": -0.04, "roll": 0.10, "footL": Vector3(0.24, 0.08, 0.34),
 			"hand": Vector3(0.40, 0.28, 0.06), "elbow": Vector3(1.0, -0.1, -0.5), "club": Vector2(1.40, 1.30), "gunarm": Vector2(-0.35, 0.25), "gun": Vector2(-0.05, 0.05)}],
@@ -50,7 +50,7 @@ static var MOVES := {
 			"hand": Vector3(-0.36, -0.46, 0.38), "elbow": Vector3(0.4, -0.9, 0.2), "club": Vector2(-1.40, -0.46), "gunarm": Vector2(0.25, 0.35), "gun": Vector2(-0.55, -0.1)}],
 		[0.58, "out", {"hip": Vector3(-0.07, 0.57, 0.17), "chest_turn": -0.78, "lean": 0.27, "hand": Vector3(-0.43, -0.49, 0.26), "club": Vector2(-1.60, -0.50)}]]},
 
-	"l2": {"name": "Slash from the left", "kind": "cut", "dmg": 30.0, "shove": 7.0, "hit": [0.26, 0.38], "cancel": 0.5, "end": 0.98,
+	"l2": {"name": "Slash from the left", "kind": "cut", "dmg": 16.0, "pause": "upper", "shove": 7.0, "hit": [0.26, 0.38], "cancel": 0.5, "end": 0.98,
 		"next": {"l": "a3", "h": "whirl"}, "keys": [
 		[0.18, "out", {"hip": Vector3(-0.07, 0.65, -0.06), "hip_turn": -0.35, "chest_turn": -0.62, "lean": -0.04, "roll": -0.10, "footR": Vector3(0.28, 0.08, 0.34),
 			"hand": Vector3(-0.42, 0.28, 0.24), "elbow": Vector3(0.2, -1.0, 0.3), "club": Vector2(-1.40, 1.30), "gunarm": Vector2(-0.35, 0.25), "gun": Vector2(-0.05, 0.05)}],
@@ -62,8 +62,8 @@ static var MOVES := {
 		[0.58, "out", {"hip": Vector3(0.07, 0.57, 0.17), "chest_turn": 0.78, "lean": 0.27, "hand": Vector3(0.62, -0.48, 0.12), "club": Vector2(1.60, -0.50)}]]},
 
 	# The fifth hit ends the string: reared right back, then everything comes down through them.
-	"a5": {"name": "Felling cut", "kind": "cut", "dmg": 50.0, "shove": 12.0, "hit": [0.42, 0.56], "cancel": 0.86, "end": 1.34,
-		"next": {"l": "l1", "h": "upper"}, "keys": [
+	"a5": {"name": "Felling cut", "kind": "cut", "dmg": 42.0, "ender": true, "shove": 12.0, "hit": [0.42, 0.56], "cancel": 0.86, "end": 1.34,
+		"next": {"l": "m1", "h": "upper"}, "keys": [
 		[0.28, "out", {"hip": Vector3(0.08, 0.70, -0.10), "hip_turn": 0.45, "chest_turn": 0.75, "lean": -0.2, "roll": 0.1, "footR": Vector3(0.28, 0.0, -0.14), "footL": Vector3(0.24, 0.12, 0.34),
 			"hand": Vector3(0.30, 0.46, -0.04), "elbow": Vector3(1.0, 0.1, -0.2), "club": Vector2(0.9, 2.1), "gunarm": Vector2(-0.9, 0.35), "gun": Vector2(-0.1, 0.1)}],
 		[0.40, "io", {"hip": Vector3(0.09, 0.73, -0.13), "lean": -0.27, "hand": Vector3(0.31, 0.50, -0.11), "club": Vector2(1.05, 2.38)}],
@@ -127,7 +127,7 @@ static var MOVES := {
 		[0.08, "out", {"hip": Vector3(-0.16, 0.44, 0.0), "lean": 0.18, "roll": -0.34, "footR": Vector3(0.34, 0.06, -0.1), "footL": Vector3(0.34, 0.0, 0.2), "nod": -0.15, "club": Vector2(1.2, -0.2), "gunarm": Vector2(-0.5, 0.5)}],
 		[0.22, "io", {"hip": Vector3(-0.096, 0.5, 0.0)}]]},
 
-	"upper": {"name": "Rising uppercut", "kind": "launch", "dmg": 42.0, "shove": 4.0, "hit": [0.22, 0.4], "hold": 0.18, "cancel": 0.46, "end": 0.98,
+	"upper": {"name": "Rising uppercut", "kind": "launch", "dmg": 32.0, "shove": 2.0, "pop": 7.2, "hit": [0.22, 0.4], "hold": 0.18, "cancel": 0.46, "end": 0.98,
 		"next": {"l": "l1", "h": "smash"}, "keys": [
 		[0.16, "out", {"hip": Vector3(0.05, 0.42, 0.02), "hip_turn": 0.5, "chest_turn": 0.8, "lean": 0.48, "roll": 0.18, "footR": Vector3(0.32, 0.0, -0.18), "footL": Vector3(0.28, 0.03, 0.48),
 			"hand": Vector3(0.36, -0.6, -0.2), "elbow": Vector3(1.0, 0.0, -0.5), "club": Vector2(2.5, -0.5), "gunarm": Vector2(-0.85, 0.3), "gun": Vector2(-0.2, -1.1)}],

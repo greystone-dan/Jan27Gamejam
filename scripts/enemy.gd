@@ -96,6 +96,7 @@ func setup(kind: String, at: Vector2) -> void:
 	chews = kind == "scrapper" and randf() < float(T.v.chewers)
 	if kind == "scrapper" or kind == "assembler":
 		hp = T.v["scrapper_health" if kind == "scrapper" else "arm_health"]
+	hp_full = hp
 	radius = s.r
 	speed = s.speed * randf_range(0.9, 1.1)
 	mass = s.mass
@@ -293,6 +294,55 @@ func _practice(delta: float, game: Node) -> void:
 	var to: Vector2 = game.player.pos2 - pos2
 	rotation.y = atan2(-to.x, -to.y)
 
+# Stunned: swaying on its feet, sparking, doing nothing.
+func _reel(delta: float, game: Node) -> void:
+	state = "move"
+	vel = Vector2.ZERO
+	stagger = maxf(stagger, 0.3)
+	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
+	pos2 = game.level.resolve(pos2 + push * delta, radius)
+	var sway := Vector2(sin(time * 5.0), cos(time * 3.7)) * 0.16
+	rotation.x = -flinch.y + sway.y
+	rotation.z = flinch.x + sway.x
+	position.y = height
+	eye_mat.emission_energy_multiplier = 0.4 + 5.0 * float(randf() < 0.15)
+	if randf() < delta * 7.0:
+		game.fx.spray(position + Vector3(randf() - 0.5, 0.9, randf() - 0.5), Vector3.UP, Color(0.6, 0.85, 1.0), 4, 4.5, 1.2, 0.3)
+	if stun < delta * 2.0:
+		eye_mat.emission_energy_multiplier = 3.0
+		cooldown = maxf(cooldown, 0.8)
+
+# Round him at arm's length, now one way, now the other.
+func _circle(dir: Vector2, dist: float, far: float) -> Vector2:
+	if randf() < 0.006:
+		strafe = -strafe
+	return (Vector2(-dir.y, dir.x) * strafe * 0.55 + dir * clampf((dist - far) * 1.2, -1.0, 1.0)).limit_length(1.0)
+
+# A gunner with him in its face swings the rifle instead. True while it does.
+func _butt(game: Node, dir: Vector2, dist: float) -> bool:
+	if state == "butt":
+		var k := clampf(1.0 - timer / 0.5, 0.0, 1.0)
+		body.rotation.x = 0.35 * sin(minf(k * 1.3, 1.0) * PI * 0.5)
+		eye_mat.emission_energy_multiplier = 3.0 + k * 7.0
+		if timer <= 0.0:
+			state = "move"
+			cooldown = randf_range(1.4, 2.2)
+			eye_mat.emission_energy_multiplier = 3.0
+			body.rotation.x = -0.5
+			push += dir * 5.0
+			game.sfx.play("dash", -6.0, 1.1)
+			if dist < radius + 1.3 and not game.player.above():
+				game.hurt_player(float(T.v.scrapper_hit), dir)
+		return true
+	if dist < 2.1 and cooldown <= 0.0 and stagger <= 0.0 and game.fight.turn(self):
+		state = "butt"
+		timer = 0.5
+		crouched = false
+		cover = -1
+		game.sfx.play("servo", -5.0, 1.7)
+		return true
+	return false
+
 # A red strip on the floor shows where the blow will land.
 func _warn_line(game: Node, show: bool, at := Vector2.ZERO) -> void:
 	if not line:
@@ -382,6 +432,17 @@ func _land(game: Node, dir: Vector2) -> void:
 # In the robot's grip, or flying through the air.
 var grabbed := false
 
+# Worn down by blows: at 1 it is stunned, and can be finished off.
+var daze := 0.0
+var stun := 0.0
+var hp_full := 1.0
+# Off the ground, and how fast it is rising.
+var alt := 0.0
+var rise := 0.0
+# Sent flying by a heavy blow, for this long. Whoever it meets goes over too.
+var hurled := 0.0
+var bowled := []
+
 func trip() -> void:
 	stagger = maxf(stagger, 1.1)
 	if type == "loader":
@@ -410,6 +471,50 @@ func fall(way: Vector2, seconds: float) -> void:
 	state = "move"
 	eye_mat.emission_energy_multiplier = 1.0
 	vel = way.limit_length(5.0) * 0.7
+
+# Up into the air. Heavy ones barely leave the ground.
+func toss(fast: float) -> void:
+	if type in ["barrel", "assembler"] or practice() or grabbed:
+		return
+	if type == "loader":
+		fast *= 0.45
+	trip()
+	down = 0.0
+	crouched = false
+	cover = -1 if type == "gunner" else cover
+	state = "move"
+	vel = Vector2.ZERO
+	rise = fast
+	alt = maxf(alt, 0.01)
+
+# Tumbling. It lands on its back.
+func _tumble(delta: float, game: Node) -> void:
+	rise -= 13.0 * delta
+	alt += rise * delta
+	push = push.lerp(Vector2.ZERO, minf(1.0, delta * 4.0))
+	var was := pos2
+	pos2 = game.level.resolve(pos2 + push * delta, radius)
+	if type != "drone" and game.level.gap_at(pos2):
+		pos2 = was
+	var way: Vector2 = push.normalized() if push.length() > 0.5 else (pos2 - game.player.pos2).normalized()
+	var tip: Vector2 = (-way * minf(1.25, alt * 1.3) - flinch).rotated(rotation.y)
+	rotation.x = -tip.y
+	rotation.z = tip.x
+	position.y = height + alt
+	if rig:
+		rig.downed = minf(1.0, alt * 1.5)
+	if alt <= 0.0 and rise < 0.0:
+		var hard := rise < -7.0
+		alt = 0.0
+		rise = 0.0
+		position.y = height
+		if type == "drone":
+			game.sfx.play("clank", -4.0, 0.9)
+			stagger = 1.2
+		else:
+			fall(way, 1.7 if hard else 1.3)
+		if hard:
+			game.camera_kick(way * 0.15, 0.25)
 
 # Over in a quarter of a second, flat for a while, then up again.
 func _lie(delta: float, game: Node) -> void:
@@ -569,8 +674,14 @@ func think(delta: float, game: Node) -> void:
 
 	wary -= delta
 	shocked -= delta
+	if alt > 0.0 or rise > 0.0:
+		_tumble(delta, game)
+		return
 	if down > 0.0:
 		_lie(delta, game)
+		return
+	if stun > 0.0:
+		_reel(delta, game)
 		return
 	var to: Vector2 = game.player.pos2 - pos2
 	var dist := to.length()
@@ -581,9 +692,11 @@ func think(delta: float, game: Node) -> void:
 	stagger -= delta
 	timer -= delta
 
+	# Close up, whoever's turn it is not hangs back and circles.
+	var wait: bool = game.fight.crowded() and not game.fight.turn(self) and not game.fight.attacking(self)
 	match type:
 		"gunner":
-			want = _gunner(game, delta, dir, dist)
+			want = _gunner(game, delta, dir, dist) if not _butt(game, dir, dist) else Vector2.ZERO
 		"drone":
 			if state == "move":
 				var side := Vector2(-dir.y, dir.x) * strafe
@@ -626,7 +739,7 @@ func think(delta: float, game: Node) -> void:
 						state = "build"
 						timer = float(T.v.rebuild)
 						game.sfx.play("servo", -5.0, 1.2)
-				if state == "move" and not is_instance_valid(find) and dist < 3.6 and cooldown <= 0.0 and sees and rig.lost() < 4:
+				if state == "move" and not is_instance_valid(find) and dist < 3.6 and cooldown <= 0.0 and sees and rig.lost() < 4 and not wait:
 					state = "coil"
 					timer = 0.42
 					game.sfx.play("servo", -4.0, 1.5)
@@ -642,14 +755,18 @@ func think(delta: float, game: Node) -> void:
 				cooldown = 1.3
 				game.fx.spray(position, Vector3.UP, Color(1.0, 0.7, 0.3), 6, 5.0, 1.2, 0.2)
 				game.sfx.play("clank", -10.0, 0.6)
-			if dist < radius + 0.55 and not game.player.above():
+				if state == "move" and wait and not is_instance_valid(find) and dist < 4.6:
+					want = _circle(dir, dist, 3.5)
+			if dist < radius + 0.55 and not game.player.above() and stagger <= 0.0 and (state == "lunge" or not wait):
 				game.hurt_player(float(T.v.scrapper_hit), dir)
 		"assembler":
 			_assembler(delta, game, dir, dist)
 		"loader":
 			if state == "move":
 				want = game.level.steer(pos2, game.player.pos2, radius)
-				if dist < 9.0 and cooldown <= 0.0 and sees:
+				if wait and dist < 5.5:
+					want = _circle(dir, dist, 4.6)
+				if dist < 9.0 and cooldown <= 0.0 and sees and not wait:
 					state = "windup"
 					timer = 0.7
 					game.sfx.play("spawn", -4.0, 0.6)
@@ -669,7 +786,7 @@ func think(delta: float, game: Node) -> void:
 				var ahead := vel.normalized()
 				game.level.smash(pos2, radius + 0.35, ["wood", "glass"], 1000.0, ahead)
 				game.level.smash(pos2, radius + 0.35, ["concrete", "pillar"], 900.0 * delta, ahead)
-			if dist < radius + 0.65:
+			if dist < radius + 0.65 and stagger <= 0.0 and (state == "charge" or not wait):
 				game.hurt_player(22.0 if state == "charge" else 12.0, dir)
 
 	if state == "move":
@@ -687,6 +804,8 @@ func think(delta: float, game: Node) -> void:
 		return
 	var was := pos2
 	pos2 = game.level.resolve(pos2 + (vel + push) * delta, radius)
+	if hurled > 0.0 and push.length() > 5.0 and pos2.distance_to(was + (vel + push) * delta) > push.length() * delta * 0.6:
+		game.fight.splat(self, push.normalized())
 	if type != "drone" and game.level.gap_at(pos2):
 		pos2 = was
 	var face := dir if state != "charge" else vel.normalized()

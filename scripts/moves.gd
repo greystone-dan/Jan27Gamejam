@@ -255,4 +255,17 @@ static var MOVES := {
 		[0.98, "in", {"hip": Vector3(-0.03, 0.44, 0.4), "hip_turn": -0.5, "chest_turn": -0.85, "lean": 0.46, "footL": Vector3(0.24, 0.0, 0.84), "footR": Vector3(0.3, 0.0, -0.22), "adv": 0.3, "hand": Vector3(-0.10, 0.04, 0.86), "elbow": Vector3(1.0, -0.2, 0.1), "club": Vector2(0.0, 0.0), "gunarm": Vector2(1.2, 0.5), "gun": Vector2(-1.9, -0.5)}],
 		[1.3, "out", {"hip": Vector3(-0.03, 0.44, 0.41), "hand": Vector3(-0.10, 0.04, 0.86)}],
 		[1.46, "io", {"hip": Vector3(0.05, 0.56, 0.3), "hip_turn": 0.4, "chest_turn": 0.9, "lean": 0.04, "hand": Vector3(0.56, 0.0, 0.0), "club": Vector2(1.9, 0.5), "gunarm": Vector2(-0.2, 0.7)}]]},
+
+	# Everything he has saved up: turns with the club overhead, then puts it through the floor.
+	"overload": {"name": "OVERLOAD", "kind": "slam", "dmg": 60.0, "shove": 10.0, "ender": true, "hit": [0.66, 0.74], "slam": 0.72, "cancel": 1.15, "end": 1.6,
+		"next": {"l": "l1", "h": "heavy"}, "keys": [
+		[0.18, "out", {"hip": Vector3(0.0, 0.42, 0.0), "hip_turn": 0.4, "chest_turn": 0.9, "lean": 0.4, "footR": Vector3(0.36, 0.0, -0.12), "footL": Vector3(0.34, 0.0, 0.22),
+			"hand": Vector3(0.56, -0.3, -0.1), "elbow": Vector3(1.0, -0.2, -0.5), "club": Vector2(2.2, 0.1), "gunarm": Vector2(-0.6, 0.8), "nod": -0.2}],
+		[0.40, "lin", {"hip": Vector3(0.0, 0.72, 0.0), "hip_turn": 0.0, "chest_turn": 0.3, "lean": -0.1, "footR": Vector3(0.3, 0.2, 0.0), "footL": Vector3(0.28, 0.08, 0.14), "spin": -3.6, "lift": 0.35,
+			"hand": Vector3(0.34, 0.46, 0.06), "elbow": Vector3(1.0, 0.0, 0.0), "club": Vector2(1.3, 0.8), "gunarm": Vector2(0.0, 1.4)}],
+		[0.58, "out", {"hip": Vector3(0.0, 0.82, 0.0), "hip_turn": 0.1, "chest_turn": 0.2, "lean": -0.5, "footR": Vector3(0.26, 0.46, -0.16), "footL": Vector3(0.24, 0.3, 0.24), "spin": -TAU, "lift": 1.3, "nod": 0.3,
+			"hand": Vector3(0.05, 0.57, -0.18), "elbow": Vector3(1.0, 0.2, 0.2), "club": Vector2(0.1, 2.9), "gunarm": Vector2(-2.8, 0.4), "gun": Vector2(0.0, 1.1)}],
+		[0.72, "in", {"hip": Vector3(0.0, 0.34, 0.2), "hip_turn": -0.15, "chest_turn": -0.15, "lean": 0.9, "footR": Vector3(0.42, 0.0, -0.1), "footL": Vector3(0.36, 0.0, 0.56), "lift": 0.0, "nod": -0.4,
+			"hand": Vector3(0.0, -0.46, 0.56), "elbow": Vector3(0.8, -0.4, -0.5), "club": Vector2(0.0, -0.6), "gunarm": Vector2(0.9, 0.9), "gun": Vector2(-2.0, -0.6)}],
+		[1.15, "out", {"hip": Vector3(0.0, 0.38, 0.2), "lean": 0.78}]]},
 }

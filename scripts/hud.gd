@@ -12,7 +12,8 @@ const SWITCHES := [["still", "Freeze enemies  (H)"], ["slow", "Slow motion  (J)"
 const KEYS := [
 	["WASD  +  mouse", "move and aim"],
 	["Right button", "aim and shoot, for as long as you hold it"],
-	["Left button", "club: tap, tap, tap for slashes, hold for a heavy blow"],
+	["Left button", "club: tap for a string, drag and let go for a heavy blow. Click a stunned robot to finish it"],
+	["X     F", "lock on (wheel changes target)      block, just in time to parry"],
 	["E", "throw the cable: hold it, point with the mouse, let go. A tap throws right away"],
 	["E  again", "hold to wind in what it caught, or yourself to it. Tap to let go. Near a socket, plug in"],
 	["Q", "reel yourself back along your cable"],
@@ -89,7 +90,7 @@ func _build_title() -> void:
 		for i in 2:
 			var l := _text(keys, row[i], 30, AMBER if i == 0 else Color(0.88, 0.9, 0.9))
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if i == 0 else HORIZONTAL_ALIGNMENT_LEFT
-	_text(box, "Melee: click = light string (pause a beat to branch), hold + drag up/down/sideways then let go = heavy, hold still = thrust, F block (late = parry), Shift dodge\nMore: G power down the cable     Z lock it tight     1 2 or wheel swap gun     Alt + A D lean     Tab sandbox panel     L graphics\nY how the throw feels     P video tape look     O camera     N next room     Esc pause\nGamepad: RT shoot, LT aim, RB club, LB cable (right stick sets the throw), A jump, B dash, X reload, Y swap, right stick press cover, D-pad down reel, up power", 22, GREY)
+	_text(box, "Melee: click = light string (pause a beat to branch), hold + drag up/down/sideways then let go = heavy, hold still = thrust, F block, F then click = bash, Shift dodge, overload = hold F then hold click\nMore: G power down the cable     Z lock it tight     1 2 or wheel swap gun     Alt + A D lean     Tab sandbox panel     L graphics\nY how the throw feels     P video tape look     O camera     N next room     Esc pause\nGamepad: RT shoot, LT aim, RB club, LB cable (right stick sets the throw), A jump, B dash, X reload, Y swap, right stick press cover, D-pad down reel, up power", 22, GREY)
 
 # Where to begin.
 func _menu(box: Node) -> void:
@@ -436,6 +437,7 @@ func _paint() -> void:
 
 	draw.draw_string(font, Vector2(36, 52), "HULL" + ("   CANNOT DIE" if game.god else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, cyan)
 	draw.draw_rect(Rect2(36, 64, 364, 22), Color(0, 0, 0, 0.55))
+	game.fight.paint(draw, font)
 	var frac := clampf(p.hp / 100.0, 0.0, 1.0)
 	draw.draw_rect(Rect2(38, 66, 360 * frac, 18), cyan if frac > 0.3 else Color(1.0, 0.25, 0.2))
 	draw.draw_string(font, Vector2(size.x - 760, 52), ("WAVE %d    KILLS %d" % [game.wave, game.kills]) if game.waves_on else "%s    KILLS %d" % [game.puzzle.info.name.to_upper(), game.kills], HORIZONTAL_ALIGNMENT_RIGHT, 724, 28, cyan)
