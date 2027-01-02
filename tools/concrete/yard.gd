@@ -10,7 +10,8 @@ var world := Node3D.new()
 # name, camera place, point looked at
 const VIEWS := [["kit_all", Vector3(0, 13, 17), Vector3(0, 0.6, 0)], ["kit_pillars", Vector3(-9, 4.6, 4.5), Vector3(-7, 1.4, -5)],
 	["kit_walls", Vector3(5, 5.5, 5), Vector3(6.5, 1.2, -5.5)], ["kit_blocks", Vector3(-3, 5.5, 10.5), Vector3(-2, 0.3, 2.5)],
-	["kit_factory", Vector3(3, 6.5, 17), Vector3(3, 1.2, 7)]]
+	["kit_factory", Vector3(3, 6.5, 17), Vector3(3, 1.2, 7)],
+	["kit_hub", Vector3(25, 9, 13), Vector3(23, 1.6, -2)]]
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -65,6 +66,15 @@ func _initialize() -> void:
 	p.call("conveyor", 2.5, 8.0, -8.0)
 	p.call("plinth", 8.0, 8.5, 15.0)
 	p.call("wall_angle", 12.5, 7.0, 45.0, {"long": 3.5, "high": 2.4})
+	for x in range(5, 8):
+		for z in range(-3, 4):
+			C.floor_slab(world, Rect2(x * 4 - 2, z * 4 - 2, 4, 4), [0.88, 0.96][(x + z) & 1])
+	p.call("great_pillar", 23.0, -2.0)
+	p.call("door_frame", 20.0, 4.5)
+	C.wall_block(world, Rect2(21.9, 4.0, 6.0, 1.0), 3.0)
+	C.wall_block(world, Rect2(19.0, -9.0, 10.0, 1.0), 3.0)
+	p.call("pilaster", 22.0, -7.9)
+	p.call("pilaster", 26.0, -7.9)
 	cam = Camera3D.new()
 	cam.fov = 45.0
 	world.add_child(cam)
