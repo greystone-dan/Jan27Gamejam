@@ -644,6 +644,8 @@ func _what_for(h: Node, got: Dictionary) -> String:
 			return "PULL IT IN" if heavy < 3.0 else ("PULL YOU IN" if heavy > 1000.0 else "PULL TOGETHER")
 		"block":
 			return "DRAG IT"
+		"loose":
+			return "YANK IT"
 		"pulley":
 			return "WIND IT"
 	return "PULL YOU IN"

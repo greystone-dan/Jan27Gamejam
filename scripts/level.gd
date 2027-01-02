@@ -127,6 +127,7 @@ func size_for(kind: String, facing: Vector2) -> Vector2:
 	return Vector2(k.span, k.thick) if absf(facing.y) >= absf(facing.x) else Vector2(k.thick, k.span)
 
 func mend() -> void:
+	fx.clear_pits(AABB(Vector3(-99, -1, -99), Vector3(198, 9, 198)))
 	for c in covers:
 		c.build()
 		_match(c)
@@ -205,6 +206,10 @@ func strike(a: Vector2, b: Vector2, skip: Array) -> Dictionary:
 
 func damage(i: int, at: Vector2, amount: float, dir: Vector2, normal: Vector2) -> void:
 	var c: Node = owners[i] if i >= 0 else null
+	var kind := kind_of(i)
+	if kind != "glass":
+		fx.pit(Vector3(at.x, randf_range(0.5, 0.95) if i >= 0 and low[i] else 0.95 + randf_range(-0.16, 0.16), at.y), normal, i,
+			{"metal": fx.METAL, "wood": fx.WOOD}.get(kind, fx.STONY), randf_range(0.34, 0.56) * (0.65 if amount < 15.0 else 1.0) * (0.5 if kind == "metal" else 1.0))
 	if c and c.strike(at, amount, dir, normal):
 		_match(c)
 

@@ -239,19 +239,20 @@ func _wear(s: Dictionary, damage: float, dir: Vector2) -> bool:
 				fx.debris(part.global_position, d3, data.debris, 9, 4.5, 1.5)
 				fx.smoke(part.global_position, 1.0, 1.3, Color(0.4, 0.39, 0.37, 0.35))
 				fx.sfx.play("crumble", -8.0, 1.3, 0.1, 60)
+				_drop_marks(s, part.position.y - 0.25)
 				part.queue_free()
 				s.stage += 1
-				if s.stage == 2:
-					_drop_marks(s)
 		"wood":
 			if s.stage == 0 and s.worn > 0.5:
 				s.stage = 1
+				_drop_marks(s)
 				s.parts[2].queue_free()
 				s.node.rotation = Vector3(randf_range(-0.12, 0.12), 0, randf_range(-0.14, 0.14))
 				fx.debris(where + Vector3.UP * 0.8, d3, data.debris, 5, 4.0, 0.9, 4.0)
 		"metal":
 			if s.stage == 0 and s.worn > 0.5:
 				s.stage = 1
+				_drop_marks(s)
 				s.node.rotation.x = 0.1 * (-1.0 if randf() < 0.5 else 1.0)
 	return false
 
@@ -288,18 +289,14 @@ func _break(s: Dictionary, where: Vector3, d3: Vector3) -> void:
 			fx.impact(mid, Vector3.UP)
 	fx.sfx.play(data.breaks, -3.0 if kind != "metal" else -8.0, 1.0, 0.12, 45)
 
-# A bullet mark on the face that was hit; each material has its own.
+# A star of cracks on glass. Holes in everything else are drawn by fx.gd.
 func _mark(s: Dictionary, p: Vector2, normal: Vector2) -> void:
+	if kind != "glass":
+		return
 	var quad := QuadMesh.new()
-	var big := kind == "glass"
-	quad.size = Vector2.ONE * (randf_range(0.5, 0.7) if big else randf_range(0.14, 0.24))
-	var m: Material
-	if big:
-		m = _shared("crack", func() -> Material: return B.unshaded(Color(0.85, 1.0, 1.0, 0.85), false, _crack()))
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	else:
-		var tone: Color = {"concrete": Color(0.1, 0.095, 0.09, 0.9), "pillar": Color(0.1, 0.095, 0.09, 0.9), "wood": Color(0.08, 0.035, 0.01, 0.95), "metal": Color(0.9, 0.88, 0.8, 0.55)}[kind]
-		m = _shared("hole_" + kind, func() -> Material: return B.unshaded(tone, false, fx.blob_tex))
+	quad.size = Vector2.ONE * randf_range(0.5, 0.7)
+	var m: Material = _shared("crack", func() -> Material: return B.unshaded(Color(0.85, 1.0, 1.0, 0.85), false, _crack()))
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var n := B.node(s.node, quad, m)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var out := Vector3(normal.x, 0, normal.y)
@@ -309,10 +306,15 @@ func _mark(s: Dictionary, p: Vector2, normal: Vector2) -> void:
 	if s.marks.size() > MARKS_EACH:
 		s.marks.pop_front().queue_free()
 
-func _drop_marks(s: Dictionary) -> void:
+func _drop_marks(s: Dictionary, above := -1.0) -> void:
 	for n in s.marks:
 		n.queue_free()
 	s.marks.clear()
+	var half := span() / sections.size() / 2 + 0.02
+	var deep := thick() / 2 + 0.1
+	var size := Vector3(half, 3.0, deep) if wide else Vector3(deep, 3.0, half)
+	var mid: Vector3 = s.node.global_position
+	fx.clear_pits(AABB(Vector3(mid.x - size.x, above, mid.z - size.z), Vector3(size.x * 2, size.y + 1, size.z * 2)))
 
 # A star of cracks.
 static func _crack() -> ImageTexture:
