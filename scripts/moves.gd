@@ -228,7 +228,7 @@ static var MOVES := {
 		[1.42, "out", {"hip": Vector3(0.0, 0.38, 0.26), "lean": 0.8}]]},
 
 	# Scoops them up, turns right round, and bats them across the room.
-	"fin_2": {"name": "HOME RUN", "kind": "launch", "dmg": 60.0, "shove": 30.0, "pop": 7.0, "hit": [0.22, 0.38], "final": 0.94, "cancel": 1.34, "end": 1.85,
+	"fin_2": {"name": "HOME RUN", "kind": "launch", "dmg": 60.0, "shove": 30.0, "pop": 5.7, "hit": [0.22, 0.38], "final": 0.94, "cancel": 1.34, "end": 1.85,
 		"next": {"l": "l1", "h": "heavy"}, "keys": [
 		[0.18, "out", {"hip": Vector3(0.06, 0.4, 0.0), "hip_turn": 0.55, "chest_turn": 0.9, "lean": 0.5, "roll": 0.18, "footR": Vector3(0.34, 0.0, -0.18), "footL": Vector3(0.28, 0.0, 0.36),
 			"hand": Vector3(0.40, -0.62, -0.2), "elbow": Vector3(1.0, 0.0, -0.5), "club": Vector2(2.4, -0.5), "gunarm": Vector2(-0.85, 0.3), "gun": Vector2(-0.2, -0.9)}],

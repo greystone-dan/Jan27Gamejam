@@ -615,7 +615,7 @@ func _auto_cover(delta: float, move: Vector2) -> void:
 		return
 	var level: Node = game.level
 	for i in level.walls.size():
-		if level.is_glass(i):
+		if level.is_glass(i) or level.shoved.has(i):
 			continue
 		for face in level.faces(i, RADIUS):
 			var near: Vector2 = Geometry2D.get_closest_point_to_segment(pos2, face.a, face.b)

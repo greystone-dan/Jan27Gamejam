@@ -712,6 +712,8 @@ func _sign(at: Vector2, high: float, text: String, tone: Color) -> void:
 func _what_for(h: Node, got: Dictionary) -> String:
 	match got.kind:
 		"foe":
+			if got.e.has_method("topple"):
+				return "BREAK ITS ARMOR FIRST" if got.e.get("stage") == 1 else "BRING IT DOWN"
 			var heavy: float = h.weight(got.e)
 			return "PULL IT IN" if heavy < 3.0 else ("PULL YOU IN" if heavy > 1000.0 else "PULL TOGETHER")
 		"block":

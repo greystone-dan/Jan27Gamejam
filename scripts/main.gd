@@ -135,7 +135,7 @@ var slow_time := 0.0
 var held_by_panel := false
 const SLOW_SPEED := 0.25
 # Number keys 3 to 9 and then 0, in order.
-const SPAWNS := [["gunner", "Gunner"], ["scrapper", "Scrapper"], ["drone", "Drone"], ["loader", "Loader"], ["dummy", "Dummy"], ["mover", "Mover"], ["barrel", "Barrel"], ["assembler", "Assembler"]]
+const SPAWNS := [["gunner", "Gunner"], ["scrapper", "Scrapper"], ["drone", "Drone"], ["loader", "Loader"], ["dummy", "Dummy"], ["mover", "Mover"], ["barrel", "Barrel"], ["assembler", "Assembler"], ["boss", "The Foreman"]]
 # People, where this build has them.
 const PEOPLE := [["raider", "Raider"], ["trooper", "Trooper"], ["brute", "Brute"]]
 
@@ -323,6 +323,9 @@ func apply_look() -> void:
 	env.ambient_light_energy += 0.5 if washed else 0.0
 	# A level with a look of its own gets a bit more in the shadows, so its colour reads.
 	env.ambient_light_energy *= Looks.num("lift", 1.0)
+	# The plain renderer has no lit haze to fill the dark, so its shadows get more light.
+	if graphics == 0 and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		env.ambient_light_energy += 0.3
 	env.volumetric_fog_albedo = Color(0.75, 0.7, 0.45) if washed else Style.haze(Color(0.62, 0.68, 0.7))
 	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Style.haze(Color(0.62, 0.68, 0.7)) * 0.11  # plain fog glows by itself, so it has to be dark
 
@@ -1685,8 +1688,10 @@ func _cam_offset() -> Vector3:
 
 var fight: Node
 var _fight_view := 0.0
+var _big_view := 0.0
 var _lock_lead := Vector2.ZERO
 var _close_work := 0.0
+var _near_view := 0.0
 func _camera(delta: float, real: float) -> void:
 	kick_vel += (-kick * 220.0 - kick_vel * 22.0) * real
 	kick += kick_vel * real
@@ -1729,8 +1734,19 @@ func _camera(delta: float, real: float) -> void:
 		lead = _lock_lead
 	else:
 		_lock_lead = lead
-	_fight_view = lerpf(_fight_view, (-6.5 if fight.finishing() else 0.0) + (3.5 if fight.crowded() and not fight.finishing() else 0.0) * float(T.v.crowd_view), minf(1.0, real * 4.0))
-	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom) + _fight_view
+	_fight_view = lerpf(_fight_view, (-6.5 if fight.finishing() else 0.0) + (3.5 if fight.around(9.0) > 2 and not fight.finishing() else 0.0) * float(T.v.crowd_view), minf(1.0, real * 4.0))
+	# Trading blows brings it in a little, unless there are many of them.
+	_near_view = lerpf(_near_view, 1.0 if club.busy() and fight.around(9.0) <= 2 and not fight.finishing() and fight.around(4.5) > 0 else 0.0, minf(1.0, real * (3.5 if club.busy() else 1.0)))
+	# The Foreman is twice anyone's size: step back, and look a little his way, to get him all in.
+	var big: Node = null
+	for e in enemies:
+		if e.type == "loader" and e.has_method("topple") and not e.dead and e.pos2.distance_to(player.pos2) < 16.0:
+			big = e
+	_big_view = lerpf(_big_view, 1.0 if big and mode == "play" else 0.0, minf(1.0, real * 1.6))
+	if big and not throwing:
+		# His head is well above his feet, so look past him up the screen.
+		lead = lead.lerp((big.pos2 - player.pos2) * 0.45 + Vector2(0, -1.3).rotated(-_turn()), 0.7 * _big_view).limit_length(4.6)
+	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom) + _fight_view - _near_view * float(T.v.club_view) * (1.0 - _big_view) + 8.0 * _big_view
 	camera.h_offset = lerpf(camera.h_offset, -3.4 * float(T.v.cam_zoom) if hud.panel.visible else 0.0, minf(1.0, real * 8.0))
 	if throwing:
 		lead = ((hook.spot - player.pos2) * 0.45).limit_length(4.6 * float(T.v.cam_zoom))
@@ -1746,7 +1762,7 @@ func _camera(delta: float, real: float) -> void:
 # ---------------- waves ----------------
 
 func _spawn(type: String, at: Vector2) -> Node:
-	var e := Enemy.new()
+	var e: Node3D = load("res://scripts/boss.gd").new() if type == "boss" else Enemy.new()
 	e.game = self
 	world.add_child(e)
 	e.setup(type, at)

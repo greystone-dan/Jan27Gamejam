@@ -103,6 +103,9 @@ var fan: MeshInstance3D
 # The wedge of light that shows where it looks, and the lamp it carries: white when something is coming.
 var beam: MeshInstance3D
 var glint: OmniLight3D
+# How hard its blows land and how long it takes to throw them (the boss hits softer for its size and shows it longer).
+var might := 1.0
+var ponder := 1.0
 var glint_was := 0.0
 var hot_shown := false
 
