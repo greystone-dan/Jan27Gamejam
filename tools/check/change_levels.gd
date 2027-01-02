@@ -27,6 +27,9 @@ func _process(delta: float) -> bool:
 		0:
 			if clock > 2.0:
 				say("card %s, graphics %d, steps down %d" % [RenderingServer.get_video_adapter_name(), game.graphics, game.eased])
+				# STEPS=7 starts with the graphics stepped down that far, as on a card that has to work to keep up.
+				if OS.get_environment("STEPS") != "":
+					game.eased = int(OS.get_environment("STEPS")); game.apply_graphics()
 				game.start_at("wake"); phase = 1; clock = 0.0
 		1:
 			if clock > 4.0:
