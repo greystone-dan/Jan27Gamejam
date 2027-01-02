@@ -1,5 +1,5 @@
 extends Node3D
-# Three loops clipped to his chest, step by step. Drag to turn him, pinch or wheel to come closer.
+# Three loops hooked to his belt, step by step. Drag to turn him, pinch or wheel to come closer.
 #   -- held=1 play                start with that many loops clipped, and play
 #   -- shots=/tmp/x every=0.5     a picture every half second (needs --fixed-fps 60)
 #   -- jumps=0.07 play / monkey=/tmp/m    checks: cables that jump between frames, and random presses
@@ -12,11 +12,11 @@ const STEPS := ["ready", "throw", "clip", "grab", "feed"]
 const WORDS := {
 	"ready": ["Ready to throw", "Base, back, right arm, left hand, chest, head."],
 	"throw": ["1. Throw", "The loop catches the object."],
-	"clip": ["2. Clip it to his chest", "Clip %d shuts on the loop. His hands are free."],
-	"grab": ["3. Left hand grabs behind", "It lets go, takes the cable behind the clip and pulls more through the right arm, off the back reel."],
-	"feed": ["Ready again", "Base, back, right arm, left hand, chest, object, chest, head."],
-	"feed_more": ["Ready again", "Left hand, chest, object %d, chest, object %d, chest, head."],
-	"end": ["Three clipped, one in hand", "Each new loop joins just before the last. The last one on comes off first."]}
+	"clip": ["2. Hook it on his belt", "Hook %d shuts on the loop. The belt holds it now, not his hands."],
+	"grab": ["3. Left hand grabs behind", "It lets go, takes the cable behind the hook and pulls more through the right arm, off the back reel."],
+	"feed": ["Ready again", "Back, right arm, left hand, hook, object, hook, chest, head."],
+	"feed_more": ["Ready again", "Left hand, hook, object %d, hook, object %d, hook, chest, head."],
+	"end": ["Three hooked, one in hand", "Each new loop joins just before the last. The last one on comes off first."]}
 
 var arm: Node3D
 var robot: Node3D
@@ -198,9 +198,13 @@ static func _grip(at: Vector3, along: Vector3) -> Transform3D:
 
 # Where both hands want to be, from his hips.
 func _hands(what: String, blend: float) -> void:
-	var c: Vector3 = arm._P.affine_inverse() * arm._Q * Arm.PLACES[mini(k, 2)]
+	var c: Vector3 = Arm.PLACES[mini(k, 2)]
 	var r := _grip(Vector3(-0.30, 0.16, 0.46), Vector3(0.75, -0.15, 0.55))
 	var l := Vector3(0.20, 0.20, 0.50)
+	var hooked := k + (1 if what in ["grab", "feed"] else 0)
+	if hooked > 0:
+		# High enough to keep the hooks in sight, and over the last one used.
+		l = Vector3(Arm.PLACES[mini(hooked, 3) - 1].x * 0.6 + 0.12, 0.40, 0.50)
 	var near := _grip(c + Vector3(-0.235, 0.0, 0.16), Vector3(1, -0.06, -0.15))
 	var apart := _grip(Vector3(minf(-0.30, c.x - 0.20), c.y - 0.06, 0.46), Vector3(0.9, 0.0, 0.1))
 	match what:
@@ -213,7 +217,7 @@ func _hands(what: String, blend: float) -> void:
 			r = apart
 			# Let go, out to the side, then take the new cable and pull.
 			var mid := (r.origin + c) * 0.5 + Vector3(0.05, 0.0, 0.11)
-			l = Vector3(0.30, 0.16, 0.46) if s < 0.6 else mid if s < 1.5 else Vector3(0.24, 0.26, 0.56)
+			l = Vector3(0.30, 0.16, 0.46) if s < 0.6 else mid if s < 1.5 else l + Vector3(0.04, 0.02, 0.06)
 	arm.right_at = arm.right_at.interpolate_with(r, blend)
 	arm.left_at = arm.left_at.lerp(l, blend)
 
@@ -336,6 +340,7 @@ func _save() -> void:
 		if _clock > float(_args.get("until", "6")):
 			get_tree().quit()
 	if _args.has("jumps"):
+		RenderingServer.render_loop_enabled = false   # needs --fixed-fps
 		# Plays it through and reports any cable that jumps between two frames.
 		var all: Array = [arm._line_now] + arm._held_now
 		if _last.size() == all.size():
@@ -370,8 +375,8 @@ func _save() -> void:
 
 # ---------------- looking ----------------
 
-const VIEWS := {"ready": [0.45, 0.14, 3.1, Vector3(0, 0.98, 0.2)], "throw": [0.95, 0.24, 4.9, Vector3(0, 0.85, 0.9)], "clip": [0.35, 0.12, 2.5, Vector3(0, 1.08, 0.3)],
-	"grab": [0.25, 0.14, 2.5, Vector3(0, 1.08, 0.3)], "feed": [0.45, 0.13, 2.8, Vector3(0, 1.03, 0.25)], "end": [0.6, 0.28, 4.6, Vector3(0, 0.85, 0.9)]}
+const VIEWS := {"ready": [0.45, 0.14, 3.1, Vector3(0, 0.98, 0.2)], "throw": [0.95, 0.24, 4.9, Vector3(0, 0.85, 0.9)], "clip": [0.35, 0.12, 2.95, Vector3(0, 0.98, 0.3)],
+	"grab": [0.25, 0.14, 2.95, Vector3(0, 0.98, 0.3)], "feed": [0.45, 0.13, 2.95, Vector3(0, 0.98, 0.25)], "end": [0.6, 0.28, 4.6, Vector3(0, 0.85, 0.9)]}
 
 func _camera(dt: float) -> void:
 	hands_on = maxf(0.0, hands_on - dt)
@@ -561,9 +566,9 @@ func _show() -> void:
 	_big.text = w[0]
 	_small.text = (w[1] % [k + 1, k] if now == "feed" and k > 0 else w[1] % (k + 1)) if "%d" in w[1] else w[1]
 	if now == "ready" and k > 0:
-		_small.text = "Everything clipped stays clipped while he throws the next one."
+		_small.text = "Everything hooked stays hooked while he throws the next one."
 	if k == 0 and now == "ready" and not playing:
 		_small.text += " Tap PLAY or NEXT. Drag to turn him."
-	_count.text = "%d of 3 loops clipped" % (k + (1 if now in ["grab", "feed"] or _handed else 0)) if k < 3 else "3 of 3 loops clipped"
+	_count.text = "%d of 3 loops hooked" % (k + (1 if now in ["grab", "feed"] or _handed else 0)) if k < 3 else "3 of 3 loops hooked"
 	_ui.play.text = "PAUSE" if playing else "PLAY"
 	_ui.slow.text = "SLOW: ON" if slow else "SLOW"

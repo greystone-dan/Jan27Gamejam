@@ -5,7 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
-- Clipping loops to his body (`cliplab`, /clips/): three clips on his chest. Throw, clip, then the left hand grabs the cable behind the clip and pulls more through the right arm. Settled with Daniel after trying gates on both arms. Not in the game yet.
+- Clipping loops to his body (`cliplab`, /clips/): three hooks on his belt and a ring on his chest. Throw, hook, then the left hand grabs the cable behind the hook and pulls more through the right arm, which it never leaves. Settled with Daniel over drawings. Not in the game yet.
 - Clips are now filmed on the PC's graphics card, on a hidden desktop (tools/film/branch.ps1).
 - Rope room (`riglab/`, /ropeonly/): a try-out with no guns. Hip carabiners join things on the cable and four clip-ons go on the loop. The demo is unchanged.
 - Decided to stay on Godot and rebuild the rope as one real cable. New test room in `cablelab/` (web: /cable/): a C++ cable holds the robot, wraps posts, drags a crate and winches him over a drop. It replaces the demo rope only if it feels right.

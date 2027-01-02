@@ -1,11 +1,12 @@
 extends "res://throw_arm.gd"
-# The rope arm with three clips on his chest, and his left hand holding the cable. One cable:
-#   loose:    base, back reel, right arm, left hand, chest, his head
-#   clipped:  base, back reel, right arm, left hand, chest, the hooked object, chest, his head
-# The next loop slots in just before the last one at the chest: left hand, clip 2, object 2, clip 2, clip 1, object 1, clip 1, head.
+# The rope arm with three hooks on his belt, a ring on his chest, and his left hand holding the cable. One cable:
+#   loose:    base, back reel, right arm, left hand, chest ring, his head
+#   hooked:   base, back reel, right arm, left hand, belt hook, the object, belt hook, chest ring, his head
+# The next loop slots in just before the last one on the belt: left hand, hook 2, object 2, hook 2, hook 1, object 1, hook 1, chest ring, head.
+# The cable never leaves the right arm.
 # The left hand only holds the cable. Once a loop is clipped it lets go and grabs the cable behind it.
 # It is posed, not simulated: show.gd moves the hands and turns the values below from 0 to 1.
-const PLACES := [Vector3(0.22, -0.06, 0.27), Vector3(0.0, -0.085, 0.30), Vector3(-0.22, -0.11, 0.27)]  # on his chest; 1 is at his left
+const PLACES := [Vector3(0.24, 0.12, 0.20), Vector3(0.0, 0.085, 0.24), Vector3(-0.24, 0.05, 0.20)]  # on his hips; 1 is at his left
 const RING := Vector3(0.235, 0.10, 0.30)   # the cable always leaves his chest for his head through here
 const INNER := 0.030             # the strand nearer his belly in a clip
 const OUTER := 0.100
@@ -139,7 +140,7 @@ func set_held(n: int) -> void:
 			held[k].len = _length(_held_line(k, 0.0))
 
 func clip(k: int) -> Transform3D:
-	return _Q * Transform3D(Basis(), PLACES[k])
+	return _P * Transform3D(Basis(), PLACES[k])
 
 # His own pose: the throw, with the hips kept nearly still, since cables are tied to them now.
 func pose(face: float) -> Dictionary:
@@ -187,6 +188,7 @@ func drive(delta: float) -> void:
 	_Q = _bone("Chest")
 	_left_arm(dt)
 	_pose_bones(dt)
+	robot._pistons()   # again, now that his left arm has moved
 	_line(dt)
 	_to_base(dt)
 	var want := _measure()
@@ -244,7 +246,7 @@ func _belt() -> void:
 		if not c.has_meta("what"):
 			continue
 		if c.get_meta("what") == "Bar":
-			c.transform = _Q
+			c.transform = _P
 		elif c.get_meta("what") == "Clip":
 			c.transform = clip(clips)
 			clips += 1
@@ -366,8 +368,9 @@ func _tail(k: int, droop_: float) -> PackedVector3Array:
 		key.append((c * Vector3(0.10, -0.03, 0.09)).lerp(q * Vector3(-0.10, -0.03, 0.05), 0.5) + Vector3(0, -0.01 - 0.34 * droop_, 0.16 * droop_))
 		key.append_array([q * Vector3(-0.10, -0.012, 0.035), q * Vector3(-0.055, 0, INNER), q * Vector3(0, 0, INNER)])
 	else:
-		key.append(c * Vector3(0.105, 0.02 - 0.05 * droop_, 0.10 + 0.05 * droop_))
-		key.append(_Q * (RING + Vector3(0.05 * droop_, -0.08 - 0.20 * droop_, 0.02 + 0.10 * droop_)))
+		key.append(c * Vector3(0.11, 0.015 - 0.05 * droop_, 0.10 + 0.02 * droop_))
+		key.append(c * Vector3(0.14, 0.11 - 0.25 * droop_, 0.09 + 0.12 * droop_))
+		key.append(_Q * (RING + Vector3(0.03, -0.16 - 0.10 * droop_, 0.0 + 0.14 * droop_)))
 		key.append_array(_ring_to_head())
 	return _keys(key, 60)
 
