@@ -36,7 +36,8 @@ func _ready() -> void:
 	_debris()
 	_light()
 	_dust()
-	Weld.under(self, [winch])
+	# Big squares: the factory is far larger than a room, and most of it is out of sight anyway.
+	Weld.under(self, [winch], false, 18.0)
 
 # Only what is near the picture is lit: a factory has far more lamps than a room.
 func seen_from(eye: Vector3) -> void:
@@ -73,7 +74,7 @@ func _cut(r: Rect2) -> Array:
 
 # Poured in slabs: no two quite the same shade.
 func _floor() -> void:
-	var tones: Array = [0.76, 0.84, 0.92, 1.0]
+	var tones: Array = [0.84, 0.84, 0.84, 0.92]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	for room: Rect2 in floors:
@@ -157,7 +158,8 @@ func _raise() -> void:
 			for i in count:
 				var part := r.size / Vector2(count, 1) if along else r.size / Vector2(1, count)
 				var at := r.position + (Vector2(part.x * i, 0) if along else Vector2(0, part.y * i))
-				var shade := 0.88 + 0.08 * posmod(int(at.x * 3.0 + at.y * 7.0), 4)
+				# Only two tones, so that neighbouring pours weld into one mesh.
+				var shade := 0.92 + 0.16 * posmod(int(at.x * 3.0 + at.y * 7.0), 2)
 				C.wall_block(self, Rect2(at, part), high, shade)
 	# Piers up the tall walls, and rusted conduit along them.
 	var pipe := S.worn("pipe", Color(0.3, 0.2, 0.14), 0.7, 0.5, {"rust": 0.9})
@@ -168,12 +170,6 @@ func _raise() -> void:
 		if r.size.x > 2.0:
 			for k in 2:
 				B.tube(self, 0.09 - k * 0.03, 0.09 - k * 0.03, r.size.x, pipe, Vector3(r.get_center().x, 2.45 - k * 0.28, r.end.y + 0.16), Vector3(0, 0, PI / 2), 8)
-	# Where it has come away: lumps at the foot of the walls.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 41
-	var north: Array = _walls.keys().filter(func(c: Vector2i) -> bool: return _walls[c] == 3.0 and posmod(c.x, 11) == 5)
-	for c: Vector2i in north:
-		C.strew(self, Vector3(c.x + 0.5, 0, c.y + 1.5), 0.9, 12, 0.34, rng.randi() % 1000)
 
 # A drop with something hot or cold far below.
 func _pit(g: Rect2) -> void:
