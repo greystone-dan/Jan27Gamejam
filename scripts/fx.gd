@@ -478,6 +478,18 @@ func wake(a: Vector3, b: Vector3, wide := 0.2) -> void:
 		var d := (b - a).normalized()
 		air.puff(a, b, wide, Vector4.ZERO, {"vel": d * 9.0, "mix": 0.45, "out": 2.2, "swirl": 5.0})
 
+# Whether there is any smoke to disturb.
+func smoky() -> bool:
+	return air.smoky() if air else not puffs.list.is_empty()
+
+# Something has swept from a to b and shoves the smoke along at `v`. `cut` is how much of it is torn out on the
+# way (0 to 1). See stir.gd.
+func stir(a: Vector3, b: Vector3, v: Vector3, wide: float, cut := 0.0) -> void:
+	if air:
+		air.puff(a, b, wide, Vector4(-1, 0, 0, -1) * cut * 0.02, {"vel": v, "mix": 0.8, "out": 0.8 * cut, "swirl": 2.0, "rag": 0.5, "brief": true})
+	else:
+		puffs.stir(a, b, v, wide, cut)
+
 # A robot giving out: a small burst of burning oil, much less than a real blast.
 func pop(at: Vector3, size: float) -> void:
 	wave(at, size * 2.6, 6.0 * float(T.v.boom_wave), 0.6 * float(T.v.boom_ring), 0.35 * float(T.v.boom_dust))

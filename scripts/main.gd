@@ -32,6 +32,7 @@ const Looks := preload("res://scripts/looks.gd")
 const WayLight := preload("res://scripts/way_light.gd")
 const Props := preload("res://scripts/props.gd")
 const Coil := preload("res://scripts/coil.gd")
+const Stir := preload("res://scripts/stir.gd")
 const Nades := preload("res://scripts/nades.gd")
 const Lab := preload("res://scripts/lab.gd")
 
@@ -71,6 +72,7 @@ var surround: WorldEnvironment
 # The simulated air, the coil's shield and his grenades. air stays null where the graphics card cannot run it.
 var air: Node3D
 var coil: Node3D
+var stir: Stir
 var nades: Node3D
 var plasmas: Array = []
 
@@ -394,6 +396,8 @@ func _start() -> void:
 	club = Club.new()
 	club.game = self
 	world.add_child(club)
+	stir = Stir.new()
+	stir.game = self
 	coil = Coil.new()
 	coil.game = self
 	world.add_child(coil)
@@ -2103,6 +2107,7 @@ func _process(delta: float) -> void:
 		scraps = scraps.filter(func(s: Variant) -> bool: return is_instance_valid(s) and not s.is_queued_for_deletion())
 		_move_bullets(delta)
 		coil.step(delta)
+		stir.step(delta)
 		_move_bolts(delta)
 		_move_grenades(delta)
 		nades.step(delta)
