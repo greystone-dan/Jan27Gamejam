@@ -25,6 +25,7 @@ void main() {
 	// The lamps only matter in smoke and right beside it.
 	vec3 e = vec3(0.5, -0.5, 0.0) * H;
 	bool clean = thick(p + e.xxx) + thick(p + e.xyy) + thick(p + e.yxy) + thick(p + e.yyx) < 0.002;
+	vec3 near = vec3(0.0);
 	for (int i = 0; i < (clean ? 0 : dims.w); i++) {
 		vec3 to = lamps[i].at.xyz - p;
 		float far = length(to);
@@ -43,8 +44,10 @@ void main() {
 			for (int j = 1; j <= 4; j++) way += thick(p + to * gap * (float(j) - 0.35));
 			dim *= exp(-way * gap * look.x * 0.55);
 		}
-		sum += lamps[i].color.rgb * dim;
+		near += lamps[i].color.rgb * dim;
 	}
+	// Several lamps at once, or one right beside it, must not burn it out to plain white.
+	sum += near / (1.0 + 0.3 * max(near.r, max(near.g, near.b)));
 	vec3 uvw = (vec3(c) + 0.5) / vec3(dims.xyz);
 	sum += textureLod(glow, uvw, 0.0).rgb * ambient.w;
 	imageStore(lit_out, c, vec4(min(sum, vec3(60.0)), open));

@@ -149,7 +149,8 @@ func set_quality(q: int) -> void:
 # ---------------- what goes in ----------------
 
 # Everything along the line a to b, out to `radius`. `add` is smoke, heat, fuel and dust. `more` may hold:
-# vel (speed it is given) and mix (how firmly), out (outward speed), ions, swell, swirl, rag (0 to 1, how uneven).
+# vel (speed it is given) and mix (how firmly), out (outward speed), ions, swell, swirl, rag (0 to 1, how uneven),
+# brief (it only disturbs what is there, and keeps nothing going).
 func puff(a: Vector3, b: Vector3, radius: float, add: Vector4, more := {}) -> void:
 	var p := into * a
 	var q := into * b
@@ -171,7 +172,7 @@ func puff(a: Vector3, b: Vector3, radius: float, add: Vector4, more := {}) -> vo
 	_sources.append(s)
 	if add.y > 0.0 or add.z > 0.0 or more.get("ions", 0.0) > 0.0:
 		_glow_until = clock + 4.0
-	if add != Vector4.ZERO or more.get("ions", 0.0) > 0.0:
+	if not more.get("brief", false) and (add != Vector4.ZERO or more.get("ions", 0.0) > 0.0):
 		_until = maxf(_until, clock + LINGER)
 
 # A pressure front: `reach` metres in `seconds`, throwing the air at up to `speed` and lifting `dust`.

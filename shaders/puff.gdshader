@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 uniform sampler2D noise : repeat_enable, filter_linear;
 varying flat vec4 how;      // age 0 to 1, seed, heat, turn
+varying flat float curl;    // how far its middle has been wrung round by something passing
 
 void vertex() {
 	float size = length(MODEL_MATRIX[0].xyz);
@@ -14,6 +15,7 @@ void vertex() {
 	mid *= 1.0 - near / far;
 	POSITION = PROJECTION_MATRIX * vec4(mid + vec3(VERTEX.xy * size * (1.0 - near / far), 0.0), 1.0);
 	how = INSTANCE_CUSTOM;
+	curl = MODEL_MATRIX[1].x;
 }
 
 float lumps(vec2 p, float drift) {
@@ -22,7 +24,8 @@ float lumps(vec2 p, float drift) {
 
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
-	float s = sin(how.w), c = cos(how.w);
+	float turn = how.w + curl * exp(-dot(p, p) * 2.2);
+	float s = sin(turn), c = cos(turn);
 	vec2 q = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
 	// Up the screen, in the card's own turned frame: that is where the light comes from.
 	vec2 up = vec2(s, -c);
