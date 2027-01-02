@@ -27,6 +27,8 @@ const HOME := Vector2(-2, -11.4)
 const Surface := preload("res://scripts/surface.gd")
 const Vhs := preload("res://scripts/vhs.gd")
 const Style := preload("res://scripts/style.gd")
+const Looks := preload("res://scripts/looks.gd")
+const WayLight := preload("res://scripts/way_light.gd")
 const Props := preload("res://scripts/props.gd")
 const Coil := preload("res://scripts/coil.gd")
 const Nades := preload("res://scripts/nades.gd")
@@ -301,6 +303,7 @@ func apply_look() -> void:
 	Style.apply(env, level)
 	if graphics == 0:
 		fill_light.light_energy = T.v.style_skylight
+		fill_light.light_color = Looks.colour("haze", Color(0.55, 0.65, 0.9))
 	Surface.detail(float(T.v.detail))
 	env.tonemap_exposure = T.v.exposure
 	env.glow_intensity = T.v.glow
@@ -316,10 +319,16 @@ func apply_look() -> void:
 	hud.screen.set_shader_parameter("edges", T.v.edges)
 	# The liminal look wants flat, sickly light and a haze, not deep black.
 	var washed: bool = vhs.repaints_room()
-	env.ambient_light_color = Color(0.62, 0.56, 0.32) if washed else Color(0.2, 0.36, 0.42)
+	env.ambient_light_color = Color(0.62, 0.56, 0.32) if washed else Looks.colour("amb", Color(0.2, 0.36, 0.42))
 	env.ambient_light_energy += 0.5 if washed else 0.0
+	# A level with a look of its own gets a bit more in the shadows, so its colour reads.
+	env.ambient_light_energy *= Looks.num("lift", 1.0)
+	# The plain renderer has no lit haze to fill the dark, so its shadows get more light.
+	if graphics == 0 and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		env.ambient_light_energy += 0.3
+		env.ambient_light_color = Looks.colour("gl_amb", env.ambient_light_color)
 	env.volumetric_fog_albedo = Color(0.75, 0.7, 0.45) if washed else Style.haze(Color(0.62, 0.68, 0.7))
-	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Style.haze(Color(0.05, 0.07, 0.1))
+	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Style.haze(Color(0.62, 0.68, 0.7)) * 0.11  # plain fog glows by itself, so it has to be dark
 
 func _start() -> void:
 	if world:
@@ -351,7 +360,8 @@ func _start() -> void:
 	level.fx = fx
 	level.layout = room_name
 	level.HALF = Puzzle.data(room_name).get("half", Vector2(19.0, 14.0))
-	level.mood = Puzzle.data(room_name).get("mood", {})
+	Looks.choose(room_name)
+	level.mood = Looks.mood(Puzzle.data(room_name).get("mood", {}))
 	level.gaps = Puzzle.data(room_name).get("gaps", [])
 	level.extra = Puzzle.data(room_name).get("covers", [])
 	level.floors = Puzzle.data(room_name).get("floors", [])
@@ -405,6 +415,10 @@ func _start() -> void:
 	camera.position = _cam_offset()
 	camera.current = true
 	_wind()
+	Looks.dress(level)
+	var way := WayLight.new()
+	way.game = self
+	world.add_child(way)
 	hud = Hud.new()
 	hud.game = self
 	add_child(hud)
@@ -561,7 +575,7 @@ func clear_room() -> void:
 	# A level ends on its own screen, with the next one built behind it. Bots play straight on.
 	var tally := {}
 	if room_name in Puzzle.Levels.ORDER and not bot.is_valid():
-		tally = {"name": name, "time": room_clock, "kills": kills, "run": hud.best_hits, "pulled": pulled_back,
+		tally = {"id": room_name, "name": name, "time": room_clock, "kills": kills, "run": hud.best_hits, "pulled": pulled_back,
 			"cable": int(T.v.cord_prize) if won else 0}
 	next_room()
 	if not tally.is_empty():
@@ -1638,9 +1652,70 @@ func _home() -> void:
 	sfx.play("clank", 0.0, 0.5)
 	respawn()
 
-# Over the edge. The cable catches you, and the winch brings you home.
+# Over the edge. The cable catches you: it costs some hull, and the winch sets you back where you stood.
+# With too little hull left, it brings you home instead.
+const FALL_COST := 20.0
+const DANGLE := 1.15
+var dangle := 0.0
+var _fell_at := Vector2.ZERO
+var _firm := Vector2.INF
+var _firm_in: Node
+
+# The last ground that will still be there: not a bridge or a ferry, and not the very edge.
+func _firm_ground() -> void:
+	if _firm_in != level:
+		_firm_in = level
+		_firm = Vector2.INF
+		dangle = 0.0
+	var p: Vector2 = player.pos2
+	if player.air or player.reeling or player.hop > 0.0 or player.position.y > 0.1 or dangle > 0.0:
+		return
+	for d in [Vector2.ZERO, Vector2(0.5, 0), Vector2(-0.5, 0), Vector2(0, 0.5), Vector2(0, -0.5)]:
+		if level.gap_at(p + d):
+			return
+	for b: Rect2 in level.bridges:
+		if b.has_point(p):
+			return
+	_firm = p
+
+# Hanging there, then up and over. True while it goes on.
+func dangling(delta: float) -> bool:
+	if dangle <= 0.0:
+		return false
+	dangle -= delta
+	var k := 1.0 - clampf(dangle / DANGLE, 0.0, 1.0)
+	# Down on a stretching cable, a moment's hang, and a swing back to the edge.
+	var back := smoothstep(0.42, 0.95, k)
+	player.pos2 = cord.hold(_fell_at.lerp(_firm, back), Vector2.ZERO)
+	player.position = Vector3(player.pos2.x, lerpf(-1.9 * sin(minf(1.0, k / 0.3) * PI * 0.5), 0.0, smoothstep(0.38, 0.72, k)) + 0.5 * sin(back * PI), player.pos2.y)
+	player.vel = Vector2.ZERO
+	player.push = Vector2.ZERO
+	player.invuln = 0.7
+	player.reeling = true # drawn tight while it holds his weight
+	player.limp(delta)
+	if dangle <= 0.0:
+		player.reeling = false
+		player.rise()
+		sfx.play("clank", -6.0, 0.6)
+		fx.smoke(player.position + Vector3.UP * 0.1, 0.8, 0.5)
+		camera_kick(Vector2.ZERO, 0.15)
+	return true
+
 func fall_in() -> void:
-	if mode != "play":
+	if mode != "play" or dangle > 0.0:
+		return
+	if cord_on and _firm_in == level and _firm != Vector2.INF and (god or player.hp > FALL_COST):
+		dangle = DANGLE
+		_fell_at = player.pos2
+		if not god:
+			player.hp -= FALL_COST
+		player.fall()
+		hud.hurt = 0.6
+		hud.say("THE CABLE CAUGHT YOU", 1.0)
+		sfx.play("hurt", -5.0, 0.8)
+		sfx.play("dash", 0.0, 0.5)
+		cord.strain = 1.0
+		camera_kick(Vector2(0, 0.2), 0.35)
 		return
 	mode = "dead"
 	player.hp = 0.0
@@ -1675,8 +1750,10 @@ func _cam_offset() -> Vector3:
 
 var fight: Node
 var _fight_view := 0.0
+var _big_view := 0.0
 var _lock_lead := Vector2.ZERO
 var _close_work := 0.0
+var _near_view := 0.0
 func _camera(delta: float, real: float) -> void:
 	kick_vel += (-kick * 220.0 - kick_vel * 22.0) * real
 	kick += kick_vel * real
@@ -1719,8 +1796,19 @@ func _camera(delta: float, real: float) -> void:
 		lead = _lock_lead
 	else:
 		_lock_lead = lead
-	_fight_view = lerpf(_fight_view, (-6.5 if fight.finishing() else 0.0) + (3.5 if fight.crowded() and not fight.finishing() else 0.0) * float(T.v.crowd_view), minf(1.0, real * 4.0))
-	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom) + _fight_view
+	_fight_view = lerpf(_fight_view, (-6.5 if fight.finishing() else 0.0) + (3.5 if fight.around(9.0) > 2 and not fight.finishing() else 0.0) * float(T.v.crowd_view), minf(1.0, real * 4.0))
+	# Trading blows brings it in a little, unless there are many of them.
+	_near_view = lerpf(_near_view, 1.0 if club.busy() and fight.around(9.0) <= 2 and not fight.finishing() and fight.around(4.5) > 0 else 0.0, minf(1.0, real * (3.5 if club.busy() else 1.0)))
+	# The Foreman is twice anyone's size: step back, and look a little his way, to get him all in.
+	var big: Node = null
+	for e in enemies:
+		if e.type == "loader" and e.has_method("topple") and not e.dead and e.pos2.distance_to(player.pos2) < 16.0:
+			big = e
+	_big_view = lerpf(_big_view, 1.0 if big and mode == "play" else 0.0, minf(1.0, real * 1.6))
+	if big and not throwing:
+		# His head is well above his feet, so look past him up the screen.
+		lead = lead.lerp((big.pos2 - player.pos2) * 0.45 + Vector2(0, -1.3).rotated(-_turn()), 0.7 * _big_view).limit_length(4.6)
+	camera.fov = 38.0 - player.aim_blend * float(T.v.aim_zoom) + _fight_view - _near_view * float(T.v.club_view) * (1.0 - _big_view) + 8.0 * _big_view
 	camera.h_offset = lerpf(camera.h_offset, -3.4 * float(T.v.cam_zoom) if hud.panel.visible else 0.0, minf(1.0, real * 8.0))
 	if throwing:
 		lead = ((hook.spot - player.pos2) * 0.45).limit_length(4.6 * float(T.v.cam_zoom))
@@ -1897,7 +1985,9 @@ func _process(delta: float) -> void:
 			var input: Dictionary = bot.call() if bot.is_valid() else _read_input()
 			fight.step(delta)
 			fight.steer(input)
-			player.control(delta, input)
+			if not dangling(delta):
+				player.control(delta, input)
+				_firm_ground()
 			nades.control(input.get("nade", false), player.aim, input.get("far", 7.0), delta)
 			if waves_on:
 				_waves(delta)

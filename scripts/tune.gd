@@ -86,6 +86,8 @@ const GROUPS := [
 		["loose_club", 1.0, "How hard the club knocks them", 0.0, 3.0, 0.1],
 		["loose_hurt", 1.0, "Damage when one hits a robot", 0.0, 4.0, 0.1],
 		["loose_parts", 40.0, "Robot parts with real weight at once", 0.0, 120.0, 5.0],
+		["club_view", 5.0, "Camera closes in while you club", 0.0, 12.0, 0.5],
+		["hit_rock", 1.0, "How far a hit rocks a robot", 0.0, 2.0, 0.1],
 		["hit_shudder", 1.0, "Shudder of whoever you hit", 0.0, 3.0, 0.1],
 		["loose_last", 25.0, "Seconds rubble stays", 2.0, 120.0, 1.0],
 		["club_reach", 4.4, "How far he steps to strike someone", 1.5, 9.0, 0.1],
@@ -237,7 +239,7 @@ const GROUPS := [
 	]],
 	["Explosions", [
 		["boom_size", 1.0, "Size of every explosion", 0.3, 2.5, 0.05],
-		["boom_ring", 1.0, "Shock wave you see", 0.0, 3.0, 0.1],
+		["boom_ring", 1.25, "Shock wave you see", 0.0, 3.0, 0.1],
 		["boom_wave", 1.0, "Shock wave that throws things", 0.0, 3.0, 0.1],
 		["boom_sparks", 1.0, "Sparks", 0.0, 4.0, 0.1],
 		["boom_smoke", 1.0, "Smoke thrown out", 0.0, 3.0, 0.1],
@@ -302,6 +304,7 @@ const GROUPS := [
 	# The robot factory's concrete and colour. The Look page has the lamps and fog.
 	["Style", [
 		["style_concrete", 1.0, "Concrete rooms (next restart)", 0.0, 1.0, 1.0],
+		["style_level_looks", 1.0, "Each level its own look (next restart)", 0.0, 1.0, 1.0],
 		["style_tone", 1.0, "Concrete light or dark", 0.4, 1.8, 0.05],
 		["style_warm", -0.25, "Concrete cold to sandy", -1.0, 1.0, 0.05],
 		["style_grime", 1.0, "Grime", 0.0, 1.6, 0.05],
@@ -437,7 +440,7 @@ const STYLES := {
 static func style_look(name: String) -> void:
 	var d := v.duplicate()
 	for key in defaults:
-		if (key.begins_with("style_") and key != "style_concrete") or key in STYLE_ALSO:
+		if (key.begins_with("style_") and key != "style_concrete" and key != "style_level_looks") or key in STYLE_ALSO:
 			d[key] = STYLES[name].get(key, defaults[key])
 	use(d)
 

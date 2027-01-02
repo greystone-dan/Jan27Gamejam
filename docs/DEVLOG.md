@@ -1,11 +1,21 @@
 # Dev log
 
 Newest day first. A few short bullets a day: what changed, what was decided, what's next.
-- Faster video drafts: `tools/film.sh` records at 720p without anti-aliasing, about 3 times less time per frame than a 1080p final (`--final`).
 
 ## Jan 2, 2027 (day 2 of 28)
 
 - Level 8 now ends on a boss, the Foreman: break its armor off with heavy blows, loop or trip it with the cable to bring it down, and hit the core. It calls two scrappers at half strength.
+- Gore: blood reads red instead of black, club hits that don't kill draw blood, and finished bodies stay on screen.
+- From a play-through: short notices are a small line instead of a big card, the cover key stops showing once used, and the result screen can replay the level.
+- Level 5's hall was going black in places: it now has soft extra pools of light over the middle floor and the lift bay, with brighter shadows (more again on the browser's renderer).
+- Faster video drafts: `tools/film.sh` records at 720p without anti-aliasing, about 3 times less time per frame than a 1080p final (`--final`).
+- Falling in a gap no longer kills you outright: the cable catches you, costs 20 hull and swings you back to the edge.
+- Level 8 now ends on a boss, the Foreman: break its armor off with heavy blows, loop or trip it with the cable to bring it down, and hit the core. It calls two scrappers at half strength.
+- Levels 6 and 7 have more shape too, and in every level a pool of light now sits over the next goal.
+- Robot builds now fight differently: scatter and cannon gunners, shield users, three drone styles, flail and fork loaders, and a floor sweep for the factory arms. Fixed gunners dithering in the open instead of shooting.
+- Browser: fixed every second level loading with no floor or walls. Walls take damage now, and the thrown loop can yank in loose things.
+- Level 5 has more shape (dead assembly line, pillars, a gantry over the lift, loose junk, repair cells). Fixed: walking up to a loose battery could snap you into cover behind it instead of shoving it.
+- The factory is easier to find your way round: painted signs and arrows at home, a run of floor lights toward wherever the step wants you, and a board by the winch whose three lamps turn green as the breakers come on.
 - Level 4, Hold the lift: a gantry over the lift, side lanes with nooks, two dead assembly lines to fall back along.
 - Less to read in a fight: health shows at the robot, low ammo at the crosshair, overload at his feet, and the corners fade. One style of prompt for E, cover, throw aim and finishers. Each level now ends on a result screen (time, kills, best hit run, pulled back, next level).
 - Levels 2 and 3 given more shape too: jumping-off points and a knock-them-off ledge in The drop; a dead assembly line, a loader bay with columns and side nooks in Lights out.
@@ -20,6 +30,9 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
 ## Jan 2, 2027 (day 2 of 28)
 - Smoother fights: enemies load behind the start screen instead of stalling the first fight, and sight checks are about six times quicker.
+- The camera eases in while you club one or two robots, and still backs off for a crowd (slider on Tab).
+- The Home Run finisher really launches its victim and bats it out of the air. A parry bursts with sparks and sends the attacker reeling.
+- Club moves flow into each other: a swing that starts from the far side takes a proper wind-up, feet step instead of sliding, and robots twist and rock back with every hit.
 - Heavy club swings knock robots off their feet, and into walls: sparks, dust, damage to robot and wall alike. Whoever is hit shudders in the pause. Robot parts are real objects too, so they bounce, roll and can be clubbed.
 - The club is solid: it clangs off walls with sparks and recoil, and its cable folds round pillars, posts and robots before it whips free. The moves themselves are still animated.
 - Loose objects with real weight: crates, drums, gas bottles, pipes and concrete lie about, and the club, feet, bullets and blasts send them flying. One that flies into a robot hurts it. Broken cover falls apart into real chunks. Sliders beside the club ones.
@@ -30,7 +43,10 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Bullets leave thin tracers instead of glowing beams, and knock dust and chips off concrete.
 - Walls take damage: bullets bite chunks out of concrete, dent metal and splinter wood, and a blast peppers and blackens the walls near it. A close blast leaves his ears ringing (slider). His lamp no longer burns a wall white up close.
 - Bullets on armor splash: sparks fly out flat along the plate, on the side that was hit, with flakes of metal. His lamp also eases off robots right in front of him, so you see their paint and damage. The scattergun tears out a shower of sparks and scraps instead of a white blob.
-- Bullets on armor splash: sparks fly out flat along the plate, on the side that was hit, with flakes of metal. His lamp also eases off robots right in front of him, so you see their paint and damage.
+- The coil shield is a magnetic field now: filings of light stream out from its middle, part round every shot that goes in, and the air bends at its rim. Small bolts feed it from the loop, and shots it sends back glow blue.
+- The shock wave of a blast is easier to see: a thin pale edge running out over the floor and as a dome above it, bending what is behind.
+- Fuller smoke in the browser version: a blast there now throws up dark, billowing smoke with fire in its cracks, dust along the floor and sheaves of sparks. All of it is one draw call (`scripts/puffs.gd`).
+- Smoke costs less: the air is now worked out and drawn only in the parts of the room that have smoke in them, and lit on the frames between. In tests one blast takes about 2.5 times less time and five at once about a quarter less, with the same look. Not yet measured on a real graphics card; the Explosions page shows the cost. Up close it no longer shows stripes in tight curls or the edges of things hidden behind it.
 - Menus and HUD redone, since Daniel found them clunky: new start screen, level picker, settings, pause, controls page (keys or gamepad), sandbox panel with its pages down the side, and framed readouts in three new fonts. One shared style in `scripts/ui.gd`.
 - Enemies find their way round cover now. Before, gunners often stood pushing against a corner, for up to 50 seconds.
 - Puzzles need fewer steps: E works a lever, crank or cleat you stand beside, sockets plug in as you walk over them, and you can shove a loose battery.
@@ -168,3 +184,4 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## 2027-01-02
 - Our own concrete kit for the robot factory (textures and pieces built by script), with a Style page and five ready-made looks in the Tab panel.
+- Each level now has its own light, colour and wear, broken scenery round it, and a pale gold beam on the next thing to do. Floor stripes that looked like the cable are gone.

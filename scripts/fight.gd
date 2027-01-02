@@ -24,9 +24,8 @@ var title_for := 0.0
 var overload := 0.0
 var guard := 1.0
 var _guard_rest := 0.0
-# Slow motion and a closer look, seconds left.
+# Slow motion, seconds left.
 var slow := 0.0
-var close := 0.0
 var _turns := {}   # who may attack, and for how long that holds
 var _rest := 0.0   # a breath between one attack and the next
 var _next_fin := 0
@@ -40,6 +39,8 @@ static func foe(e: Variant) -> bool:
 
 func step(delta: float) -> void:
 	_shudder()
+	if Time.get_ticks_msec() >= game.freeze_until:
+		_rock(delta)
 	_spin += delta
 	hits_for -= delta
 	title_for -= delta
@@ -155,13 +156,14 @@ func turn(e: Node3D) -> bool:
 
 # More than one of them near enough to matter.
 func crowded() -> bool:
-	if finishing():
-		return true
+	return finishing() or around(9.0) > 1
+
+func around(far: float) -> int:
 	var n := 0
 	for e in game.enemies:
-		if foe(e) and not e.practice() and e.pos2.distance_to(game.player.pos2) < 9.0:
+		if foe(e) and not e.practice() and e.pos2.distance_to(game.player.pos2) < far:
 			n += 1
-	return n > 1
+	return n
 
 func attacking(e: Node3D) -> bool:
 	return e.state in ["coil", "lunge", "windup", "charge", "butt", "tell", "swing", "recover"]
@@ -310,6 +312,43 @@ func splat(e: Node3D, way: Vector2, wall := {}) -> void:
 		e.fall(way, 1.2)
 	if not e.practice() and e.hp > 14.0 * hard:
 		e.damage(14.0 * hard, way, 0.0)
+
+# Whoever is struck is knocked over with the blow and twisted round by it, then rocks back
+# upright like something heavy on a spring. The first part shows at once, before the pause.
+var _rocking := {}
+func rock(e: Node3D, way: Vector2, side: float, hard: float) -> void:
+	hard *= float(T.v.hit_rock) / (1.0 if e.mass < 3.0 else 2.0)
+	if hard <= 0.0 or e.rig == null or e.practice():
+		return
+	var r: Dictionary = _rocking.get(e, {"a": Vector2.ZERO, "v": Vector2.ZERO, "y": 0.0, "w": 0.0})
+	r.a = (r.a * 0.3 + way * 0.3 * hard).limit_length(0.7)
+	r.v = way * 5.0 * hard
+	r.y = clampf(r.y * 0.3 + side * 0.25 * hard, -0.8, 0.8)
+	r.w = side * 6.0 * hard
+	_rocking[e] = r
+	e.flinch = r.a
+	e.rig.rotation.y = r.y
+	if e.down <= 0.0 and e.alt <= 0.0:
+		var tip := (-e.flinch as Vector2).rotated(e.rotation.y)
+		e.rotation.x = -tip.y
+		e.rotation.z = tip.x
+
+func _rock(delta: float) -> void:
+	for e: Variant in _rocking.keys():
+		if not is_instance_valid(e) or e.rig == null:
+			_rocking.erase(e)
+			continue
+		var r: Dictionary = _rocking[e]
+		var d := minf(delta, 0.03)
+		r.v += (-r.a * 150.0 - r.v * 8.0) * d
+		r.a += r.v * d
+		r.w += (-r.y * 110.0 - r.w * 9.0) * d
+		r.y += r.w * d
+		e.flinch = r.a
+		e.rig.rotation.y = r.y
+		if r.a.length() + absf(r.y) < 0.02 and r.v.length() + absf(r.w) < 0.15:
+			e.rig.rotation.y = 0.0
+			_rocking.erase(e)
 
 # Everyone struck shudders while time stands still.
 var _rattled := []

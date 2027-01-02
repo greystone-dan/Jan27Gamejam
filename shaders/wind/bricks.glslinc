@@ -1,0 +1,12 @@
+// The air is worked out in bricks of 4 x 4 x 4 cells, and only in those with something in or beside them.
+// find.glsl and list.glsl make the list each step; rest.glsl empties the ones that drop off it.
+layout(set = 0, binding = 9, std430) restrict readonly buffer Bricks {
+	uvec4 groups;    // how many there are: one work group each
+	ivec4 seen_low;  // the box round those with something to see
+	ivec4 seen_high;
+	uint list[];
+};
+ivec3 brick() {
+	uint b = list[gl_WorkGroupID.x];
+	return ivec3(b & 255u, (b >> 8) & 255u, (b >> 16) & 255u);
+}

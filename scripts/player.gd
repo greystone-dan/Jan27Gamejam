@@ -423,7 +423,7 @@ func control(delta: float, input: Dictionary) -> void:
 	_update_beam()
 	# Up close the lamp would burn a wall white, so it draws back as he nears one, the way an eye would.
 	var ahead: Dictionary = game.level.strike(pos2, pos2 + aim * 9.0, [])
-	var near := 1.0 if ahead.is_empty() or (ahead.i >= 0 and game.level.low[ahead.i]) else maxf(0.16, pow(float(ahead.t), 1.4))
+	var near := 1.0 if ahead.is_empty() or (ahead.i >= 0 and game.level.low[ahead.i]) else maxf(0.1, pow(float(ahead.t), 1.9))
 	for e in game.enemies:
 		# Nor bleach whoever stands right in front of him.
 		var to: Vector2 = e.pos2 - pos2
@@ -615,7 +615,7 @@ func _auto_cover(delta: float, move: Vector2) -> void:
 		return
 	var level: Node = game.level
 	for i in level.walls.size():
-		if level.is_glass(i):
+		if level.is_glass(i) or level.shoved.has(i):
 			continue
 		for face in level.faces(i, RADIUS):
 			var near: Vector2 = Geometry2D.get_closest_point_to_segment(pos2, face.a, face.b)

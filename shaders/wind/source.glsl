@@ -8,6 +8,7 @@ layout(set = 0, binding = 2, rgba16f) uniform restrict image3D matter;
 layout(set = 0, binding = 3, rgba16f) uniform restrict image3D aux;
 layout(set = 0, binding = 4, r32f) uniform restrict image3D gas;
 layout(set = 0, binding = 5) uniform sampler3D noise;
+layout(set = 0, binding = 6, rgba16f) uniform restrict writeonly image3D busy;
 layout(push_constant, std430) uniform Source {
 	ivec4 low;    // first cell, how ragged (percent)
 	vec4 a;       // one end, radius
@@ -29,6 +30,7 @@ void main() {
 	float rag = (texture(noise, p * 0.9 + more.w).r - 0.5) * float(low.w) * 0.02;
 	float w = 1.0 - smoothstep(0.35, 1.0, d + rag);
 	if (w <= 0.0) return;
+	imageStore(busy, c / 4, vec4(1.0, 1.0, 0.0, 0.0));
 	vec4 v = imageLoad(vel, c);
 	vec3 outward = off / max(length(off), H * 0.3);
 	v.xyz = mix(v.xyz, vel_in.xyz, w * b.w) + outward * vel_in.w * w;

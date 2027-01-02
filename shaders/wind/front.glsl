@@ -9,6 +9,7 @@ layout(set = 0, binding = 1, rgba16f) uniform restrict image3D vel;
 layout(set = 0, binding = 2, rgba16f) uniform restrict image3D matter;
 layout(set = 0, binding = 3) uniform sampler3D solid;
 layout(set = 0, binding = 4) uniform sampler3D noise;
+layout(set = 0, binding = 5, rgba16f) uniform restrict writeonly image3D busy;
 layout(push_constant, std430) uniform Front {
 	ivec4 low;    // first cell, and 1 on the first step
 	vec4 at;      // where it went off, how far the front was a step ago
@@ -44,6 +45,7 @@ void main() {
 	vec3 ray = out_ * 2.3 + how.w;
 	float rays = texture(noise, ray * 0.55).r * 0.6 + texture(noise, ray * 1.3).g * 0.4;
 	float streak = smoothstep(0.32, 0.72, rays);
+	imageStore(busy, c / 4, vec4(1.0, 1.0, 0.0, 0.0));
 	vec4 v = imageLoad(vel, c);
 	float near_floor = smoothstep(1.1, 0.2, p.y);
 	vec3 way = normalize(vec3(out_.x, out_.y * mix(1.0, 0.25, near_floor) + 0.05 * near_floor, out_.z));

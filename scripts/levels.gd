@@ -19,6 +19,7 @@ const GREEN := Color(0.3, 1.0, 0.6)
 const ROOMS := {
 	"wake": {
 		"name": "Level 1: Wake up", "goal": "", "cable": 72.0, "loop": true,
+		"loads": [Vector2(-5.5, 3.4)],
 		"bulkheads": [Rect2(-19, -3.8, 23.5, 0.6), Rect2(7.5, -3.8, 11.5, 0.6), Rect2(-19, 5.4, 4, 0.6), Rect2(-12, 5.4, 31, 0.6)],
 		"gates": [{"r": Rect2(4.5, -3.8, 3, 0.6), "step": 1}, {"r": Rect2(-15, 5.4, 3, 0.6), "step": 4}],
 		"blocks": [Vector2(0.5, 10)], "plates": [Vector2(-5.5, 10)], "pad": Vector2(15, 11),
@@ -51,6 +52,7 @@ const ROOMS := {
 			"lamps": [[Vector3(6, 2.6, -3.0), AMBER, 2.2, 5.0, 3.0], [Vector3(-13.5, 2.6, 6.4), AMBER, 2.2, 5.0, 5.0], [Vector3(15, 2.8, 11), GREEN, 2.0, 5.0, -1.0], [Vector3(-15.5, 2.4, -10), AMBER, 1.8, 6.0, 4.0], [Vector3(-3.5, 2.8, 1.8), COLD, 1.6, 6.0, -2.0], [Vector3(-5.5, 2.8, 10), AMBER, 1.6, 5.0, -1.0]]}},
 	"drop": {
 		"name": "Level 2: The drop", "goal": "", "cable": 25.0,
+		"loads": [Vector2(10, 3.4)],
 		"gaps": [Rect2(-20, -5, 40, 5), Rect2(-20, 5.5, 40, 4)],
 		"rings": [Vector2(-5, 1.6), Vector2(6, 10.8)], "sockets": [Vector2(1, 2.8)], "pad": Vector2(-13.5, 11.8),
 		# Three decks over two drops. The middle one is narrow with no rail: anything knocked hard enough goes over.
@@ -66,8 +68,8 @@ const ROOMS := {
 		"foes": [["barrel", Vector2(11.5, 1.6)], ["barrel", Vector2(-3.5, 12.5)]],
 		"steps": [
 			{"say": "The floor is gone. Throw the loop round the hook ring, then hold E to fly across", "near": Vector2(-5, 2.6), "r": 2.6},
-			{"say": "Clear the ledge. Cover is C. A hard enough blow sends them over the edge", "kill": true, "foes": [["gunner", Vector2(8.5, 2.6)], ["scrapper", Vector2(-13, 3)], ["scrapper", Vector2(14, 3)]]},
-			{"say": "Your cable is too short to go on. Walk over the socket to plug in", "plug": Vector2(1, 2.8)},
+			{"say": "Clear the ledge. Cover is C. A hard enough blow sends them over the edge", "kill": true, "more": 6.0, "foes": [["gunner", Vector2(8.5, 2.6)], ["scrapper", Vector2(-13, 3)], ["scrapper", Vector2(14, 3)]]},
+			{"say": "Your cable is too short to go on. Walk over the socket to plug in", "plug": Vector2(1, 2.8), "more": 6.0},
 			{"say": "One more jump. Loop the far ring and fly", "near": Vector2(6, 11.4), "r": 2.6, "foes": [["drone", Vector2(-2, 12)], ["drone", Vector2(13, 11)]]},
 			{"say": "Clear the way to the lift", "kill": true, "foes": [["gunner", Vector2(-9.5, 11.6)], ["scrapper", Vector2(-4, 11)], ["scrapper", Vector2(14, 12)]]},
 			{"say": "The lift has power", "pad": true}],
@@ -78,6 +80,7 @@ const ROOMS := {
 			"lamps": [[Vector3(1, 2.2, 2.8), AMBER, 1.6, 4.0, -1.0], [Vector3(-13.5, 2.8, 11.8), GREEN, 2.0, 5.0, -1.0], [Vector3(-5, 2.6, -6), COLD, 2.0, 5.0, -1.0], [Vector3(6, 2.6, 5), COLD, 1.8, 5.0, 3.0]]}},
 	"dark": {
 		"name": "Level 3: Lights out", "goal": "", "cable": 74.0,
+		"loads": [Vector2(5, 6)],
 		"bulkheads": [Rect2(-19, 0, 13, 0.6), Rect2(-3, 0, 22, 0.6)],
 		"gates": [{"r": Rect2(-6, 0, 3, 0.6), "by": [0]}],
 		"cleats": [Vector2(6, -6), Vector2(-9, 7.6), Vector2(4, 7.6)], "pairs": [[1, 2]], "pad": Vector2(14.5, 11),
@@ -104,6 +107,7 @@ const ROOMS := {
 			"lamps": [[Vector3(14.5, 2.8, 11), GREEN, 2.0, 5.0, -1.0], [Vector3(12, 2.4, -2), WHITE, 2.0, 6.0, 4.0]]}},
 	"hold": {
 		"name": "Level 4: Hold the lift", "goal": "", "toys": true, "cable": 34.0,
+		"loads": [Vector2(0, -4.5)],
 		"sockets": [Vector2(0, 4)], "pad": Vector2(0, 7.5), "rings": [Vector2(-14, 1), Vector2(14, 0)], "cleats": [Vector2(-6, 9.5), Vector2(6, 9.5)],
 		# A gantry over the lift and a broken ring of barriers round it, a walled side lane east and west,
 		# and two dead assembly lines to fall back along from the north.
@@ -129,11 +133,22 @@ const ROOMS := {
 			"lamps": [[Vector3(-13, 2.4, 9), RED, 2.0, 6.0, 2.0], [Vector3(13, 2.4, -10), RED, 2.0, 6.0, 6.0]]}},
 	"shift": {
 		"name": "Level 5: Night shift", "goal": "", "cable": 92.0,
+		"loads": [Vector2(5, 1.8)],
 		"bulkheads": [Rect2(-19, -4, 6, 0.6), Rect2(-10, -4, 29, 0.6), Rect2(-19, 5, 31, 0.6), Rect2(15, 5, 4, 0.6)],
 		"blocks": [Vector2(1, 9.5)], "sockets": [Vector2(-11.5, -2.2), Vector2(13.5, 7.0)], "pad": Vector2(15.5, 11.5),
 		"items": [["crank", Vector2(7, -7.5), 1], ["door", Rect2(-13, -4, 3, 0.6), 1],
 			["target", Vector2(-16.5, 2.5), 2], ["fence", Rect2(12, 5, 3, 0.6), 2],
 			["button", Vector2(-4, 9.5), 4], ["reel", Vector2(-2, 2), 10.0]],
+		# Three bands of a working hall: the dead assembly line, the machine floor, and the lift bay under its gantry.
+		"concrete": [["conveyor", Vector2(-9, -11.4), 0.0, {"long": 5.0}], ["rubble", Vector2(-18, -9)],
+			["pillar", Vector2(-0.8, -7.6)], ["pillar", Vector2(-15.2, -7.8)], ["fallen", Vector2(-16, -12), 20.0], ["rubble", Vector2(17.4, -5.4)],
+			["plinth", Vector2(16.4, -12.4)], ["pillar_broken", Vector2(-17.6, -1.8)], ["pipe", Vector2(16.6, -2.6)], ["wall", Vector2(9.6, 1.6), 90.0, {"long": 3.0, "high": 2.4}],
+			["rubble", Vector2(17.6, 3.6)], ["block", Vector2(-9.8, 1.2)], ["gantry", Vector2(15.5, 11.5), 0.0, {"long": 4.6}],
+			["barrier", Vector2(-1.5, 4.0), 0.0, {"long": 2.0}], ["pillar", Vector2(-7, 12.8)], ["pillar", Vector2(4.6, 12.6)], ["pillar_broken", Vector2(-16.6, 6.8)], ["rubble", Vector2(17.4, 6.6)]],
+		"loose": [["drum", Vector2(-13.5, -10)], ["crate", Vector2(1.5, -10)], ["case", Vector2(9.5, -12)], ["crate", Vector2(15.5, -9.5)], ["drum", Vector2(-3.5, -1.8)],
+			["drum", Vector2(-2.7, -1.4)], ["lump", Vector2(6, -2)], ["crate", Vector2(-15, -0.5)], ["pipe", Vector2(-7, 7.4)], ["drum", Vector2(9.5, 13)],
+			["crate", Vector2(-17.5, 11)]],
+		"mends": [Vector2(16.8, -8.5), Vector2(-17.2, 12.6)],
 		"covers": [["concrete", Vector2(3, -9.5), Vector2(0.7, 2.5)], ["wood", Vector2(12.5, -8), Vector2(2.72, 0.5)],
 			["metal", Vector2(-6, -0.5), Vector2(0.7, 3.0)], ["concrete", Vector2(2.5, 1.5), Vector2(3.0, 0.7)], ["wood", Vector2(8, -0.5), Vector2(0.5, 2.72)],
 			["concrete", Vector2(-14.5, 2.5), Vector2(0.7, 2.5)], ["metal", Vector2(7, 10), Vector2(0.7, 2.5)], ["concrete", Vector2(-2, 12), Vector2(2.5, 0.7)]],
@@ -152,13 +167,23 @@ const ROOMS := {
 				[WHITE, 9.0, Vector3(3, 11, -6), Vector3(1, 0, 1), 28.0], [RED, 8.0, Vector3(-19, 7, -1), Vector3(-14, 0, 2.5), 24.0],
 				[AMBER, 11.0, Vector3(-6, 11, 17), Vector3(-4, 0, 9.5), 30.0], [GREEN, 7.0, Vector3(19, 9, 16), Vector3(14, 0, 10), 22.0]],
 			"lamps": [[Vector3(-11.5, 2.8, -3.2), AMBER, 2.2, 5.0, 3.0], [Vector3(13.5, 2.8, 5.8), RED, 2.0, 5.0, 5.0], [Vector3(15.5, 2.8, 11.5), GREEN, 2.0, 5.0, -1.0],
-				[Vector3(7, 3.2, -6.5), AMBER, 2.0, 6.0, -1.0], [Vector3(-16.5, 2.4, 2.5), RED, 1.6, 4.0, -1.0], [Vector3(-2, 2.6, 2), AMBER, 1.4, 5.0, 2.0], [Vector3(-1.5, 3.0, 9.5), WHITE, 2.0, 7.0, -1.0]]}},
+				[Vector3(7, 3.2, -6.5), AMBER, 2.0, 6.0, -1.0], [Vector3(-16.5, 2.4, 2.5), RED, 1.6, 4.0, -1.0], [Vector3(-2, 2.6, 2), AMBER, 1.4, 5.0, 2.0], [Vector3(-1.5, 3.0, 9.5), WHITE, 2.0, 7.0, -1.0], [Vector3(-9, 3.0, -10), AMBER, 1.6, 6.0, 2.0], [Vector3(-10, 3.0, 1.5), COLD, 1.5, 7.0, -1.0], [Vector3(7, 3.0, 10), COLD, 1.4, 7.0, -1.0]]}},
 	"crossing": {
 		"name": "Level 6: The crossing", "goal": "", "cable": 88.0,
+		"loads": [Vector2(3, 10.8)],
 		"gaps": [Rect2(-20, -6, 40, 4), Rect2(-20, 3, 40, 6)],
 		"cleats": [Vector2(9, 0.5)], "sockets": [Vector2(-5.5, -0.9), Vector2(-1.5, 10.3)], "pad": Vector2(13, 11.8), "light": true,
 		"items": [["lever", Vector2(6, -8.5), 1], ["bridge", Rect2(-7, -6.2, 3, 4.4), 1],
 			["cleat", Vector2(9, 0.5), 2], ["ferry", Vector2(-1.5, 4.5), 2, Vector2(0, 3)]],
+		# Three decks over water: the store the lever is in, the stone middle deck, and the far deck under the lift's gantry.
+		"concrete": [["pillar", Vector2(-13, -9.5)], ["wall", Vector2(-9.5, -12), 90.0, {"long": 3.0, "high": 2.4}], ["pillar_broken", Vector2(16.5, -8)],
+			["fallen", Vector2(-16.5, -8), 25.0], ["rubble", Vector2(17.4, -12.4)], ["conveyor", Vector2(7.5, -12.4), 0.0, {"long": 4.0}],
+			["pillar", Vector2(-11, 0.4)], ["block", Vector2(6, 1.6)], ["rubble", Vector2(17.6, 1.4)], ["pipe", Vector2(-17, -0.6)],
+			["gantry", Vector2(13, 11.8), 0.0, {"long": 4.6}], ["pillar", Vector2(-10.5, 12.4)], ["pillar_broken", Vector2(-17, 10)],
+			["barrier", Vector2(2, 13.2), 0.0, {"long": 2.4}], ["rubble", Vector2(17.6, 12.8)]],
+		"loose": [["crate", Vector2(-7.5, -10)], ["drum", Vector2(2.5, -11.8)], ["case", Vector2(14, -7)], ["drum", Vector2(-9, 1.4)], ["crate", Vector2(-9.4, -0.6)],
+			["lump", Vector2(5, -0.4)], ["drum", Vector2(12, -0.9)], ["pipe", Vector2(-8, 10)], ["crate", Vector2(8, 13)], ["drum", Vector2(-14.5, 13)]],
+		"mends": [Vector2(-17, 1.6), Vector2(16.8, 9.6)],
 		"covers": [["concrete", Vector2(1, -9), Vector2(0.7, 2.5)], ["metal", Vector2(11, -9), Vector2(3.0, 0.7)],
 			["concrete", Vector2(-6.5, 0.5), Vector2(0.7, 2.5)], ["wood", Vector2(2.5, 0.5), Vector2(0.5, 2.72)], ["metal", Vector2(14, 1), Vector2(0.7, 2.5)],
 			["concrete", Vector2(-6, 11.5), Vector2(3.0, 0.7)], ["metal", Vector2(5.5, 11.5), Vector2(0.7, 2.5)]],
@@ -168,7 +193,7 @@ const ROOMS := {
 			{"say": "Cross the bridge", "near": Vector2(-5.5, -0.9), "r": 1.0, "foes": [["drone", Vector2(-2, 5)]]},
 			{"say": "Clear the middle deck", "kill": true, "foes": [["scrapper", Vector2(14, -0.5)], ["scrapper", Vector2(-15, 0)]]},
 			{"say": "The ferry has no power. Tie your cable to the cleat   (E beside it)", "on": 2, "at": Vector2(9, 0.5), "more": 8.0},
-			{"say": "Step on the ferry and ride it over", "near": Vector2(-1.5, 10.3), "r": 1.0, "more": 8.0, "foes": [["drone", Vector2(8, 6)]]},
+			{"say": "Step on the ferry and ride it over", "near": Vector2(-1.5, 10.3), "r": 1.28, "more": 8.0, "foes": [["drone", Vector2(8, 6)]]},
 			{"say": "They hold the far deck. Take it", "kill": true, "more": 8.0, "foes": [["gunner", Vector2(-13, 12)], ["scrapper", Vector2(3, 12)], ["scrapper", Vector2(16, 11)]]},
 			{"say": "The lift has power", "pad": true, "more": 16.0}],
 		"mood": {"pit": Color(0.05, 0.6, 0.8),
@@ -177,10 +202,19 @@ const ROOMS := {
 			"lamps": [[Vector3(-5.5, 1.6, -1.6), AMBER, 1.6, 4.0, -1.0], [Vector3(-1.5, 1.4, 2.4), COLD, 1.6, 4.0, 4.0], [Vector3(13, 2.8, 11.8), GREEN, 2.0, 5.0, -1.0]]}},
 	"round": {
 		"name": "Level 7: The long way round", "goal": "", "cable": 70.0, "light": true,
+		"loads": [Vector2(1.5, 5.5)],
 		"bulkheads": [Rect2(-19, 3, 30, 0.6), Rect2(14, 3, 5, 0.6), Rect2(-9.6, 3.6, 0.6, 6.2), Rect2(-9.6, 13.2, 0.6, 0.8)],
 		"posts": [Vector2(-13, -8), Vector2(-13, -1), Vector2(13, -8)], "sockets": [Vector2(12.5, 5.0)], "pad": Vector2(-14, 10.5),
 		"items": [["post", Vector2(-13, -8), 6], ["far", Vector2(5, 0.5), 1, 30.0], ["latch", Rect2(11, 3, 3, 0.6), 1],
 			["coil", Vector2(-1, 9), 2], ["latch", Rect2(-9.6, 9.8, 0.6, 3.4), 2]],
+		# A long yard of broken roof supports to walk the cable round, and a walled pen below the spring doors.
+		"concrete": [["pillar", Vector2(-4, -11)], ["pillar", Vector2(4.5, -11)], ["pillar_broken", Vector2(-2.5, -4)], ["wall", Vector2(-17.4, -11), 90.0, {"long": 3.0, "high": 2.4}],
+			["fallen", Vector2(-7.5, -2), 30.0], ["rubble", Vector2(17.5, -12)], ["block", Vector2(17, -4)], ["pipe", Vector2(-17.6, -3)],
+			["conveyor", Vector2(-2, 1.6), 0.0, {"long": 4.0}], ["pillar", Vector2(0.5, 12.8)], ["pillar_broken", Vector2(8, 12.6)], ["rubble", Vector2(17.6, 12.6)],
+			["rubble", Vector2(-18, 13)], ["gantry", Vector2(-14, 10.5), 0.0, {"long": 4.6}], ["barrier", Vector2(9, 5.4), 90.0, {"long": 2.4}]],
+		"loose": [["drum", Vector2(-8.5, -10.5)], ["crate", Vector2(-6.5, -4.4)], ["case", Vector2(10, -11)], ["crate", Vector2(15.5, -5)], ["lump", Vector2(2.5, -5)],
+			["drum", Vector2(16.5, 1)], ["crate", Vector2(-2, 5)], ["drum", Vector2(7, 7.5)], ["pipe", Vector2(-4, 10)], ["lump", Vector2(-16.5, 6)]],
+		"mends": [Vector2(17, 13), Vector2(-17.4, 1)],
 		"covers": [["concrete", Vector2(-5, -7), Vector2(3.0, 0.7)], ["metal", Vector2(0, -2), Vector2(0.7, 3.0)], ["wood", Vector2(8, -5), Vector2(2.72, 0.5)],
 			["concrete", Vector2(4, 8), Vector2(0.7, 2.5)], ["metal", Vector2(12, 9.5), Vector2(3.0, 0.7)], ["concrete", Vector2(-5, 7), Vector2(2.5, 0.7)]],
 		"foes": [["barrel", Vector2(14, -2)], ["barrel", Vector2(-4, 12)], ["barrel", Vector2(15, 7)]],
@@ -197,6 +231,7 @@ const ROOMS := {
 			"lamps": [[Vector3(12.5, 2.8, 3.8), AMBER, 2.2, 5.0, 3.0], [Vector3(5, 2.4, 0.5), WHITE, 1.4, 4.0, -1.0], [Vector3(-14, 2.8, 10.5), GREEN, 2.0, 5.0, -1.0]]}},
 	"factory": {
 		"name": "Level 8: The factory", "goal": "", "cable": 55.0,
+		"loads": [Vector2(7, -23), Vector2(29, -12)],
 		# 80 x 60 m: a home hub, four wings off it and side rooms off those. North is up.
 		"half": Vector2(40, 30), "home": Vector2(-6, -4), "base": Vector2(-6, -5.35),
 		"floors": [
@@ -211,7 +246,7 @@ const ROOMS := {
 			{"r": Rect2(26, 8, 5, 1), "step": 11}, {"r": Rect2(-3, 8, 6, 1), "step": 11}],
 		"cleats": [Vector2(8, -24), Vector2(-33, -9), Vector2(32, -11), Vector2(-6, 17.5), Vector2(6, 17.5)],
 		# The doorway of every hall has a socket wide enough that walking through plugs you in.
-		"sockets": [Vector2(0, -11), Vector2(-18.5, 0), Vector2(15, 0), Vector2(0, 12)], "snap": 3.0, "pad": Vector2(0, 24), "light": true,
+		"sockets": [Vector2(0, -11), Vector2(-18.5, 0), Vector2(15, 0), Vector2(0, 12)], "snap": 3.0, "pad": Vector2(0, 24), "light": true, "board": Vector2(-8.4, -6.4),
 		"mends": [Vector2(25, -24), Vector2(29, -24), Vector2(-30, 21), Vector2(-26, 21), Vector2(26, 21), Vector2(31, 19)],
 		"items": [["crank", Vector2(-8, 3.5), 1], ["door", Rect2(-16, -3, 1, 6), 1],
 			["lever", Vector2(33, -0.5), 3], ["bridge", Rect2(26.5, -7.2, 4, 4.4), 3],
@@ -250,6 +285,8 @@ const ROOMS := {
 			{"say": "The Foreman has the lift. Take it apart", "kill": true, "more": 20.0, "foes": [["boss", Vector2(1, 24)]]},
 			{"say": "The lift has power", "pad": true, "more": 24.0}],
 		"mood": {"pit": Color(1.0, 0.3, 0.05), "mains": [1.0, 1.0, 1.0, 1.1, 1.1, 1.1, 1.1, 1.2, 1.2, 1.2, 1.2, 1.2, 1.35, 1.35, 1.35],
+			"signs": [["ASSEMBLY", Vector2(0, -4.6), Vector2.UP], ["STORES", Vector2(-6.8, 0.4), Vector2.LEFT], ["FOUNDRY", Vector2(5.6, 0.4), Vector2.RIGHT],
+				["LIFT", Vector2(0, 4.6), Vector2.DOWN], ["PAINT", Vector2(13, -23.5), Vector2.RIGHT], ["WORKSHOP", Vector2(-29.5, 5.6), Vector2.DOWN], ["CONTROL", Vector2(28.5, 5.6), Vector2.DOWN]],
 			"props": [
 				# broken columns, heaps of what came down, and dead assembly lines
 				["pillar_broken", Vector2(-12, -6), 0.0, Vector2(1.2, 1.2)], ["rubble", Vector2(-36, -2), 0.0], ["rubble", Vector2(13, -27), 40.0], ["rubble", Vector2(36.5, -1), 0.0], ["rubble", Vector2(-12.5, 16.5), 70.0],

@@ -5,6 +5,7 @@ extends "res://scripts/enemy.gd"
 #     it on a tight cable and it goes down, core up: that is when to hit it.
 #  3. At half strength it calls two scrappers and comes faster.
 # It fights as a loader does (robot_fight.gd), with the same lamps and floor warnings, only bigger.
+const UI := preload("res://scripts/ui.gd")
 const BIG := 1.9
 const PLATE_HP := 90.0
 const CORE_HP := 1100.0
@@ -26,6 +27,7 @@ var _call := 2.0
 var _layer: CanvasLayer
 var _bar: ColorRect
 var _hint: Label
+var _mark: Control
 
 func setup(_kind: String, at: Vector2) -> void:
 	Machine.forced = {"legs": "treads", "torso": "torso_furnace", "head": "head_cab", "arm": "ball", "hand": "saw", "coat": "1"}
@@ -83,36 +85,43 @@ func _armor() -> void:
 func _screen() -> void:
 	_layer = CanvasLayer.new()
 	add_child(_layer)
+	_mark = Control.new()
+	_mark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mark.draw.connect(_paint_mark)
+	_layer.add_child(_mark)
 	var box := VBoxContainer.new()
 	# Along the bottom, clear of the step line at the top.
 	box.anchor_left = 0.5
 	box.anchor_right = 0.5
 	box.anchor_top = 1.0
 	box.anchor_bottom = 1.0
-	box.offset_left = -280.0
-	box.offset_right = 280.0
-	box.offset_top = -96.0
-	box.offset_bottom = -26.0
+	box.offset_left = -380.0
+	box.offset_right = 380.0
+	box.offset_top = -150.0
+	box.offset_bottom = -30.0
 	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_layer.add_child(box)
 	var name_ := Label.new()
 	name_.text = "THE FOREMAN"
 	name_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_.add_theme_font_size_override("font_size", 22)
+	name_.add_theme_font_size_override("font_size", 34)
+	name_.add_theme_font_override("font", UI.HEAD)
 	name_.add_theme_color_override("font_outline_color", Color.BLACK)
 	name_.add_theme_constant_override("outline_size", 6)
 	box.add_child(name_)
 	var back := ColorRect.new()
 	back.color = Color(0, 0, 0, 0.65)
-	back.custom_minimum_size = Vector2(560, 12)
+	back.custom_minimum_size = Vector2(760, 16)
 	box.add_child(back)
 	_bar = ColorRect.new()
 	_bar.position = Vector2(2, 2)
-	_bar.size = Vector2(556, 8)
+	_bar.size = Vector2(756, 12)
 	back.add_child(_bar)
 	_hint = Label.new()
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.add_theme_font_size_override("font_size", 20)
+	_hint.add_theme_font_size_override("font_size", 30)
+	_hint.add_theme_font_override("font", UI.BODY)
 	_hint.add_theme_color_override("font_outline_color", Color.BLACK)
 	_hint.add_theme_constant_override("outline_size", 6)
 	box.add_child(_hint)
@@ -121,17 +130,32 @@ func _screen() -> void:
 func _process(_delta: float) -> void:
 	if _layer and is_instance_valid(game):
 		_layer.visible = game.mode == "play"
+		_mark.queue_redraw()
+
+# When it stands between you and the camera, a ring shows where you are.
+func _paint_mark() -> void:
+	var cam: Camera3D = game.camera
+	var me := Vector3(game.player.pos2.x, 1.1, game.player.pos2.y)
+	var at := cam.unproject_position(me)
+	# The line from your chest to the camera, where it passes the machine.
+	var to := cam.global_position - me
+	var flat := Vector2(to.x, to.z)
+	var k: float = (pos2 - game.player.pos2).dot(flat) / flat.length_squared()
+	if k <= 0.0 or game.player.pos2.lerp(Vector2(cam.global_position.x, cam.global_position.z), k).distance_to(pos2) > radius or 1.1 + to.y * k > (2.0 if down > 0.0 else 4.2):
+		return
+	_mark.draw_arc(at, 34.0, 0.0, TAU, 40, Color(0.35, 0.95, 0.9, 0.9), 4.0, true)
+	_mark.draw_circle(at, 5.0, Color(0.35, 0.95, 0.9, 0.9))
 
 func _draw_bar() -> void:
 	if stage == 1:
 		var left := 0.0
 		for p in plates:
 			left += maxf(0.0, p[1])
-		_bar.size.x = 556.0 * left / (PLATE_HP * 3.0)
+		_bar.size.x = 756.0 * left / (PLATE_HP * 3.0)
 		_bar.color = Color(0.95, 0.7, 0.15)
 		_hint.text = "Armor: heavy blows, blasts or a thrown drum"
 	else:
-		_bar.size.x = 556.0 * clampf(hp / CORE_HP, 0.0, 1.0)
+		_bar.size.x = 756.0 * clampf(hp / CORE_HP, 0.0, 1.0)
 		_bar.color = Color(1.0, 0.25, 0.1)
 		_hint.text = "HIT THE CORE" if down > 0.0 else "Bring it down: loop it (E) or trip it on a tight cable"
 

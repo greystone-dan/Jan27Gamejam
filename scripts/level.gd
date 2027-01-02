@@ -14,6 +14,8 @@ var HALF := Vector2(19.0, 14.0)
 const REACH := 1.25
 
 var walls: Array[Rect2] = []
+# Walls that slide when walked into (loose batteries).
+var shoved := {}
 var low: Array[bool] = []
 # The breakable cover each rectangle belongs to, or null for a pillar.
 var owners: Array = []
@@ -423,6 +425,11 @@ var _maps := {}
 var _maps_of := 0
 var _ways := {}
 var _ways_from := 0
+
+# The whole way from one place to another, round whatever is in the way.
+func route(from: Vector2, goal: Vector2, r: float) -> PackedVector2Array:
+	var map := _map(r)
+	return map.get_point_path(_free_cell(map, from), _free_cell(map, goal), true)
 
 func steer(from: Vector2, goal: Vector2, r: float) -> Vector2:
 	if _walkable(from, goal, r):

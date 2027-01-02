@@ -2,16 +2,19 @@ extends RefCounted
 # Puts the Style sliders onto the concrete, the lamps and the colour of the picture.
 const T := preload("res://scripts/tune.gd")
 const C := preload("res://scripts/concrete.gd")
+const Looks := preload("res://scripts/looks.gd")
 
 static var _grade: GradientTexture1D
 static var _graded := ""
 
 static func apply(env: Environment, level: Node) -> void:
-	C.restyle({"tone": T.v.style_tone, "warm": T.v.style_warm, "grime": T.v.style_grime, "wet": T.v.style_wet,
-		"cracks": T.v.style_cracks, "streaks": T.v.style_streaks, "forms": T.v.style_forms, "bumps": T.v.style_bumps})
+	C.restyle({"tone": T.v.style_tone, "warm": T.v.style_warm, "forms": T.v.style_forms, "bumps": T.v.style_bumps,
+		"grime": float(T.v.style_grime) * Looks.num("grime", 1.0), "wet": float(T.v.style_wet) * Looks.num("wet", 1.0),
+		"cracks": float(T.v.style_cracks) * Looks.num("cracks", 1.0), "streaks": float(T.v.style_streaks) * Looks.num("streaks", 1.0),
+		"cast_colour": _vec(Looks.colour("cast", Color.WHITE)), "dust_over": Looks.num("dust", 0.0), "burn": Looks.num("burn", 0.0), "rust_over": Looks.num("rust", 0.0)})
 	env.adjustment_contrast = T.v.style_contrast
 	env.adjustment_saturation = T.v.style_colour
-	env.adjustment_color_correction = _shadows(float(T.v.style_shadow_hue), float(T.v.style_shadow_tint))
+	env.adjustment_color_correction = _shadows(Looks.num("hue", float(T.v.style_shadow_hue)), float(T.v.style_shadow_tint))
 	if level:
 		var lean := float(T.v.style_lamp_warm)
 		var to := Color(1.0, 0.56, 0.2) if lean > 0.0 else Color(0.28, 0.62, 1.0)
@@ -24,8 +27,11 @@ static func apply(env: Environment, level: Node) -> void:
 			var red := was.s > 0.75 and (was.h < 0.08 or was.h > 0.92)
 			l.light_color = was if red else was.lerp(Color(to.r * was.v, to.g * was.v, to.b * was.v), absf(lean) * 0.85)
 
+static func _vec(c: Color) -> Vector3:
+	return Vector3(c.r, c.g, c.b)
+
 static func haze(cold: Color) -> Color:
-	return cold * _lean(float(T.v.style_haze_warm))
+	return Looks.colour("haze", cold) * _lean(float(T.v.style_haze_warm))
 
 # Multiplier that leans a colour toward orange (1) or blue (-1), about as bright as before.
 static func _lean(amount: float) -> Color:

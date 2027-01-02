@@ -18,6 +18,7 @@ const WOOD := 2
 const SOOT := 3
 const PEPPER := 22
 const View := preload("res://scripts/blast_view.gd")
+const Puffs := preload("res://scripts/puffs.gd")
 
 # Each particle: pos, vel, life, max, size, color, gravity, drag, stretch
 var _bolts: Array[Dictionary] = []
@@ -48,6 +49,7 @@ var _pit_next := 0
 # Pressure fronts on the move. `on_front` is called as each one grows: the wave, how far it was, how far it is.
 var waves: Array = []
 var view: CanvasLayer
+var puffs: Puffs                 # smoke for when there is no simulated air
 var on_front := Callable()
 # The level, for its walls, low cover and gaps.
 var ground: Node
@@ -84,6 +86,8 @@ func _ready() -> void:
 	add_child(all)
 	view = View.new()
 	add_child(view)
+	puffs = Puffs.new()
+	add_child(puffs)
 	for i in MAX_SCORCH:
 		var flat := PlaneMesh.new()
 		flat.size = Vector2.ONE
@@ -331,18 +335,7 @@ func smoke(pos: Vector3, size: float, life: float, color := Color(0.16, 0.16, 0.
 	color.a = minf(1.0, color.a * float(T.v.smoke))
 	if color.a <= 0.0:
 		return
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * size
-	var m := B.unshaded(color, false, blob_tex)
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.billboard_keep_scale = true
-	if size > 1.2 and not dark:
-		# Fades where it meets the floor instead of being cut off in a straight line.
-		m.proximity_fade_enabled = true
-		m.proximity_fade_distance = size * 0.35
-	var n := B.node(self, quad, m, pos)
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	flashes.append({"n": n, "m": m, "life": life, "max": life, "grow": 1.8, "a": color.a, "rise": 0.6})
+	puffs.add(pos, Vector3(randf_range(-0.5, 0.5), 0.3, randf_range(-0.5, 0.5)), size, life * 1.3, Color(color, minf(1.0, color.a * 1.3)), 1.9)
 
 # A bullet striking metal: a shower of sparks, a few that linger, smoke and a blink of light.
 func impact(at: Vector3, back: Vector3, heavy := true) -> void:
@@ -573,6 +566,13 @@ func wave(at: Vector3, reach: float, speed: float, strong := 1.0, dust := 0.0) -
 		view.wave(at, func() -> Vector2: return Vector2(w.reach * Boom.front_at(w.t), w.t), strong)
 	if air:
 		air.front(at, reach, w.all, speed, dust)
+		return
+	puffs.shove(func(p: Vector3) -> Vector3: return (p - at).normalized() * force(w, p) * 0.6)
+	# Dust swept along the floor behind the front.
+	var many := roundi(6.0 * dust * minf(reach, 7.0) * float(T.v.smoke) * (0.5 if dark else 1.0) * 0.45)
+	for i in many:
+		var d := Vector3.RIGHT.rotated(Vector3.UP, TAU * (i + randf()) / many)
+		puffs.add(Vector3(at.x, 0.25, at.z) + d * reach * 0.14, d * reach * randf_range(1.0, 2.2), randf_range(0.35, 0.6) * sqrt(reach), randf_range(0.9, 1.9), Color(0.36, 0.33, 0.29, 0.5), 2.1, 0.0, 4.5, 0.12)
 
 # How hard the front hits at this place, in metres a second. Cover takes most of it.
 func force(w: Dictionary, p: Vector3) -> float:
@@ -754,9 +754,15 @@ func explosion(pos: Vector3, radius: float) -> void:
 		light(pos + Vector3.UP * 0.3, Color(1.0, 0.45, 0.15), 2.5, s * 2.2, 0.6)
 		spray(pos, Vector3.UP * 0.5, Color(1.0, 0.7, 0.35), 90, 22.0, 1.6, 0.45)
 		spray(pos, Vector3.UP, Color(1.0, 0.55, 0.2), 30, 9.0, 1.3, 1.1)
-		for i in 9:
-			var d := Vector3.RIGHT.rotated(Vector3.UP, TAU * (i + randf()) / 9.0)
-			smoke(pos + d * s * randf_range(0.2, 0.7), s * randf_range(0.5, 0.9), randf_range(1.2, 2.8), Color(0.3, 0.28, 0.26, 0.5))
+		for i in 6:
+			# In sheaves, where the casing tore.
+			spray(pos, Boom.way(0.05), Color(1.0, 0.72, 0.38), 14, randf_range(20.0, 30.0), 0.25, 0.5)
+		var thick := float(v.boom_smoke) * float(v.smoke) * (0.5 if dark else 1.0)
+		for i in roundi(20.0 * thick):
+			# Dark smoke that is flung out, stops dead in the air and climbs. The first few still burn inside.
+			var d := Boom.way(0.05)
+			puffs.add(pos + d * s * 0.2, d * (randf_range(3.0, 7.5) if i % 3 else 1.0) * s * 0.5, s * randf_range(0.7, 1.15), randf_range(1.8, 4.6), Color(0.2, 0.196, 0.2, 0.85) * randf_range(0.75, 1.15),
+				randf_range(1.7, 2.4), (1.0 if i < 6 else 0.25) * minf(1.0, 0.4 + float(v.boom_fuel) * 2.4), 4.2, randf_range(0.25, 0.85))
 	wave(pos, s * 2.9, 12.0 * float(v.boom_wave), float(v.boom_ring), 0.9 * float(v.boom_dust))
 	if not dark:
 		view.blink(1.0)

@@ -34,6 +34,10 @@ const GUARD := {
 
 # How much further than written the body goes. 1.0 plays the keys as they are.
 const BIG := 0.6
+# How fast the end of the club may travel while winding up, in metres a second.
+const QUICK := 24.0
+# A foot that has to move along the floor steps: this much of the distance, in height.
+const STEP := 0.3
 
 # key: [seconds, easing into it, what changes]. "in" speeds up (blows), "out" settles, "io" both.
 # next: what a light or heavy press leads to once past `cancel`.
@@ -213,6 +217,10 @@ var charge := 0.0
 var loops := 0
 # Keep the stance this long after a move ends, before standing easy.
 var hold_guard := 0.0
+# A move that starts with the club far away gets a longer wind-up, so the change-over is never
+# faster than the blow. _rate is how fast time runs until _ready_at.
+var _rate := 1.0
+var _ready_at := 0.0
 var _speed := {}
 var _keys := []
 var _now: Dictionary = GUARD.duplicate()
@@ -292,7 +300,7 @@ func step(delta: float, light: bool, heavy: bool, heavy_down: bool, jump := fals
 	var m: Dictionary = MOVES[move]
 	var before: float = _now.adv
 	var was := t
-	t += delta
+	t += delta * _pace()
 	# A held heavy stays wound up; a held whirlwind goes round again.
 	if m.has("hold") and heavy_down and was <= float(m.hold) and t > float(m.hold) and (waiting or charge < 1.0):
 		t = m.hold
@@ -351,6 +359,10 @@ func _start(to: String, ev: Dictionary) -> void:
 	from.adv = 0.0
 	from.spin = wrapf(from.spin, -PI, PI)
 	from.club = Vector2(wrapf(from.club.x, -PI, PI), wrapf(from.club.y, -PI, PI))
+	# The short way round to where it is going.
+	var aim: Dictionary = MOVES[to].keys[0][2]
+	if aim.has("club"):
+		from.club.x = aim.club.x + wrapf(from.club.x - aim.club.x, -PI, PI)
 	move = to
 	t = 0.0
 	charge = 0.0
@@ -381,8 +393,34 @@ func _start(to: String, ev: Dictionary) -> void:
 	home.spin = roundf(float(last.spin) / TAU) * TAU
 	_keys.append([float(MOVES[to].end), "io", home])
 	_curve(MOVES[to], speed)
+	_rate = 1.0
+	if MOVES[to].has("hit") and not to in ["dive", "riposte"]:
+		_ready_at = _keys[1][0]
+		for k in _keys:
+			if k[0] <= float(MOVES[to].hit[0]) - 0.04:
+				_ready_at = maxf(_ready_at, k[0])
+		var fast := 0.0
+		var n := 12
+		var was := _tip(_at(0.0))
+		for i in range(1, n + 1):
+			var at := _tip(_at(_ready_at * i / n))
+			fast = maxf(fast, was.distance_to(at) * n / _ready_at)
+			was = at
+		_rate = clampf(QUICK / maxf(fast, 0.1), 0.5, 1.0)
+		if _rate < 1.0:
+			for name in speed:
+				speed[name] = speed[name] / _rate
+			_curve(MOVES[to], speed)
 	_now = from.duplicate()
 	ev.started = to
+
+func _pace() -> float:
+	return 1.0 if _rate >= 1.0 else lerpf(_rate, 1.0, smoothstep(_ready_at - 0.02, _ready_at + 0.03, t))
+
+# Where the end of the club is, measured from the right shoulder.
+static func _tip(pose: Dictionary) -> Vector3:
+	var c: Vector2 = pose.club
+	return pose.hand + Vector3(sin(c.x) * cos(c.y), sin(c.y), cos(c.x) * cos(c.y)) * 1.3
 
 # Push a written pose further: more twist, lean and drop, a wider stance, and the spine and
 # shoulders loading before the blow and folding into it. Only what the move itself wrote is
@@ -497,6 +535,12 @@ func _at(when: float) -> Dictionary:
 	for name in b[2]:
 		out[name] = a[2][name] * (2.0 * k3 - 3.0 * k2 + 1.0) + a[4][name] * (h * (k3 - 2.0 * k2 + k)) \
 			+ b[2][name] * (-2.0 * k3 + 3.0 * k2) + b[3][name] * (h * (k3 - k2))
+	for name in ["footR", "footL"]:
+		var p: Vector3 = a[2][name]
+		var q: Vector3 = b[2][name]
+		var far := Vector2(q.x - p.x, q.z - p.z).length()
+		if far > 0.1 and maxf(p.y, q.y) < 0.05 and h > 0.05:
+			out[name].y += 16.0 * k2 * (1.0 - k) * (1.0 - k) * minf(0.13, far * STEP)
 	# Feet and body never sink through the floor.
 	out.footR.y = maxf(0.0, out.footR.y)
 	out.footL.y = maxf(0.0, out.footL.y)
