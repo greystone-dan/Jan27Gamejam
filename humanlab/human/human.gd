@@ -447,6 +447,7 @@ func _split(theirs: Array, index: int, push: Vector3) -> Human:
 	other._wounds = _wounds.duplicate()
 	other._wound_at = _wound_at
 	other.material.set_shader_parameter("wounds", other._wounds)
+	other.material.set_shader_parameter("fill", material.get_shader_parameter("fill"))
 	other._push_cuts(other.material, other.cuts, -1)
 	for n: String in other.parts:
 		other.parts[n].visible = n != "gun" and n != "core" and parts[n].visible and _shows(n, theirs)
