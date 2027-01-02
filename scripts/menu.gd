@@ -10,7 +10,7 @@ const GRAPHICS := ["Full", "Simple", "Bare"]
 const ABOUT := {
 	"wake": "Walk, shoot, club and throw the cable.",
 	"drop": "The floor is gone. Swing across, then plug in.",
-	"dark": "No power. Wrap the cleats and send current.",
+	"dark": "No power. Tie off at the cleats to bring it back.",
 	"hold": "Plug in, charge the lift and hold them off.",
 	"shift": "Cranks, a live fence and a lift button.",
 	"crossing": "A bridge, a lever and a powered ferry.",
@@ -44,6 +44,7 @@ const GROUPS := [
 		["Throw the loop", "Hold E, point, let go", "Hold LB, aim, let go"],
 		["Wind in what it caught", "Hold E again", "Hold LB again"],
 		["Let go of it", "Tap E", "Tap LB"],
+		["Work a lever, crank or cleat", "E beside it", "LB beside it"],
 		["Reel yourself home", "Hold Q", "D-pad down"],
 		["Lock it tight to trip robots", "Hold Z", "D-pad left"],
 		["Send power down it", "G", "D-pad up"]]]]
