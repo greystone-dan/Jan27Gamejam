@@ -16,7 +16,7 @@ const PIT := Rect2(2.2, -8.0, 2.8, 16.0)
 const BODY_Y := 0.5
 
 # What can be tuned from the panel (Tab).
-var tune := {"weight": 0.22, "stiffness": 0.25, "floor_grip": 6.0, "wrap_grip": 0.06, "walk": 3.6,
+var tune := {"weight": 0.22, "stiffness": 0.25, "floor_grip": 10.0, "wrap_grip": 0.06, "walk": 3.6,
 	"throw_time": 1.0, "reel": 3.2, "length": 26.0}
 const RANGES := {"weight": [0.06, 0.8, "Cable weight"], "stiffness": [0.0, 1.0, "Stiffness"], "floor_grip": [0.0, 20.0, "Floor drag"],
 	"wrap_grip": [0.0, 0.4, "Grip on posts and corners"], "walk": [2.0, 6.0, "Walk speed"], "throw_time": [0.5, 2.0, "Throw: time in the air"],
@@ -37,7 +37,7 @@ var boxes: Array = []            # {rect, top}
 var door := -1
 var door_node: Node3D
 var crate_node: Node3D
-var plate := Rect2(-9.4, 4.4, 1.6, 1.6)
+var plate := Rect2(-9.6, 4.2, 2.0, 2.0)
 var ring_mark: MeshInstance3D
 var links: MultiMesh
 var label: Label
@@ -59,6 +59,12 @@ var _head := Vector3.ZERO
 var _lie := 0.0
 var _settle := 0.0
 var _vel := Vector2.ZERO
+var _turn := 0.0
+var _wind := 0.0
+var _planted := true
+var _lean := Vector2.ZERO
+var _stance := 1.0
+var _open := 0.0                 # which way the loop's open side faces
 var _clock := 0.0
 
 # A test can drive it: {"move": Vector2, "aim": Vector2 (a spot on the floor), "e": bool, "q": bool, "z": bool}
@@ -247,7 +253,9 @@ func _reset() -> void:
 	for p in posts:
 		sim.add_post(p.p, p.r, p.top)
 	me = sim.add_body(Vector3(START.x, BODY_Y, START.y), 60.0, 0.34, 40.0)
-	crate = sim.add_body(Vector3(-1.2, 0.35, 4.6), 18.0, 0.46, 7.0)
+	crate = sim.add_body(Vector3(-1.2, 0.35, 4.6), 40.0, 0.46, 12.0)
+	sim.set_body_limits(me, 8000.0, 6.0)
+	sim.set_body_limits(crate, 4000.0, 4.5)
 	sim.set_body_solid(crate, 0.62)
 	robot.position = Vector3(START.x, 0, START.y)
 	robot.drive(0.016, Vector2.ZERO, aim_dir)
@@ -296,7 +304,7 @@ func _reset() -> void:
 		arm.drive(1.0 / 60.0)
 
 func _feel() -> void:
-	sim.set_feel(14.0, 0.9, tune.floor_grip, tune.wrap_grip, tune.stiffness, tune.weight)
+	sim.set_feel(14.0, 4.0, tune.floor_grip, tune.wrap_grip, tune.stiffness, tune.weight)
 
 # ---------------- every step ----------------
 
@@ -325,8 +333,7 @@ func _physics_process(delta: float) -> void:
 	var inp := _input_now()
 	aim_at = inp.aim
 	var here := pos()
-	if aim_at.distance_to(here) > 0.25:
-		aim_dir = (aim_at - here).normalized()
+	_face(here, delta)
 	_throwing(inp, delta)
 
 	var walk: Vector2 = inp.move * float(tune.walk) * (0.55 if state == "draw" else 1.0)
@@ -337,9 +344,8 @@ func _physics_process(delta: float) -> void:
 
 	# Tie the cable to where his hand and back are now.
 	var at := Vector3(here.x, BODY_Y, here.y)
-	var back: Vector3 = arm.clamp_at()
 	var shift := Vector3(here.x - robot.position.x, 0, here.y - robot.position.z)
-	sim.tie(main_c, -1, me, back + shift - at)
+	sim.tie(main_c, -1, me, _clear(here, arm.clamp_at() + shift) - at)
 	sim.pin(main_c, 0, arm.base)
 	if state != "":
 		var fist: Vector3 = _clear(here, arm.fist() + shift)
@@ -349,40 +355,63 @@ func _physics_process(delta: float) -> void:
 	sim.step(delta)
 	_after(delta, walk)
 
+# He turns like something heavy: the mouse says where, his hips take a moment to get there.
+# Holding something on the loop, he keeps his front to it.
+func _face(here: Vector2, delta: float) -> void:
+	var to := aim_at
+	if state == "hooked":
+		var c: Vector3 = sim.body_pos(crate)
+		to = posts[hooked.i].p if hooked.kind == "post" else Vector2(c.x, c.z)
+	if to.distance_to(here) < 0.3:
+		return
+	var off := aim_dir.angle_to(to - here)
+	_turn = move_toward(_turn, clampf(off * 9.0, -7.0, 7.0), 60.0 * delta)
+	aim_dir = aim_dir.rotated(clampf(_turn * delta, -absf(off), absf(off))).normalized()
+
 func _base_winch(inp: Dictionary, delta: float) -> void:
 	var length: float = sim.get_length(main_c)
-	var pull: float = sim.tension_at(main_c, false)
 	var far := Vector2(arm.base.x, arm.base.z).distance_to(pos())
+	# The brake gives at a light pull, so walking draws cable off the drum without a jerk.
+	sim.set_slip(main_c, 0.0 if inp.q or inp.z else 45.0, float(tune.length))
 	if inp.q:
 		# Wind him home. The motor gives up against something that will not move.
 		if sim.tension_at(main_c, true) < 3500.0:
 			length -= float(tune.reel) * delta
 	elif not inp.z:
-		var real: float = sim.real_length(main_c)
-		if pull > 30.0 or real > length * 1.012:
-			# No faster than he walks, or it would spill out in a heap.
-			length += minf(_vel.length() * 1.08, pull * 0.05) * delta
-		elif pull < 25.0 and length > far * 1.05 + 0.5:
-			length -= 1.3 * delta
+		# Spare cable comes back in, slowly, and only while he is on the move. Standing, it lies still.
+		var spare := length - far * 1.08 - 1.2
+		var loose: bool = _vel.length() > 0.5 and sim.tension_at(main_c, false) < 12.0
+		_wind = move_toward(_wind, clampf(spare * 0.8, 0.0, 1.6) if loose else 0.0, delta * 2.0)
+		length -= _wind * delta
+		# Walking away, the drum feeds a little ahead of him, so the cable trails on the floor.
+		if _vel.length() > 0.5:
+			length += clampf((far * 1.06 + 0.5 - length) * 3.0, 0.0, _vel.length() * 1.15) * delta
 	# The brake slips before the cable does.
 	var over: float = sim.real_length(main_c) - sim.get_length(main_c)
 	if over > 0.15:
 		length = maxf(length, sim.get_length(main_c) + minf(over, 0.5))
-	sim.set_length(main_c, clampf(length, 1.6, float(tune.length)))
+	sim.set_length(main_c, clampf(length, 1.6, maxf(float(tune.length), 1.6)))
 
 # His fist may reach into a wall he stands against. The cable must not.
 func _clear(here: Vector2, fist: Vector3) -> Vector3:
-	for k in 8:
-		var at := Vector2(fist.x, fist.z)
-		var free := true
-		for b in boxes:
-			if b.top > fist.y and (b.rect as Rect2).grow(0.08).has_point(at):
-				free = false
-		if free:
-			break
-		at = at.lerp(here, 0.25)
-		fist = Vector3(at.x, fist.y, at.y)
-	return fist
+	# As far out as it can be, found by halving, so it slides along a wall instead of hopping.
+	var at := Vector2(fist.x, fist.z)
+	if not _inside(at, fist.y):
+		return fist
+	var near := 0.0
+	var far := 1.0
+	for k in 7:
+		var mid := (near + far) * 0.5
+		if _inside(here.lerp(at, mid), fist.y): far = mid
+		else: near = mid
+	at = here.lerp(at, near)
+	return Vector3(at.x, fist.y, at.y)
+
+func _inside(at: Vector2, y: float) -> bool:
+	for b in boxes:
+		if b.top > y and (b.rect as Rect2).grow(0.08).has_point(at):
+			return true
+	return false
 
 # ---------------- the loop ----------------
 
@@ -422,6 +451,10 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 				arm.hauling = true
 			else:
 				arm.hauling = false
+				# The arm's reel quietly takes up what hangs loose, so the strands stay neat.
+				if _settle <= 0.0 and maxf(sim.tension_at(loop_c, false), sim.tension_at(loop_c, true)) < 25.0:
+					var spare: float = loop_len - _takes() - 0.15
+					loop_len -= clampf(spare * 3.0, 0.0, 2.5) * delta
 			if released and not _e_caught and _e_down <= 0.22:
 				_drop()
 			else:
@@ -481,7 +514,7 @@ func _throw(to: Dictionary) -> void:
 	for i in LN:
 		# It starts as a small loop hanging from his fist.
 		var a := TAU * i / (LN - 1)
-		line.append(_clear(pos(), from + ahead * (1.0 - cos(a)) * 0.16 + side * sin(a) * 0.12))
+		line.append(_clear(pos(), from + ahead * (1.0 - cos(a)) * 0.16 - side * sin(a) * 0.12))
 	sim.reset_chain(loop_c, line)
 	sim.set_active(loop_c, true)
 	loop_len = 1.0
@@ -502,6 +535,13 @@ func _circle(at: Vector3, radius: float) -> Dictionary:
 	var first := (LN - count) / 2
 	var from := _fly_from if state == "fly" else robot.position
 	var toward := atan2(from.z - at.z, from.x - at.x)
+	# The open side follows him round, but it drags: the loop does not spin on what it holds.
+	if state == "hooked":
+		var off := angle_difference(_open, toward)
+		_open += clampf(off * 0.12, -0.05, 0.05)
+		toward = _open
+	else:
+		_open = toward
 	var out := {}
 	for k in count:
 		var a := toward + 0.35 + (TAU - 0.7) * k / (count - 1)
@@ -611,6 +651,7 @@ func _after(delta: float, walk: Vector2) -> void:
 	arm.base_out = sim.get_length(main_c)
 	arm.base_tension = lerpf(arm.base_tension, smoothstep(30.0, 600.0, sim.tension_at(main_c, false)), 1.0 - exp(-delta * 8.0))
 	arm.loop_len = loop_len if state != "" else arm.CARRY
+	arm.open_len = TAU * (_wide() if state == "hooked" else 0.42)
 	arm.set_mode(state)
 	arm.strands = sim.points(loop_c) if state in ["fly", "hooked", "lie", "home"] else PackedVector3Array()
 	_draw_cable()
@@ -618,8 +659,13 @@ func _after(delta: float, walk: Vector2) -> void:
 	var d := Vector3(aim_dir.x, 0, aim_dir.y)
 	var pose := {"aiming": false}
 	arm.hauling = arm.hauling and state == "hooked"
-	if _vel.length() < 0.8:
+	# He goes in and out of his braced stance over a moment, never in one frame.
+	_planted = _vel.length() < (1.2 if _planted else 0.5)
+	_stance = move_toward(_stance, 1.0 if _planted else 0.0, delta * (3.5 if _planted else 5.0))
+	if _stance > 0.01:
 		pose.merge(arm.pose(atan2(aim_dir.x, aim_dir.y)), true)
+		if pose.has("rig_w"):
+			pose.rig_w *= smoothstep(0.0, 1.0, _stance)
 	elif state in ["draw", "fly"]:
 		var side := Vector3(-aim_dir.y, 0, aim_dir.x)
 		var fist := Vector3(0.45, 1.15, 0.0) if state == "draw" else Vector3(0.2, 1.25, 0.75)
@@ -673,7 +719,8 @@ func _tick(done: bool) -> String:
 	return "[done]" if done else "[    ]"
 
 func _camera(delta: float, here: Vector2) -> void:
-	var lean := (aim_at - here).limit_length(5.0) * 0.28
+	_lean = _lean.lerp((aim_at - here).limit_length(5.0) * 0.28, 1.0 - exp(-delta * 3.0))
+	var lean := _lean
 	var look := Vector3(here.x + lean.x, 0.5, here.y + lean.y)
 	var want := look + Vector3(0, 7.6, 5.4)
 	cam.position = want if _clock < 0.1 else cam.position.lerp(want, 1.0 - exp(-delta * 7.0))

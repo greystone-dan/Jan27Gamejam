@@ -44,8 +44,8 @@ func _play() -> void:
 			await run(idle(aim), 75)
 			await run(idle(aim, Vector2.ZERO, true), 50)
 			await run(idle(Vector2(-7, 1)), 5)
-			for q in [Vector2(-5.2, 0.6), Vector2(-7.6, 1.6), Vector2(-8.6, 3.4), Vector2(-8.6, 6.75)]:
-				await walk(q, 120)
+			for q in [Vector2(-5.2, 0.6), Vector2(-7.6, 1.6), Vector2(-9.0, 3.4), Vector2(-9.6, 6.6)]:
+				await walk(q, 260)
 			await run(idle(Vector2(-8, 5)), 30)
 		"cross":
 			await walk(Vector2(-1.5, 1.4))
@@ -55,7 +55,7 @@ func _play() -> void:
 			await run(idle(far), 15)
 			await run(idle(far, Vector2.ZERO, true), 40)
 			await run(idle(far), 70)
-			await run(idle(far, Vector2.ZERO, true), 110)
+			await run(idle(far, Vector2.ZERO, true), 170)
 			await run(idle(far), 20)
 			await run(idle(far, Vector2.ZERO, true), 4)
 			await run(idle(far), 40)

@@ -49,6 +49,8 @@ struct Body {
 	double push = 30.0;   // how hard it can change its own speed, m/s^2
 	double pull = 0.0;    // the force the cables put on it last step, newtons
 	V pull_dir;
+	double most = 20000.0; // no cable pulls it harder than this, newtons
+	double fast = 20.0;    // nor drags it along faster than this, m/s
 	double top = 0.0;     // if above 0, it is in the cable's way up to this height, and in other bodies' way
 };
 
@@ -73,6 +75,9 @@ struct Chain {
 	bool active = true;
 	bool ghost = false;   // passes through everything but the floor
 	bool gentle = false;  // things tied to it are braced and do not feel it
+	double slip = 0.0;    // above 0, the winch's brake gives at this pull (newtons), up to slip_to metres out
+	double slip_to = 0.0;
+	double held = 0.0;    // how fast the quickest held point moves, m/s
 	double rest_of(int i) const { return winch ? (i == 0 ? first : seg) : rest / double(pt.size() - 1); }
 };
 
@@ -99,6 +104,8 @@ public:
 	double post_grip = 0.06;   // share of sliding lost per substep against a solid
 	double bend = 0.25;        // how much it resists folding
 	double link_mass = 0.22;   // kilograms a point
+	static constexpr double slip_k = 600.0;
+	double loose_speed = 3.0;  // the fastest it coasts when nothing holding it moves, m/s
 	int substeps = 16;
 	int passes = 3;
 
@@ -139,6 +146,18 @@ public:
 	void set_body(int b, const Vector3 &at) { bodies[b].p = bodies[b].q = V(at); sync_ties(); }
 	void drive_body(int b, const Vector2 &v) { bodies[b].drive = V(v.x, 0, v.y); }
 	void set_body_push(int b, double push) { bodies[b].push = push; }
+	void set_body_limits(int b, double newtons, double speed) { bodies[b].most = newtons; bodies[b].fast = speed; }
+	// The winch's brake: it gives smoothly at this pull instead of jerking the cable. 0 locks it.
+	void set_slip(int i, double newtons, double to) {
+		Chain &c = chains[i];
+		if (c.slip > 0 && newtons <= 0) {
+			// What the brake had given stays out.
+			double l = (c.pt[1].p - c.pt[0].p).len();
+			if (l > c.first) { c.rest += l - c.first; c.first = l; }
+		}
+		c.slip = newtons;
+		c.slip_to = to;
+	}
 	void set_body_solid(int b, double top) { bodies[b].top = top; }
 	void set_active(int c, bool on) { chains[c].active = on; }
 	void set_ghost(int c, bool on) { chains[c].ghost = on; }
@@ -214,24 +233,7 @@ public:
 				if (loose(p)) p.w = 1.0 / weight_of(c);
 			return;
 		}
-		length = std::max(length, c.seg * 3.0);
-		c.first += length - c.rest;
-		c.rest = length;
-		while (c.first > c.seg * 1.5) {
-			Point a = c.pt[0];
-			Point n;
-			double t = c.seg / c.first;
-			n.p = a.p + (c.pt[1].p - a.p) * t;
-			n.q = a.q + (c.pt[1].q - a.q) * t;
-			n.w = 1.0 / link_mass;
-			c.first -= c.seg;
-			c.pt.insert(c.pt.begin() + 1, n);
-		}
-		while (c.first < c.seg * 0.5 && c.pt.size() > 3) {
-			c.pt.erase(c.pt.begin() + 1);
-			c.first += c.seg;
-		}
-		c.first = std::max(c.first, c.seg * 0.25);
+		resize(c, std::max(length, c.seg * 3.0));
 	}
 	double get_length(int chain) const { return chains[chain].rest; }
 	double real_length(int chain) const {
@@ -276,6 +278,14 @@ public:
 		}
 		for (Chain &c : chains) { c.end_tension[0] = c.end_tension[1] = 0; }
 		for (Body &b : bodies) { b.pull = 0; b.pull_dir = V(); }
+		for (Chain &c : chains) {
+			c.held = 0;
+			for (Point &p : c.pt) {
+				if (p.body >= 0) c.held = std::max(c.held, ((p.to - p.off) * (1.0 / (h * substeps)) + (bodies[p.body].p - bodies[p.body].q) * (1.0 / h)).len());
+				else if (p.pin) c.held = std::max(c.held, (p.to - p.at).len() / (h * substeps));
+			}
+			c.held = std::min(c.held, 20.0);
+		}
 		for (int s = 0; s < substeps; s++) {
 			double t = 1.0 / (substeps - s);
 			for (Chain &c : chains)
@@ -295,6 +305,26 @@ public:
 	}
 
 private:
+	void give(Chain &c, double more) { resize(c, std::min(c.rest + more, std::max(c.rest, c.slip_to))); }
+	void resize(Chain &c, double length) {
+		c.first += length - c.rest;
+		c.rest = length;
+		while (c.first > c.seg * 1.5) {
+			Point a = c.pt[0];
+			Point n;
+			double t = c.seg / c.first;
+			n.p = a.p + (c.pt[1].p - a.p) * t;
+			n.q = a.q + (c.pt[1].q - a.q) * t;
+			n.w = 1.0 / link_mass;
+			c.first -= c.seg;
+			c.pt.insert(c.pt.begin() + 1, n);
+		}
+		while (c.first < c.seg * 0.5 && c.pt.size() > 3) {
+			c.pt.erase(c.pt.begin() + 1);
+			c.first += c.seg;
+		}
+		c.first = std::max(c.first, c.seg * 0.25);
+	}
 	bool in_hole(double x, double z) const {
 		for (const Hole &o : holes)
 			if (x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) return true;
@@ -313,6 +343,8 @@ private:
 		V fall(0, -gravity * h * h, 0);
 		for (Body &b : bodies) {
 			V v = b.p - b.q;
+			double going = std::sqrt(v.x * v.x + v.z * v.z), top = std::max(b.fast, std::sqrt(b.drive.x * b.drive.x + b.drive.z * b.drive.z)) * h;
+			if (going > top) v = v * (top / going);
 			// It tries to reach the speed it is driving at, only so fast.
 			double ex = b.drive.x * h - v.x, ez = b.drive.z * h - v.z;
 			double e = std::sqrt(ex * ex + ez * ez), most = b.push * h * h;
@@ -322,8 +354,9 @@ private:
 			b.p.z += v.z + ez;
 			b.p.y = b.y;
 		}
-		double limit = 45.0 * h;
-		for (Chain &c : chains)
+		for (Chain &c : chains) {
+			// Cable never coasts much faster than what is moving it: it is heavy, it does not crack about.
+			double limit = (c.held * 1.2 + loose_speed) * h;
 			for (Point &p : c.pt) {
 				if (p.body >= 0 || p.pin) { p.q = p.p; continue; }
 				V v = (p.p - p.q) * keep;
@@ -332,6 +365,7 @@ private:
 				p.q = p.p;
 				p.p += v + fall;
 			}
+		}
 		for (int it = 0; it < passes; it++) {
 			sync_ties();
 			for (Chain &c : chains) if (c.active) solve_links(c, h);
@@ -346,13 +380,18 @@ private:
 		for (Body &b : bodies) solve_body(b);
 		sync_ties();
 		for (Chain &c : chains) if (c.active) calm(c, 0.25);
+		for (Chain &c : chains)
+			if (c.active && c.winch && c.slip > 0) {
+				double over = (c.pt[1].p - c.pt[0].p).len() - c.first - c.slip / (slip_k * (passes + 1));
+				if (over > 0) give(c, std::min(over * 24.0, 12.0) * h);
+			}
 		// Floor friction.
 		double slide = std::exp(-floor_grip * h);
 		for (Chain &c : chains)
 			for (Point &p : c.pt) {
 				if (!p.floor_touch || p.body >= 0 || p.pin) continue;
 				double mx = p.p.x - p.q.x, mz = p.p.z - p.q.z;
-				double m = std::sqrt(mx * mx + mz * mz), still = 0.35 * gravity * h * h;
+				double m = std::sqrt(mx * mx + mz * mz), still = 0.8 * gravity * h * h;
 				double k = m <= still ? 0.0 : (m - still) / m * slide;
 				p.p.x = p.q.x + mx * k;
 				p.p.z = p.q.z + mz * k;
@@ -383,6 +422,8 @@ private:
 			n_[i] = l > 1e-9 ? d * (1.0 / l) : V(1, 0, 0);
 			diag_[i] = w * (err > 0 ? 1.0001 : 1.6) + 1e-9;
 			lam_[i] = -err;
+			// A slipping brake is a soft first link, which then pays out by how far it is pulled.
+			if (i == 0 && c.slip > 0 && c.rest < c.slip_to && err > 0) diag_[i] += 1.0 / (slip_k * h * h);
 		}
 		// Between two points held by the same thing there is nothing to solve.
 		for (int i = 0; i < m; i++) {
@@ -412,7 +453,7 @@ private:
 				if (k > 0 && lam_[k - 1] < 0) pull += n_[k - 1] * lam_[k - 1];
 				bodies[p.body].pull_dir += pull * (1.0 / (h * h));
 				V by = pull * p.w;
-				double most = 20000.0 * p.w * h * h, l = by.len(); // no cable pulls harder than this
+				double most = bodies[p.body].most * p.w * h * h, l = by.len();
 				if (l > most) by = by * (most / l);
 				move(p, by);
 				continue;
@@ -620,6 +661,8 @@ protected:
 		ClassDB::bind_method(D_METHOD("kick_body", "b", "velocity"), &CableSim::kick_body);
 		ClassDB::bind_method(D_METHOD("body_pull", "b"), &CableSim::body_pull);
 		ClassDB::bind_method(D_METHOD("body_pull_dir", "b"), &CableSim::body_pull_dir);
+		ClassDB::bind_method(D_METHOD("set_body_limits", "b", "newtons", "speed"), &CableSim::set_body_limits);
+		ClassDB::bind_method(D_METHOD("set_slip", "chain", "newtons", "to"), &CableSim::set_slip);
 		ClassDB::bind_method(D_METHOD("set_body_solid", "b", "top"), &CableSim::set_body_solid);
 		ClassDB::bind_method(D_METHOD("set_ghost", "chain", "on"), &CableSim::set_ghost);
 		ClassDB::bind_method(D_METHOD("set_gentle", "chain", "on"), &CableSim::set_gentle);

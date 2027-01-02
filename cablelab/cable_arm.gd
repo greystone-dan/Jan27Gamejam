@@ -7,6 +7,8 @@ var hauling := false
 var strands := PackedVector3Array()   # the thrown loop, fist to fist, in the world; empty when in hand
 var tail := PackedVector3Array()      # the last of the cable from the base, ending at his back
 var loop_len := CARRY
+var open_len := 1.0                    # how much of it is in the open loop
+var _want := PackedFloat32Array()
 
 static func on(to: Node3D) -> Node3D:
 	var me: Node3D = load("res://cable_arm.gd").new()
@@ -14,6 +16,7 @@ static func on(to: Node3D) -> Node3D:
 	me.small = true
 	me.skel = to.skel
 	me._build()
+	me._want.resize(N)
 	return me
 
 func fist() -> Vector3:
@@ -61,7 +64,26 @@ func _line(_dt: float) -> void:
 			at.y = maxf(at.y, RC * K)
 			p[i] = at
 		return
-	_resample(strands, p, N)
+	var long := 0.0
+	for i in strands.size() - 1:
+		long += strands[i].distance_to(strands[i + 1])
+	# More of the drawn points go where the loop is open, so it stays round.
+	for i in N:
+		_want[i] = _at(i) / maxf(out, 0.01) * long
+	_place(strands, p, _want)
+
+# How far along the cable each drawn point is. The stripes use it too, so it must match _line.
+func _at(i: int) -> float:
+	if strands.size() < 2:
+		return super(i)
+	var mid := clampf(open_len, out * 0.25, out * 0.7)
+	var side := N / 2 - MID
+	var leg := (out - mid) * 0.5
+	if i < side:
+		return leg * i / side
+	if i >= N - side:
+		return out - leg * (N - 1 - i) / side
+	return leg + mid * float(i - side) / (N - 1 - 2 * side)
 
 func _to_base(_dt: float) -> void:
 	_bp.resize(NB)
@@ -76,13 +98,19 @@ static func _resample(line: PackedVector3Array, into: PackedVector3Array, n: int
 	var total_ := 0.0
 	for i in line.size() - 1:
 		total_ += line[i].distance_to(line[i + 1])
+	var want := PackedFloat32Array()
+	for i in n:
+		want.append(total_ * i / (n - 1))
+	_place(line, into, want)
+
+# Points on the line at these distances along it, lowest first.
+static func _place(line: PackedVector3Array, into: PackedVector3Array, want: PackedFloat32Array) -> void:
 	var seg := 0
 	var before := 0.0
 	var seg_len := line[0].distance_to(line[1])
-	for i in n:
-		var s := total_ * i / (n - 1)
-		while seg < line.size() - 2 and s > before + seg_len:
+	for i in want.size():
+		while seg < line.size() - 2 and want[i] > before + seg_len:
 			before += seg_len
 			seg += 1
 			seg_len = line[seg].distance_to(line[seg + 1])
-		into[i] = line[seg].lerp(line[seg + 1], clampf((s - before) / maxf(seg_len, 0.0001), 0.0, 1.0))
+		into[i] = line[seg].lerp(line[seg + 1], clampf((want[i] - before) / maxf(seg_len, 0.0001), 0.0, 1.0))
