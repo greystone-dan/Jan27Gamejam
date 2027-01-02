@@ -4,6 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Big robots beaten with the club come apart in sparks and grit instead of a fireball that hid the next one. Dodges kick up dust and scrape sparks.
 - The factory halls are dressed to tell them apart (painted lanes and bays, spills, conveyors, stacks, pipes, desks), and a switch in the control room turns the floodlights on.
 - Gore: blood reads red instead of black, club hits that don't kill draw blood, and finished bodies stay on screen.
 - From a play-through: short notices are a small line instead of a big card, the cover key stops showing once used, and the result screen can replay the level.

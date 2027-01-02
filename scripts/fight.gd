@@ -244,7 +244,6 @@ func charge(amount: float) -> void:
 	var was := overload
 	overload = minf(1.0, overload + amount * float(T.v.overload_rate))
 	if was < 1.0 and overload >= 1.0:
-		game.hud.say("OVERLOAD READY", 1.0)
 		game.sfx.play("spawn", -6.0, 1.8)
 
 # A body sent flying takes the legs from whoever it meets, and a wall hurts.

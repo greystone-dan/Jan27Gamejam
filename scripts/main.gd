@@ -1429,7 +1429,22 @@ func _kill(e: Node, dir: Vector2) -> void:
 			fx.oil(at, Vector3.UP, 50, 11.0, 1.3)
 			fx.mark(at, Color(0.01, 0.01, 0.012, 0.9), 5.0)
 			sfx.play("wrench", 4.0, 0.5)
-			_blast(at, 3.2, 70.0, 0.0)
+			if club.striking() and player.pos2.distance_to(e.pos2) < 5.0:
+				# Beaten apart rather than blown up: sparks, grit and a thump, and nothing that hides the next one.
+				fx.pop(at, 1.9)
+				fx.spray(at, d3 + Vector3.UP * 0.5, Color(1.0, 0.75, 0.4), 50, 17.0, 1.1, 0.5)
+				fx.spray(at, Vector3.UP, Color(0.6, 0.85, 1.0), 20, 9.0, 1.4, 0.4)
+				fx.wave(at, 5.5, 11.0, 0.8, 0.7)
+				fx.light(at + Vector3.UP * 0.5, Color(1.0, 0.85, 0.65), 8.0, 9.0, 0.14)
+				sfx.play("boom", -2.0, 0.9)
+				level.shaken = maxf(level.shaken, 0.6)
+				for o in enemies.duplicate():
+					var far: Vector2 = o.pos2 - e.pos2
+					if not o.dead and far.length() < 3.4:
+						o.push += far.normalized() * 11.0 / sqrt(o.mass)
+						o.fall(far.normalized(), 1.1)
+			else:
+				_blast(at, 3.2, 70.0, 0.0)
 			_freeze(100)
 			camera_kick(dir * 0.2, 0.35)
 

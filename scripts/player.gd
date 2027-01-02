@@ -13,6 +13,7 @@ var push := Vector2.ZERO
 var aim := Vector2(0, -1)
 var hp := 100.0
 var invuln := 0.0
+var _scrape := 0.0
 var dash_time := 0.0
 var dash_wait := 0.0
 var dash_dir := Vector2.ZERO
@@ -349,6 +350,7 @@ func control(delta: float, input: Dictionary) -> void:
 		dash_wait = float(T.v.dash_wait)
 		invuln = maxf(invuln, dash_time + 0.06)
 		game.sfx.play("dash", -6.0)
+		_kick_up(0.9, 10)
 		club.dodge(dash_dir)
 
 	if dash_time > 0.0:
@@ -356,8 +358,14 @@ func control(delta: float, input: Dictionary) -> void:
 		vel = dash_dir * float(T.v.dash_speed) * (float(T.v.cord_dash) if game.cord_on else 1.0)
 		# Dash straight through a window.
 		game.level.smash(pos2, RADIUS + 0.45, ["glass"], 1000.0, dash_dir)
-		game.fx.spray(position + Vector3(0, 0.4, 0), Vector3(-dash_dir.x, 0.1, -dash_dir.y), Color(0.3, 0.8, 1.0), 2, 5.0, 0.4, 0.2)
+		_scrape -= delta
+		if _scrape <= 0.0:
+			_scrape = 0.035
+			_kick_up(0.45, 3)
 		if dash_time <= 0.0:
+			# Claws dig in to stop.
+			_kick_up(0.8, 12)
+			game.sfx.play("clank", -16.0, 1.5, 0.2)
 			vel = dash_dir * float(T.v.move_speed)
 	elif hop > 0.0:
 		vel = hop_dir * float(T.v.zip_speed) * 0.7
@@ -812,3 +820,10 @@ func _fire() -> void:
 	# Pitch the click up as the magazine runs low, as a warning you can hear.
 	if ammo[gun] <= (1 if big else 7):
 		game.sfx.play("click", -6.0, 1.6 - ammo[gun] * 0.06)
+
+# Steel claws on concrete: dust low to the floor, and a few sparks thrown back.
+func _kick_up(dust: float, sparks: int) -> void:
+	var side := Vector3(-dash_dir.y, 0, dash_dir.x) * randf_range(-0.22, 0.22)
+	var feet := Vector3(pos2.x, 0.08, pos2.y) - Vector3(dash_dir.x, 0, dash_dir.y) * 0.25 + side
+	game.fx.smoke(feet, dust, 0.6, Color(0.42, 0.41, 0.39, 0.28))
+	game.fx.spray(feet, Vector3(-dash_dir.x, 0.35, -dash_dir.y), Color(1.0, 0.75, 0.4), sparks, 6.0, 0.5, 0.25)
