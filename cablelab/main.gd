@@ -33,8 +33,8 @@ var sim: RefCounted
 var me := 0                      # his body in the sim
 var main_c := 0                  # the cable from the base
 var loop_c := 1                  # the loop in his hand
-const LOOPS := 4                 # one in his hand and up to three clipped to his chest
-# Loops clipped to his chest, oldest first: {c: its cable in the sim, h: what it holds, len, open, t}.
+const LOOPS := 4                 # one in his hand and up to three hooked to his belt
+# Loops hooked to his belt, oldest first: {c: its cable in the sim, h: what it holds, len, open, t}.
 # The last one on is the first one off, because it is all one cable.
 var clips: Array = []
 var crates: Array = []           # {body, node, home, y}
@@ -76,11 +76,13 @@ var _wind := 0.0
 var _spooling := 0.0 # how fast a clip's own spool is turning, m/s
 var _haul := 0.0 # and what the reel in his arm is pulling
 var _motor := 0.0 # what the base's winch is pulling, newtons, smoothed
+var _drift := Vector2.ZERO        # the same, slower: where he goes over a second, not how he is tugged about
 var _pace := 0.0 # his speed, smoothed
 var _planted := true
 var _lean := Vector2.ZERO
 var _stance := 1.0
 var _open := 0.0                 # which way the loop's open side faces
+var _slide := 0.0                # how far the cable has run round what it holds
 var _clock := 0.0
 var _dt := 1.0 / 60.0
 var _load := 0.0                 # how hard the cable holds him back, newtons, smoothed
@@ -336,6 +338,7 @@ func _reset() -> void:
 	_feel()
 	_new_loop()
 	_vel = Vector2.ZERO
+	_drift = Vector2.ZERO
 	# Let everything hang and settle before he can be seen or moved.
 	for i in 50:
 		sim.tie(main_c, -1, me, arm.clamp_at() - Vector3(START.x, BODY_Y, START.y))
@@ -396,6 +399,10 @@ func _process(delta: float) -> void:
 	_load = lerpf(_load, drag, 1.0 - exp(-delta * 4.0))
 	var slow := lerpf(1.0, 0.55, smoothstep(float(tune.heavy_from), float(tune.heavy_from) * 6.0, _load))
 	var walk: Vector2 = inp.move * float(tune.walk) * slow * (0.55 if state == "draw" else 1.0)
+	# Held fast, he strains and creeps instead of charging and bouncing off the end of the cable.
+	if walk.length() > 0.1:
+		var gains := maxf(0.0, _drift.dot(walk.normalized())) * 1.3 + 0.25
+		walk = walk.limit_length(lerpf(walk.length(), minf(walk.length(), gains), smoothstep(float(tune.heavy_from) * 4.0, float(tune.heavy_from) * 12.0, _load)))
 	sim.drive_body(me, walk)
 	# Hauling something loose, he digs his heels in.
 	# Over the drop his feet have nothing to push on.
@@ -530,7 +537,7 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 			else:
 				_round()
 		"clip":
-			# His hand takes the two strands to the clip on his chest, and they stay there.
+			# His hand takes the two strands to a hook on his belt, and they stay there.
 			_clip_t += delta
 			arm.hauling = false
 			_round()
@@ -605,7 +612,7 @@ func _in_hand(here: Vector2, shift: Vector3) -> void:
 func _both(to: Vector3, less: float) -> float:
 	return maxf(0.0, arm.fist().distance_to(to) - less) + maxf(0.0, arm.left().distance_to(to) - less)
 
-# ---------------- loops clipped to his chest ----------------
+# ---------------- loops hooked to his belt ----------------
 
 # What a loop holds: where its middle is.
 func _spot(h: Dictionary) -> Vector3:
@@ -641,7 +648,7 @@ func _clipped_out() -> float:
 	return sum
 
 func _clip_on() -> void:
-	clips.append({"c": loop_c, "h": hooked, "len": loop_len, "open": _open, "t": 0.0, "fed": false, "pull": 0.0, "from": [arm.fist() - robot.position, arm.left() - robot.position]})
+	clips.append({"c": loop_c, "h": hooked, "len": loop_len, "open": _open, "slide": _slide, "calm": [null, null], "t": 0.0, "fed": false, "pull": 0.0, "from": [arm.fist() - robot.position, arm.left() - robot.position]})
 	sim.set_thick(loop_c, 6.0)
 	sim.set_gentle(loop_c, false)
 	for c in range(1, LOOPS + 1):
@@ -668,6 +675,7 @@ func _unclip() -> void:
 	hooked = k.h
 	loop_len = k.len
 	_open = k.open
+	_slide = k.slide
 	_cinch = 1.0
 	_settle = 0.2
 	state = "hooked"
@@ -679,9 +687,13 @@ func _hold_clips(here: Vector2, at: Vector3, shift: Vector3, spool: Array, delta
 		var k: Dictionary = clips[i]
 		k.t += delta
 		# Both ends go from his hands into the clip.
+		# They turn with him, but his hips swaying as he walks must not tug at a tight cable.
 		var ends: Array = arm.loop_ends(i)
+		var turn := Basis(Vector3.UP, robot.yaw)
 		for e in 2:
-			var spot: Vector3 = ((k.from[e] as Vector3) + robot.position).lerp(ends[e], smoothstep(0.0, 0.16, k.t))
+			var on_him: Vector3 = turn.inverse() * ((ends[e] as Vector3) - robot.position)
+			k.calm[e] = on_him if k.calm[e] == null else (k.calm[e] as Vector3).lerp(on_him, 1.0 - exp(-delta * 2.5))
+			var spot: Vector3 = ((k.from[e] as Vector3) + robot.position).lerp(robot.position + turn * k.calm[e], smoothstep(0.0, 0.16, k.t))
 			sim.tie(k.c, -e, me, _clear(here, spot + shift) - at)
 		var over: float = sim.real_length(k.c) - sim.get_length(k.c)
 		# The pack gives a little while it is being clipped on. After that the clip bites, but pulled
@@ -691,13 +703,16 @@ func _hold_clips(here: Vector2, at: Vector3, shift: Vector3, spool: Array, delta
 				k.len += minf(over, 0.3)
 		else:
 			k.len += maxf(0.0, over - 0.06) * (1.0 - exp(-delta * 15.0))
+			# Nearly in line between two posts, a small push makes a huge pull, more than a hook can hold.
+			if spool[i] <= 0.0:
+				k.len += 0.6 * smoothstep(8000.0, 16000.0, k.pull) * delta
 		k.open = _swivel(k.open, _spot(k.h))
 		var was: float = k.len
 		if spool[i] != 0.0:
 			k.fed = true
+		k.pull = lerpf(k.pull, maxf(sim.tension_at(k.c, false), sim.tension_at(k.c, true)), 1.0 - exp(-delta * 10.0))
 		if spool[i] > 0.0:
 			# Like the one in his hand, two strands at once, and slower the harder it pulls.
-			k.pull = lerpf(k.pull, maxf(sim.tension_at(k.c, false), sim.tension_at(k.c, true)), 1.0 - exp(-delta * 10.0))
 			var ease_off := (1.0 - smoothstep(4000.0, 9000.0, k.pull)) * clampf(1.0 - over / 0.12, 0.0, 1.0)
 			k.len = minf(k.len, maxf(_leash(k.h) if k.h.kind == "crate" else TAU * _wide(k.h) + 2.2, k.len - 2.0 * float(tune.reel) * ease_off * delta))
 		elif spool[i] < 0.0:
@@ -709,7 +724,7 @@ func _hold_clips(here: Vector2, at: Vector3, shift: Vector3, spool: Array, delta
 			_spooling = maxf(_spooling, absf(k.len - was) / maxf(delta, 0.001))
 		sim.set_thick(k.c, 14.0 if spool[i] > 0.0 else 6.0)
 		sim.set_length(k.c, k.len)
-		_grip(k.c, k.h, k.len, k.open, 1.0)
+		k.slide = _grip(k.c, k.h, k.len, k.open, 1.0, k.slide)
 
 # The shortest a clipped loop may be. Caught close in, the reel feeds it out to this, so what it holds
 # trails clear of his back instead of being jammed against it.
@@ -750,6 +765,7 @@ func _throw(to: Dictionary) -> void:
 	snd.once("throw", -8.0, 0.75)
 	hooked = to
 	_fly_t = 0.0
+	_slide = 0.0
 	_fly_from = from
 	_head = from
 	# It comes in over the top, then drops round and closes.
@@ -763,15 +779,24 @@ func _throw(to: Dictionary) -> void:
 	_fly_time = (0.16 + from.distance_to(_fly_to) * 0.05) * float(tune.throw_time)
 
 # The points that make the open loop, and where each goes round a circle.
-func _circle(at: Vector3, radius: float, length: float, toward: float) -> Dictionary:
+# `slide` is how far the cable has run round it, from his right strand's side to the left's.
+func _circle(at: Vector3, radius: float, length: float, toward: float, slide := 0.0) -> Dictionary:
 	var seg := length / (LN - 1)
 	var count := clampi(roundi(TAU * radius / maxf(seg, 0.02)), 6, LN - 16)
-	var first := (LN - count) / 2
+	var room := (LN - count) / 2
+	var first := room + clampf(slide / maxf(seg, 0.001), 6.0 - room, room - 6.0)
 	var out := {}
-	for k in count:
-		var a := toward + 0.35 + (TAU - 0.7) * k / (count - 1)
-		out[first + k] = at + Vector3(cos(a), 0, sin(a)) * radius
+	for i in range(ceili(first - 0.001), floori(first + count - 1 + 0.001) + 1):
+		var a := toward + 0.35 + (TAU - 0.7) * (i - first) / (count - 1)
+		out[i] = at + Vector3(cos(a), 0, sin(a)) * radius
 	return out
+
+# Pulled on, a cable runs round what it holds until both its strands carry the same.
+func _even(slide: float, c: int, at: Vector3, radius: float, toward: float) -> float:
+	var line: PackedVector3Array = sim.points(c)
+	var right := line[0].distance_to(at + Vector3(cos(toward + 0.35), 0, sin(toward + 0.35)) * radius)
+	var left := line[-1].distance_to(at + Vector3(cos(toward - 0.35), 0, sin(toward - 0.35)) * radius)
+	return lerpf(slide, (right - left) * 0.5, 1.0 - exp(-_dt * 8.0))
 
 func _flight(delta: float) -> void:
 	_fly_t += delta
@@ -839,16 +864,18 @@ func _round() -> void:
 	if was < 1.0 and _cinch >= 1.0:
 		_shut()
 	_open = _swivel(_open, _spot(hooked))
-	_grip(loop_c, hooked, loop_len, _open, _cinch)
+	_slide = _grip(loop_c, hooked, loop_len, _open, _cinch, _slide)
 
-func _grip(c: int, h: Dictionary, length: float, open: float, shut: float) -> void:
+# Holds a loop round what it caught, and says how far the cable has run round it.
+func _grip(c: int, h: Dictionary, length: float, open: float, shut: float, slide: float) -> float:
 	var at := _spot(h)
 	var wide := 0.42 if h.kind == "post" else 0.72
 	var radius := lerpf(wide, _wide(h), smoothstep(0.35, 1.0, shut))
 	# Held a little above a crate's middle.
 	var low := at.y if h.kind == "post" else at.y + 0.1
 	at.y = lerpf(OVER_POST if h.kind == "post" else OVER_CRATE, low, shut * shut)
-	var ring := _circle(at, radius, length, open)
+	slide = _even(slide, c, at, radius, open)
+	var ring := _circle(at, radius, length, open, slide)
 	_let_out(c, ring)
 	if h.kind == "post":
 		for i in ring:
@@ -858,6 +885,7 @@ func _grip(c: int, h: Dictionary, length: float, open: float, shut: float) -> vo
 		var mid: Vector3 = sim.body_pos(b)
 		for i in ring:
 			sim.tie(c, i, b, ring[i] - mid)
+	return slide
 
 # The moment it bites.
 func _shut() -> void:
@@ -934,10 +962,11 @@ func _after(delta: float, walk: Vector2) -> void:
 	robot._roll.y += _lug.dot(Vector2(face.y, -face.x)) * 60.0 * delta
 	# Held back by a cable he faces the way he pushes. The little he is tugged about does not turn him,
 	# or his hips would swing the clips, the clips would tug him, and round it goes.
-	var going := _vel
+	_drift = _drift.lerp(v, 1.0 - exp(-delta * 2.5))
+	var going := _drift.limit_length(_vel.length())
 	if walk.length() > 0.1:
 		var ahead := walk.normalized()
-		going = (ahead * 0.4).lerp(_vel, smoothstep(0.35, 0.8, _pace / walk.length()))
+		going = ahead * maxf(0.4, _vel.dot(ahead)) + going - ahead * going.dot(ahead)
 	robot.drive(delta, going, aim_dir, pose)
 	winch.drive(delta)
 	arm.drive(delta)
@@ -1025,10 +1054,10 @@ func _goals(here: Vector2) -> void:
 	for c in crates:
 		if c.node.position.x > PIT.end.x + 0.3:
 			goals.haul = true
-	var t := "WASD walk    mouse aim    hold E, let go: throw the loop    hold E again: winch in    tap E: let go    right click: clip it to him, or take it back\n1 2 3: wind that clip in    Shift + 1 2 3: let it out    Q: wind him home    Z: lock the base winch    Enter: restart    Tab: tuning    M: sound\n"
-	t += "\n%s Wrap the cable right round a post\n%s Drag the crate onto the green plate\n%s Cross the drop: catch the far post and winch over\n%s Bring a crate across: clip it on first\n" % [_tick(goals.wrap), _tick(goals.crate), _tick(goals.cross), _tick(goals.haul)]
+	var t := "WASD walk    mouse aim    hold E, let go: throw the loop    hold E again: winch in    tap E: let go    right click: hook it to his belt, or take it back\n1 2 3: wind that hook in    Shift + 1 2 3: let it out    Q: wind him home    Z: lock the base winch    Enter: restart    Tab: tuning    M: sound\n"
+	t += "\n%s Wrap the cable right round a post\n%s Drag the crate onto the green plate\n%s Cross the drop: catch the far post and winch over\n%s Bring a crate across: hook it on first\n" % [_tick(goals.wrap), _tick(goals.crate), _tick(goals.cross), _tick(goals.haul)]
 	t += "\nCable out %.1f of %.0f m%s" % [sim.get_length(main_c), tune.length, "   END OF THE CABLE" if sim.get_length(main_c) >= float(tune.length) - 0.05 else ""]
-	t += "\nIn his pack %.0f of %.0f m    Clips: %d of %d" % [maxf(0.0, float(tune.pack) - _clipped_out() - loop_len), tune.pack, clips.size(), LOOPS - 1]
+	t += "\nIn his pack %.0f of %.0f m    Hooks: %d of %d" % [maxf(0.0, float(tune.pack) - _clipped_out() - loop_len), tune.pack, clips.size(), LOOPS - 1]
 	for i in clips.size():
 		t += "\n   %d: %s, %.1f m" % [i + 1, clips[i].h.kind, clips[i].len]
 	label.text = t

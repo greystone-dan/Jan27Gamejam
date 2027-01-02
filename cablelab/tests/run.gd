@@ -169,7 +169,7 @@ func _play() -> void:
 	quit(1 if fails else 0)
 
 
-# Loops clipped to his chest: clip a crate on, clip a post on, take them back in order.
+# Loops hooked to his belt: clip a crate on, clip a post on, take them back in order.
 func clips() -> void:
 	m._reset()
 	await walk(Vector2(-4.2, 1.4))
@@ -178,7 +178,7 @@ func clips() -> void:
 	await run(idle(Vector2(-1.2, 4.6), Vector2.ZERO, true), 90)
 	await clip_()
 	print("      crate at ", m.sim.body_pos(m.crates[0].body), " its loop %.1f m" % m.clips[0].len)
-	check("the crate's loop goes on his chest", m.clips.size() == 1 and m.state == "", "%d on, hand %s" % [m.clips.size(), m.state])
+	check("the crate's loop goes on his belt", m.clips.size() == 1 and m.state == "", "%d on, hand %s" % [m.clips.size(), m.state])
 	# Walk off with it.
 	var body: int = m.crates[0].body
 	var was: Vector3 = m.sim.body_pos(body)
@@ -196,7 +196,7 @@ func clips() -> void:
 	await shot("08-clipped")
 	await run(idle(far), 10)
 	await clip_()
-	check("two on his chest", m.clips.size() == 2, str(m.clips.size()))
+	check("two on his belt", m.clips.size() == 2, str(m.clips.size()))
 	await run(idle(far), 30)
 	await clip_()
 	check("the last on is the first off", m.clips.size() == 1 and m.state == "hooked" and m.hooked.kind == "post", "%d on, hand %s" % [m.clips.size(), m.state])

@@ -1,10 +1,10 @@
 extends "res://scripts/rope_arm.gd"
 # The robot's arms, showing the one cable. Nothing here decides where the loops go: their points
 # come from the simulation (main.gd). This poses the arms and draws the cable on him:
-#   loose:    base, back reel, right arm, loop, left hand, chest, head
-#   clipped:  base, back reel, right arm, loop, left hand, clip, what it holds, clip, head
-# The left hand only holds the cable. Clips, ring and left arm are the character design's (cliplab).
-const PLACES := [Vector3(0.22, -0.06, 0.27), Vector3(0.0, -0.085, 0.30), Vector3(-0.22, -0.11, 0.27)]  # on his chest; 1 is at his left
+#   loose:   base, back reel, right arm, loop, left hand, chest ring, head
+#   hooked:  base, back reel, right arm, loop, left hand, belt hook, what it holds, belt hook, chest ring, head
+# The left hand only holds the cable. Hooks, ring and left arm are the character design's (cliplab).
+const PLACES := [Vector3(0.24, 0.12, 0.20), Vector3(0.0, 0.085, 0.24), Vector3(-0.24, 0.05, 0.20)]  # the hooks, on his belt; 1 is at his left
 const RING := Vector3(0.235, 0.10, 0.30)   # the cable always leaves his chest for his head through here
 const INNER := 0.030             # the strand nearer his belly in a clip
 const OUTER := 0.100
@@ -13,7 +13,7 @@ const LOOP_OUT := Vector3(0.12, -0.012, 0.13)    # where a clipped loop leaves i
 const LOOP_IN := Vector3(-0.12, -0.012, 0.19)
 const TAIL := 44                 # points from a clipped loop on to the next clip, or his head
 
-# Taking the loop to the clip on his chest.
+# Taking the loop to the hook on his belt.
 const CLIP := {"hip": Vector3(0.0, 0.66, -0.02), "hip_turn": 0.0, "chest_turn": -0.15, "lean": 0.12, "roll": 0.0, "nod": 0.35,
 	"footR": Vector3(0.26, 0.0, -0.16), "footL": Vector3(0.22, 0.0, 0.26), "hand": Vector3(0.2, -0.12, 0.42), "elbow": Vector3(1.0, -0.5, -0.2),
 	"club": Vector2(0.0, 0.3), "gunarm": Vector2(-0.2, 0.15), "gun": Vector2(-0.2, 0.0), "spin": 0.0, "adv": 0.0, "lift": 0.0}
@@ -24,7 +24,7 @@ var tail := PackedVector3Array()      # the last of the cable from the base, end
 var loop_len := CARRY
 var open_len := 1.0                    # how much of it is in the open loop
 var _want := PackedFloat32Array()
-var clipped := 0                 # how many loops are on his chest
+var clipped := 0                 # how many loops are on his belt
 var opening := 0.0               # the next clip's jaw: 1 is open
 var hand_l := Vector3.ZERO       # where the left hand holds the cable, on the robot
 var _left_now := Vector3.INF
@@ -39,13 +39,15 @@ static func on(to: Node3D) -> Node3D:
 	me.skel = to.skel
 	me._build()
 	me._want.resize(N)
-	var kit: Node = (load("res://assets/arm/clips.glb") as PackedScene).instantiate()
+	var belt: Node = (load("res://assets/arm/belt.glb") as PackedScene).instantiate()
+	var chest: Node = (load("res://assets/arm/clips.glb") as PackedScene).instantiate()
 	for what in ["Bar", "Ring", "Clip", "Clip", "Clip", "Jaw", "Jaw", "Jaw"]:
 		var m := MeshInstance3D.new()
-		m.mesh = (kit.get_node(what) as MeshInstance3D).mesh
+		m.mesh = ((chest if what == "Ring" else belt).get_node(what) as MeshInstance3D).mesh
 		me.add_child(m)
 		me._bits.append(m)
-	kit.free()
+	belt.free()
+	chest.free()
 	return me
 
 func fist() -> Vector3:
@@ -55,7 +57,7 @@ func fist() -> Vector3:
 func left() -> Vector3:
 	return skel.global_transform * hand_l
 
-# Where clipped loop `k` leaves his chest, and comes back.
+# Where hooked loop `k` leaves his belt, and comes back.
 func loop_ends(k: int) -> Array:
 	var c := skel.global_transform * _clip(k)
 	return [c * LOOP_OUT, c * LOOP_IN]
@@ -162,17 +164,16 @@ static func _place(line: PackedVector3Array, into: PackedVector3Array, want: Pac
 			seg_len = line[seg].distance_to(line[seg + 1])
 		into[i] = line[seg].lerp(line[seg + 1], clampf((want[i] - before) / maxf(seg_len, 0.0001), 0.0, 1.0))
 
-# ---------------- the left arm and the chest (from cliplab) ----------------
+# ---------------- the left arm, the belt and the chest ring (from cliplab) ----------------
 
 func _clip(k: int) -> Transform3D:
-	return _bone("Chest") * Transform3D(Basis(), PLACES[k])
+	return _bone("Pelvis") * Transform3D(Basis(), PLACES[k])
 
 func drive(delta: float) -> void:
 	_left_arm(clampf(delta, 0.0, 0.04))
 	super(delta)
-	var q := _bone("Chest")
 	for i in _bits.size():
-		_bits[i].transform = q if i == 0 else q * Transform3D(Basis(), RING) if i == 1 else _clip((i - 2) % 3)
+		_bits[i].transform = _bone("Pelvis") if i == 0 else _bone("Chest") * Transform3D(Basis(), RING) if i == 1 else _clip((i - 2) % 3)
 		if i >= 5:
 			var wide := opening if i - 5 == clipped else 0.0
 			_bits[i].transform *= Transform3D(Basis(Vector3.RIGHT, -2.1 * wide), Vector3(0, 0.052, 0.132))
@@ -217,7 +218,7 @@ func _keys(key: PackedVector3Array, n: int) -> PackedVector3Array:
 		line.append(_curve.sample_baked(far * i / (n - 1), true))
 	return line
 
-# From the left hand to his chest: into the last clip used, or up through the ring if there is none.
+# From the left hand on: into the last hook used, or up through the chest ring if there is none.
 func _from_left() -> PackedVector3Array:
 	var side := _LF.basis.x
 	var key := PackedVector3Array([hand_l, hand_l + side * 0.075])
