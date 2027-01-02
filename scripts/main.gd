@@ -336,13 +336,15 @@ func _start() -> void:
 	level.mood = Puzzle.data(room_name).get("mood", {})
 	level.gaps = Puzzle.data(room_name).get("gaps", [])
 	level.extra = Puzzle.data(room_name).get("covers", [])
+	level.floors = Puzzle.data(room_name).get("floors", [])
+	level.base_at = Puzzle.data(room_name).get("base", Vector2(-6, -5.35))
 	world.add_child(level)
 	fx.ground = level
 	fx.on_front = _front
 	player = Player.new()
 	player.game = self
 	world.add_child(player)
-	home_at = HOME
+	home_at = Puzzle.data(room_name).get("home", HOME)
 	cord = null
 	puzzle = Puzzle.new()
 	world.add_child(puzzle)
@@ -370,9 +372,9 @@ func _start() -> void:
 	cord.socket = level.room.BASE
 	cord.winch = level.room.winch
 	world.add_child(cord)
-	player.pos2 = HOME
-	cord.reset(HOME)
-	look = HOME
+	player.pos2 = home_at
+	cord.reset(home_at)
+	look = home_at
 	pulled_back = 0
 	room_clock = 0.0
 	camera = Camera3D.new()

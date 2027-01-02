@@ -1,0 +1,302 @@
+extends Node3D
+# An old robot factory: rooms and hallways of weathered concrete, as big as a level asks for.
+# A level gives "floors" (rectangles you can stand on); a wall goes up round the edge of them.
+# Stands in for room.gd, so it offers the same things to the level: blocks, lamps, the base winch.
+const Winch := preload("res://scripts/base_winch.gd")
+const B := preload("res://scripts/build.gd")
+const S := preload("res://scripts/surface.gd")
+const Weld := preload("res://scripts/weld.gd")
+const TILE := 4.0
+# How far from the middle of the picture a lamp still burns.
+const FAR := 27.0
+
+var floors: Array = []
+var gaps: Array = []
+var mood := {}
+# Where the winch stands. The level sets it.
+var BASE := Vector2(-6, -5.35)
+
+var blocks: Array[Rect2] = []
+var lamps: Array = []
+var winch: Node3D
+var plain := false
+var _motes: CPUParticles3D
+# Wall cells, one metre each: cell -> how high it is drawn.
+var _walls := {}
+
+func _ready() -> void:
+	_find_walls()
+	_floor()
+	_raise()
+	for g: Rect2 in gaps:
+		_pit(g)
+	_base()
+	_dress()
+	_debris()
+	_light()
+	_dust()
+	Weld.under(self, [winch])
+
+# Only what is near the picture is lit: a factory has far more lamps than a room.
+func seen_from(eye: Vector3) -> void:
+	var at := Vector2(eye.x, eye.z - 10.0)
+	for f: Dictionary in lamps:
+		f.l.visible = at.distance_to(Vector2(f.l.position.x, f.l.position.z)) < FAR and not (plain and f.l is SpotLight3D)
+	if _motes:
+		_motes.position = Vector3(at.x, 2.5, at.y)
+
+func _concrete(which: String, tone: Color) -> Material:
+	return S.worn("factory_" + which, tone, 0.04, 0.92, {"rust": 0.22, "grime": 0.85, "scuffs": 0.55, "scale": 1.4})
+
+func _on_floor(p: Vector2) -> bool:
+	for r: Rect2 in floors:
+		if r.has_point(p):
+			return true
+	return false
+
+# ---------------- floor ----------------
+
+# What is left of r with the gaps cut out.
+func _cut(r: Rect2) -> Array:
+	var out: Array = [r]
+	for g: Rect2 in gaps:
+		var left: Array = []
+		for a: Rect2 in out:
+			if not a.intersects(g):
+				left.append(a)
+				continue
+			var x := a.intersection(g)
+			left.append(Rect2(a.position, Vector2(a.size.x, x.position.y - a.position.y)))
+			left.append(Rect2(Vector2(a.position.x, x.end.y), Vector2(a.size.x, a.end.y - x.end.y)))
+			left.append(Rect2(Vector2(a.position.x, x.position.y), Vector2(x.position.x - a.position.x, x.size.y)))
+			left.append(Rect2(Vector2(x.end.x, x.position.y), Vector2(a.end.x - x.end.x, x.size.y)))
+		out = left.filter(func(a: Rect2) -> bool: return a.size.x > 0.05 and a.size.y > 0.05)
+	return out
+
+# Poured in slabs: no two quite the same shade.
+func _floor() -> void:
+	var tones: Array = [_concrete("slab_a", Color(0.23, 0.225, 0.21)), _concrete("slab_b", Color(0.2, 0.198, 0.19)),
+		_concrete("slab_c", Color(0.255, 0.245, 0.225)), _concrete("slab_d", Color(0.17, 0.17, 0.168))]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for room: Rect2 in floors:
+		var x := room.position.x
+		while x < room.end.x - 0.05:
+			var z := room.position.y
+			while z < room.end.y - 0.05:
+				var tile := Rect2(x, z, minf(TILE, room.end.x - x), minf(TILE, room.end.y - z))
+				var tone: Material = tones[rng.randi() % tones.size()]
+				for a: Rect2 in _cut(tile):
+					var c := a.get_center()
+					B.box(self, Vector3(a.size.x - 0.035, 0.3, a.size.y - 0.035), tone, Vector3(c.x, -0.15, c.y))
+				z += TILE
+			x += TILE
+	var tape := ShaderMaterial.new()
+	tape.shader = preload("res://shaders/hazard.gdshader")
+	tape.set_shader_parameter("wear", S.WEAR)
+	# Walkway paint down each long hall, half worn away.
+	var strip := PlaneMesh.new()
+	strip.size = Vector2.ONE
+	for room: Rect2 in floors:
+		var along := room.size.x > room.size.y
+		if minf(room.size.x, room.size.y) > 6.0:
+			continue
+		var c := room.get_center()
+		for s in [-1.0, 1.0]:
+			var at := c + (Vector2(0, s * (room.size.y / 2.0 - 0.7)) if along else Vector2(s * (room.size.x / 2.0 - 0.7), 0))
+			var n := B.node(self, strip, tape, Vector3(at.x, 0.008, at.y))
+			n.scale = Vector3(room.size.x, 1, 0.18) if along else Vector3(0.18, 1, room.size.y)
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+# ---------------- walls ----------------
+
+# Every square metre that is not floor but touches it.
+func _find_walls() -> void:
+	var all: Rect2 = floors[0]
+	for r: Rect2 in floors:
+		all = all.merge(r)
+	all = all.grow(1.0)
+	for x in range(int(floor(all.position.x)), int(ceil(all.end.x))):
+		for z in range(int(floor(all.position.y)), int(ceil(all.end.y))):
+			var p := Vector2(x + 0.5, z + 0.5)
+			if _on_floor(p):
+				continue
+			var north := _on_floor(p + Vector2(0, -1)) or _on_floor(p + Vector2(-1, -1)) or _on_floor(p + Vector2(1, -1))
+			var south := _on_floor(p + Vector2(0, 1)) or _on_floor(p + Vector2(-1, 1)) or _on_floor(p + Vector2(1, 1))
+			var side := _on_floor(p + Vector2(-1, 0)) or _on_floor(p + Vector2(1, 0))
+			if not (north or south or side):
+				continue
+			# The camera looks from the south: a wall with floor behind it is cut down to a kerb.
+			_walls[Vector2i(x, z)] = 0.8 if north else (3.0 if south else 2.0)
+
+# Runs of cells made into as few rectangles as will cover them.
+func _rects(cells: Array) -> Array[Rect2]:
+	var left := {}
+	for c: Vector2i in cells:
+		left[c] = true
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	var out: Array[Rect2] = []
+	for c: Vector2i in cells:
+		if not left.has(c):
+			continue
+		var w := 1
+		while left.has(c + Vector2i(w, 0)):
+			w += 1
+		var h := 1
+		while range(w).all(func(i: int) -> bool: return left.has(c + Vector2i(i, h))):
+			h += 1
+		for i in w:
+			for k in h:
+				left.erase(c + Vector2i(i, k))
+		out.append(Rect2(c.x, c.y, w, h))
+	return out
+
+func _raise() -> void:
+	blocks.append_array(_rects(_walls.keys()))
+	var body := _concrete("wall", Color(0.29, 0.28, 0.255))
+	var cap := _concrete("cap", Color(0.43, 0.42, 0.38))
+	var foot := _concrete("foot", Color(0.13, 0.128, 0.12))
+	for high in [0.8, 2.0, 3.0]:
+		for r: Rect2 in _rects(_walls.keys().filter(func(c: Vector2i) -> bool: return _walls[c] == high)):
+			var c := r.get_center()
+			B.box(self, Vector3(r.size.x, high, r.size.y), body, Vector3(c.x, high / 2.0, c.y))
+			B.box(self, Vector3(r.size.x + 0.08, 0.14, r.size.y + 0.08), cap, Vector3(c.x, high + 0.05, c.y))
+			if high > 1.0:
+				B.box(self, Vector3(r.size.x + 0.14, 0.35, r.size.y + 0.14), foot, Vector3(c.x, 0.17, c.y))
+	# Ribs up the tall walls, and rusted conduit along the top of them.
+	var pipe := S.worn("pipe", Color(0.3, 0.2, 0.14), 0.7, 0.5, {"rust": 0.9})
+	for c: Vector2i in _walls:
+		if _walls[c] == 3.0 and posmod(c.x, 5) == 0:
+			B.box(self, Vector3(0.55, 3.2, 0.3), cap, Vector3(c.x + 0.5, 1.6, c.y + 1.05))
+	for r: Rect2 in _rects(_walls.keys().filter(func(c: Vector2i) -> bool: return _walls[c] == 3.0)):
+		if r.size.x > 2.0:
+			for k in 2:
+				B.tube(self, 0.09 - k * 0.03, 0.09 - k * 0.03, r.size.x, pipe, Vector3(r.get_center().x, 2.45 - k * 0.28, r.end.y + 0.16), Vector3(0, 0, PI / 2), 8)
+
+# A drop with something hot or cold far below.
+func _pit(g: Rect2) -> void:
+	var dark := S.worn("void", Color(0.05, 0.055, 0.06), 0.6, 0.6, {"grime": 0.8})
+	var lip := S.worn("pipe", Color(0.3, 0.2, 0.14), 0.7, 0.5, {"rust": 0.9})
+	var c := g.get_center()
+	var hot: Color = mood.get("pit", Color(1.0, 0.28, 0.05))
+	for s in [-1.0, 1.0]:
+		var z: float = c.y + s * g.size.y / 2.0
+		B.box(self, Vector3(g.size.x, 6.0, 0.2), dark, Vector3(c.x, -3.05, z + s * 0.1))
+		B.box(self, Vector3(g.size.x, 0.12, 0.14), lip, Vector3(c.x, -0.07, z))
+	var molten := ShaderMaterial.new()
+	molten.shader = preload("res://shaders/molten.gdshader")
+	var slab := PlaneMesh.new()
+	slab.size = g.size
+	B.node(self, slab, molten, Vector3(c.x, -1.9, c.y))
+	for i in int(g.size.x / 6.0):
+		var l := B.lamp(self, hot, 3.0, 7.0, Vector3(g.position.x + 3.0 + i * 6.0, -0.4, c.y))
+		l.light_volumetric_fog_energy = 3.0
+		lamps.append({"l": l, "e": 3.0, "seed": -1.0})
+
+# ---------------- what stands in it ----------------
+
+func _solid(at: Vector2, size: Vector2) -> void:
+	blocks.append(Rect2(at - size / 2, size))
+
+func _base() -> void:
+	winch = Winch.fit(null, false, true)
+	winch.position = Vector3(BASE.x, 0, BASE.y - 0.8)
+	add_child(winch)
+	_solid(Vector2(BASE.x, BASE.y - 0.85), Vector2(2.2, 1.0))
+	var glow := B.lamp(self, Color(1.0, 0.55, 0.18), 2.4, 5.0, Vector3(BASE.x, 2.3, BASE.y))
+	lamps.append({"l": glow, "e": 2.4, "seed": -1.0})
+
+# "props" in the mood: [kit piece, where, turn, size of the solid floor it takes (or zero)].
+func _dress() -> void:
+	for d: Array in mood.get("props", []):
+		var at: Vector2 = d[1]
+		S.piece(self, d[0], Vector3(at.x, 0, at.y), d[2])
+		var size: Vector2 = d[3] if d.size() > 3 else Vector2.ZERO
+		if size != Vector2.ZERO:
+			_solid(at, size)
+
+# Grit and broken concrete, thick along the foot of the walls.
+func _debris() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 27
+	var box := BoxMesh.new()
+	box.size = Vector3(0.14, 0.07, 0.11)
+	box.material = _concrete("rubble", Color(0.3, 0.29, 0.27))
+	var spots: Array[Transform3D] = []
+	for c: Vector2i in _walls:
+		for i in 3:
+			var p := Vector2(c.x + rng.randf_range(-0.6, 1.6), c.y + rng.randf_range(-0.6, 1.6))
+			if rng.randf() < 0.45 and _on_floor(p) and _cut(Rect2(p, Vector2(0.06, 0.06))).size() > 0:
+				var turned := Basis.from_euler(Vector3(rng.randf_range(-0.2, 0.2), rng.randf() * TAU, 0)).scaled(Vector3.ONE * rng.randf_range(0.3, 1.8))
+				spots.append(Transform3D(turned, Vector3(p.x, 0.03, p.y)))
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.mesh = box
+	many.instance_count = spots.size()
+	for i in spots.size():
+		many.set_instance_transform(i, spots[i])
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = many
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+
+func _light() -> void:
+	for d: Array in mood.get("lamps", []):
+		var l := B.lamp(self, d[1], d[2], d[3], d[0])
+		lamps.append({"l": l, "e": d[2], "seed": d[4]})
+	# A soft fill high over every part of the floor, so nowhere you can walk is pitch black.
+	for r: Rect2 in floors:
+		var n := Vector2i((r.size / 10.0).ceil())
+		for x in n.x:
+			for z in n.y:
+				var at := r.position + r.size * Vector2((x + 0.5) / n.x, (z + 0.5) / n.y)
+				var l := B.lamp(self, Color(0.72, 0.78, 0.82), 1.5, 11.0, Vector3(at.x, 5.0, at.y))
+				l.light_volumetric_fog_energy = 0.4
+				lamps.append({"l": l, "e": 1.5, "seed": -2.0})
+	for d: Array in mood.get("spots", []):
+		var l := SpotLight3D.new()
+		l.light_color = d[0]
+		l.light_energy = d[1]
+		l.spot_range = (d[2] as Vector3).distance_to(d[3]) * 1.5
+		l.spot_angle = d[4]
+		l.spot_attenuation = 0.7
+		l.spot_angle_attenuation = 1.4
+		l.shadow_enabled = true
+		l.shadow_blur = 1.4
+		B.browser_shadows(l)
+		l.light_size = 0.15
+		l.light_specular = 0.25
+		l.light_volumetric_fog_energy = 2.2
+		add_child(l)
+		l.look_at_from_position(d[2], d[3])
+		lamps.append({"l": l, "e": d[1], "seed": -2.0})
+
+# Concrete dust hanging in the light, round wherever you are looking.
+func _dust() -> void:
+	var p := CPUParticles3D.new()
+	p.amount = 130
+	p.lifetime = 9.0
+	p.preprocess = 9.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(18, 2.5, 13)
+	p.position = Vector3(BASE.x, 2.5, BASE.y)
+	p.gravity = Vector3(0, -0.02, 0)
+	p.direction = Vector3(1, 0.1, 0.4)
+	p.spread = 70.0
+	p.initial_velocity_min = 0.05
+	p.initial_velocity_max = 0.3
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.5
+	var dot := QuadMesh.new()
+	dot.size = Vector2.ONE * 0.035
+	var m := StandardMaterial3D.new()
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.75, 0.72, 0.62, 0.4)
+	m.albedo_texture = B.blob(0.2)
+	dot.material = m
+	p.mesh = dot
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	_motes = p

@@ -6,6 +6,7 @@ const T := preload("res://scripts/tune.gd")
 const Cover := preload("res://scripts/cover.gd")
 const Room := preload("res://scripts/room.gd")
 const Concrete := preload("res://scripts/concrete.gd")
+const Factory := preload("res://scripts/factory.gd")
 # Half the size of the floor. A level can ask for a bigger one with "half"; see levels.gd.
 var HALF := Vector2(19.0, 14.0)
 
@@ -24,6 +25,9 @@ var fogs: Array = []
 var fx: Node3D
 var room: Node3D
 var layout := "arena"
+# A level with floors of its own is built as the factory, not the test room.
+var floors: Array = []
+var base_at := Vector2(-6, -5.35)
 var extra: Array = []
 var gaps: Array = []
 # Solid ground across a gap, once it is pulled out.
@@ -36,7 +40,12 @@ var mains := 1.0
 var mains_goal := 1.0
 
 func _ready() -> void:
-	room = Room.new()
+	if floors.is_empty():
+		room = Room.new()
+	else:
+		room = Factory.new()
+		room.floors = floors
+		room.BASE = base_at
 	room.gaps = gaps
 	room.mood = mood
 	add_child(room)
