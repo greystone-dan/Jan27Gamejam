@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://ow5f7s46in52"
+path="res://.godot/imported/glow.glsl-334ab279c8c96d7b3b9b20ba6c708dec.res"
+
+[deps]
+
+source_file="res://shaders/wind/glow.glsl"
+dest_files=["res://.godot/imported/glow.glsl-334ab279c8c96d7b3b9b20ba6c708dec.res"]
+
+[params]
+
