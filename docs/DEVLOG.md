@@ -14,6 +14,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Level 1 rebuilt with more shape: a storeroom pocket, a gatehouse at the door, a wall that splits the middle floor into two lanes, a battery bay and a gantry over the lift, drums and crates to knock about. The lights come up when the battery seats.
 - Browser: fixed every second level loading with no floor or walls. Walls take damage now, and the thrown loop can yank in loose things.
 - Smoother fights: enemies load behind the start screen instead of stalling the first fight, and sight checks are about six times quicker.
+- Heavy club swings knock robots off their feet, and into walls: sparks, dust, damage to robot and wall alike. Whoever is hit shudders in the pause. Robot parts are real objects too, so they bounce, roll and can be clubbed.
 - The club is solid: it clangs off walls with sparks and recoil, and its cable folds round pillars, posts and robots before it whips free. The moves themselves are still animated.
 - Loose objects with real weight: crates, drums, gas bottles, pipes and concrete lie about, and the club, feet, bullets and blasts send them flying. One that flies into a robot hurts it. Broken cover falls apart into real chunks. Sliders beside the club ones.
 - The camera stays on the robot while you club and keeps you clear of the hints; hoses that looked like your cable are gone; dark enemies keep a thin edge of light.

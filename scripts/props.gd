@@ -25,6 +25,7 @@ const KINDS := {
 	"lump": {"mass": 22.0, "size": Vector3(0.5, 0.36, 0.42), "hp": 110.0, "sound": "stone"},
 	"block": {"mass": 12.0, "size": Vector3(0.44, 0.22, 0.22), "hp": 60.0, "sound": "stone"},
 	# What is left of them.
+	"part": {"mass": 5.0, "size": Vector3.ONE, "sound": "clank"},
 	"chip": {"mass": 3.0, "size": Vector3(0.2, 0.14, 0.17), "sound": "stone", "rubble": true},
 	"chunk": {"mass": 7.0, "size": Vector3(0.32, 0.22, 0.27), "sound": "stone", "rubble": true},
 	"plank": {"mass": 2.0, "size": Vector3(0.52, 0.03, 0.11), "sound": "wood", "rubble": true},
@@ -300,6 +301,57 @@ static func _fan(st: SurfaceTool, ring: Array, out: Vector3) -> void:
 		for p: Vector3 in [mid, a, b]:
 			st.add_vertex(p)
 
+# A piece that has come off a robot gets a real body to ride on. Past the limit, and for the smallest
+# ones, machine.gd's own cheap tumbling does.
+func _adopt(s: Node3D) -> void:
+	s.set_meta("seen", true)
+	var parts := 0
+	for b: Variant in items:
+		parts += 1 if is_instance_valid(b) and b.kind == "part" else 0
+	if parts >= int(float(T.v.loose_parts) * (0.4 if game.graphics == 2 else 1.0)):
+		return
+	# A box round it, lying along its length.
+	var along := Basis(Quaternion(Vector3.UP, s.axis.normalized())) if absf(s.axis.y) < 0.999 else Basis.IDENTITY
+	var into := s.global_transform.affine_inverse()
+	var box := AABB()
+	var first := true
+	for m: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
+		if not m.visible or m.mesh == null:
+			continue
+		var bit := Transform3D(along.inverse(), Vector3.ZERO) * (into * m.global_transform) * m.mesh.get_aabb()
+		box = bit if first else box.merge(bit)
+		first = false
+	if first or box.get_longest_axis_size() < 0.22:
+		return
+	var b := Loose.new()
+	b.kind = "part"
+	b.props = self
+	b.rider = s
+	b.mass = clampf(box.size.x * box.size.y * box.size.z * 90.0, 2.0, 14.0)
+	b.r = clampf(box.get_longest_axis_size() * 0.5, 0.15, 0.5)
+	b.high = maxf(0.15, minf(box.size.x, box.size.z))
+	b.collision_layer = THINGS
+	b.collision_mask = GROUND | THINGS
+	b.angular_damp = 0.8
+	b.linear_damp = 0.25
+	var c := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	# A little inside the looks, so that it lies on the floor and not above it.
+	shape.size = (box.size * 0.82).max(Vector3.ONE * 0.05)
+	c.shape = shape
+	c.transform = Transform3D(along, along * box.get_center())
+	b.add_child(c)
+	b.set_meta("r", b.r)
+	b.add_to_group("loose")
+	add_child(b)
+	b.global_transform = Transform3D(s.global_basis.orthonormalized(), s.global_position)
+	b.linear_velocity = s.fling
+	b.angular_velocity = s.spin
+	b._was = s.fling
+	s.set_meta("held", true)
+	items.append(b)
+	_stale = true
+
 # ---------------- what lies about ----------------
 
 # Every place in the room's plan that has to stay clear.
@@ -435,7 +487,7 @@ func push(at: Vector3, radius: float, speed: float) -> void:
 		if far < radius:
 			b.shove(at, speed * (1.0 - far / radius))
 	for s in game.scraps:
-		if is_instance_valid(s):
+		if is_instance_valid(s) and not s.has_meta("held"):
 			var far: float = s.global_position.distance_to(at)
 			if far < radius:
 				_kick_scrap(s, (s.global_position - at).normalized() + Vector3.UP * 0.5, speed * (1.0 - far / radius))
@@ -460,7 +512,7 @@ func swat(was: PackedVector3Array, now: PackedVector3Array, done: Array, delta: 
 		return hits
 	var fist := now[0]
 	for b in live() + game.scraps:
-		if not is_instance_valid(b) or b in done or b.global_position.distance_to(fist) > 3.0:
+		if not is_instance_valid(b) or b.has_meta("held") or b in done or b.global_position.distance_to(fist) > 3.0:
 			continue
 		var c: Vector3 = b.global_position
 		var wide: float = (b.r if b is RigidBody3D else 0.2) + 0.14
@@ -540,6 +592,9 @@ func _physics_process(delta: float) -> void:
 	if game == null or not is_instance_valid(game.level) or not game.player:
 		return
 	_tick += 1
+	for s: Variant in game.scraps:
+		if is_instance_valid(s) and not s.has_meta("seen"):
+			_adopt(s)
 	if _tick % 8 == 0:
 		_solidify()
 	if _stale:

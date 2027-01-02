@@ -936,6 +936,11 @@ func _process(delta: float) -> void:
 	if kind != "scrap":
 		return
 	fade += delta
+	if has_meta("held"):
+		# props.gd has given it a real body, which moves it.
+		if fade > float(T.v.scrap_time) + 1.5:
+			queue_free()
+		return
 	var resting := position.y <= thick + 0.01 and absf(fling.y) < 1.0
 	fling.y -= 18.0 * delta
 	position += fling * delta

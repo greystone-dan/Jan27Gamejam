@@ -39,6 +39,7 @@ static func foe(e: Variant) -> bool:
 	return ok(e) and e.type != "barrel"
 
 func step(delta: float) -> void:
+	_shudder()
 	_spin += delta
 	hits_for -= delta
 	title_for -= delta
@@ -250,6 +251,18 @@ func _bowl(e: Node3D, delta: float) -> void:
 	var way: Vector2 = e.push.normalized()
 	if e.push.length() < 2.5:
 		return
+	# Into a wall, whether he was on his feet, on his back or in the air.
+	if e.push.length() > 5.0:
+		var next: Vector2 = e.pos2 + way * (e.push.length() * delta + 0.06)
+		var off: Vector2 = game.level.resolve(next, e.radius, e.alt > 1.0) - next
+		if off.length() > 0.03 and -way.dot(off.normalized()) > 0.4:
+			var n := off.normalized()
+			var wall: Dictionary = game.level.strike(e.pos2, e.pos2 - n * (e.radius + 0.5), [])
+			if wall.is_empty():
+				wall = {"i": -1}
+			wall.n = n
+			splat(e, way, wall)
+			return
 	for o in game.enemies.duplicate():
 		if o == e or not ok(o) or o.grabbed or o.pos2.distance_to(e.pos2) > o.radius + e.radius + 0.25:
 			continue
@@ -266,17 +279,56 @@ func _bowl(e: Node3D, delta: float) -> void:
 		else:
 			o.fall(way, 1.3)
 
-# Called by an enemy that was stopped by a wall while flying.
-func splat(e: Node3D, way: Vector2) -> void:
+# Stopped by a wall while flying. The harder he was going, the more it hurts him and the wall.
+func splat(e: Node3D, way: Vector2, wall := {}) -> void:
+	var hard := clampf(e.push.length() / 11.0, 0.5, 1.6)
 	e.hurled = 0.0
-	e.push = -way * 2.0
-	game.fx.spray(e.position + Vector3.UP * 0.7, Vector3(-way.x, 0.5, -way.y), Color(1.0, 0.8, 0.45), 20, 11.0, 1.0, 0.3)
-	game.fx.smoke(e.position + Vector3.UP * 0.4, 0.8, 0.7)
-	game.sfx.play("boom", -9.0, 1.4)
-	game.camera_kick(way * 0.25, 0.3)
-	daze(e, 0.35)
-	if not e.practice() and e.hp > 12.0:
-		e.damage(12.0, way, 0.0)
+	e.push = -way * 2.5 * hard / e.mass
+	e.flinch = -way * 0.5
+	var n: Vector2 = wall.get("n", -way)
+	var at: Vector3 = Vector3(e.pos2.x, maxf(0.6, e.alt + e.height * 0.6), e.pos2.y) - Vector3(n.x, 0, n.y) * e.radius
+	var out := Vector3(n.x, 0.45, n.y)
+	game.fx.spray(at, out, Color(1.0, 0.8, 0.45), int(26 * hard), 12.0, 1.0, 0.3)
+	game.fx.spray(at, Vector3(0, 1, 0), Color(1.0, 0.9, 0.7), int(16 * hard), 9.0, 1.3, 0.35)
+	game.fx.light(at + out * 0.3, Color(1.0, 0.8, 0.55), 3.0 * hard, 4.5, 0.1)
+	for i in 3:
+		game.fx.smoke(at + Vector3(randf() - 0.5, randf() * 0.6, randf() - 0.5), 0.9 + 0.4 * hard, 1.0, Color(0.42, 0.41, 0.39, 0.35))
+	if not wall.is_empty():
+		var kind: String = game.level.kind_of(wall.i)
+		if kind != "metal":
+			game.fx.debris(at, out, game.level.Cover.KINDS[kind].debris, int(12 * hard), 5.5, 0.8)
+		game.level.damage(wall.i, Vector2(at.x, at.z), 70.0 * hard * sqrt(e.mass), way, n)
+	game.sfx.play("boom", -8.0, 1.4)
+	game.sfx.play("clank", -3.0, 0.5, 0.1)
+	game.camera_kick(way * 0.3 * hard, 0.35 * hard)
+	game._freeze(int(70 * hard))
+	rattle(e)
+	game.props.push(at, 1.6, 5.0 * hard)
+	daze(e, 0.3 + 0.2 * hard)
+	e.stagger = maxf(e.stagger, 0.8)
+	if hard > 0.7 and e.alt <= 0.0 and e.down <= 0.0 and e.mass < 4.0 and not e.practice():
+		e.fall(way, 1.2)
+	if not e.practice() and e.hp > 14.0 * hard:
+		e.damage(14.0 * hard, way, 0.0)
+
+# Everyone struck shudders while time stands still.
+var _rattled := []
+func rattle(e: Node3D) -> void:
+	if not _rattled.has(e):
+		_rattled.append(e)
+
+func _shudder() -> void:
+	var still: bool = Time.get_ticks_msec() < game.freeze_until
+	for e: Variant in _rattled.duplicate():
+		if not is_instance_valid(e) or e.rig == null or not still:
+			_rattled.erase(e)
+			if is_instance_valid(e) and e.rig:
+				e.rig.position.x = 0.0
+				e.rig.position.z = 0.0
+			continue
+		var much := 0.055 * float(T.v.hit_shudder)
+		e.rig.position.x = randf_range(-much, much)
+		e.rig.position.z = randf_range(-much, much)
 
 # ---------------- finishers ----------------
 
