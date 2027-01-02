@@ -28,7 +28,7 @@ void vertex() {
 		float least = far * 0.00055;
 		float fade = clamp(wide / least, 0.35, 1.0);
 		wide = max(wide, least);
-		float len = clamp(speed * 0.019 * size, wide * 1.2, 0.75);
+		float len = clamp(speed * 0.027 * (0.55 + 0.45 * size), wide * 1.2, 1.0);
 		across = VERTEX.x * 2.0;
 		along = VERTEX.y + 0.5;
 		tint *= fade;
@@ -48,5 +48,5 @@ void fragment() {
 	float smoke = texture(picture, SCREEN_UV).a * smoothstep(-0.3, 0.6, away - texture(picture_depth, SCREEN_UV).g);
 	ALBEDO = c * (0.8 + t * t * 4.0) * bright * (1.0 - smoke * 0.85);
 	// With smoothed edges the card can ask about a point just outside the spark, hence the clamp.
-	ALPHA = clamp(1.0 - across * across, 0.0, 1.0) * smoothstep(0.0, 0.5, along) * smoothstep(0.0, 0.1, t);
+	ALPHA = clamp(1.0 - across * across, 0.0, 1.0) * mix(0.0, 1.0, along * along * 0.75 + 0.25 * along) * smoothstep(0.0, 0.1, t);
 }

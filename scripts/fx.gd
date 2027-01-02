@@ -7,11 +7,13 @@ const Boom := preload("res://scripts/boom.gd")
 const MAX_PARTS := 1400
 const MAX_MARKS := 140
 const MAX_LIGHTS := 16
+const MAX_LITTER := 700
+const MAX_SCORCH := 14
+const View := preload("res://scripts/blast_view.gd")
 
 # Each particle: pos, vel, life, max, size, color, gravity, drag, stretch
 var _arc_mesh: BoxMesh
 var _arc_soft: StandardMaterial3D
-var _ball: SphereMesh
 var sparks: Array = []
 var chunks: Array = []
 var spark_mm: MultiMesh
@@ -24,12 +26,44 @@ var blob_tex: Texture2D
 var sfx: Node
 # The simulated air (wind.gd), on machines that can run it. Without it the plain effects below are used.
 var air: Node3D
-var rings: Array = []
+# Broken bits that tumble, then lie where they stop until the next blast kicks them up.
+var rocks: Array = []
+var rock_mm: MultiMesh
+var litter: Array = []
+var litter_mm: MultiMesh
+var _litter_next := 0
+var scorches: Array[Dictionary] = []
+var _scorch_next := 0
+# Pressure fronts on the move. `on_front` is called as each one grows: the wave, how far it was, how far it is.
+var waves: Array = []
+var view: CanvasLayer
+var on_front := Callable()
+# The level, for its walls, low cover and gaps.
+var ground: Node
+var _tops := PackedByteArray()
+var _tops_wide := 0
+var _tops_at := -1.0
+var _clock := 0.0
 
 func _ready() -> void:
 	blob_tex = B.blob(0.35)
 	spark_mm = _pool(Vector3.ONE, true)
 	chunk_mm = _pool(Vector3(0.1, 0.06, 0.08), false)
+	rock_mm = _pool(Vector3.ONE, false, _rock())
+	litter_mm = _pool(Vector3.ONE, false, _rock())
+	litter_mm.instance_count = MAX_LITTER
+	litter.resize(MAX_LITTER)
+	view = View.new()
+	add_child(view)
+	for i in MAX_SCORCH:
+		var flat := PlaneMesh.new()
+		flat.size = Vector2.ONE
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://shaders/scorch.gdshader")
+		var n := B.node(self, flat, paint, Vector3(0, -5, 0))
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.visible = false
+		scorches.append({"n": n, "m": paint, "hot": 0.0})
 	for i in MAX_MARKS:
 		var quad := PlaneMesh.new()
 		quad.size = Vector2.ONE
@@ -41,9 +75,30 @@ func _ready() -> void:
 		l.visible = false
 		lights.append({"node": l, "life": 0.0, "max": 1.0, "energy": 0.0})
 
-func _pool(size: Vector3, glowing: bool) -> MultiMesh:
-	var mesh := BoxMesh.new()
-	mesh.size = size
+# One broken lump: a twenty-sided ball with its corners knocked about and flat faces, a bit wider than it is tall.
+func _rock() -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8
+	var g := (1.0 + sqrt(5.0)) / 2.0
+	var at := PackedVector3Array()
+	for c: Vector3 in [Vector3(-1, g, 0), Vector3(1, g, 0), Vector3(-1, -g, 0), Vector3(1, -g, 0), Vector3(0, -1, g), Vector3(0, 1, g),
+			Vector3(0, -1, -g), Vector3(0, 1, -g), Vector3(g, 0, -1), Vector3(g, 0, 1), Vector3(-g, 0, -1), Vector3(-g, 0, 1)]:
+		at.append(c.normalized() * rng.randf_range(0.6, 1.25) * Vector3(0.052, 0.034, 0.044))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for f: Array in [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+			[3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]]:
+		var n := (at[f[2]] - at[f[0]]).cross(at[f[1]] - at[f[0]]).normalized()
+		for i: int in f:
+			st.set_normal(n)
+			st.add_vertex(at[i])
+	return st.commit()
+
+func _pool(size: Vector3, glowing: bool, shape: Mesh = null) -> MultiMesh:
+	var mesh: Mesh = shape
+	if mesh == null:
+		mesh = BoxMesh.new()
+		mesh.size = size
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	if glowing:
@@ -51,9 +106,12 @@ func _pool(size: Vector3, glowing: bool) -> MultiMesh:
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	else:
-		m.roughness = 0.5
-		m.metallic = 0.3
-	mesh.material = m
+		m.roughness = 0.5 if shape == null else 0.9
+		m.metallic = 0.3 if shape == null else 0.0
+	if shape:
+		shape.surface_set_material(0, m)
+	else:
+		mesh.material = m
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -99,7 +157,7 @@ func debris(pos: Vector3, dir: Vector3, color: Color, count: int, speed: float, 
 	for i in roundi(count * float(T.v.debris)):
 		var d := Vector3(randf_range(-1, 1), randf_range(0.1, 1.1), randf_range(-1, 1)) + dir * 0.8
 		var from := pos + Vector3(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2), randf_range(-0.2, 0.2))
-		_add(chunks, from, d * speed * randf_range(0.2, 1.0), randf_range(1.5, 4.5), size * randf_range(0.3, 1.0), color * randf_range(0.65, 1.1), 20.0, 0.8, stretch)
+		_add(rocks, from, d * speed * randf_range(0.2, 1.0), 6.0, size * randf_range(0.3, 1.0), color * randf_range(0.65, 1.1), 20.0, 0.6, minf(stretch, 3.0))
 
 func shell(pos: Vector3, dir: Vector3, big := false) -> void:
 	var color := Color(0.8, 0.15, 0.08) if big else Color(0.95, 0.68, 0.22)
@@ -202,9 +260,9 @@ func impact(at: Vector3, back: Vector3, heavy := true) -> void:
 	if air:
 		var n := back.normalized()
 		# A hard thin fan, a wider slower spray that bounces, and a breath of burnt paint.
-		air.sparks(at + n * 0.03, n, 26 if heavy else 9, 15.0, 0.75, 0.4, 1.6, Color.WHITE, {"size": 0.9})
+		air.sparks(at + n * 0.03, n, 30 if heavy else 10, 19.0, 0.7, 0.38, 1.75, Color.WHITE, {"size": 0.9})
 		air.sparks(at + n * 0.03, n + Vector3.UP * 0.5, 9 if heavy else 3, 6.0, 0.9, 1.3, 1.25, Color.WHITE, {"bounce": 0.6, "wind": 0.7, "size": 0.75})
-		air.puff(at + n * 0.05, at + n * 0.35, 0.16, Vector4(0.22 if heavy else 0.1, 0.2, 0, 0.1), {"vel": n * 4.0, "mix": 0.5, "rag": 0.7})
+		air.puff(at + n * 0.05, at + n * 0.4, 0.15, Vector4(0.5 if heavy else 0.16, 0.1, 0, 0.3 if heavy else 0.12), {"vel": n * 6.0 + Vector3.UP * 0.6, "mix": 0.6, "rag": 0.8})
 		flash(at + n * 0.05, Color(1.0, 0.75, 0.45, 0.9), 0.3 if heavy else 0.2, 0.05)
 		if heavy or randf() < 0.4:
 			light(at + n * 0.3, Color(1.0, 0.6, 0.28), 3.2, 4.0, 0.09)
@@ -215,6 +273,24 @@ func impact(at: Vector3, back: Vector3, heavy := true) -> void:
 	if heavy or randf() < 0.4:
 		smoke(at + back * 0.2, 0.5, 0.8)
 		light(at + back * 0.3, Color(1.0, 0.55, 0.2), 3.2, 4.5, 0.12)
+
+# A round going into concrete, brick or earth: a hard little jet of ground-up stone straight back at the
+# shooter, a slower puff that hangs, chips, and only a few sparks.
+func chip(at: Vector3, back: Vector3, color: Color, heavy := true) -> void:
+	var n := back.normalized()
+	if air:
+		var dust := 1.0 if heavy else 0.5
+		air.puff(at + n * 0.05, at + n * (0.55 if heavy else 0.3), 0.13, Vector4(0, 0, 0, 1.5 * dust), {"vel": n * randf_range(8, 13) + Vector3(randf_range(-1, 1), randf_range(0, 2), randf_range(-1, 1)), "mix": 0.85, "rag": 0.8})
+		air.puff(at + n * 0.15, at + n * 0.25, 0.24, Vector4(0.1, 0, 0, 0.55 * dust), {"vel": n * 2.2 + Vector3.UP * 0.5, "mix": 0.5, "out": 1.5, "rag": 0.9})
+		air.sparks(at + n * 0.03, n, 9 if heavy else 3, 14.0, 0.7, 0.3, 1.5, Color.WHITE, {"size": 0.85})
+	else:
+		spray(at, back, Color(1.0, 0.65, 0.3), 7 if heavy else 3, 10.0, 0.9, 0.2)
+		if heavy or randf() < 0.3:
+			smoke(at + back * 0.2, 0.7, 1.1, Color(0.42, 0.41, 0.39, 0.4))
+	for i in roundi((7 if heavy else 2) * float(T.v.debris)):
+		var d := (n + Vector3(randf_range(-0.8, 0.8), randf_range(-0.2, 1.0), randf_range(-0.8, 0.8))).normalized()
+		var big := randf()
+		_add(rocks, at + n * 0.05, d * randf_range(2.0, 8.0), 6.0, 0.12 + 0.55 * big * big, color * randf_range(0.6, 1.1), 20.0, 0.6, randf_range(0.7, 1.5))
 
 # A round skipping off armour: a long flat blade of sparks the way it goes on, and a hot streak of smoke.
 func glance(at: Vector3, normal: Vector3, on: Vector3, heavy := true) -> void:
@@ -235,6 +311,7 @@ func wake(a: Vector3, b: Vector3, wide := 0.2) -> void:
 
 # A robot giving out: a small burst of burning oil, much less than a real blast.
 func pop(at: Vector3, size: float) -> void:
+	wave(at, size * 2.6, 6.0 * float(T.v.boom_wave), 0.6 * float(T.v.boom_ring), 0.35 * float(T.v.boom_dust))
 	if air:
 		Boom.small(self, at, size)
 		return
@@ -298,48 +375,224 @@ func mark(pos: Vector3, color: Color, size: float) -> void:
 
 # A lump of wreckage that the caller can follow. Returns its record: p is where it is, life how long it has left.
 func lump(pos: Vector3, vel: Vector3, life: float, size: float, color: Color) -> Dictionary:
-	_add(chunks, pos, vel, life, size, color, 20.0, 0.5)
-	return chunks[-1]
+	_add(rocks, pos, vel, life, size, color, 20.0, 0.5)
+	return rocks[-1]
 
-# Everything loose near a blast is thrown outwards.
-func shove(at: Vector3, reach: float, speed: float) -> void:
-	for c in chunks:
-		var d: Vector3 = c.p - at
-		var far := d.length()
-		if far < reach and far > 0.5:
-			c.v += (d / far + Vector3.UP * 0.5) * speed * (1.0 - far / reach)
+# A blast's mark on the floor: soot in rays, broken slabs and cracks. `size` is how wide it is.
+func scorch(pos: Vector3, size: float, broken := 1.0) -> void:
+	var s := scorches[_scorch_next]
+	_scorch_next = (_scorch_next + 1) % scorches.size()
+	s.hot = 1.0
+	s.n.position = Vector3(pos.x, 0.024 + _scorch_next * 0.0003, pos.z)
+	s.n.rotation.y = randf() * TAU
+	s.n.scale = Vector3(size, 1.0, size)
+	s.n.visible = true
+	s.m.set_shader_parameter("seed", randf())
+	s.m.set_shader_parameter("broken", broken)
+	s.m.set_shader_parameter("soot", float(T.v.boom_soot))
 
-# The front of a blast, seen only by how it bends what is behind it.
-func ring(at: Vector3, size: float, life: float, strong := 1.0) -> void:
-	if dark or air == null:
+# The front of a blast. It bends the picture, rolls the dust and the smoke before it, kicks up what lies about,
+# and tells the game as it passes. `speed` is how hard it hits in metres a second next to the middle.
+func wave(at: Vector3, reach: float, speed: float, strong := 1.0, dust := 0.0) -> void:
+	var w := {"at": at, "reach": reach, "all": 0.09 + reach * 0.034, "t": 0.0, "was": 0.0, "speed": speed}
+	waves.append(w)
+	if not dark and strong > 0.0:
+		view.wave(at, func() -> Vector2: return Vector2(w.reach * Boom.front_at(w.t), w.t), strong)
+	if air:
+		air.front(at, reach, w.all, speed, dust)
+
+# How hard the front hits at this place, in metres a second. Cover takes most of it.
+func force(w: Dictionary, p: Vector3) -> float:
+	var k := clampf(1.0 - (w.at as Vector3).distance_to(p) / float(w.reach), 0.0, 1.0)
+	return float(w.speed) * k * sqrt(k) * (0.25 if _behind(w.at, p) else 1.0)
+
+func _behind(a: Vector3, b: Vector3) -> bool:
+	_survey()
+	for i in range(1, 9):
+		var p := a.lerp(b, i / 9.0)
+		if _top(p.x, p.z) > maxf(p.y, 0.5):
+			return true
+	return false
+
+# How high the solid things stand, in squares of a quarter metre, so bits can bounce off walls for next to nothing.
+func _survey() -> void:
+	if ground == null or _clock < _tops_at:
 		return
-	if _ball == null:
-		_ball = SphereMesh.new()
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/wind/shock.gdshader")
-	m.render_priority = 40
-	m.set_shader_parameter("strong", strong)
-	var n := B.node(self, _ball, m, at)
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.scale = Vector3.ONE * 0.2
-	rings.append({"n": n, "m": m, "t": 0.0, "life": life, "size": size * 2.0})
+	_tops_at = _clock + 0.3
+	var half: Vector2 = ground.HALF
+	_tops_wide = int(half.x * 8.0)
+	_tops.resize(_tops_wide * int(half.y * 8.0))
+	_tops.fill(0)
+	for i in ground.walls.size():
+		_raise(ground.walls[i], 12 if ground.low[i] else 34)
+	for g: Rect2 in ground.gaps:
+		_raise(g, 255)
+
+func _raise(r: Rect2, high: int) -> void:
+	var half: Vector2 = ground.HALF
+	var deep := _tops.size() / maxi(_tops_wide, 1)
+	var a := ((r.position + half) * 4.0).round()
+	var b := ((r.end + half) * 4.0).round()
+	for z in range(maxi(0, int(a.y)), mini(deep, int(b.y))):
+		for x in range(maxi(0, int(a.x)), mini(_tops_wide, int(b.x))):
+			_tops[z * _tops_wide + x] = high
+
+# The height of what stands here: 0 for floor, -9 over a gap.
+func _top(x: float, z: float) -> float:
+	if _tops.is_empty():
+		return 0.0
+	var half: Vector2 = ground.HALF
+	var i := int((x + half.x) * 4.0)
+	var j := int((z + half.y) * 4.0)
+	if i < 0 or j < 0 or i >= _tops_wide or j * _tops_wide + i >= _tops.size():
+		return 9.0
+	var h := _tops[j * _tops_wide + i]
+	return -9.0 if h == 255 else h * 0.1
+
+func _run_waves(delta: float) -> void:
+	for i in range(waves.size() - 1, -1, -1):
+		var w: Dictionary = waves[i]
+		w.t += delta / w.all
+		var now: float = w.reach * Boom.front_at(w.t)
+		for list: Array in [chunks, rocks]:
+			for c in list:
+				var far: float = (c.p as Vector3).distance_to(w.at)
+				if far > w.was and far <= now and far > 0.4:
+					c.v += _thrown(w, c.p, 1.1)
+		for j in litter.size():
+			var l: Variant = litter[j]
+			if l == null:
+				continue
+			var far: float = (l.p as Vector3).distance_to(w.at)
+			if far > w.was and far <= now:
+				var v := _thrown(w, l.p, randf_range(0.3, 1.0) / (0.5 + 0.5 * float(l.size)))
+				if v.length() > 1.2:
+					_lift(j, v)
+		if is_inside_tree():
+			for n in get_tree().get_nodes_in_group("loose"):
+				var far: float = n.global_position.distance_to(w.at)
+				if far > w.was and far <= now and n.has_method("shove"):
+					n.shove(w.at, force(w, n.global_position))
+		if on_front.is_valid():
+			on_front.call(w, w.was, now)
+		w.was = now
+		if w.t >= 1.0:
+			waves.remove_at(i)
+
+func _thrown(w: Dictionary, p: Vector3, much: float) -> Vector3:
+	var d := p - (w.at as Vector3)
+	d.y = 0.0
+	return (d.normalized() + Vector3.UP * randf_range(0.25, 0.7)) * force(w, p) * much
+
+func _lift(j: int, v: Vector3) -> void:
+	var l: Dictionary = litter[j]
+	litter[j] = null
+	litter_mm.set_instance_transform(j, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -9, 0)))
+	_add(rocks, l.p + Vector3.UP * 0.05, v, 6.0, l.size, l.c, 20.0, 0.6, l.s)
+
+# Broken bits in flight: they turn, bounce off the floor, walls and cover, and then lie still.
+func _tumble(delta: float) -> void:
+	if rocks.is_empty():
+		rock_mm.visible_instance_count = 0
+		return
+	_survey()
+	for i in range(rocks.size() - 1, -1, -1):
+		var p: Dictionary = rocks[i]
+		p.life -= delta
+		var v: Vector3 = p.v
+		v.y -= p.g * delta
+		v *= maxf(0.0, 1.0 - p.d * delta)
+		var was: Vector3 = p.p
+		var at := was + v * delta
+		var low: float = 0.026 * p.size + 0.004
+		var top := _top(at.x, at.z)
+		# Chips knocked off a wall start inside it, and may leave.
+		if top > 0.0 and at.y < top and was.y >= _top(was.x, was.z):
+			if was.y >= top and _top(was.x, was.z) >= top - 0.01:
+				low += top
+			elif was.y >= top:
+				low += top
+			else:
+				# Into the side of something: turn back whichever way it came.
+				if _top(at.x, was.z) > at.y:
+					v.x *= -0.35
+				if _top(was.x, at.z) > at.y:
+					v.z *= -0.35
+				at = Vector3(was.x, at.y, was.z)
+				top = _top(at.x, at.z)
+		if top >= 0.0 and at.y < low:
+			at.y = low
+			if v.y < -1.5:
+				v.y *= -randf_range(0.2, 0.45)
+				p.spin += randf_range(-1.0, 1.0)
+			else:
+				v.y = 0.0
+			v.x *= 0.62
+			v.z *= 0.62
+		p.v = v
+		p.p = at
+		var still: bool = v.length_squared() < 0.05 and at.y <= low + 0.01
+		if still and low < 0.2:
+			_lay(p, Basis.from_euler(Vector3(0.0, p.spin, 0.0)).scaled_local(Vector3(p.size, p.size, p.size * p.s)))
+			p.life = 0.0
+		if p.life <= 0.0 or at.y < -4.0:
+			p.life = 0.0
+			rocks.remove_at(i)
+	rock_mm.visible_instance_count = rocks.size()
+	for j in rocks.size():
+		var p: Dictionary = rocks[j]
+		var roll: float = p.spin + p.p.y * 6.0 + p.p.x * 7.0
+		rock_mm.set_instance_transform(j, Transform3D(Basis.from_euler(Vector3(roll, p.spin, roll * 0.7)).scaled_local(Vector3(p.size, p.size, p.size * p.s)), p.p))
+		rock_mm.set_instance_color(j, p.c)
+
+func _lay(p: Dictionary, turned: Basis) -> void:
+	litter[_litter_next] = {"p": p.p, "size": p.size, "s": p.s, "c": p.c}
+	litter_mm.set_instance_transform(_litter_next, Transform3D(turned, p.p))
+	litter_mm.set_instance_color(_litter_next, p.c)
+	_litter_next = (_litter_next + 1) % litter.size()
+	litter_mm.visible_instance_count = maxi(litter_mm.visible_instance_count, _litter_next if _litter_next else MAX_LITTER)
+
+# Dust and grit shaken from overhead, a moment after the blast.
+func rain(at: Vector3, wide: float, count: int) -> void:
+	for i in count:
+		var p := at + Vector3(randf_range(-1, 1) * wide, 0, randf_range(-1, 1) * wide)
+		get_tree().create_timer(randf_range(0.12, 0.7), false).timeout.connect(func() -> void:
+			p.y = randf_range(3.4, 4.2)
+			if air:
+				air.burner(p, randf_range(0.5, 1.1), 0.1, Vector4(0, 0, 0, 2.6), {"vel": Vector3(0, -3.4, 0), "mix": 0.35, "rag": 0.6})
+			for k in randi_range(2, 5):
+				_add(rocks, p + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3)), Vector3(0, -1, 0), 6.0, randf_range(0.15, 0.5), STONE * randf_range(0.6, 1.0), 20.0, 0.3))
+
+const STONE := Color(0.3, 0.29, 0.27)
 
 func explosion(pos: Vector3, radius: float) -> void:
+	var v: Dictionary = T.v
+	var s := radius * float(v.boom_size)
 	if air:
 		Boom.fire(self, pos, radius)
-		mark(pos, Color(0.02, 0.015, 0.01, 0.85), radius * 1.6)
-		if sfx:
-			sfx.play("boom", 2.0, 1.0, 0.1, 40)
-		return
-	flash(pos, Color(1.0, 0.75, 0.35), radius * 2.2, 0.22, 0.9)
-	flash(pos, Color(1.0, 0.35, 0.1, 0.8), radius * 3.0, 0.45, 0.7)
-	light(pos + Vector3.UP, Color(1.0, 0.55, 0.2), 7.0, radius * 3.5, 0.5)
-	spray(pos, Vector3.UP, Color(1.0, 0.65, 0.2), 60, 18.0, 1.6, 0.45)
-	gibs(pos, Vector3.ZERO, Color(0.18, 0.16, 0.15), 18, 9.0)
-	for i in 6:
-		smoke(pos + Vector3(randf_range(-1, 1), randf_range(0.0, 0.8), randf_range(-1, 1)) * radius * 0.4, radius * 0.7, randf_range(1.0, 2.2))
-	mark(pos, Color(0.02, 0.015, 0.01, 0.85), radius * 1.6)
-	sfx.play("boom", 2.0, 1.0, 0.1, 40)
+	else:
+		# The same blast for machines that cannot simulate smoke: a blink of light, sparks, dust and grit.
+		flash(pos, Color(1.0, 0.85, 0.6), s * 1.3, 0.09, 0.6)
+		light(pos + Vector3.UP * 0.6, Color(1.0, 0.8, 0.55), 11.0, s * 4.0, 0.12)
+		light(pos + Vector3.UP * 0.3, Color(1.0, 0.45, 0.15), 2.5, s * 2.2, 0.6)
+		spray(pos, Vector3.UP * 0.5, Color(1.0, 0.7, 0.35), 90, 22.0, 1.6, 0.45)
+		spray(pos, Vector3.UP, Color(1.0, 0.55, 0.2), 30, 9.0, 1.3, 1.1)
+		for i in 9:
+			var d := Vector3.RIGHT.rotated(Vector3.UP, TAU * (i + randf()) / 9.0)
+			smoke(pos + d * s * randf_range(0.2, 0.7), s * randf_range(0.5, 0.9), randf_range(1.2, 2.8), Color(0.3, 0.28, 0.26, 0.5))
+	wave(pos, s * 2.9, 12.0 * float(v.boom_wave), float(v.boom_ring), 0.9 * float(v.boom_dust))
+	if not dark:
+		view.blink(1.0)
+	# Broken floor, mostly small and low, a few big lumps high.
+	for i in roundi(46.0 * float(v.boom_rocks) * float(v.debris) * clampf(s / 2.2, 0.5, 1.6)):
+		var d := Boom.way(0.05)
+		var big := randf()
+		big = 0.25 + 2.1 * big * big * big
+		_add(rocks, pos + d * 0.3, d * randf_range(3.5, 15.0) / (0.7 + big * 0.3) + Vector3.UP * randf_range(0.0, 3.5), 6.0, big, STONE * randf_range(0.5, 1.15), 20.0, 0.5, randf_range(0.7, 1.6))
+	scorch(pos, s * 2.5, float(v.boom_cracks))
+	rain(pos, s * 2.0, Boom.some(v.boom_rain))
+	if sfx:
+		sfx.play("boom", 2.0, 1.0, 0.1, 40)
 
 func _process(delta: float) -> void:
 	_step(sparks, spark_mm, delta, true)
@@ -350,15 +603,13 @@ func _process(delta: float) -> void:
 			var l: OmniLight3D = s.node
 			l.light_energy = s.energy * clampf(s.life / s.max, 0.0, 1.0)
 			l.visible = s.life > 0.0
-	for i in range(rings.size() - 1, -1, -1):
-		var r: Dictionary = rings[i]
-		r.t += delta / r.life
-		if r.t >= 1.0:
-			r.n.queue_free()
-			rings.remove_at(i)
-			continue
-		r.n.scale = Vector3.ONE * r.size * (1.0 - pow(1.0 - r.t, 2.2))
-		r.m.set_shader_parameter("age", r.t)
+	_clock += delta
+	_run_waves(delta)
+	_tumble(delta)
+	for c in scorches:
+		if c.hot > 0.0:
+			c.hot = maxf(0.0, c.hot - delta * 0.45)
+			c.m.set_shader_parameter("hot", c.hot)
 	for i in range(flashes.size() - 1, -1, -1):
 		var f: Dictionary = flashes[i]
 		f.life -= delta

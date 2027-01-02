@@ -136,14 +136,50 @@ func _process(_d: float) -> bool:
 			if k > 8.0:
 				_say(game.kills - seen.kills >= 4, "lab: repeated blasts keep wrecking fresh robots (%d)" % (game.kills - seen.kills))
 				_say(game.hud.panel.visible and game.hud.T.GROUPS[game.panel_tab - 1][0] == "Explosions", "lab: opens on the explosion sliders")
-				for what in ["Oil fire", "Sharp", "As built"]:
+				for what in ["Black smoke", "Fireball", "As built"]:
 					game.hud.T.boom_look(what)
 				game.lab_blast("plasma")
 				game.lab_blast("robot")
 				_next()
-		6:
+		6: # the pressure front: staggers robots the blast did not reach, throws loose things, and cover shelters
+			if not seen.has("e"):
+				seen.e = _foe("gunner", Vector2(1.6, 5.4), 400.0)
+				seen.loose = Loose.new()
+				seen.hid = Loose.new()
+				for l in [seen.loose, seen.hid]:
+					game.world.add_child(l)
+					l.add_to_group("loose")
+				seen.loose.position = Vector3(1.6, 0.3, 3.6)
+				game.fx.litter.fill(null)
+				# A wall between the blast and the second one.
+				game.build_at("concrete", Vector2(1.6, -1.4))
+				seen.hid.position = Vector3(1.6, 0.3, -2.7)
+				game.fx._tops_at = -1.0
+			if k > 0.2 and not seen.has("b"):
+				seen.b = true
+				game._blast(Vector3(1.6, 0.4, 0.6), 3.0, 50.0, 0.0)
+			if k > 0.2:
+				seen.most = maxf(seen.get("most", 0.0), game.fx.rocks.size())
+				seen.stag = maxf(seen.get("stag", 0.0), seen.e.stagger)
+			if k > 5.0:
+				_say(seen.e.hp > 399.0 and seen.stag > 0.05, "front staggers a robot out of the blast's reach without hurting it (%.2f)" % seen.stag)
+				_say(seen.loose.hits == 1 and seen.loose.speed > 1.5, "front throws a loose thing once (%d, %.1f m/s)" % [seen.loose.hits, seen.loose.speed])
+				_say(seen.hid.speed < seen.loose.speed * 0.5, "a wall shelters what is behind it (%.1f m/s)" % seen.hid.speed)
+				var lying: int = game.fx.litter.filter(func(l: Variant) -> bool: return l != null).size()
+				_say(seen.most > 20 and lying > 15, "broken concrete flies (%d) and then lies still (%d)" % [seen.most, lying])
+				var stuck: Array = game.fx.litter.filter(func(l: Variant) -> bool: return l != null and game.fx._top(l.p.x, l.p.z) > 0.0 and l.p.y < 0.3)
+				_say(stuck.size() < lying / 10.0, "next to none of it lies inside a wall (%d)" % stuck.size())
+				_next()
+		7:
 			if k > 2.0:
 				print("RULES ", "PASS" if bad == 0 else "FAILED")
 				quit(1 if bad else 0)
 				return true
 	return false
+
+class Loose extends Node3D:
+	var hits := 0
+	var speed := 0.0
+	func shove(_from: Vector3, fast: float) -> void:
+		hits += 1
+		speed = fast
