@@ -13,6 +13,8 @@ const HALF := Vector2(19.0, 14.0)
 # Floor openings: centre of each 4 x 4 grate, and the colour burning underneath.
 const PITS := [[Vector2(-14, -6), Color(1.0, 0.1, 0.04)], [Vector2(-14, -2), Color(1.0, 0.1, 0.04)], [Vector2(2, 2), Color(1.0, 0.22, 0.05)], [Vector2(6, 2), Color(1.0, 0.22, 0.05)], [Vector2(14, -6), Color(0.05, 0.75, 0.8)], [Vector2(-6, 10), Color(1.0, 0.1, 0.04)]]
 
+# This level's openings. "grates" in its mood moves them, so no two decks are laid out alike.
+var pits: Array = PITS
 var blocks: Array[Rect2] = []
 # The robot factory: poured concrete rather than the old deck plates.
 var concrete := true
@@ -26,6 +28,10 @@ var dark: Material
 func _ready() -> void:
 	concrete = float(T.v.style_concrete) >= 0.5
 	dark = S.worn("void", Color(0.05, 0.055, 0.06), 0.6, 0.6, {"grime": 0.8})
+	if mood.has("grates"):
+		pits = []
+		for i in mood.grates.size():
+			pits.append([mood.grates[i], PITS[(i * 2) % PITS.size()][1]])
 	_floor()
 	_walls()
 	_edges()
@@ -47,7 +53,7 @@ func _floor() -> void:
 		for z in range(-4, 4):
 			var at := Vector2(x * 4 + 2, z * 4 + 2)
 			var pit := false
-			for p in PITS:
+			for p in pits:
 				pit = pit or p[0].distance_to(at) < 1.0
 			if pit or _in_gap(at):
 				continue
@@ -64,7 +70,7 @@ func _floor() -> void:
 				kind = "Platform_CenterPlate"
 				turn = 90.0
 			S.piece(self, kind, Vector3(at.x, 0, at.y), turn, Vector3.ONE, 1.0)
-	for p in PITS:
+	for p in pits:
 		if not _in_gap(p[0]):
 			_grate(p[0], mood.get("pit", p[1]))
 	for g: Rect2 in gaps:
@@ -408,7 +414,7 @@ func _debris() -> void:
 				else:
 					at.y = signf(at.y) * grit.randf_range(11.8, 13.6)
 			var pit := false
-			for p in PITS:
+			for p in pits:
 				pit = pit or (absf(p[0].x - at.x) < 2.3 and absf(p[0].y - at.y) < 2.3)
 			if not pit:
 				C.strew(self, Vector3(at.x, 0, at.y), 0.6, 6, 0.17, i)
@@ -429,7 +435,7 @@ func _debris() -> void:
 			for tries in 9:
 				at = Vector2(rng.randf_range(-18, 18), rng.randf_range(-12.5, 13))
 				var pit := false
-				for p in PITS:
+				for p in pits:
 					pit = pit or (absf(p[0].x - at.x) < 2.1 and absf(p[0].y - at.y) < 2.1)
 				var rim := maxf(absf(at.x) / 18.0, absf(at.y) / 13.0)
 				if not pit and rng.randf() < 0.15 + rim * rim:
@@ -445,8 +451,8 @@ func _debris() -> void:
 
 # Steam leaking up through some of the grates.
 func _steam() -> void:
-	for i in [0, 2, 4]:
-		var pit: Array = PITS[i]
+	for i in range(0, pits.size(), 2):
+		var pit: Array = pits[i]
 		var p := CPUParticles3D.new()
 		p.amount = 14
 		p.lifetime = 5.0
