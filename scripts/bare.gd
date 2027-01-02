@@ -42,7 +42,7 @@ func setup(of: Node3D) -> void:
 	_boxes.visible_instance_count = 0
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = _boxes
-	n.custom_aabb = AABB(Vector3(-30, -2, -30), Vector3(60, 10, 60))
+	n.custom_aabb = AABB(Vector3(-half.x - 11, -2, -half.y - 16), Vector3(half.x * 2 + 22, 10, half.y * 2 + 32))
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
 	# Walls round the edge.

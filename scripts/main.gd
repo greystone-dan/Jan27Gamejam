@@ -325,6 +325,7 @@ func _start() -> void:
 	level = Level.new()
 	level.fx = fx
 	level.layout = room_name
+	level.HALF = Puzzle.data(room_name).get("half", Vector2(19.0, 14.0))
 	level.mood = Puzzle.data(room_name).get("mood", {})
 	level.gaps = Puzzle.data(room_name).get("gaps", [])
 	level.extra = Puzzle.data(room_name).get("covers", [])
@@ -419,8 +420,8 @@ func _stirring() -> Array:
 			var high := 1.15 if level.low[i] else 3.4
 			air.still.append([Vector3(w.get_center().x, high * 0.5, w.get_center().y), Vector3(w.size.x * 0.5, high * 0.5, w.size.y * 0.5), 0.0])
 	for side in [-1.0, 1.0]:
-		air.still.append([Vector3(side * (Level.HALF.x + 0.5), 2.0, 0), Vector3(0.5, 2.0, Level.HALF.y + 1.0), 0.0])
-		air.still.append([Vector3(0, 2.0, side * (Level.HALF.y + 0.5)), Vector3(Level.HALF.x + 1.0, 2.0, 0.5), 0.0])
+		air.still.append([Vector3(side * (level.HALF.x + 0.5), 2.0, 0), Vector3(0.5, 2.0, level.HALF.y + 1.0), 0.0])
+		air.still.append([Vector3(0, 2.0, side * (level.HALF.y + 0.5)), Vector3(level.HALF.x + 1.0, 2.0, 0.5), 0.0])
 	var out := []
 	for who in [player] + enemies:
 		var at := Vector3(who.pos2.x, 0.0, who.pos2.y)
@@ -462,7 +463,7 @@ func start_lab() -> void:
 # Up the screen from him and a little to the right, clear of the panel, wherever he walks.
 func _lab_spot() -> Vector2:
 	var at: Vector2 = player.pos2 + Vector2(3.4, -0.6).rotated(-_turn())
-	return at.clamp(-Level.HALF + Vector2(2, 2), Level.HALF - Vector2(2, 2))
+	return at.clamp(-level.HALF + Vector2(2, 2), level.HALF - Vector2(2, 2))
 
 func lab_blast(kind: String) -> void:
 	if mode != "play":
@@ -670,7 +671,7 @@ func build_at(kind: String, at: Vector2) -> void:
 		hud.say("Too much cover. Restart the room first", 1.5)
 		return
 	var size: Vector2 = level.size_for(kind, at - player.pos2)
-	var room := Level.HALF - size / 2 - Vector2(0.2, 0.2)
+	var room: Vector2 = level.HALF - size / 2 - Vector2(0.2, 0.2)
 	at = at.clamp(-room, room)
 	var area := Rect2(at - size / 2, size)
 	if area.grow(Player.RADIUS).has_point(player.pos2):
@@ -1645,8 +1646,7 @@ func _spawn_point() -> Vector2:
 	var at := Vector2.ZERO
 	for i in 30:
 		at = player.pos2 + Vector2.from_angle(randf() * TAU) * randf_range(9.0, 15.0)
-		at.x = clampf(at.x, -17.0, 17.0)
-		at.y = clampf(at.y, -12.0, 12.0)
+		at = at.clamp(-level.HALF + Vector2(2, 2), level.HALF - Vector2(2, 2))
 		if at.distance_to(player.pos2) > 7.0 and level.resolve(at, 1.0).distance_to(at) < 0.1:
 			break
 	return at
