@@ -1,6 +1,7 @@
 extends Node
 # The referee of a melee: who he is locked on to, whose turn it is to attack, who is stunned,
 # how long the run of hits is, and how full the overload and the guard are. club.gd does the swinging.
+const UI := preload("res://scripts/ui.gd")
 const T := preload("res://scripts/tune.gd")
 const SEE := 15.0
 const STUN := 3.0
@@ -408,11 +409,17 @@ func paint(draw: Control, font: Font) -> void:
 	var size := draw.size
 	var me: Vector2 = game.player.pos2
 	# Overload and guard, under the hull.
-	draw.draw_rect(Rect2(36, 92, 364, 10), Color(0, 0, 0, 0.55))
 	var full := overload >= 1.0
-	draw.draw_rect(Rect2(38, 94, 360 * overload, 6), Color(0.55, 0.8, 1.0).lerp(Color.WHITE, 0.5 + 0.5 * sin(_spin * 9.0) if full else 0.0))
+	if overload > 0.02:
+		draw.draw_rect(Rect2(36, 92, 364, 10), Color(0, 0, 0, 0.55))
+		draw.draw_rect(Rect2(38, 94, 360 * overload, 6), Color(0.55, 0.8, 1.0).lerp(Color.WHITE, 0.5 + 0.5 * sin(_spin * 9.0) if full else 0.0))
 	if full:
-		draw.draw_string(font, Vector2(36, 130), "OVERLOAD: hold F, then hold click", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.7, 0.9, 1.0))
+		# Ready is said at the robot, where the eyes are.
+		var beat := 0.5 + 0.5 * sin(_spin * 9.0)
+		_ring_at(draw, me, 1.0 + 0.12 * beat, 0.0, TAU, Color(0.55, 0.85, 1.0, 0.6 + 0.4 * beat), 4.0)
+		var feet: Vector2 = game.camera.unproject_position(game.player.position)
+		var keys := "" if game.touch.active else ("LT + HOLD RB" if game.using_pad else "F + HOLD CLICK")
+		UI.mark(draw, feet + Vector2(0, 130), keys, "OVERLOAD", Color(0.55, 0.85, 1.0), 24)
 	if guard < 0.99:
 		var at := _flat(size, game.player.position + Vector3.UP * 2.35)
 		draw.draw_rect(Rect2(at.x - 52, at.y, 104, 10), Color(0, 0, 0, 0.6))
@@ -438,8 +445,7 @@ func paint(draw: Control, font: Font) -> void:
 				var d := Vector2.from_angle(_spin * 5.0 + i * TAU / 3.0)
 				draw.draw_circle(top + Vector2(d.x * 30.0, d.y * 10.0 - 12.0), 5.0, Color(0.7, 0.9, 1.0))
 			if near:
-				draw.draw_string_outline(font, Vector2(top.x - 160, top.y - 36), "CLICK TO FINISH", HORIZONTAL_ALIGNMENT_CENTER, 320, 30, 8, Color(0, 0, 0, 0.8))
-				draw.draw_string(font, Vector2(top.x - 160, top.y - 36), "CLICK TO FINISH", HORIZONTAL_ALIGNMENT_CENTER, 320, 30, Color.WHITE)
+				UI.mark(draw, Vector2(top.x, top.y - 30), "" if game.touch.active else ("RB" if game.using_pad else "CLICK"), "FINISH", AMBER, 24)
 	if foe(target):
 		var wide: float = target.radius + 0.35
 		for i in 4:

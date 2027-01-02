@@ -558,9 +558,34 @@ func clear_room() -> void:
 	var how := "%d:%02d     %d KILLS     %s" % [int(room_clock) / 60, int(room_clock) % 60, kills,
 		"NEVER PULLED BACK" if pulled_back == 0 else "PULLED BACK %d TIME%s" % [pulled_back, "" if pulled_back == 1 else "S"]]
 	var name: String = Puzzle.data(room_name).name.to_upper()
+	# A level ends on its own screen, with the next one built behind it. Bots play straight on.
+	var tally := {}
+	if room_name in Puzzle.Levels.ORDER and not bot.is_valid():
+		tally = {"name": name, "time": room_clock, "kills": kills, "run": hud.best_hits, "pulled": pulled_back,
+			"cable": int(T.v.cord_prize) if won else 0}
 	next_room()
-	if room_name != "arena":
+	if not tally.is_empty():
+		tally.next = room_name if room_name != "arena" else ""
+		show_result(tally)
+	elif room_name != "arena":
 		hud.say("%s CLEARED\n%s%s" % [name, how, "\n+%d M OF CABLE" % int(T.v.cord_prize) if won and T.v.cord_prize > 0.0 else ""], 4.5)
+
+func show_result(tally: Dictionary) -> void:
+	mode = "result"
+	pressed.clear()
+	hud.banner_time = 0.0
+	hud.menu.show_result(tally)
+	touch.release()
+	_cursor()
+
+# On from the result screen into the level that is waiting.
+func end_result() -> void:
+	mode = "play"
+	pressed.clear()
+	hud.menu.open(false)
+	if room_name != "arena":
+		hud.say(Puzzle.data(room_name).name.to_upper(), 2.0)
+	_cursor()
 
 func next_room() -> void:
 	var was := room_name
@@ -852,6 +877,11 @@ func _input(event: InputEvent) -> void:
 		next_feel()
 	if key == KEY_P:
 		next_tape()
+	if mode == "result":
+		if pad == JOY_BUTTON_A:
+			get_viewport().set_input_as_handled()
+			hud.menu.press_lit()
+		return
 	# Pads press whatever the menus have lit.
 	if pad == JOY_BUTTON_A and (mode in ["title", "paused"] or hud.menu.sheet_up()):
 		get_viewport().set_input_as_handled()
@@ -1861,7 +1891,7 @@ func _process(delta: float) -> void:
 	var frozen := Time.get_ticks_msec() < freeze_until
 	Engine.time_scale = 0.05 if frozen and mode == "play" else (SLOW_SPEED if slow else (0.35 if fight.slow > 0.0 and mode == "play" else 1.0))
 	var running := mode == "play" or mode == "dead"
-	world.process_mode = Node.PROCESS_MODE_INHERIT if not mode in ["paused", "view"] else Node.PROCESS_MODE_DISABLED
+	world.process_mode = Node.PROCESS_MODE_INHERIT if not mode in ["paused", "view", "result"] else Node.PROCESS_MODE_DISABLED
 	if running:
 		if mode == "play":
 			var input: Dictionary = bot.call() if bot.is_valid() else _read_input()
