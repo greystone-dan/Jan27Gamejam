@@ -5,6 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Put free decals, effects, critters and ambient sounds for the factory on a page to pick from. None added yet.
 - Hanging blocks are a puzzle sandbox piece now, and in the demo their floor ring turns green while a robot stands under one.
 - Puzzle sandbox now runs on the latest demo (concrete rooms): one tap of E works a lever or crank, no G for cleats or contacts, floor hoses removed so only your cable looks like cable, bolder floor wiring.
 - Gore, later that night: guts that spill and stretch between halves, holes blown through torsos, twitching bodies, and a much shorter stall when the club cuts.
