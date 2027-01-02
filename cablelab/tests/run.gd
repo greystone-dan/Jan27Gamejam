@@ -157,6 +157,7 @@ func _play() -> void:
 	await clips()
 	await spools()
 	await strung()
+	await hands()
 	await walk(Vector2(7.0, 3.0), 200)
 	print("walked to ", m.pos(), " stretch ", stretch(0))
 	# Frame cost of the cable alone.
@@ -168,7 +169,7 @@ func _play() -> void:
 	quit(1 if fails else 0)
 
 
-# Loops clipped to his chest: clip a crate on, clip a post on, take them back in order.
+# Loops hooked to his belt: clip a crate on, clip a post on, take them back in order.
 func clips() -> void:
 	m._reset()
 	await walk(Vector2(-4.2, 1.4))
@@ -177,7 +178,7 @@ func clips() -> void:
 	await run(idle(Vector2(-1.2, 4.6), Vector2.ZERO, true), 90)
 	await clip_()
 	print("      crate at ", m.sim.body_pos(m.crates[0].body), " its loop %.1f m" % m.clips[0].len)
-	check("the crate's loop goes on his chest", m.clips.size() == 1 and m.state == "", "%d on, hand %s" % [m.clips.size(), m.state])
+	check("the crate's loop goes on his belt", m.clips.size() == 1 and m.state == "", "%d on, hand %s" % [m.clips.size(), m.state])
 	# Walk off with it.
 	var body: int = m.crates[0].body
 	var was: Vector3 = m.sim.body_pos(body)
@@ -195,7 +196,7 @@ func clips() -> void:
 	await shot("08-clipped")
 	await run(idle(far), 10)
 	await clip_()
-	check("two on his chest", m.clips.size() == 2, str(m.clips.size()))
+	check("two on his belt", m.clips.size() == 2, str(m.clips.size()))
 	await run(idle(far), 30)
 	await clip_()
 	check("the last on is the first off", m.clips.size() == 1 and m.state == "hooked" and m.hooked.kind == "post", "%d on, hand %s" % [m.clips.size(), m.state])
@@ -267,3 +268,24 @@ func strung() -> void:
 			for k in m.clips:
 				over = maxf(over, m.sim.real_length(k.c) - m.sim.get_length(k.c))
 		check("strung between them he does not tremble, " + how, shake < 0.3 and over < 0.2, "%.3f m in a second, clips over by %.2f m" % [shake, over])
+
+# The loop between his hands hangs there. It must not swing by itself or float up.
+func hands() -> void:
+	m._reset()
+	for how in ["standing", "after a walk"]:
+		if how == "after a walk":
+			await run(idle(Vector2(9, 0), Vector2(1, 0)), 90)
+		await run(idle(Vector2(9, 0)), 90)
+		var was := PackedVector3Array()
+		var low := 9.0
+		var sum := 0.0
+		for i in fps:
+			await process_frame
+			var now: PackedVector3Array = m.sim.points(m.loop_c)
+			for k in now.size():
+				low = minf(low, now[k].y)
+				if was.size() == now.size():
+					sum += now[k].distance_to(was[k])
+			was = now
+		var mean := sum * fps / (fps - 1) / was.size()
+		check("the loop hangs still between his hands, " + how, mean < 0.5 and low < 0.9, "%.2f m/s, lowest point %.2f m" % [mean, low])

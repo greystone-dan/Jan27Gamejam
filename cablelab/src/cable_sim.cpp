@@ -83,6 +83,7 @@ struct Chain {
 	double thick = 1.0;   // how many times the usual drag slows it
 	double slip = 0.0;    // above 0, the winch's brake gives at this pull (newtons), up to slip_to metres out
 	double slip_to = 0.0;
+	V air;                // the drag slows it to this speed, not to a stop: a loop carried by someone hangs with them
 	double held = 0.0;    // how fast the quickest held point moves, m/s
 	double rest_of(int i) const { return winch ? (i == 0 ? first : seg) : rest / double(pt.size() - 1); }
 };
@@ -172,6 +173,7 @@ public:
 	void set_active(int c, bool on) { chains[c].active = on; }
 	void set_ghost(int c, bool on) { chains[c].ghost = on; }
 	void set_thick(int c, double times) { chains[c].thick = times; }
+	void set_air(int c, const Vector3 &v) { chains[c].air = V(v); }
 	void set_gentle(int c, bool on) { chains[c].gentle = on; }
 	void kick_body(int b, const Vector3 &v) { bodies[b].q -= V(v) * h_; }
 	double body_pull(int b) const { return bodies[b].pull; }
@@ -375,7 +377,7 @@ private:
 			double keep = std::exp(-drag * c.thick * h);
 			for (Point &p : c.pt) {
 				if (p.body >= 0 || p.pin) { p.q = p.p; continue; }
-				V v = (p.p - p.q) * keep;
+				V v = (p.p - p.q - c.air * h) * keep + c.air * h;
 				double l = v.len();
 				if (l > limit) v = v * (limit / l);
 				p.q = p.p;
@@ -511,7 +513,8 @@ private:
 		if (first) c.bent.assign(n, V());
 		for (int s : { 1, near, near * 2 }) {
 			if (s != 1 && (!first || near == 1)) continue;
-			double stiff = s == 1 ? straight : (s == near ? 24.0 : 16.0) * bend;
+			// On a short, finely cut loop the wide ones would only set it spinning like a skipping rope.
+			double stiff = s == 1 ? straight : (s == near ? 24.0 : 16.0) * bend * std::min(1.0, std::max(0.0, (l - 0.022) / 0.03));
 			if (stiff <= 0) continue;
 			double span = s * l, give = span * span * span * span / (stiff * l) / (h_ * h_);
 			for (int i = s; i + s < n; i++) {
@@ -733,6 +736,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("set_thick", "chain", "times"), &CableSim::set_thick);
 		ClassDB::bind_method(D_METHOD("set_gentle", "chain", "on"), &CableSim::set_gentle);
 		ClassDB::bind_method(D_METHOD("set_active", "chain", "on"), &CableSim::set_active);
+		ClassDB::bind_method(D_METHOD("set_air", "chain", "velocity"), &CableSim::set_air);
 		ClassDB::bind_method(D_METHOD("add_chain", "line", "length", "seg", "winch"), &CableSim::add_chain);
 		ClassDB::bind_method(D_METHOD("reset_chain", "chain", "line"), &CableSim::reset_chain);
 		ClassDB::bind_method(D_METHOD("tie", "chain", "i", "body", "offset"), &CableSim::tie);
