@@ -127,6 +127,7 @@ func size_for(kind: String, facing: Vector2) -> Vector2:
 	return Vector2(k.span, k.thick) if absf(facing.y) >= absf(facing.x) else Vector2(k.thick, k.span)
 
 func mend() -> void:
+	fx.clear_pits(AABB(Vector3(-99, -1, -99), Vector3(198, 9, 198)))
 	for c in covers:
 		c.build()
 		_match(c)
@@ -168,8 +169,9 @@ func strike(a: Vector2, b: Vector2, skip: Array) -> Dictionary:
 	var best := {}
 	var d := b - a
 	var t := 2.0
+	var box := Rect2(a, Vector2.ZERO).expand(b).grow(0.001)
 	for i in walls.size():
-		if skip.has(i):
+		if not box.intersects(walls[i]) or skip.has(i):
 			continue
 		var k := _slab(a, d, walls[i])
 		if k <= 1.0 and k < t:
@@ -204,6 +206,10 @@ func strike(a: Vector2, b: Vector2, skip: Array) -> Dictionary:
 
 func damage(i: int, at: Vector2, amount: float, dir: Vector2, normal: Vector2) -> void:
 	var c: Node = owners[i] if i >= 0 else null
+	var kind := kind_of(i)
+	if kind != "glass":
+		fx.pit(Vector3(at.x, randf_range(0.5, 0.95) if i >= 0 and low[i] else 0.95 + randf_range(-0.16, 0.16), at.y), normal, i,
+			{"metal": fx.METAL, "wood": fx.WOOD}.get(kind, fx.STONY), randf_range(0.34, 0.56) * (0.65 if amount < 15.0 else 1.0) * (0.5 if kind == "metal" else 1.0))
 	if c and c.strike(at, amount, dir, normal):
 		_match(c)
 
@@ -314,9 +320,10 @@ func _inside(p: Vector2, r: float, flying: bool) -> bool:
 func ray(a: Vector2, b: Vector2, skip: Array = []) -> float:
 	var best := 2.0
 	var d := b - a
+	var box := Rect2(a, Vector2.ZERO).expand(b).grow(0.001)
 	for i in walls.size():
-		# You can see, and shoot, through glass.
-		if not skip.has(i) and not is_glass(i):
+		# You can see, and shoot, through glass. Most walls are nowhere near, so that comes first.
+		if box.intersects(walls[i]) and not skip.has(i) and not is_glass(i):
 			best = minf(best, _slab(a, d, walls[i]))
 	if absf(b.x) > HALF.x and absf(d.x) > 0.0001:
 		best = minf(best, (signf(d.x) * HALF.x - a.x) / d.x)
@@ -372,7 +379,8 @@ func best_spot(from: Vector2, toward: Vector2, strict: bool, threats: Array, r: 
 	var best := {}
 	var best_score := INF
 	for i in walls.size():
-		if i == skip or is_glass(i) or walls[i] == GONE:
+		var w := walls[i]
+		if from.distance_to(from.clamp(w.position, w.end)) > reach + r + 0.5 or i == skip or is_glass(i) or w == GONE:
 			continue
 		for face in faces(i, r):
 			var p: Vector2 = Geometry2D.get_closest_point_to_segment(from + toward * 1.5, face.a, face.b)
@@ -401,8 +409,9 @@ func best_spot(from: Vector2, toward: Vector2, strict: bool, threats: Array, r: 
 	return best
 
 func _tall_between(a: Vector2, b: Vector2, skip: int) -> bool:
+	var box := Rect2(a, Vector2.ZERO).expand(b).grow(0.001)
 	for i in walls.size():
-		if i != skip and not low[i] and _slab(a, b - a, walls[i]) <= 1.0:
+		if i != skip and not low[i] and box.intersects(walls[i]) and _slab(a, b - a, walls[i]) <= 1.0:
 			return true
 	return false
 

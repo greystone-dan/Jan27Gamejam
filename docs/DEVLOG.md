@@ -9,11 +9,16 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Browser: fixed every second level loading with no floor or walls. Walls take damage now, and the thrown loop can yank in loose things.
+- Smoother fights: enemies load behind the start screen instead of stalling the first fight, and sight checks are about six times quicker.
+- The club is solid: it clangs off walls with sparks and recoil, and its cable folds round pillars, posts and robots before it whips free. The moves themselves are still animated.
+- Loose objects with real weight: crates, drums, gas bottles, pipes and concrete lie about, and the club, feet, bullets and blasts send them flying. One that flies into a robot hurts it. Broken cover falls apart into real chunks. Sliders beside the club ones.
 - The camera stays on the robot while you club and keeps you clear of the hints; hoses that looked like your cable are gone; dark enemies keep a thin edge of light.
 - Level 8, The factory: an 80 x 60 m concrete factory with a home hub, four wings, side rooms and shortcuts. Wake three breakers (crank door, furnace bridge on the way), then hold the lift. Walking through a hall doorway plugs the cable in.
 - The rooms are poured concrete now, with our own textures and pieces, caged wall lamps and a Style page (Tab) with five ready-made looks.
 - Explosions rebuilt around impact: a shock wave that bends the picture, sweeps dust along the floor, staggers robots and throws loose things, and cover that shelters from it. Hardly any fire now: a hard white blink, then sparks, grit, smoke and flying concrete that stays on the floor, with scorch marks and cracks. New sliders and six new looks in the Explosion lab.
 - Bullets leave thin tracers instead of glowing beams, and knock dust and chips off concrete.
+- Walls take damage: bullets bite chunks out of concrete, dent metal and splinter wood, and a blast peppers and blackens the walls near it. A close blast leaves his ears ringing (slider). His lamp no longer burns a wall white up close.
 - Robots fight back: warned attack strings for each type and build, blocking, hopping out of swings, a break-out when you keep hitting them, and up to three attacking at once (new Tab sliders).
 - Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
 - Menus and HUD redone, since Daniel found them clunky: new start screen, level picker, settings, pause, controls page (keys or gamepad), sandbox panel with its pages down the side, and framed readouts in three new fonts. One shared style in `scripts/ui.gd`.

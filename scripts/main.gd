@@ -27,6 +27,7 @@ const HOME := Vector2(-2, -11.4)
 const Surface := preload("res://scripts/surface.gd")
 const Vhs := preload("res://scripts/vhs.gd")
 const Style := preload("res://scripts/style.gd")
+const Props := preload("res://scripts/props.gd")
 const Coil := preload("res://scripts/coil.gd")
 const Nades := preload("res://scripts/nades.gd")
 
@@ -94,6 +95,8 @@ var mouse_speed := Vector2.ZERO
 # Flat surfaces, plain lights, no shadows, fog or glow. Remembered between runs.
 # Pieces of robot lying about, for scrappers to use.
 var scraps: Array = []
+# Loose objects with real weight.
+var props: Node3D
 # 0 is everything, 1 flat surfaces and plain light, 2 bare shapes for phones and the browser.
 var graphics := 0
 var simple := false
@@ -171,9 +174,21 @@ func _ready() -> void:
 	vhs = Vhs.new()
 	add_child(vhs)
 	_start()
+	_warm()
 	# "Explosion lab.bat" starts the game straight in the lab.
 	if "lab" in OS.get_cmdline_user_args():
 		start_lab.call_deferred()
+
+# Reads in every enemy behind the start screen, one a frame. Otherwise the first of each kind
+# would stall the game for a moment in the middle of a fight.
+func _warm() -> void:
+	for kind: String in Machine.PAINT:
+		await get_tree().process_frame
+		Machine._load(kind)
+	if Enemy.Person.here():
+		for kind: String in Enemy.Person.KINDS:
+			await get_tree().process_frame
+			Enemy.Person.Human.make(Enemy.Person.KINDS[kind].body, true).free()
 
 func _environment() -> void:
 	var e := Environment.new()
@@ -232,6 +247,9 @@ func apply_graphics() -> void:
 	Machine.simplify(plain, world)
 	player.dress(simple)
 	B.lamps_off = plain
+	# The last level, and its bare room, may still be waiting to be freed.
+	if is_instance_valid(bare) and bare.get_parent() != level:
+		bare = null
 	if plain and not is_instance_valid(bare):
 		bare = Bare.new()
 		level.add_child(bare)
@@ -372,6 +390,10 @@ func _start() -> void:
 	cord.socket = level.room.BASE
 	cord.winch = level.room.winch
 	world.add_child(cord)
+	props = Props.new()
+	props.game = self
+	world.add_child(props)
+	props.scatter(Puzzle.data(room_name), room_name)
 	player.pos2 = home_at
 	cord.reset(home_at)
 	look = home_at
@@ -1181,6 +1203,7 @@ func _move_bullets(delta: float) -> void:
 		b.life -= delta
 		var was: Vector2 = b.p
 		var hit := _fly(b, delta, b.skip + open, _enemy_between.bind(b.get("spare")))
+		props.shot(was, b.p, b.d, b)
 		if b.p.distance_to(was) < 4.0:
 			fx.wake(Vector3(was.x, Player.GUN_Y, was.y), Vector3(b.p.x, Player.GUN_Y, b.p.y), 0.16 if b.pellet else 0.22)
 		if hit.has("who") and _glance(hit, b):
@@ -1398,7 +1421,9 @@ func _front(w: Dictionary, was: float, now: float) -> void:
 			s.spin += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * hard * 2.0
 	var far: float = player.pos2.distance_to(centre)
 	if far > was and far <= now:
-		camera_kick((player.pos2 - centre).normalized() * fx.force(w, Vector3(player.pos2.x, 1.0, player.pos2.y)) * 0.02, 0.0)
+		var felt: float = fx.force(w, Vector3(player.pos2.x, 1.0, player.pos2.y))
+		camera_kick((player.pos2 - centre).normalized() * felt * 0.02, 0.0)
+		sfx.deafen(felt / 9.0)
 	if cord_on and cord and cord.cable:
 		var p: PackedVector3Array = cord.cable.p
 		for i in range(2, p.size() - 2):
@@ -1651,7 +1676,7 @@ func _camera(delta: float, real: float) -> void:
 	# However close the camera is, you stay well inside the picture.
 	# Looking down the screen moves you up, under the words at the top, so lead less that way.
 	var seen := lead.rotated(_turn())
-	lead = Vector2(seen.x, seen.y * (0.5 if seen.y > 0.0 else 1.0) - (0.7 if mode == "play" else 0.0)).rotated(-_turn())
+	lead = Vector2(seen.x, seen.y * (0.85 if seen.y > 0.0 else 1.0) - (0.15 if mode == "play" else 0.0)).rotated(-_turn())
 	lead = (lead * float(T.v.cam_zoom)).limit_length(3.4 * float(T.v.cam_zoom))
 	# Locked on, you see both of you. A crowd backs the camera off, a finisher brings it in.
 	if Fight.foe(fight.target) and mode == "play" and not throwing:

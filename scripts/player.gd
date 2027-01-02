@@ -70,6 +70,7 @@ var _fist := Vector3(0.45, 1.1, 0.2)
 
 var torso: Node3D
 var torch: SpotLight3D
+var torch_near := 1.0
 
 var pos2: Vector2:
 	get:
@@ -169,7 +170,7 @@ func _pose_body(delta: float) -> void:
 			var side := Vector3(-aim.y, 0, aim.x)
 			pose["hand"] = Transform3D(Basis(side, Vector3.UP, d), position + side * _fist.x + Vector3.UP * _fist.y + d * _fist.z)
 		pose.merge(arm.pose(atan2(aim.x, aim.y)), true)
-	body.position.y = game.club.lift()
+	body.position = Vector3(game.club.back.x, game.club.lift(), game.club.back.y)
 	body.drive(delta, vel, aim, pose)
 	arm.drive(delta)
 	game.club.follow(delta)
@@ -420,7 +421,11 @@ func control(delta: float, input: Dictionary) -> void:
 	hidden_time = hidden_time + delta if crouched else maxf(0.0, hidden_time - delta * 0.5)
 	duck = lerpf(duck, 1.0 if crouched else (0.75 if crouch_on else 0.0), minf(1.0, delta * float(T.v.duck_speed)))
 	_update_beam()
-	torch.light_energy = float(T.v.torch) * (randf_range(0.15, 0.9) if cable.sick > 0.0 else 1.0) * (randf_range(0.25, 0.4) if cable.live else 1.0)
+	# Up close the lamp would burn a wall white, so it draws back as he nears one, the way an eye would.
+	var ahead: Dictionary = game.level.strike(pos2, pos2 + aim * 9.0, [])
+	var near := 1.0 if ahead.is_empty() or (ahead.i >= 0 and game.level.low[ahead.i]) else maxf(0.16, pow(float(ahead.t), 1.4))
+	torch_near = lerpf(torch_near, near, 1.0 - exp(-9.0 * delta))
+	torch.light_energy = float(T.v.torch) * torch_near * (randf_range(0.15, 0.9) if cable.sick > 0.0 else 1.0) * (randf_range(0.25, 0.4) if cable.live else 1.0)
 	if cable.sick > 0.0 and not game.god:
 		hp = maxf(minf(hp, 5.0), hp - float(T.v.cord_bite) * delta)
 
