@@ -61,6 +61,7 @@ var _wounds := PackedVector4Array()
 var _wound_at := 0
 var _flash := 0.0
 var _holes := PackedVector4Array()   # pieces blown out: rest position, radius
+var _owed: Array = []    # a wound still to be built: [cut, outlines, its number, the other half]
 var _spurts: Array = []   # [bone, local point, local direction, seconds left]
 var _tick := 0.0
 var _blade_rest := 0.0
@@ -362,6 +363,7 @@ func _apply(c: Dictionary, push: Vector3) -> Human:
 	if loops.size() > 3:  # a cut through the head crosses eyes, mouth and teeth too
 		loops.sort_custom(func(x, y): return x.size() > y.size())
 		loops.resize(3)
+	_build_wound()  # one cut at a time
 	var far := c.duplicate()
 	var near := c.duplicate()
 	near.far = -1
@@ -372,14 +374,15 @@ func _apply(c: Dictionary, push: Vector3) -> Human:
 	_near_cut = PackedInt32Array()
 
 	# what comes away is a second body, limp, with only the far side showing
-	var ends := _raw_ends(c, loops, -(c.n as Vector3), index + 101)
-	var piece := _split(theirs, ends, index, push)
+	var piece := _split(theirs, index, push)
 
 	cuts.append(near)
 	_heat.append(1.6 if c.burnt else 0.0)
-	var stump := _mirrored(ends, c, index)
-	if not stump.is_empty():
-		_add_cap(stump, index)
+	# the raw ends are built a frame later, so the cut itself never stalls the game; until then the
+	# shader's meat-painted insides cover for them
+	_owed = [c, loops, index, piece, _near_cut]
+	if not get_tree().process_frame.is_connected(_build_wound):  # two cuts in one frame
+		get_tree().process_frame.connect(_build_wound, CONNECT_ONE_SHOT)
 	_push_cuts(material, cuts, -1)
 	for cap in _caps:
 		_push_cuts(cap[1], cuts, cap[2])
@@ -426,7 +429,7 @@ func _spill(piece: Human, mid: Vector3) -> void:
 
 
 ## A copy of this body as it is posed now, showing only what these cuts leave, and limp.
-func _split(theirs: Array, ends: Dictionary, index: int, push: Vector3) -> Human:
+func _split(theirs: Array, index: int, push: Vector3) -> Human:
 	var other := Human.new()
 	other._build(who_)
 	get_parent().add_child(other)
@@ -452,8 +455,6 @@ func _split(theirs: Array, ends: Dictionary, index: int, push: Vector3) -> Human
 	for old in _caps:
 		if old[0].visible and _cap_shows(old[3], theirs):
 			other._add_cap(old[3], old[2])
-	if not ends.is_empty():
-		other._add_cap(ends, index)
 	other.bled.connect(func(at, dir, amount): bled.emit(at, dir, amount))
 	other.splattered.connect(func(at, normal, speed): splattered.emit(at, normal, speed))
 	other.burst.connect(func(at, dir, count, speed): burst.emit(at, dir, count, speed))
@@ -717,6 +718,30 @@ func _bind(a: Dictionary, loops: Array) -> void:
 	a.b = bones
 	a.w = weights
 	a.n = _normals(a.v, a.i)
+
+
+## The raw ends of the last cut: on what is left, and (its mirror image) on what came away.
+func _build_wound() -> void:
+	if _owed.is_empty():
+		return
+	var owed := _owed
+	_owed = []
+	var c: Dictionary = owed[0]
+	var index: int = owed[2]
+	_near_cut = owed[4]
+	var stump := _raw_ends(c, owed[1], c.n, index + 1)
+	_near_cut = PackedInt32Array()
+	if stump.is_empty() or (stump.v as PackedVector3Array).is_empty():
+		return
+	stump.cut = index
+	stump.side = -1
+	_add_cap(stump, index)
+	_caps.back()[0].visible = _cap_shows(stump, cuts)
+	var piece: Variant = owed[3]
+	if is_instance_valid(piece):
+		var end := _mirrored(stump, c, index)
+		end.side = 1
+		piece._add_cap(end, index)
 
 
 ## The other face of the same wound: the raw end flipped across the cut, so it is only worked out once.

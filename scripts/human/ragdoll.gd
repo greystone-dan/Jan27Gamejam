@@ -341,6 +341,12 @@ func apply(h) -> void:
 	if not on[names.find("hp_l")] or not on[names.find("hp_r")]:
 		hips = chest
 	var turn := {"pelvis": hips, "chest": chest}
+	# a half that was cut away still has skin on the torso's other bone (the raw end itself), so that
+	# bone goes along with the half instead of staying where the body stood
+	if not on[names.find("pelvis")]:
+		now.pelvis = now.chest + chest * (home.pelvis - home.chest)
+	if not on[names.find("chest")]:
+		now.chest = now.pelvis + hips * (home.chest - home.pelvis)
 	_lay(sk, "pelvis", hips, now.pelvis)
 	var i1: int = h._named("spine.001")
 	_turn(sk, i1, Basis(hips.get_rotation_quaternion().slerp(chest.get_rotation_quaternion(), 0.5)))
