@@ -87,7 +87,7 @@ const ROOMS := {
 			{"say": "It is charging. Hold them off", "kill": true, "foes": [["scrapper", Vector2(-15, -5)], ["scrapper", Vector2(15, -5)], ["scrapper", Vector2(-14, 11)], ["scrapper", Vector2(14, 11)]]},
 			{"say": "Halfway. Gunners", "kill": true, "foes": [["gunner", Vector2(-13, -3)], ["gunner", Vector2(13, -4)], ["drone", Vector2(-8, -9)], ["drone", Vector2(8, -10)], ["scrapper", Vector2(16, 4)]]},
 			{"say": "Nearly there. A loader, and everything else they have", "kill": true, "foes": [["loader", Vector2(0, -8)], ["scrapper", Vector2(-15, 2)], ["scrapper", Vector2(15, 2)], ["gunner", Vector2(-14, 11)]]},
-			{"say": "The lift is up. Go", "pad": true}],
+			{"say": "The lift is up, and your winch lets out more cable. Go", "pad": true, "more": 16.0}],
 		"mood": {"pit": RED, "mains": [0.5, 0.6, 0.7, 0.8, 1.2],
 			"spots": [[GREEN, 9.0, Vector3(0, 12, 14), Vector3(0, 0, 6.5), 24.0], [RED, 13.0, Vector3(-20, 9, -10), Vector3(-10, 0, -3), 32.0], [RED, 13.0, Vector3(21, 9, -12), Vector3(11, 0, -3), 32.0],
 				[COLD, 9.0, Vector3(-1, 11, -18), Vector3(0, 0, -7), 28.0], [AMBER, 8.0, Vector3(16, 9, 15), Vector3(11, 0, 9), 26.0]],

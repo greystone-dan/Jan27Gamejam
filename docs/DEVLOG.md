@@ -7,10 +7,8 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Melee is now a proper fight: X locks on (the wheel changes target), he steps in to strike whoever you picked, and only two robots attack at a time while the rest circle. Two strings, moving cuts, air hits, parry and dodge answers, stun with three finishers, bodies that bowl others over, a guard that can break, and an overload blast for when you are surrounded.
 - New robot hero, picked by Daniel: a faceted helmet with one huge eye, and big uneven armor plates (heavy left side, bare right side with one big shin guard). Same skeleton, so every move still works.
 - Lighter robot hero that looks the same: 68k triangles instead of 163k, and 21k in simple graphics. A whole frame of the arena drops from 289k to 167k triangles.
-
-## Jan 2, 2027 (day 2 of 28)
-
 - Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
+- Level 4: once the lift is up, the winch lets out more cable, so a cable wound round the cover in the fight can't strand you.
 
 ## Jan 1, 2027 (day 1 of 28)
 

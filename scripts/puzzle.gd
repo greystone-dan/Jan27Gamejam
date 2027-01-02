@@ -470,7 +470,11 @@ func goal_at() -> Vector2:
 	return Vector2.INF
 
 func cable() -> float:
-	return float(info.get("cable", 0.0))
+	var out := float(info.get("cable", 0.0))
+	# A step can let more out, so a cable wound round everything in a fight never strands you.
+	if out > 0.0 and info.has("steps") and stage >= 0 and stage < steps().size():
+		out += float(steps()[stage].get("more", 0.0))
+	return out
 
 func live() -> int:
 	return (posts + plates + pulleys + _counted()).filter(func(d: Dictionary) -> bool: return d.live).size()
