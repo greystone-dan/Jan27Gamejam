@@ -21,8 +21,9 @@ func _ready() -> void:
 	mesh.radial_segments = 6
 	mesh.rings = 3
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.16, 0.003, 0.003)
-	m.roughness = 0.12
+	m.albedo_color = Color(0.12, 0.002, 0.002)
+	m.roughness = 0.5
+	m.metallic_specular = 0.15
 	mesh.material = m
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = mesh
@@ -47,9 +48,9 @@ void fragment() {
 	float n = noise(p * 3.0 + seed) * 0.5 + noise(p * 8.0 + seed * 2.0) * 0.28;
 	float d = length(p) + n - 0.38;
 	float spot = step(0.74, noise(p * 11.0 + seed * 3.0)) * step(length(p), 0.98);
-	ALBEDO = mix(vec3(0.1, 0.002, 0.002), vec3(0.2, 0.006, 0.004), smoothstep(0.3, 0.8, d));
-	ROUGHNESS = 0.12;
-	SPECULAR = 0.6;
+	ALBEDO = mix(vec3(0.05, 0.001, 0.001), vec3(0.11, 0.002, 0.002), smoothstep(0.3, 0.8, d));
+	ROUGHNESS = 0.3;
+	SPECULAR = 0.3;
 	ALPHA = max(smoothstep(0.75, 0.68, d), spot) * 0.96;
 }
 """
