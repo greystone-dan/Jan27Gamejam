@@ -66,8 +66,8 @@ const ROOMS := {
 		"foes": [["barrel", Vector2(11.5, 1.6)], ["barrel", Vector2(-3.5, 12.5)]],
 		"steps": [
 			{"say": "The floor is gone. Throw the loop round the hook ring, then hold E to fly across", "near": Vector2(-5, 2.6), "r": 2.6},
-			{"say": "Clear the ledge. Cover is C. A hard enough blow sends them over the edge", "kill": true, "foes": [["gunner", Vector2(8.5, 2.6)], ["scrapper", Vector2(-13, 3)], ["scrapper", Vector2(14, 3)]]},
-			{"say": "Your cable is too short to go on. Walk over the socket to plug in", "plug": Vector2(1, 2.8)},
+			{"say": "Clear the ledge. Cover is C. A hard enough blow sends them over the edge", "kill": true, "more": 6.0, "foes": [["gunner", Vector2(8.5, 2.6)], ["scrapper", Vector2(-13, 3)], ["scrapper", Vector2(14, 3)]]},
+			{"say": "Your cable is too short to go on. Walk over the socket to plug in", "plug": Vector2(1, 2.8), "more": 6.0},
 			{"say": "One more jump. Loop the far ring and fly", "near": Vector2(6, 11.4), "r": 2.6, "foes": [["drone", Vector2(-2, 12)], ["drone", Vector2(13, 11)]]},
 			{"say": "Clear the way to the lift", "kill": true, "foes": [["gunner", Vector2(-9.5, 11.6)], ["scrapper", Vector2(-4, 11)], ["scrapper", Vector2(14, 12)]]},
 			{"say": "The lift has power", "pad": true}],
