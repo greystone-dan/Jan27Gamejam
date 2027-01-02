@@ -883,7 +883,8 @@ func _back(r_hit: bool, l_hit: bool, delta: float) -> void:
 	var quick: float = smoothstep(0.02, 0.22, _t) * (11.0 + room.loop_len * 2.2)
 	room.loop_len = move_toward(room.loop_len, GUN, quick * delta)
 	_kick = 0.0
-	_twist(move_toward(_turns, 0.0, delta * 14.0))
+	# It untwists as it is wound in: at more than two turns a metre it would crumple up.
+	_twist(minf(move_toward(_turns, 0.0, delta * 14.0), room.loop_len))
 	if l_hit and not _inp.get("r", false):
 		_swing_next = true
 	if _swing_next and room.loop_len <= club + 0.3:
