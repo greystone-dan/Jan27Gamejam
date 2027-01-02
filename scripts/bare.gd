@@ -17,18 +17,27 @@ func setup(of: Node3D) -> void:
 	var half: Vector2 = of.HALF + Vector2(0.6, 0.6)
 	var floor_mat := ShaderMaterial.new()
 	floor_mat.shader = preload("res://shaders/bare_floor.gdshader")
-	# The floor runs in strips, leaving the drops open.
-	var from := -half.y
-	var drops: Array = of.gaps.duplicate()
-	drops.sort_custom(func(a: Rect2, b: Rect2) -> bool: return a.position.y < b.position.y)
-	for g: Rect2 in drops + [Rect2(0, half.y, 0, 0)]:
-		if g.position.y > from:
-			var plane := PlaneMesh.new()
-			plane.size = Vector2(half.x * 2.0, g.position.y - from)
-			plane.subdivide_width = 20
-			plane.subdivide_depth = 12
-			B.node(self, plane, floor_mat, Vector3(0, 0, (from + g.position.y) / 2.0))
-			from = g.end.y
+	# The floor runs in strips from one drop's edge to the next, each cut where a drop lies in it.
+	var edges: Array = [-half.y, half.y]
+	for g: Rect2 in of.gaps:
+		edges.append_array([clampf(g.position.y, -half.y, half.y), clampf(g.end.y, -half.y, half.y)])
+	edges.sort()
+	for i in edges.size() - 1:
+		var high: float = edges[i + 1] - edges[i]
+		if high < 0.01:
+			continue
+		var mid: float = (edges[i] + edges[i + 1]) / 2.0
+		var drops: Array = of.gaps.filter(func(g: Rect2) -> bool: return g.position.y < mid and g.end.y > mid)
+		drops.sort_custom(func(c: Rect2, d: Rect2) -> bool: return c.position.x < d.position.x)
+		var from := -half.x
+		for g: Rect2 in drops + [Rect2(half.x, 0, 0, 0)]:
+			if g.position.x - from > 0.01:
+				var plane := PlaneMesh.new()
+				plane.size = Vector2(g.position.x - from, high)
+				plane.subdivide_width = int(plane.size.x / 2.0)
+				plane.subdivide_depth = int(high / 2.0)
+				B.node(self, plane, floor_mat, Vector3((from + g.position.x) / 2.0, 0, mid))
+			from = maxf(from, g.end.x)
 	var cube := BoxMesh.new()
 	var paint := ShaderMaterial.new()
 	paint.shader = preload("res://shaders/bare.gdshader")

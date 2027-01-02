@@ -5,6 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Browser: fixed every second level loading with no floor or walls. Walls take damage now, and the thrown loop can yank in loose things.
 - Smoother fights: enemies load behind the start screen instead of stalling the first fight, and sight checks are about six times quicker.
 - The club is solid: it clangs off walls with sparks and recoil, and its cable folds round pillars, posts and robots before it whips free. The moves themselves are still animated.
 - Loose objects with real weight: crates, drums, gas bottles, pipes and concrete lie about, and the club, feet, bullets and blasts send them flying. One that flies into a robot hurts it. Broken cover falls apart into real chunks. Sliders beside the club ones.

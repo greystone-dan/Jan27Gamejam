@@ -247,6 +247,9 @@ func apply_graphics() -> void:
 	Machine.simplify(plain, world)
 	player.dress(simple)
 	B.lamps_off = plain
+	# The last level, and its bare room, may still be waiting to be freed.
+	if is_instance_valid(bare) and bare.get_parent() != level:
+		bare = null
 	if plain and not is_instance_valid(bare):
 		bare = Bare.new()
 		level.add_child(bare)
