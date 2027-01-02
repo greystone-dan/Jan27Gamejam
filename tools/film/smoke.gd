@@ -26,6 +26,7 @@ func _process(d: float) -> bool:
 			elif n % (4 if n < 1 else 14) == 0:
 				g.fx.puffs.add(at3, Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3)), 1.3, 7.0, Color(0.5, 0.49, 0.47, 0.5), 1.3, 0.0, 3.0, 0.03)
 	if n in [0, 1] : g.T.v.air_dust_fade = 0.12
+	if OS.has_environment("ALL") and g.air: g.air.air.all_bricks = true
 	if OS.has_environment("PROBE"): _probe()
 	return r
 
