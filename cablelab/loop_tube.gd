@@ -37,7 +37,9 @@ func draw(line: PackedVector3Array, zero := 0.0, cut := -1) -> void:
 			n = n.normalized() if n.length() > 0.01 else d.cross(Vector3.RIGHT).normalized()
 			if i > 0:
 				run = 0.0 if i == cut else run + line[i].distance_to(line[i - 1]) / Arm.K
-		_pts[i] = Vector4(line[k].x, line[k].y, line[k].z, run)
+		# Where the count starts over, two points share one spot, or a whole run of stripes would be squeezed between them.
+		var at := line[k - 1] if k == cut and k > 0 else line[k]
+		_pts[i] = Vector4(at.x, at.y, at.z, run)
 		_side[i] = Vector4(n.x, n.y, n.z, 0.0)
 	_mat.set_shader_parameter("pts", _pts)
 	_mat.set_shader_parameter("side", _side)
