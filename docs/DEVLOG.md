@@ -5,7 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
-- Player robot, third pass: a new faceted helmet head with one huge eye port and one small eye, and much bigger plates that differ left and right (shoulder slab, forearm guard, thigh and pack plates on his left; bare works and one huge shin guard on his right). Not in the demo yet.
+- Player robot, third pass: a new faceted helmet head with one huge eye port and one small eye, and much bigger plates that differ left and right (shoulder slab, forearm guard, thigh and pack plates on his left; bare works and one huge shin guard on his right). Approved by Daniel and released in the demo.
 
 ## Jan 1, 2027 (day 1 of 28)
 
