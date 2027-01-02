@@ -255,8 +255,8 @@ func _keep_up(delta: float) -> void:
 	if Engine.has_meta("film") or quality == 0:
 		return
 	_slow = maxf(0.0, _slow + (real if smoky() and Engine.get_frames_per_second() < 50.0 else -real * 0.1))
-	# The change clears the air, so it waits until nothing is burning, unless the fight never lets up.
-	if _slow > 1.5 and not smoky() or _slow > 8.0:
+	# The change clears the air, so it waits for five seconds without new smoke, unless the fight never lets up.
+	if _slow > 1.5 and clock > _until - LINGER + 5.0 or _slow > 12.0:
 		_slow = 0.0
 		lowered = true
 		set_quality(quality - 1)
