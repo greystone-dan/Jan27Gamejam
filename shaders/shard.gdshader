@@ -61,10 +61,12 @@ void vertex() {
 void fragment() {
 	float glass = skin.a;
 	ALBEDO = skin.rgb;
-	ROUGHNESS = mix(0.85, 0.18, glass);
-	SPECULAR = mix(0.3, 0.8, glass);
+	ROUGHNESS = mix(0.85, 0.34, glass);
+	SPECULAR = mix(0.3, 0.45, glass);
 	// Glass flashes as it turns, whatever lamps there are.
 	vec3 n = normalize(NORMAL);
 	float flash = pow(max(dot(n, normalize(vec3(-0.25, 0.45, 0.85))), 0.0), 70.0);
-	EMISSION = vec3(0.45, 0.85, 1.0) * glass * (0.02 + 1.6 * flash);
+	// The browser lights them with only a few lamps, so there they need more of their own.
+	float own = OUTPUT_IS_SRGB ? 1.0 : 0.0;
+	EMISSION = vec3(0.45, 0.85, 1.0) * glass * (0.02 + 0.17 * own + (1.6 - 0.9 * own) * flash) + skin.rgb * (1.0 - glass) * 0.12 * own;
 }

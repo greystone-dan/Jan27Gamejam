@@ -4,6 +4,8 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Explosions, polish round: smoke has light and shape instead of being a black wall, clears in about 2.5 seconds, and thins out in front of the player. Glass bursts into shards that stay on the floor, wood throws splinters, concrete blows its dust outward, and the scattergun leaves smoke.
+- Speed: browser sparks, shards and splinters are flown by the graphics card, a small hitch every 0.4 s while smoke is about is gone, and a room full of smoke costs about 40% less to draw.
 - Loose objects behave more like what they are made of: drums ring and roll, dragged metal screeches and throws sparks, concrete lands in dust, and crates flung into a wall break. They come to rest sooner and then cost nothing.
 - The Foreman wakes up when you get close, charges down a marked lane (a wall or a tight cable stops it), glows and sheds parts as it fails, and no longer blows up on a level restart. Badly hurt robots spit sparks.
 - Level 8 now ends on a boss, the Foreman: break its armor off with heavy blows, loop or trip it with the cable to bring it down, and hit the core. It calls two scrappers at half strength.

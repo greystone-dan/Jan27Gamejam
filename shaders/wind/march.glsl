@@ -43,6 +43,8 @@ void main() {
 		// Measured to the far side of the box, not to what stands in the smoke: otherwise the rays either side of a
 		// hidden edge step differently and the edge shows through.
 		float gap = clamp((min(min(hi.x, hi.y), hi.z) - t0) / 30.0, H * 0.75, H * 2.2);
+		// A room full of smoke is soft all over, and can be looked through in longer steps.
+		gap *= 1.0 + 0.45 * smoothstep(0.3, 0.65, eye.w);
 		float start = fract(52.9829189 * fract(dot(vec2(px) + 5.588238 * mod(clock.z, 8.0), vec2(0.06711056, 0.00583715))));
 		float t = t0 + gap * start;
 		// Straight to the first bricks with something to see in them, and past the empty ones between.
@@ -119,7 +121,7 @@ void main() {
 			float block = clamp(cover + smoothstep(0.35, 1.2, hot) * gap * 1.1, 0.0, 1.0);
 			deep += t * block * through;
 			sum.a += block * through;
-			if (sum.a > 0.985) break;
+			if (sum.a > 0.97) break;
 			t += gap;
 		}
 	}

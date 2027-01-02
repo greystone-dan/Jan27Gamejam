@@ -16,7 +16,7 @@ layout(set = 0, binding = 0, std140) uniform Grid {
 	vec4 ion;        // colour of ions, shadow on the ground
 	vec4 ambient;    // light with no source, size of the glow
 	mat4 from_clip;  // screen to world
-	vec4 eye;        // camera place
+	vec4 eye;        // camera place, how much of the room is in use
 	vec4 ahead;      // camera direction, seconds since the air last moved
 	vec4 screen;     // smoke picture size, full picture size
 	Lamp lamps[16];

@@ -323,8 +323,8 @@ func _process(delta: float) -> void:
 	var ready := _look_up()
 	_sheet.visible = ready and smoking
 	_mmi.visible = ready and flying
-	var rate: float = LEVELS[quality].rate
-	# With smoke all over the room, the pressure is worked out a little less finely.
+	# With smoke all over the room the air moves in fewer steps, and the pressure is worked out a little less finely.
+	var rate: float = LEVELS[quality].rate * lerpf(1.0, 0.68, smoothstep(0.25, 0.6, air.share))
 	air.passes = roundi(lerpf(LEVELS[quality].passes, 6.0, smoothstep(0.4, 0.75, air.share)))
 	air.spread_out = Engine.get_frames_per_second() > rate * 1.2 and not Engine.has_meta("film")
 	_left += delta

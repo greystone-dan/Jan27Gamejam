@@ -298,7 +298,7 @@ func _send_grid(scene: RenderSceneData) -> void:
 		var v: Vector4 = to_world[c]
 		f.append_array([v.x, v.y, v.z, v.w])
 	var way := -cam.basis.z
-	f.append_array([cam.origin.x, cam.origin.y, cam.origin.z, 0.0, way.x, way.y, way.z, since, picture_size.x, picture_size.y, _full.x, _full.y])
+	f.append_array([cam.origin.x, cam.origin.y, cam.origin.z, share, way.x, way.y, way.z, since, picture_size.x, picture_size.y, _full.x, _full.y])
 	# The camera's part sits after the ten plain rows wind.gd fills, and before the lamps.
 	var all := grid.slice(0, 160)
 	all.append_array(f.to_byte_array())
