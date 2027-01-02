@@ -310,7 +310,13 @@ func _gallery() -> void:
 		var n: Node3D = list[i][1].call(self, Vector3(at.x, 0, at.y))
 		if n == null:
 			continue
-		_make_solid(n, at, list[i][0])
+		# The concrete pieces come first on the shelf, and they break: the level puts up its own.
+		var piece: String = String(list[i][0]).replace(" ", "_")
+		if i < C.KINDS.size() and game.level.Stone.takes(piece) and n.has_meta("size"):
+			n.queue_free()
+			n = game.level.add_stone(piece, at, 0.0, {}, Rect2(at - CELL * 0.45, CELL * 0.9))
+		else:
+			_make_solid(n, at, list[i][0])
 		_shown.append([n, at])
 		_say(list[i][0].to_upper(), Vector3(at.x, 0.25, at.y + CELL.y * 0.46), Color(0.85, 0.9, 0.95), 40)
 

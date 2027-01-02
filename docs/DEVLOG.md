@@ -5,6 +5,8 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Six new concrete pieces: breached wall, arch, ribbed pillar, slab stack, tank teeth and parapet.
+- Concrete pillars, free-standing walls, barriers and blocks now break: chunks come away, the break shows lumps and bent steel, and a walk-over stump is left. Dividing walls and the outer shell stay standing.
 - Our own props kit for the factory (scripts/clutter.gd): 29 props, most with a broken version. Pictures out for review; not in any level yet.
 - Hanging blocks are a puzzle sandbox piece now, and in the demo their floor ring turns green while a robot stands under one.
 - Puzzle sandbox now runs on the latest demo (concrete rooms): one tap of E works a lever or crank, no G for cleats or contacts, floor hoses removed so only your cable looks like cable, bolder floor wiring.
@@ -160,6 +162,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 - Enemy robots remade: all five (gunner, scrapper, loader, drone, assembler) have new models built by script (`tools/enemies/`) and new movement: heads track you, the gunner raises its rifle and kicks, the loader draws its ram back and punches, the scrapper's sting arm strikes, tripped robots thrash, and dead ones come apart into their pieces. A red edge light keeps them readable in the dark.
 
 ## 2027-01-02
+- Concrete now breaks for real: every free-standing piece comes apart into fragments that fall and settle, with pale dust that billows and hangs. Shots bite lumps out first; blasts also tear pieces off solid walls. "Concrete dust" slider in the Tab panel. Own code; the idea follows the MIT VoronoiShatter add-on, none of its code used.
 - The factory machines are on the test lab's asset shelf, moving.
 - Thirteen factory machines of our own (arms, conveyors, presses, furnace, ladle, hopper, vat, crane, build cradle and table) in `scripts/kit_machines.gd`, with moving parts. Not in any level yet; review pictures come from `tools/machines/`.
 - Our own concrete kit for the robot factory (textures and pieces built by script), with a Style page and five ready-made looks in the Tab panel.

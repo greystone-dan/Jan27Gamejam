@@ -40,6 +40,12 @@ const KINDS := {
 	"great_pillar": "the huge column for the middle of a hub, with buttresses and cable trays (wide, high)",
 	"door_frame": "heavy frame round an opening in a wall, hazard-lamp housing on top (gap, high, thick)",
 	"pilaster": "flat rib standing against a long wall, to break up a hall (wide, high, deep)",
+	"wall_breach": "wall with a hole blown through it, steel hanging across (long, high, thick)",
+	"arch": "round-headed opening to walk through (gap, high, thick)",
+	"pillar_ribbed": "H-section column with steel straps (wide, high)",
+	"slab_stack": "floor slabs stacked on timbers, waiting to be laid (long, wide)",
+	"teeth": "a row of tank teeth, waist high (long)",
+	"parapet": "waist-high wall with a coping and drain slots (long)",
 }
 
 static var _mats := {}
@@ -607,6 +613,93 @@ static func piece(kind: String, parent: Node, at: Vector3, turn := 0.0, o := {})
 					box(n, Vector3(0.22, 0.03, 0.22), steel(), Vector3(x * (long / 2.0 - 0.34), 0.43, z * (w / 2.0 - 0.34)))
 					box(n, Vector3(0.07, 0.16, 0.07), rebar(), Vector3(x * (long / 2.0 - 0.34), 0.5, z * (w / 2.0 - 0.34)))
 			size = Vector2(long, w)
+		"wall_breach":
+			var long: float = o.get("long", 5.0)
+			var h: float = o.get("high", 3.2)
+			var t: float = o.get("thick", 0.6)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = seed_
+			var half := long / 2.0
+			var hole := minf(1.1, half - 0.6)
+			# One outline: up the left stub, round a ragged hole, and down the right.
+			var poly := PackedVector2Array([Vector2(-half, 0), Vector2(-hole * 0.5, 0), Vector2(-hole * 0.8, h * 0.18), Vector2(-hole * 0.55, h * 0.24), Vector2(-hole, h * 0.46),
+				Vector2(-hole * 0.72, h * 0.6), Vector2(-hole * 0.35, h * 0.64), Vector2(-hole * 0.1, h * 0.76), Vector2(hole * 0.3, h * 0.66), Vector2(hole * 0.75, h * 0.7),
+				Vector2(hole * 0.68, h * 0.5), Vector2(hole, h * 0.34), Vector2(hole * 0.62, h * 0.2), Vector2(hole * 0.7, 0), Vector2(half, 0), Vector2(half, h), Vector2(-half, h)])
+			_node(n, extrude(poly, t, 0.04), mat(1.0))
+			box(n, Vector3(long, 0.22, t + 0.14), mat(1.12, 0.0), Vector3(0, h + 0.08, 0), Vector3.ZERO, 0.06)
+			for i in 4:
+				bar(n, Vector3(-hole * 0.7 + i * 0.12, h * (0.22 + i * 0.11), 0), Vector3(1.0, rng.randf_range(-0.2, 0.2), 0), hole * rng.randf_range(0.6, 1.3), seed_ + i)
+			for s in [-1.0, 1.0]:
+				strew(n, Vector3(0, 0, s * (t * 0.5 + 0.4)), 0.9, 14, 0.4, seed_ + int(s) + 9)
+			# The hole is too low and strewn to walk through: both stubs and the gap stay solid.
+			size = Vector2(long, t + 0.14)
+		"arch":
+			var gap: float = o.get("gap", 2.8)
+			var h: float = o.get("high", 3.6)
+			var t: float = o.get("thick", 0.8)
+			var r := gap / 2.0
+			var spring := h - r - 0.45
+			var poly := PackedVector2Array([Vector2(-r - 0.7, 0), Vector2(-r, 0)])
+			for i in 11:
+				var a := PI - PI * i / 10.0
+				poly.append(Vector2(cos(a) * r, spring + sin(a) * r))
+			poly.append_array([Vector2(r, 0), Vector2(r + 0.7, 0), Vector2(r + 0.7, h), Vector2(-r - 0.7, h)])
+			_node(n, extrude(poly, t, 0.05), mat(1.0))
+			for s in [-1.0, 1.0]:
+				box(n, Vector3(0.84, 0.3, t + 0.18), mat(0.8, 0.0), Vector3(s * (r + 0.35), 0.15, 0), Vector3.ZERO, 0.08)
+				box(n, Vector3(0.76, 0.16, t + 0.12), mat(0.88, 0.0), Vector3(s * (r + 0.33), spring, 0), Vector3.ZERO, 0.04)
+			box(n, Vector3(gap + 1.6, 0.26, t + 0.16), mat(1.12, 0.0), Vector3(0, h + 0.1, 0), Vector3.ZERO, 0.07)
+			n.set_meta("rects", [Rect2(-r - 0.7, -t / 2.0, 0.7, t), Rect2(r, -t / 2.0, 0.7, t)])
+			size = Vector2(gap + 1.4, t)
+		"pillar_ribbed":
+			var w: float = o.get("wide", 1.0)
+			var h: float = o.get("high", 3.6)
+			for z in [-w * 0.38, w * 0.38]:
+				box(n, Vector3(w, h - 0.5, w * 0.24), mat(1.0), Vector3(0, h / 2.0, z), Vector3.ZERO, 0.04)
+			box(n, Vector3(w * 0.34, h - 0.5, w * 0.6), mat(0.9, 0.0), Vector3(0, h / 2.0, 0))
+			prism(n, _octagon(w * 1.3, w * 1.3, w * 0.12), 0.0, 0.26, mat(0.82, 0.0), 0.06)
+			prism(n, _octagon(w * 1.3, w * 1.3, w * 0.12), h - 0.26, h, mat(1.08, 0.0), 0.06)
+			for y in [h * 0.3, h * 0.68]:
+				box(n, Vector3(w + 0.07, 0.11, w + 0.07), steel(), Vector3(0, y, 0), Vector3.ZERO, 0.012)
+			size = Vector2.ONE * w * 1.2
+		"slab_stack":
+			var long: float = o.get("long", 2.6)
+			var w: float = o.get("wide", 1.5)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = seed_
+			var timber: Material = S.worn("timber", Color(0.16, 0.1, 0.06), 0.0, 0.9, {"grime": 0.8, "rust": 0.0, "grain_line": 0.9, "scale": 1.6})
+			var y := 0.0
+			for i in 3:
+				for x in [-long * 0.3, long * 0.3]:
+					box(n, Vector3(0.14, 0.11, w * 0.96), timber, Vector3(x + rng.randf_range(-0.06, 0.06), y + 0.055, 0), Vector3.ZERO, 0.012)
+				box(n, Vector3(long, 0.2, w), mat(0.9 + i * 0.08, 0.0), Vector3(rng.randf_range(-0.09, 0.09), y + 0.21, rng.randf_range(-0.07, 0.07)), Vector3(0, rng.randf_range(-0.06, 0.06), 0), 0.035)
+				y += 0.31
+			size = Vector2(long + 0.1, w + 0.1)
+		"teeth":
+			var long: float = o.get("long", 3.6)
+			var count := maxi(2, roundi(long / 1.2))
+			for i in count:
+				var holder := Node3D.new()
+				holder.position.x = -long / 2.0 + long / count * (i + 0.5)
+				holder.rotation.y = [0.08, -0.12, 0.03, 0.15][(i + seed_) % 4]
+				n.add_child(holder)
+				var tooth := PackedVector2Array([Vector2(-0.46, 0), Vector2(0.46, 0), Vector2(0.17, 0.95), Vector2(-0.17, 0.95)])
+				_node(holder, extrude(tooth, 0.62, 0.07), mat(1.04, 0.0))
+				box(holder, Vector3(0.98, 0.14, 0.8), mat(0.82, 0.0), Vector3(0, 0.07, 0), Vector3.ZERO, 0.05)
+				box(holder, Vector3(0.2, 0.05, 0.05), rebar(), Vector3(0, 0.99, 0))
+			size = Vector2(long, 0.8)
+		"parapet":
+			var long: float = o.get("long", 3.0)
+			var count := maxi(1, roundi(long / 1.0))
+			var w := long / count
+			for i in count:
+				var x := -long / 2.0 + w * (i + 0.5)
+				box(n, Vector3(w - 0.02, 0.62, 0.42), mat(1.0, 0.0), Vector3(x, 0.43, 0), Vector3.ZERO, 0.03)
+				box(n, Vector3(w - 0.03, 0.14, 0.58), mat(1.12, 0.0), Vector3(x, 0.81, 0), Vector3.ZERO, 0.05)
+				# Two short feet leave a slot under the middle for water.
+				for s in [-0.33, 0.33]:
+					box(n, Vector3(w * 0.3, 0.13, 0.5), mat(0.8, 0.0), Vector3(x + s * w, 0.065, 0), Vector3.ZERO, 0.02)
+			size = Vector2(long, 0.58)
 		_:
 			push_error("No concrete piece called " + kind)
 	n.set_meta("size", size)
