@@ -34,16 +34,17 @@ def build(name, lite=False):
             if len(q.F):
                 segments.setdefault(seg, []).append(q)
     meshes = {'seg_' + k: join(v) for k, v in segments.items()}
-    for i, (cut, (near, far)) in enumerate(gore.CUTS.items()):
-        kind = cut.split('_')[0]
-        meshes['cap_%s_a' % cut] = gore.cap(surface, cuts[cut], 1, kind, d.weights_at, seed=i * 2 + 1)
-        meshes['cap_%s_b' % cut] = gore.cap(surface, cuts[cut], -1, kind, d.weights_at, seed=i * 2 + 2)
+    # the bare body, never drawn: the game slices it to find the outline of each wound
+    core = weld(surface)
+    meshes['core'] = core
     for k, p in gore.head_pieces(body, segments['head'], surface, d.weights_at).items():
         meshes[k] = p
     meshes['gun'] = gun
 
     extras = {'name': spec['title'], 'height': spec['height'], 'muzzle': muzzle.tolist(),
-              'hips': float(body.j('DEF-hips')[1]), 'ual_hips': float(body.skel.ual_hips),
+              'hips': float(body.j('DEF-hips')[1]),
+              # where the limbs join the trunk, in the rest pose (arms out)
+              'arm': body.j('DEF-upper_arm.L').tolist(), 'leg': body.j('DEF-thigh.L').tolist(), 'neck': body.j('DEF-neck').tolist(), 'ual_hips': float(body.skel.ual_hips),
               'cuts': {k: {'near': v[0], 'far': v[1], 'at': cuts[k][0].tolist(), 'out': cuts[k][1].tolist()} for k, v in gore.CUTS.items()}}
     os.makedirs(os.path.join(ROOT, 'humanlab/human'), exist_ok=True)
     out = os.path.join(ROOT, 'humanlab/human/%s%s.glb' % (name, '_lite' if lite else ''))

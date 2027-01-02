@@ -5,6 +5,16 @@ render_mode cull_disabled;
 
 uniform vec4 wounds[16]; // rest position, radius: blood soaking out from hits
 uniform float flash = 0.0;
+// the cuts made so far (see cuts.gd): plane, then (scope, far side or near, burnt, heat)
+uniform vec4 cut_plane[8];
+uniform vec4 cut_data[8];
+uniform int cuts = 0;
+uniform int own = -1;          // the cut this raw end belongs to, which must not trim it
+uniform vec4 limits;
+uniform vec3 arm_at;
+uniform vec3 leg_at;
+uniform vec3 neck_at;
+uniform vec3 arc_color : source_color = vec3(0.25, 0.85, 1.0);
 
 varying vec3 rest;
 varying float kind;
@@ -28,8 +38,64 @@ float vnoise(vec3 x) {
 		mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 
+int region(vec3 q) {
+	if (abs(q.x) > limits.x && q.y > limits.y) {
+		return q.x > 0.0 ? 1 : 2;
+	}
+	if (q.y > limits.z) {
+		return 5;
+	}
+	if (q.y < limits.w && abs(q.x) < 0.34) {
+		return q.x > 0.0 ? 3 : 4;
+	}
+	return 0;
+}
+
+vec3 attach(int r) {
+	if (r == 1 || r == 2) {
+		return vec3(r == 1 ? arm_at.x : -arm_at.x, arm_at.yz);
+	}
+	if (r == 3 || r == 4) {
+		return vec3(r == 3 ? leg_at.x : -leg_at.x, leg_at.yz);
+	}
+	return neck_at;
+}
+
 void fragment() {
 	int m = int(kind + 0.5);
+	float charred = 0.0;
+	float glow = 0.0;
+	float opened = 0.0;   // near enough to a cut to see inside
+	int r = region(rest);
+	for (int i = 0; i < cuts; i++) {
+		if (i == own) {
+			continue;
+		}
+		int scope = int(cut_data[i].x);
+		bool burnt = cut_data[i].z > 0.5;
+		float amp = burnt ? 0.004 : 0.02;
+		float wander = (vnoise(rest * 34.0) - 0.5) * 2.0 * amp + (vnoise(rest * 95.0) - 0.5) * amp;
+		vec3 at = scope == 0 && r != 0 ? attach(r) : rest;
+		float s = dot(cut_plane[i].xyz, at) - cut_plane[i].w + wander;
+		bool applies = scope == 0 || r == scope;
+		bool beyond = applies && s > 0.0;
+		if (beyond != (cut_data[i].y > 0.0)) {
+			discard;
+		}
+		if (applies) {
+			opened = max(opened, smoothstep(0.3, 0.18, abs(s)));
+		}
+		if (applies && (scope != 0 || r == 0)) {
+			float near_edge = abs(s);
+			float wet = smoothstep(0.05, 0.005, near_edge + (vnoise(rest * 60.0) - 0.5) * 0.04);
+			if (burnt) {
+				charred = max(charred, smoothstep(0.022, 0.004, near_edge + (vnoise(rest * 150.0) - 0.5) * 0.012));
+				glow = max(glow, cut_data[i].w * smoothstep(0.014, 0.0, near_edge) * (0.5 + vnoise(rest * 220.0)));
+			} else {
+				charred = max(charred, -wet);
+			}
+		}
+	}
 	vec3 col = COLOR.rgb;
 	float rough = 0.85;
 	float metal = 0.0;
@@ -107,6 +173,16 @@ void fragment() {
 		spec = mix(spec, 0.55, soak);
 		metal *= 1.0 - soak;
 	}
+	// the inside of anything cut open: lining and raw meat, never an empty shell
+	if (!FRONT_FACING && m != 4 && m != 5 && opened > 0.5) {
+		float f = vnoise(rest * vec3(90.0, 30.0, 90.0));
+		col = vec3(0.09, 0.004, 0.002) * (0.4 + 1.6 * f);
+		rough = 0.2;
+		metal = 0.0;
+		spec = 0.6;
+	}
+	col = mix(col, vec3(0.008, 0.005, 0.004), charred * 0.92);
+	rough = mix(rough, 0.75, charred);
 	// raise the surface by the detail height, using screen derivatives
 	vec3 dpx = dFdx(VERTEX);
 	vec3 dpy = dFdy(VERTEX);
@@ -119,7 +195,7 @@ void fragment() {
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	SPECULAR = spec;
-	EMISSION = vec3(1.0, 0.25, 0.15) * flash * 0.5;
+	EMISSION = vec3(1.0, 0.25, 0.15) * flash * 0.5 + arc_color * glow * 3.5;
 	RIM = 0.12;
 	RIM_TINT = 0.6;
 }

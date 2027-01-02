@@ -13,21 +13,20 @@ def raider(d):
     neck = b.j('DEF-neck')
     wrist = abs(b.j('DEF-hand.L')[0])
     d.shell(lambda V: np.maximum.reduce([V[:, 1] - (hip + 0.10), 0.17 - V[:, 1], np.abs(V[:, 0]) - 0.34]),
-            lambda V: 0.014 + 0.012 * np.clip((0.55 - V[:, 1]) / 0.2, 0, 1), '5c5840', CLOTH, loose=9, folds=0.0055)
+            lambda V: 0.014 + 0.012 * np.clip((0.55 - V[:, 1]) / 0.2, 0, 1), '26261e', CLOTH, loose=9, folds=0.0055)
     # coat: long sleeves, open at the throat, torn hem over the hips
     hem = lambda V: hip - 0.13 + 0.03 * noise(V, 22, 41) + 0.022 * noise(V, 70, 42)
     coat = lambda V: np.maximum.reduce([hem(V) - V[:, 1], V[:, 1] - (neck[1] + 0.035), np.abs(V[:, 0]) - (wrist - 0.035),
                                         1.0 - np.sqrt((V[:, 0] / 0.075) ** 2 + ((V[:, 1] - neck[1] - 0.045) / 0.115) ** 2) - np.where(V[:, 2] > 0, 0, 9)])
-    d.shell(coat, 0.020, '5c3a2c', CLOTH, loose=8, folds=0.0065, rim=False, hem=0.006)
-    d.shell(lambda V: np.maximum.reduce([hip - V[:, 1], V[:, 1] - (neck[1] + 0.02), np.abs(V[:, 0]) - 0.14]), 0.007, '2a2c2e', CLOTH, loose=4, folds=0.002)
-    d.boots('2c2016')
-    d.gloves('1c1610')
+    d.shell(coat, 0.020, '241c1a', CLOTH, loose=8, folds=0.0065, rim=False, hem=0.006)
+    d.shell(lambda V: np.maximum.reduce([hip - V[:, 1], V[:, 1] - (neck[1] + 0.02), np.abs(V[:, 0]) - 0.14]), 0.007, '16171a', CLOTH, loose=4, folds=0.002)
+    d.boots('15100c', strap='241a12', laces='3a322a')
+    d.gloves('0f0d0b')
     d.belt(hip + 0.055, '20180f', out=0.022)
-    d.pads('35332c', elbow=False)
+    d.pads('222220', elbow=False)
     d.balaclava('241f1a')
-    d.hood('5c3a2c')
-    d.respirator()
-    d.goggles('8a2410')
+    d.hood('241c1a')
+    d.gas_mask()
     # bandolier of shells across the chest
     path = [d.front(-0.15, 1.43, 0.012), d.front(-0.07, 1.34, 0.014), d.front(0.02, 1.24, 0.014), d.front(0.11, hip + 0.12, 0.014), d.front(0.15, hip + 0.06, 0.012)]
     d.strap(path, '35240f', 0.026)
@@ -36,13 +35,13 @@ def raider(d):
             at = a + (c - a) * t + (0, 0, 0.009)
             d.rigid(tube([at + (-0.018, -0.018, 0), at + (0.014, 0.016, 0)], [0.0095, 0.0095], rgb('7a1e12'), RUBBER, b.only('DEF-hips'), 10), at=at)
             d.rigid(tube([at + (0.012, 0.014, 0), at + (0.022, 0.024, 0)], [0.0105, 0.0105], rgb('9a7a3a'), METAL, b.only('DEF-hips'), 10), at=at)
-    for x, col in ((0.105, '453f26'), (-0.10, '30261a')):
+    for x, col in ((0.105, '24221a'), (-0.10, '1a1510')):
         d.pouch(d.front(x, hip + 0.005, 0.02), (0.048, 0.06, 0.026), col)
-    d.pouch(d.front(0.02, hip + 0.01, 0.024, back=True), (0.09, 0.065, 0.04), '39402a')
+    d.pouch(d.front(0.02, hip + 0.01, 0.024, back=True), (0.09, 0.065, 0.04), '1e221a')
     # cargo pocket and a thigh strap
     th = b.j('DEF-thigh.L')
-    d.rigid(blob((th[0] + 0.083, th[1] - 0.24, th[2] + 0.005), (0.022, 0.07, 0.055), rgb('34311f'), CLOTH, b.only('DEF-thigh.L'), 0.4, 16), at=(th[0], th[1] - 0.24, th[2]))
-    d.rigid(blob((th[0] + 0.104, th[1] - 0.185, th[2] + 0.005), (0.009, 0.022, 0.058), rgb('26240f'), CLOTH, b.only('DEF-thigh.L'), 0.4, 12), at=(th[0], th[1] - 0.24, th[2]))
+    d.rigid(blob((th[0] + 0.083, th[1] - 0.24, th[2] + 0.005), (0.022, 0.07, 0.055), rgb('1c1b14'), CLOTH, b.only('DEF-thigh.L'), 0.4, 16), at=(th[0], th[1] - 0.24, th[2]))
+    d.rigid(blob((th[0] + 0.104, th[1] - 0.185, th[2] + 0.005), (0.009, 0.022, 0.058), rgb('141308'), CLOTH, b.only('DEF-thigh.L'), 0.4, 12), at=(th[0], th[1] - 0.24, th[2]))
 
 
 def gunner(d):
@@ -52,20 +51,20 @@ def gunner(d):
     neck = b.j('DEF-neck')
     sh = b.j('DEF-upper_arm.L')
     d.shell(lambda V: np.maximum.reduce([V[:, 1] - (hip + 0.085), 0.17 - V[:, 1], np.abs(V[:, 0]) - 0.34]),
-            lambda V: 0.011 + 0.010 * np.clip((0.55 - V[:, 1]) / 0.2, 0, 1), '23282e', CLOTH, loose=7, folds=0.005)
+            lambda V: 0.011 + 0.010 * np.clip((0.55 - V[:, 1]) / 0.2, 0, 1), '121418', CLOTH, loose=7, folds=0.005)
     d.shell(lambda V: np.maximum.reduce([hip + 0.03 - V[:, 1], V[:, 1] - (neck[1] - 0.035) + 0.9 * np.clip(0.085 - np.abs(V[:, 0]), 0, 1),
-                                         np.abs(V[:, 0]) - (abs(sh[0]) - 0.02)]), 0.007, '6a6454', CLOTH, loose=4, folds=0.003, rim=False, hem=0.004)
+                                         np.abs(V[:, 0]) - (abs(sh[0]) - 0.02)]), 0.007, '25231f', CLOTH, loose=4, folds=0.003, rim=False, hem=0.004)
     # plate carrier
     top = neck[1] - 0.095
     d.shell(lambda V: np.maximum.reduce([hip + 0.17 - V[:, 1], V[:, 1] - top, np.abs(V[:, 0]) - 0.145]),
-            lambda V: 0.034 + 0.008 * (V[:, 2] > 0), '2f3626', CLOTH, loose=18, folds=0.002, rim=True, hem=0.006)
+            lambda V: 0.034 + 0.008 * (V[:, 2] > 0), '141810', CLOTH, loose=18, folds=0.002, rim=True, hem=0.006)
     for s in (1, -1):
         d.strap([d.front(s * 0.085, top - 0.015, 0.008), (s * 0.09, neck[1] - 0.04, neck[2] + 0.075), (s * 0.095, neck[1] - 0.018, neck[2] + 0.005),
-                 (s * 0.09, neck[1] - 0.05, neck[2] - 0.085), d.front(s * 0.085, top - 0.02, 0.008, back=True)], '262c1e', 0.028, CLOTH)
+                 (s * 0.09, neck[1] - 0.05, neck[2] - 0.085), d.front(s * 0.085, top - 0.02, 0.008, back=True)], '0f120c', 0.028, CLOTH)
     for x in (-0.085, 0.0, 0.085):
-        d.pouch(d.front(x, hip + 0.22, 0.016), (0.035, 0.062, 0.022), '3a4030')
+        d.pouch(d.front(x, hip + 0.22, 0.016), (0.035, 0.062, 0.022), '1c2018')
         d.rigid(blob(d.front(x, hip + 0.29, -0.006), (0.021, 0.018, 0.012), rgb('222226'), METAL, b.only('DEF-hips'), 0.35, 10))
-    d.pouch(d.front(-0.06, top - 0.075, 0.012), (0.038, 0.032, 0.015), '30362a', flap=False)
+    d.pouch(d.front(-0.06, top - 0.075, 0.012), (0.038, 0.032, 0.015), '161a12', flap=False)
     # radio on the back with a whip aerial
     back = d.front(0.05, neck[1] - 0.19, 0.022, back=True)
     d.rigid(blob(back, (0.045, 0.075, 0.03), rgb('1d1e1c'), METAL, b.only('DEF-hips'), 0.35, 16))
@@ -76,7 +75,7 @@ def gunner(d):
     d.pads('262824')
     # forearm wraps
     wr = abs(b.j('DEF-hand.L')[0])
-    d.shell(lambda V: np.maximum(wr - 0.20 - np.abs(V[:, 0]), np.abs(V[:, 0]) - (wr - 0.07)), 0.004, '8a8270', CLOTH, loose=1, folds=0.0022, sub=False)
+    d.shell(lambda V: np.maximum(wr - 0.20 - np.abs(V[:, 0]), np.abs(V[:, 0]) - (wr - 0.07)), 0.004, '2c2922', CLOTH, loose=1, folds=0.0022, sub=False)
     # thigh holster
     th = b.j('DEF-thigh.R')
     at = np.array((th[0] - 0.09, th[1] - 0.20, th[2] + 0.01))
@@ -86,6 +85,7 @@ def gunner(d):
         d.band(-1, th[1] + y, 0.011, '15130f', out=0.008)
     d.hair('5a160c', crest=0.062)
     d.goggles('1c5a4a', up=True)
+    d.face_plate()
     # war paint: a black band across the eyes
     l, r, mid = d.eyes_at()
     m = np.clip(1 - np.abs(d.s.V[:, 1] - mid[1] - 0.004 * noise(d.s.V, 90)) / 0.026, 0, 1) * (d.s.V[:, 2] > mid[2] - 0.07)
@@ -100,9 +100,9 @@ def brute(d):
     neck = b.j('DEF-neck')
     sh = b.j('DEF-upper_arm.L')
     d.shell(lambda V: np.maximum.reduce([V[:, 1] - (hip + 0.09), 0.2 - V[:, 1], np.abs(V[:, 0]) - 0.4]),
-            0.013, '2b241d', CLOTH, loose=7, folds=0.005)
+            0.013, '17130f', CLOTH, loose=7, folds=0.005)
     d.shell(lambda V: np.maximum.reduce([hip + 0.02 - V[:, 1], V[:, 1] - (neck[1] - 0.005) + np.where(V[:, 2] > neck[2], 0.5, 0.05) * np.clip(0.08 - np.abs(V[:, 0]), 0, 1),
-                                         np.abs(V[:, 0]) - (abs(sh[0]) + 0.14 + 0.012 * noise(V, 60))]), 0.008, '55504a', CLOTH, loose=4, folds=0.003, rim=False, hem=0.005)
+                                         np.abs(V[:, 0]) - (abs(sh[0]) + 0.14 + 0.012 * noise(V, 60))]), 0.008, '1a1816', CLOTH, loose=4, folds=0.003, rim=False, hem=0.005)
     d.boots('20180e', top=0.36)
     d.gloves('33200f', wrist=abs(b.j('DEF-hand.L')[0]) - 0.11)
     d.belt(hip + 0.06, '1e150c', h=0.045, out=0.02, limit=0.32)
@@ -128,7 +128,7 @@ def brute(d):
         prev = z
         z = z + 0.006 * noise(np.c_[xs, np.full(27, y), z], 16, 61)
         rows.append(np.stack([xs, np.full(27, y + 0.012 * (i == len(ys) - 1)), z], 1))
-    ap = grid(rows, rgb('4c3a28'), LEATHER, b.only('DEF-hips'), closed=False)
+    ap = grid(rows, rgb('241a12'), LEATHER, b.only('DEF-hips'), closed=False)
     soak = np.clip(noise(ap.V, 11, 62) * 2.2 + np.clip((1.05 - ap.V[:, 1]) * 1.6, -0.3, 0.6), 0, 1)[:, None]
     run = np.clip(noise(ap.V * (6, 0.8, 1), 7, 63) * 3 - 1.2, 0, 1)[:, None]
     ap.C = ap.C * (1 + 0.25 * noise(ap.V, 45, 64))[:, None]
@@ -143,7 +143,7 @@ def brute(d):
     # a plate strapped on one shoulder, and a chain across the chest
     s0 = sh + (0.065, 0.06, 0)
     for k in range(3):
-        d.rigid(blob(s0 + (k * 0.043, -k * 0.004, 0), (0.038, 0.032 - k * 0.003, 0.095 - k * 0.006), rgb('52483a'), METAL, b.only('DEF-upper_arm.L'), 0.7, 18), at=sh + (0.07, 0, 0))
+        d.rigid(blob(s0 + (k * 0.043, -k * 0.004, 0), (0.038, 0.032 - k * 0.003, 0.095 - k * 0.006), rgb('2a2620'), METAL, b.only('DEF-upper_arm.L'), 0.7, 18), at=sh + (0.07, 0, 0))
         for z in (0.06, -0.06):
             d.rigid(blob(s0 + (k * 0.043, 0.027 - k * 0.006, z), (0.008, 0.008, 0.008), rgb('8c7a5a'), METAL, b.only('DEF-upper_arm.L'), 1.0, 8), at=sh + (0.07, 0, 0))
     chain = [d.front(0.17, neck[1] - 0.09, 0.02), d.front(0.07, neck[1] - 0.2, 0.022), d.front(-0.04, neck[1] - 0.3, 0.022), d.front(-0.15, hip + 0.11, 0.02)]

@@ -364,6 +364,65 @@ class Dresser:
         sd = lambda V: np.maximum.reduce([1.49 - V[:, 1], slot(V) * 0.05, np.abs(V[:, 0]) - 0.14])
         self.shell(sd, 0.007, colour, CLOTH, loose=2, rim=False, folds=0.0018, hem=0.004)
 
+    def gas_mask(self, colour='15161a', lens='8a1a10'):
+        """A full-face rubber mask with two big round lenses, a snout filter and straps."""
+        l, r, mid = self.eyes_at()
+        sd = lambda V: np.maximum.reduce([np.sqrt((V[:, 0] / 0.092) ** 2 + ((V[:, 1] - mid[1] + 0.045) / 0.125) ** 2) - 1.0,
+                                          (mid[2] - 0.08 - V[:, 2]) * 20]) * 0.05
+        self.shell(sd, 0.016, colour, RUBBER, loose=8, rim=False, hem=0.007, cover=False)
+        only = self.b.only('DEF-head')
+        for e in (l, r):
+            at = self.front(e[0] * 1.15, e[1], 0.004, r=0.02)
+            ax = (np.sign(e[0]) * 0.3, 0.02, 1)
+            self.rigid(lathe(at - (0, 0, 0.012), ax, [(0, 0.031), (0.016, 0.031), (0.021, 0.025), (0.014, 0.021)], rgb('3a3a40'), METAL, only, 24), at=at)
+            self.rigid(lathe(at - (0, 0, 0.01), ax, [(0.012, 0.022), (0.018, 0.013), (0.02, 0)], rgb(lens), GLASS, only, 24), at=at)
+        mouth = self.front(0, mid[1] - 0.09, 0.0, r=0.03)
+        ax = (0, -0.35, 1)
+        self.rigid(lathe(mouth - (0, 0, 0.012), ax, [(0, 0.03), (0.026, 0.028), (0.03, 0.038), (0.066, 0.039), (0.072, 0.032), (0.066, 0.02), (0.066, 0)],
+                         rgb('26272a'), METAL, only, 22), at=mouth)
+        for k in (0.037, 0.047, 0.057):
+            self.rigid(lathe(mouth - (0, 0, 0.012), ax, [(k - 0.003, 0.039), (k, 0.0425), (k + 0.003, 0.039)], rgb('0c0c0e'), RUBBER, only, 22), at=mouth)
+        for s in (1, -1):
+            for dy in (0.035, -0.07):
+                self.strap([(s * 0.075, mid[1] + dy, mid[2] - 0.015), (s * 0.097, mid[1] + dy * 0.6, mid[2] - 0.09),
+                            (s * 0.065, mid[1] + dy * 0.5, mid[2] - 0.18), (0, mid[1] + 0.01, mid[2] - 0.205)], '0e0d0b', 0.009)
+
+    def face_plate(self, colour='34343a', paint='b01208'):
+        """A hard black ballistic mask: a ridged shield, narrow eye slits, three red claw marks."""
+        l, r, mid = self.eyes_at()
+        head = self.b.only('DEF-head')
+        top, bottom = mid[1] + 0.052, mid[1] - 0.128
+        def at(a, y, lift=0.0):
+            t = (y - bottom) / (top - bottom)
+            w = np.interp(t, [0, 0.16, 0.5, 0.75, 1.0], [0.036, 0.062, 0.084, 0.092, 0.08])
+            ridge = 0.016 * max(1 - abs(a) / 0.55, 0)
+            bulge = 0.012 * np.exp(-((y - mid[1] - 0.022) / 0.012) ** 2)      # brow
+            z = mid[2] - 0.062 + np.cos(a) * (0.108 + 0.012 * np.sin(np.pi * min(t * 1.1, 1.0))) + ridge + bulge
+            return (np.sin(a) * w / np.sin(1.2), y, z + lift)
+        p = grid([[at(a, y) for a in np.linspace(-1.2, 1.2, 121)] for y in np.linspace(bottom, top, 110)],
+                 rgb(colour), METAL, head, closed=False)
+        x, y = p.V[:, 0], p.V[:, 1] - mid[1]
+        scuff = np.clip(noise(p.V, 70, 9) * 2.4 - 0.5, 0, 1)[:, None]
+        p.C = p.C * (1 - scuff) + rgb('6a6660') * scuff
+        wob = 0.003 * noise(p.V, 90, 5)
+        for off, half, hi, lo in ((0.018, 0.0045, 0.046, -0.066), (0.038, 0.0068, 0.05, -0.1), (0.060, 0.0045, 0.036, -0.082)):
+            taper = half * np.clip(np.minimum(hi - y, y - lo) / 0.03, 0, 1)
+            p.C[np.abs(x - off - y * 0.22 + wob) < taper] = rgb(paint)
+        slit = ((np.abs(x) - abs(l[0])) / 0.024) ** 2 + ((y - 0.002 - (np.abs(x) - abs(l[0])) * 0.22) / 0.0068) ** 2
+        p.C[slit < 1.0] = rgb('010101')
+        holes = (y < -0.064) & (y > -0.098) & (np.abs(x) < 0.026) & (((x * 170) % 1.0) < 0.42)
+        p.C[holes] = rgb('020202')
+        self.rigid(p, at=mid)
+        edge = [at(a, top) for a in np.linspace(-1.2, 1.2, 24)] + [at(1.2, y) for y in np.linspace(top, bottom, 24)]
+        edge += [at(a, bottom) for a in np.linspace(1.2, -1.2, 24)] + [at(-1.2, y) for y in np.linspace(bottom, top, 24)]
+        self.rigid(tube(edge, 0.0035, rgb('17171a'), METAL, head, 8), at=mid)
+        for s in (1, -1):
+            for yy in (top - 0.012, bottom + 0.03):
+                self.rigid(blob(at(s * 1.05, yy, 0.002), (0.0055, 0.0055, 0.004), rgb('8c867a'), METAL, head, 1.0, 8), at=mid)
+            for dy in (0.02, -0.075):
+                self.strap([(s * 0.082, mid[1] + dy, mid[2] - 0.022), (s * 0.095, mid[1] + dy * 0.6, mid[2] - 0.095),
+                            (s * 0.062, mid[1] + dy * 0.5, mid[2] - 0.18), (0, mid[1] + 0.0, mid[2] - 0.2)], '0e0d0b', 0.008)
+
     def weld_mask(self):
         l, r, mid = self.eyes_at()
         y = np.linspace(mid[1] - 0.15, mid[1] + 0.085, 60)

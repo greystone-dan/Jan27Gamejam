@@ -6,7 +6,8 @@ var drops: Array = []   # [position, velocity, size]
 var multi := MultiMesh.new()
 var splats: Array = []
 var splat_shader := Shader.new()
-const MAX := 600
+const MAX := 900
+var wall_z := -100.0
 
 
 func _ready() -> void:
@@ -57,7 +58,36 @@ func spray(at: Vector3, direction: Vector3, amount: float) -> void:
 		drops.pop_front()
 
 
-func splat(at: Vector3, size: float, grow := 0.0) -> void:
+## A splat on whatever faces `normal`; on a wall it also runs down.
+func splat(at: Vector3, size: float, grow := 0.0, normal := Vector3.UP) -> void:
+	var mi := _quad(size)
+	mi.position = at + normal * (0.003 + (splats.size() % 200) * 0.00003)
+	mi.basis = Basis(Quaternion(Vector3.UP, normal.normalized())) * Basis(Vector3.UP, randf() * TAU)
+	if grow > 0.0:
+		var full := mi.basis
+		mi.scale = Vector3.ONE * 0.2
+		create_tween().tween_property(mi, "basis", full, grow).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
+	if absf(normal.y) < 0.5 and size > 0.12:
+		var side := normal.cross(Vector3.UP).normalized()
+		for i in int(size * 12.0):
+			_run(at + side * randf_range(-0.6, 0.6) * size - Vector3.UP * randf_range(0.0, 0.4) * size, normal)
+
+
+func _run(from: Vector3, normal: Vector3) -> void:
+	var long := randf_range(0.15, 0.7)
+	var wide := randf_range(0.012, 0.03)
+	var mi := _quad(1.0)
+	var side := normal.cross(Vector3.UP).normalized()
+	var face := Basis(side, normal, side.cross(normal))
+	mi.basis = face.scaled_local(Vector3(wide, 1.0, 0.02))
+	mi.position = from + normal * 0.005
+	var t := create_tween().set_parallel().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	var seconds := randf_range(2.0, 5.0)
+	t.tween_property(mi, "basis", face.scaled_local(Vector3(wide, 1.0, long * 0.5)), seconds)
+	t.tween_property(mi, "position", mi.position - Vector3.UP * long * 0.5, seconds)
+
+
+func _quad(size: float) -> MeshInstance3D:
 	var q := PlaneMesh.new()
 	q.size = Vector2.ONE * size * 2.0
 	var m := ShaderMaterial.new()
@@ -67,14 +97,10 @@ func splat(at: Vector3, size: float, grow := 0.0) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = q
 	add_child(mi)
-	mi.position = Vector3(at.x, 0.002 + splats.size() * 0.00002, at.z)
-	mi.rotation.y = randf() * TAU
 	splats.append(mi)
-	if grow > 0.0:
-		mi.scale = Vector3.ONE * 0.2
-		create_tween().tween_property(mi, "scale", Vector3.ONE, grow).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
-	if splats.size() > 220:
+	if splats.size() > 320:
 		splats.pop_front().queue_free()
+	return mi
 
 
 func _process(delta: float) -> void:
@@ -82,7 +108,10 @@ func _process(delta: float) -> void:
 	for d in drops:
 		d[1].y -= 9.8 * delta
 		d[0] += d[1] * delta
-		if d[0].y > 0.0:
+		if d[0].z < wall_z:
+			if randf() < 0.35:
+				splat(Vector3(d[0].x, d[0].y, wall_z), d[2] * randf_range(4.0, 11.0), 0.0, Vector3.BACK)
+		elif d[0].y > 0.0:
 			kept.append(d)
 		elif randf() < 0.3:
 			splat(d[0], d[2] * randf_range(4.0, 13.0))
