@@ -100,7 +100,7 @@ var _mended := {}
 var _loosed := false
 # Pieces of the concrete kit you can shoot and shove things over; the rest stop everything.
 const FLOOD := 1.45
-const WAIST := ["barrier", "block", "steps", "ramp", "rubble", "pipe", "conveyor", "plinth", "wall_broken"]
+const WAIST := ["barrier", "block", "steps", "ramp", "rubble", "pipe", "conveyor", "plinth", "wall_broken", "slab_stack", "teeth", "parapet"]
 var towing := 0.0
 var was_done := false
 # How far you are through a level's steps, and the robots this step sent.

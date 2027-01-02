@@ -125,7 +125,7 @@ func add_concrete(kind: String, at: Vector2, turn := 0.0, options := {}) -> Node
 	var n := Concrete.piece(kind, self, Vector3(at.x, 0, at.y), turn, options)
 	for r in Concrete.rects(n):
 		walls.append(r)
-		low.append(kind in ["barrier", "block", "steps", "ramp", "rubble", "pipe", "conveyor", "plinth", "wall_broken"])
+		low.append(kind in ["barrier", "block", "steps", "ramp", "rubble", "pipe", "conveyor", "plinth", "wall_broken", "slab_stack", "teeth", "parapet"])
 		owners.append(null)
 	return n
 

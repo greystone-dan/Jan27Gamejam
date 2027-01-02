@@ -11,7 +11,8 @@ var world := Node3D.new()
 const VIEWS := [["kit_all", Vector3(0, 13, 17), Vector3(0, 0.6, 0)], ["kit_pillars", Vector3(-9, 4.6, 4.5), Vector3(-7, 1.4, -5)],
 	["kit_walls", Vector3(5, 5.5, 5), Vector3(6.5, 1.2, -5.5)], ["kit_blocks", Vector3(-3, 5.5, 10.5), Vector3(-2, 0.3, 2.5)],
 	["kit_factory", Vector3(3, 6.5, 17), Vector3(3, 1.2, 7)],
-	["kit_hub", Vector3(25, 9, 13), Vector3(23, 1.6, -2)]]
+	["kit_hub", Vector3(25, 9, 13), Vector3(23, 1.6, -2)],
+	["kit_new", Vector3(-26, 8.5, 11.5), Vector3(-26, 1.0, -1.0)]]
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -75,6 +76,15 @@ func _initialize() -> void:
 	C.wall_block(world, Rect2(19.0, -9.0, 10.0, 1.0), 3.0)
 	p.call("pilaster", 22.0, -7.9)
 	p.call("pilaster", 26.0, -7.9)
+	for x in range(-9, -4):
+		for z in range(-3, 3):
+			C.floor_slab(world, Rect2(x * 4 - 2, z * 4 - 2, 4, 4), [0.88, 0.96][(x + z) & 1])
+	p.call("wall_breach", -29.5, -5.0, 0.0, {"long": 5.0})
+	p.call("arch", -22.8, -5.0)
+	p.call("pillar_ribbed", -34.0, -2.0, 20.0)
+	p.call("slab_stack", -31.0, 1.0, 12.0)
+	p.call("teeth", -25.5, 0.5, -8.0)
+	p.call("parapet", -20.5, 2.0, 10.0, {"long": 4.0})
 	cam = Camera3D.new()
 	cam.fov = 45.0
 	world.add_child(cam)
