@@ -5,6 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Robots fight back: warned attack strings for each type and build, blocking, hopping out of swings, a break-out when you keep hitting them, and up to three attacking at once (new Tab sliders).
 - Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
 
 ## Jan 2, 2027 (day 2 of 28)
