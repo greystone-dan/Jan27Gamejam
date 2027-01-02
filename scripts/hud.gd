@@ -130,7 +130,7 @@ func _build_panel() -> void:
 
 	pages.append(_sandbox_page(holder))
 	for group in T.GROUPS:
-		if group[0] in ["Explosions", "Smoke + fire", "Grenades"]:
+		if group[0] in ["Explosions", "Blast parts", "Smoke + fire", "Grenades"]:
 			pages.append(_lab_page(holder, group))
 			continue
 		pages.append(_slider_page(holder, group[1]))

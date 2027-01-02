@@ -19,7 +19,7 @@ static func front_at(k: float) -> float:
 	return pow(clampf(k, 0.0, 1.0), 0.62)
 
 # `size` is about how far the smoke of the first burst reaches, in metres. Every number here is a slider
-# on the Explosions page.
+# on the Explosions and Blast parts pages.
 static func fire(fx: Node3D, at: Vector3, size: float) -> void:
 	var air: Node3D = fx.air
 	var v: Dictionary = T.v
@@ -92,9 +92,11 @@ static func small(fx: Node3D, at: Vector3, size: float) -> void:
 	var air: Node3D = fx.air
 	var rich := float(T.v.boom_fuel)
 	var thick := float(T.v.boom_smoke)
-	for i in randi_range(2, 4):
+	for i in randi_range(3, 5):
 		var d := way(0.1)
-		air.puff(at + d * 0.1, at + d * 0.5 * size, 0.24 * size, Vector4(1.1 * thick, 0.3 + 1.4 * minf(1.0, rich * 1.5), 1.5 * rich, 0.35 * thick), {"vel": d * randf_range(6, 13), "mix": 0.7, "rag": 0.9})
+		# Only the first of them is alight.
+		var lit := minf(1.0, rich * 2.0) if i == 0 else 0.0
+		air.puff(at + d * 0.1, at + d * 0.5 * size, 0.24 * size, Vector4(1.3 * thick, 1.7 * lit, 1.3 * rich * lit, 0.3 * thick), {"vel": d * randf_range(7, 15), "mix": 0.75, "rag": 0.9})
 	var many := float(T.v.boom_sparks)
 	air.sparks(at, Vector3.UP * 0.5, roundi(90 * many), 17.0, 1.25, 0.5, 1.8, Color.WHITE, {"radius": 0.12})
 	air.sparks(at, Vector3.UP * 0.3, roundi(40 * many), 8.0, 1.2, 1.5, 1.45, Color.WHITE, {"radius": 0.2, "wind": 0.4, "bounce": 0.6})

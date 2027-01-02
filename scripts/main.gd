@@ -135,8 +135,8 @@ const SPAWNS := [["gunner", "Gunner"], ["scrapper", "Scrapper"], ["drone", "Dron
 const PEOPLE := [["raider", "Raider"], ["trooper", "Trooper"], ["brute", "Brute"]]
 
 var tracer_mesh: BoxMesh
-var tracer_mat: StandardMaterial3D
-var bolt_mat: StandardMaterial3D
+var tracer_mat: ShaderMaterial
+var bolt_mat: ShaderMaterial
 
 func _ready() -> void:
 	tips.game = self
@@ -148,8 +148,11 @@ func _ready() -> void:
 	add_child(tune)
 	tracer_mesh = BoxMesh.new()
 	tracer_mesh.size = Vector3(0.014, 0.014, 1.0)
-	tracer_mat = B.unshaded(Color(4.5, 3.2, 1.7), true)
-	bolt_mat = B.unshaded(Color(5.0, 0.7, 0.35), true)
+	tracer_mat = ShaderMaterial.new()
+	tracer_mat.shader = preload("res://shaders/tracer.gdshader")
+	bolt_mat = tracer_mat.duplicate()
+	bolt_mat.set_shader_parameter("tint", Vector3(1.0, 0.16, 0.06))
+	bolt_mat.set_shader_parameter("bright", 1.5)
 	tracer_mat.render_priority = 26
 	bolt_mat.render_priority = 26
 	var saved := ConfigFile.new()

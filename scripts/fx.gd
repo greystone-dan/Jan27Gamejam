@@ -44,6 +44,7 @@ var _tops := PackedByteArray()
 var _tops_wide := 0
 var _tops_at := -1.0
 var _clock := 0.0
+var _soon: Array = []
 
 func _ready() -> void:
 	blob_tex = B.blob(0.35)
@@ -490,6 +491,10 @@ func _lift(j: int, v: Vector3) -> void:
 	litter_mm.set_instance_transform(j, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -9, 0)))
 	_add(rocks, l.p + Vector3.UP * 0.05, v, 6.0, l.size, l.c, 20.0, 0.6, l.s)
 
+# What lies about is dull and dusty, whatever colour it broke off from.
+static func _dull(c: Color) -> Color:
+	return c * 0.55
+
 # Broken bits in flight: they turn, bounce off the floor, walls and cover, and then lie still.
 func _tumble(delta: float) -> void:
 	if rocks.is_empty():
@@ -543,12 +548,12 @@ func _tumble(delta: float) -> void:
 		var p: Dictionary = rocks[j]
 		var roll: float = p.spin + p.p.y * 6.0 + p.p.x * 7.0
 		rock_mm.set_instance_transform(j, Transform3D(Basis.from_euler(Vector3(roll, p.spin, roll * 0.7)).scaled_local(Vector3(p.size, p.size, p.size * p.s)), p.p))
-		rock_mm.set_instance_color(j, p.c)
+		rock_mm.set_instance_color(j, _dull(p.c))
 
 func _lay(p: Dictionary, turned: Basis) -> void:
 	litter[_litter_next] = {"p": p.p, "size": p.size, "s": p.s, "c": p.c}
 	litter_mm.set_instance_transform(_litter_next, Transform3D(turned, p.p))
-	litter_mm.set_instance_color(_litter_next, p.c)
+	litter_mm.set_instance_color(_litter_next, _dull(p.c))
 	_litter_next = (_litter_next + 1) % litter.size()
 	litter_mm.visible_instance_count = maxi(litter_mm.visible_instance_count, _litter_next if _litter_next else MAX_LITTER)
 
@@ -556,12 +561,12 @@ func _lay(p: Dictionary, turned: Basis) -> void:
 func rain(at: Vector3, wide: float, count: int) -> void:
 	for i in count:
 		var p := at + Vector3(randf_range(-1, 1) * wide, 0, randf_range(-1, 1) * wide)
-		get_tree().create_timer(randf_range(0.12, 0.7), false).timeout.connect(func() -> void:
+		_soon.append([_clock + randf_range(0.12, 0.7), func() -> void:
 			p.y = randf_range(3.4, 4.2)
 			if air:
 				air.burner(p, randf_range(0.5, 1.1), 0.1, Vector4(0, 0, 0, 2.6), {"vel": Vector3(0, -3.4, 0), "mix": 0.35, "rag": 0.6})
 			for k in randi_range(2, 5):
-				_add(rocks, p + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3)), Vector3(0, -1, 0), 6.0, randf_range(0.15, 0.5), STONE * randf_range(0.6, 1.0), 20.0, 0.3))
+				_add(rocks, p + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3)), Vector3(0, -1, 0), 6.0, randf_range(0.15, 0.5), STONE * randf_range(0.6, 1.0), 20.0, 0.3)])
 
 const STONE := Color(0.3, 0.29, 0.27)
 
@@ -604,6 +609,9 @@ func _process(delta: float) -> void:
 			l.light_energy = s.energy * clampf(s.life / s.max, 0.0, 1.0)
 			l.visible = s.life > 0.0
 	_clock += delta
+	for i in range(_soon.size() - 1, -1, -1):
+		if _clock >= _soon[i][0]:
+			_soon.pop_at(i)[1].call()
 	_run_waves(delta)
 	_tumble(delta)
 	for c in scorches:

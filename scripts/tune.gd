@@ -240,6 +240,8 @@ const GROUPS := [
 		["boom_glare", 0.5, "Glare in the lens", 0.0, 1.5, 0.05],
 		["boom_dip", 0.5, "Dark moment after the flash", 0.0, 1.0, 0.05],
 		["boom_kick", 1.0, "Camera kick", 0.0, 3.0, 0.1],
+	]],
+	["Blast parts", [
 		["boom_lobes", 6.0, "Lobes it breaks into", 0.0, 12.0, 1.0],
 		["boom_lean", 1.0, "Leans to one side", 0.0, 3.0, 0.1],
 		["boom_tall", 1.0, "Height", 0.3, 2.5, 0.1],
