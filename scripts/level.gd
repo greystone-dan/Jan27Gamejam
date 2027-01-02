@@ -118,7 +118,7 @@ func _fog() -> void:
 		fogs.append(v)
 
 # A kit piece that breaks under fire and heavy blows, drawn and damaged as cover is.
-func add_stone(kind: String, at: Vector2, turn := 0.0, options := {}, clip := Rect2()) -> void:
+func add_stone(kind: String, at: Vector2, turn := 0.0, options := {}, clip := Rect2()) -> Node3D:
 	# Straight walls and columns standing square break as cover does, a section at a time.
 	if clip != Rect2() or not Cover.breaks(kind, turn):
 		var s := Stone.new()
@@ -127,7 +127,7 @@ func add_stone(kind: String, at: Vector2, turn := 0.0, options := {}, clip := Re
 		s.setup(kind, at, turn, options, clip)
 		stones.append(s)
 		s.match_walls(self)
-		return
+		return s
 	var along := {"pillar": 1.2, "pillar_round": 1.27, "wall": 4.0, "barrier": 2.4, "block": 1.5}
 	var size := Vector2(options.get("long", along[kind]), 0.76)
 	if kind.begins_with("pillar"):
@@ -136,7 +136,7 @@ func add_stone(kind: String, at: Vector2, turn := 0.0, options := {}, clip := Re
 		size.y = float(options.get("thick", 0.6)) + 0.16
 	if absf(fposmod(turn, 180.0) - 90.0) < 45.0:
 		size = Vector2(size.y, size.x)
-	add_cover(Cover.FORMS[kind].kind, at, size, kind, options)
+	return add_cover(Cover.FORMS[kind].kind, at, size, kind, options)
 
 # A piece of the concrete kit that you cannot walk through. See concrete.gd for the kinds.
 func add_concrete(kind: String, at: Vector2, turn := 0.0, options := {}) -> Node3D:
@@ -147,13 +147,14 @@ func add_concrete(kind: String, at: Vector2, turn := 0.0, options := {}) -> Node
 		owners.append(null)
 	return n
 
-func add_cover(kind: String, at: Vector2, size: Vector2, form := "", options := {}) -> void:
+func add_cover(kind: String, at: Vector2, size: Vector2, form := "", options := {}) -> Node3D:
 	var c := Cover.new()
 	add_child(c)
 	c.fx = fx
 	c.setup(kind, at, size, form, options)
 	covers.append(c)
 	_match(c)
+	return c
 
 # A piece of the given kind, standing across the direction you face.
 func size_for(kind: String, facing: Vector2) -> Vector2:
