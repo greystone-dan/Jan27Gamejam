@@ -821,6 +821,8 @@ func _hold_clips(here: Vector2, at: Vector3, shift: Vector3, spool: Array, delta
 				k.len += minf(over, 0.3)
 		else:
 			k.len += maxf(0.0, over - 0.06) * (1.0 - exp(-delta * 15.0))
+			# Yanked away by something stronger, a grapple winding him in for one, it runs out as fast as it must.
+			k.len += maxf(0.0, over - 0.25) * 0.8
 			# Nearly in line between two posts, a small push makes a huge pull, more than a hook can hold.
 			if spool[i] <= 0.0:
 				k.len += 0.6 * smoothstep(8000.0, 16000.0, k.pull) * delta
