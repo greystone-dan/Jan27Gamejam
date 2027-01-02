@@ -1192,8 +1192,9 @@ func _hit_enemy(e: Node, b: Dictionary, limb: int, at: Vector3) -> void:
 	var d3 := Vector3(dir.x, 0, dir.y)
 	var died: bool = e.damage(b.dmg, dir, b.f * float(T.v.knockback))
 	if e.rig:
-		at = e.rig.scar(at, d3, 0.7 if b.pellet else 1.0, false)
-	fx.impact(at, -d3, not b.pellet)
+		at = e.rig.scar(at, d3, 0.7 if b.get("pellet", false) else 1.0, false)
+	# The club hits through here too, and it is no pellet.
+	fx.impact(at, -d3, not b.get("pellet", false))
 	if not e.practice() and e.type != "barrel":
 		fx.oil(at, d3, 4, 7.0, 0.6)
 	sfx.play("clank", -11.0, 1.0, 0.15, 45)
