@@ -11,6 +11,7 @@ const INK := Color(0.03, 0.03, 0.035, 0.78)
 const NAMES := {"loop": "Loop", "ram": "Ram", "magnet": "Magnet", "charge": "Explosive"}
 const SAYS := {"loop": "throw it round something", "ram": "hits hard", "magnet": "sticks to steel, then fling it", "charge": "blows up where it lands"}
 
+var plain := false                # for filming: no line of prompts
 var room: Node3D
 var _turn := 0.0                 # where the picker is, eased
 var _show := 0.0                 # how much of it is showing
@@ -53,7 +54,8 @@ func _draw() -> void:
 	var at := _pointer()
 	if not get_rect().grow(300.0).has_point(at):
 		return
-	_prompts()
+	if not plain:
+		_prompts()
 	if room.mouse.aiming:
 		_line_of_fire(at)
 	elif room.mouse.tugging:

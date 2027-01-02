@@ -50,6 +50,28 @@ func set_up(text: String) -> void:
 		o.omni_range = 9.0
 		eye.add_child(o)
 
+# Lit for filming. A shot ending in _side is filmed from `off` beside him, without the pointer.
+func stage(where: Vector3, off: Vector3, to: Vector3) -> void:
+	spot = where
+	from = off if shot_.ends_with("_side") else Vector3.ZERO
+	at = to
+	set_up("")
+	words.add_theme_font_override("font", load("res://assets/fonts/chakra_petch_600.woff2"))
+	m.keys_shown = false
+	m.screen.plain = true
+	for w in m.get_children():
+		if w is WorldEnvironment:
+			w.environment.ambient_light_energy = 0.95
+	if from == Vector3.ZERO:
+		m.cam.fov = 44.0 if shot_ == "launch" else 37.0
+		for l in [[Vector3(-4, 1, -4), 2.6, Color(1.0, 0.93, 0.84)], [Vector3(4, 0, -5), 1.6, Color(0.7, 0.82, 1.0)]]:
+			var o := OmniLight3D.new()
+			o.position = l[0]; o.light_energy = l[1]; o.light_color = l[2]; o.omni_range = 14.0
+			m.cam.add_child(o)
+
+func say(t: String) -> void:
+	words.text = t if from == Vector3.ZERO else ""
+
 func roll(what: String, slow: bool) -> void:
 	tag = what
 	step_ = 1 if slow else 2
@@ -114,70 +136,62 @@ func _play() -> void:
 			await act(m.aim_at, 30)
 			await clip_()
 			await act(m.aim_at, 70)
-		"shoot":
-			from = Vector3.ZERO
-			set_up("")
-			words.offset_top = -160
-			await walk(Vector2(-4.4, -2.6))
+		"shoot", "shoot_side":
+			await walk(Vector2(-4.4, -2.8))
 			var to := spot_of(4)
 			await pick("ram", to)
-			await hold(to, 60)
-			m.keys_shown = false
+			await hold(to, 90)
+			stage(Vector3(-4.4, 0, -2.8), Vector3(4.3, 1.7, 0.2), Vector3(0.0, 0.7, -1.7))
+			say("Press right, drag back")
 			roll("a", false)
-			words.text = "Press right and drag back."
+			await hold(to, 30)
+			await sling(toward(spot_of(4)).rotated(0.05), 0.95, 80, 40, Vector2(1010, 470))
+			say("Let go")
+			roll("a", true)
 			await hold(to, 50)
-			await sling(toward(spot_of(4)).rotated(0.06), 0.95, 90, 50, Vector2(800, 380))
-			words.text = "Let go."
-			roll("a", true)
-			await hold(to, 60)
 			roll("a", false)
-			await hold(to, 70)
-		"fling":
-			from = Vector3.ZERO
-			set_up("")
-			words.offset_top = -160
-			var to: Vector2 = await face_up(3.6)
+			await hold(to, 50)
+		"fling", "fling_side":
+			await walk(Vector2(-4.4, -2.8))
+			var to := spot_of(4)
 			await pick("magnet", to)
-			await hold(to, 60)
-			m.keys_shown = false
+			await hold(to, 90)
+			stage(Vector3(-4.0, 0, -2.8), Vector3(2.4, 2.5, 1.9), Vector3(0.9, 0.5, -1.7))
+			say("The magnet tip sticks")
 			roll("a", false)
-			words.text = "The magnet: drag back, let go, and it sticks."
-			await hold(to, 30)
-			await sling(toward(spot_of(3)), 0.8, 60, 30)
+			await hold(to, 20)
+			await sling(toward(spot_of(4)), 0.8, 50, 20, Vector2(1010, 470))
 			roll("a", true)
-			await hold(to, 30)
+			await hold(to, 24)
 			roll("a", false)
-			await hold(to, 60)
-			words.text = "Now drag again, the way you want it to go."
-			await sling(Vector2(0.12, 1), 1.0, 70, 50)
-			words.text = "Let go."
+			await hold(to, 56)
+			say("Drag again, the way you want it to go")
+			await sling(spot_of(5) - spot_of(4), 1.0, 70, 40, Vector2(900, 560))
+			say("Let go")
 			roll("a", true)
 			await hold(to, 60)
 			roll("a", false)
-			await hold(to, 80)
-		"launch":
-			from = Vector3.ZERO
-			set_up("")
-			words.offset_top = -160
+			await hold(to, 60)
+		"launch", "launch_side":
 			var far: Vector2 = m.posts[4].p
 			await walk(Vector2(-0.6, 0.5))
 			await pick("loop", far)
 			await hold(far, 90)
-			m.keys_shown = false
+			stage(Vector3(3.2, 0, 0.3), Vector3(-0.9, 2.5, 7.0), Vector3(-0.3, 0.75, -0.3))
+			say("The loop: drag back, let go")
 			roll("a", false)
-			words.text = "The loop throws the same way."
-			await hold(far, 40)
-			await sling(toward(far), 0.9, 70, 40)
+			await hold(far, 20)
+			await sling(toward(far), 0.9, 60, 30, Vector2(820, 560))
 			roll("a", true)
-			await hold(far, 50)
+			await hold(far, 40)
 			roll("a", false)
-			await hold(far, 60)
-			words.text = "On a post, the next pull sends him to it."
-			await sling(toward(far), 1.0, 70, 50)
+			await hold(far, 50)
+			say("On a post, pull again and he goes to it")
+			await sling(toward(far), 1.0, 60, 40, Vector2(820, 560))
 			roll("a", true)
 			await hold(far, 70)
 			roll("a", false)
-			await hold(far, 80)
+			await hold(far, 60)
 		"game":
 			from = Vector3.ZERO
 			set_up("From the game's own camera, full speed.")
