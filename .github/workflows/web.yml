@@ -128,6 +128,16 @@ jobs:
           ~/godot/godot --headless --path armlab --export-release Web "$PWD/builds/web/ropearm/index.html"
           test -s builds/web/ropearm/index.pck
 
+      # Three loops clipped to him (both arm routes, both ways), from main, at /clips/.
+      - name: Export the clip lab
+        continue-on-error: true
+        run: |
+          git checkout "$GITHUB_SHA" -- cliplab
+          mkdir -p builds/web/clips
+          ~/godot/godot --headless --path cliplab --import
+          ~/godot/godot --headless --path cliplab --export-release Web "$PWD/builds/web/clips/index.html"
+          test -s builds/web/clips/index.pck
+
       # The human enemy lab (dismemberable humans), from main, at /humans/.
       - name: Export the human enemy lab
         continue-on-error: true
