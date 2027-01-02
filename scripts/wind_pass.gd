@@ -24,6 +24,7 @@ var awake := false
 var into := Transform3D()              # from the world to the air's own turned frame
 var since := 0.0                      # seconds since the air last moved
 var wipe := true
+var sweep := false                    # every spark in flight goes too
 var glows := false                    # there is fire or electricity about, so its light is worth spreading
 var spread_out := false               # there is a frame between two steps to light the smoke in
 var all_bricks := false               # work out every brick, smoke or not: slow, to compare pictures with
@@ -126,20 +127,26 @@ func _sampler(linear: bool, tile: bool) -> RID:
 	s.repeat_w = mode
 	return rd.sampler_create(s)
 
+func _zeros(size: int) -> PackedByteArray:
+	var none := PackedByteArray()
+	none.resize(size)
+	return none
+
 func _make() -> void:
 	if _made == Vector3i.ZERO:
 		_smooth = _sampler(true, false)
 		_tile = _sampler(true, true)
 		_point = _sampler(false, false)
 		_ubo = rd.uniform_buffer_create(UBO)
-		_shape_buf = rd.storage_buffer_create(SHAPES * 48)
-		_lamp_buf = rd.storage_buffer_create(12 * 32)
+		# A card hands out memory with leftovers in it, so each of these starts out empty.
+		_shape_buf = rd.storage_buffer_create(SHAPES * 48, _zeros(SHAPES * 48))
+		_lamp_buf = rd.storage_buffer_create(12 * 32, _zeros(12 * 32))
 		var none := PackedByteArray()
 		none.resize(MOST_BITS * 64)
 		_bit_buf = rd.storage_buffer_create(none.size(), none)
 		var most := 30 * 8 * 24 * 4
-		_brick_buf = rd.storage_buffer_create(48 + most, PackedByteArray(), RenderingDevice.STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT)
-		_rest_buf = rd.storage_buffer_create(16 + most, PackedByteArray(), RenderingDevice.STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT)
+		_brick_buf = rd.storage_buffer_create(48 + most, _zeros(48 + most), RenderingDevice.STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT)
+		_rest_buf = rd.storage_buffer_create(16 + most, _zeros(16 + most), RenderingDevice.STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT)
 		tex.noise = _texture(Vector3i(64, 64, 64), RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM)
 		_run("noise", [_image(0, "noise")], Vector3i(16, 16, 16))
 	for name in ["vel0", "vel1", "matter0", "matter1", "matter2", "aux0", "aux1", "solid", "curl", "lit", "gas", "press", "diverge", "glow0", "glow1", "stir", "busy"]:
@@ -243,6 +250,9 @@ func _render_callback(_type: int, data: RenderData) -> void:
 		_make()
 	elif wipe:
 		_clear()
+	if sweep:
+		sweep = false
+		rd.buffer_clear(_bit_buf, 0, MOST_BITS * 64)
 	_read_cost()
 	rd.capture_timestamp("air:start")
 	var buffers: RenderSceneBuffersRD = data.get_render_scene_buffers()

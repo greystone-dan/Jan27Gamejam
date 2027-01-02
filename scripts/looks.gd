@@ -44,7 +44,7 @@ const POOLS := [[-13.0, -9.0, 2.2, 9.0], [-5.0, -9.0, 2.0, 9.0], [13.5, -8.0, 2.
 static var current := {}
 
 static func choose(room: String) -> void:
-	current = ALL.get(room, {}) if float(T.v.style_level_looks) > 0.0 else {}
+	current = ALL.get("factory" if room == "lab" else room, {}) if float(T.v.style_level_looks) > 0.0 else {}
 
 # A value from the level's look, faded toward the plain one by the Style slider.
 static func num(key: String, plain: float) -> float:
