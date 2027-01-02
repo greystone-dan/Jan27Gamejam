@@ -866,7 +866,7 @@ func _drop(nodes: Array, mid: Vector3, line: Vector3, wide: float, dir: Vector2,
 	piece.thick = wide
 	world.add_child(piece)
 	piece.global_position = global_transform * mid
-	piece.global_basis = Basis(global_basis.get_rotation_quaternion())
+	piece.global_basis = Basis(global_basis.get_rotation_quaternion()) * Basis.from_scale(global_basis.get_scale())
 	var back := global_transform.affine_inverse()
 	for n: Node3D in nodes:
 		var copy := n.duplicate() as Node3D
