@@ -442,6 +442,10 @@ func step(delta: float) -> void:
 			s.m.emission_energy_multiplier = 3.0 if now else 0.15
 		all[s.c] = all.get(s.c, true) and now
 	on_colour = all
+	# Let go of a battery once it has dropped in, or the winch goes on complaining about it.
+	var line: Node = game.hook
+	if line.state == "stuck" and line.what.get("kind", "") == "block" and line.what.b.held:
+		line.drop()
 	for c: int in wires:
 		wires[c].emission_energy_multiplier = 2.2 if all.get(c, false) else 0.35
 	for g: Dictionary in works:
