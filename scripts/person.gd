@@ -47,7 +47,7 @@ func build(kind: String, _eyes: Material) -> void:
 	add_child(_torch)
 	var near := OmniLight3D.new()
 	near.light_color = Color(1.0, 0.7, 0.45)
-	near.light_energy = 1.6
+	near.light_energy = 3.0
 	near.omni_range = 2.6
 	near.position = Vector3(0, 2.0, -0.6)
 	near.light_volumetric_fog_energy = 0.0

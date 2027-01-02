@@ -117,6 +117,7 @@ var cable_spent := false
 # After a throw you go on facing that way until the mouse moves again.
 var aim_kept := Vector2.ZERO
 var aim_moved := 0.0
+var room_clock := 0.0
 var hook: Node3D
 var repairs: Node3D
 var _gore: Node3D
@@ -363,6 +364,7 @@ func _start() -> void:
 	cord.reset(HOME)
 	look = HOME
 	pulled_back = 0
+	room_clock = 0.0
 	camera = Camera3D.new()
 	camera.fov = 38.0
 	world.add_child(camera)
@@ -518,16 +520,19 @@ func clear_room() -> void:
 	cleared[room_name] = true
 	if won:
 		spool += float(T.v.cord_prize)
+	var how := "%d:%02d     %d KILLS     %s" % [int(room_clock) / 60, int(room_clock) % 60, kills,
+		"NEVER PULLED BACK" if pulled_back == 0 else "PULLED BACK %d TIME%s" % [pulled_back, "" if pulled_back == 1 else "S"]]
+	var name: String = Puzzle.data(room_name).name.to_upper()
 	next_room()
-	if won and T.v.cord_prize > 0.0:
-		hud.say("ROOM CLEARED   +%d M OF CABLE" % int(T.v.cord_prize), 3.0)
+	if room_name != "arena":
+		hud.say("%s CLEARED\n%s%s" % [name, how, "\n+%d M OF CABLE" % int(T.v.cord_prize) if won and T.v.cord_prize > 0.0 else ""], 4.5)
 
 func next_room() -> void:
 	var was := room_name
 	var i: int = Puzzle.ORDER.find(room_name) + 1
 	if was == Puzzle.Levels.ORDER[-1]:
 		go_to_room("arena")
-		hud.say("THAT IS THE DEMO. THANKS FOR PLAYING", 7.0)
+		hud.say("THAT IS THE DEMO\nTHANKS FOR PLAYING", 7.0)
 		return
 	go_to_room(Puzzle.ORDER[i % Puzzle.ORDER.size()])
 	if i == Puzzle.ORDER.size():
@@ -1616,13 +1621,22 @@ func _spawn(type: String, at: Vector2) -> Node:
 func _next_wave() -> void:
 	wave += 1
 	queue.clear()
-	for i in 2 + wave:
+	# Every fourth wave is people, where this build has them.
+	if wave % 4 == 0 and Enemy.Person.here():
+		for i in 1 + wave / 4:
+			queue.append_array(["raider", "trooper"])
+		for i in wave / 4:
+			queue.append("brute")
+		queue.shuffle()
+		hud.say("WAVE %d\nPEOPLE" % wave)
+		return
+	for i in mini(wave, 7):
 		queue.append("gunner")
-	for i in wave:
+	for i in wave + 1:
 		queue.append("scrapper")
 	for i in wave - 1:
 		queue.append("drone")
-	for i in (wave - 1) / 2 + (1 if wave == 2 else 0):
+	for i in (wave - 1) / 2:
 		queue.append("loader")
 	queue.shuffle()
 	hud.say("WAVE %d" % wave)
@@ -1716,6 +1730,32 @@ func _ease() -> void:
 	if small < 1.0 and RenderingServer.get_current_rendering_method() == "forward_plus":
 		view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
 
+# A line every twenty seconds on how fast it ran, in builds/speed.log beside the project (never in git),
+# so the speed on a real graphics card can be read later. Only when run from the project folder.
+var _speed_for := 0.0
+var _speed_frames := 0
+var _speed_worst := 0.0
+
+func _log_speed(real: float) -> void:
+	_speed_for += real
+	_speed_frames += 1
+	_speed_worst = maxf(_speed_worst, real)
+	if _speed_for < 20.0:
+		return
+	var path := ProjectSettings.globalize_path("res://builds")
+	if OS.has_feature("editor") and not OS.has_feature("web"):
+		DirAccess.make_dir_recursive_absolute(path)
+		var file := path + "/speed.log"
+		var f := FileAccess.open(file, FileAccess.READ_WRITE if FileAccess.file_exists(file) else FileAccess.WRITE)
+		if f and f.get_length() < 200000:
+			f.seek_end()
+			f.store_line("%s  %s  %s  %.0f fps  longest frame %.0f ms  graphics %d  steps down %d  scale %.2f  enemies %d" % [
+				Time.get_datetime_string_from_system(), RenderingServer.get_video_adapter_name(), room_name,
+				_speed_frames / _speed_for, _speed_worst * 1000.0, graphics, eased, get_viewport().scaling_3d_scale, enemies.size()])
+	_speed_for = 0.0
+	_speed_frames = 0
+	_speed_worst = 0.0
+
 func _save_graphics() -> void:
 	var saved := ConfigFile.new()
 	saved.set_value("graphics", "level", graphics)
@@ -1753,6 +1793,7 @@ func _process(delta: float) -> void:
 			if world != here:
 				return
 			tips.step(delta)
+			room_clock += delta
 		cord.draw(delta, player.plug())
 		hook.draw()
 		club.draw()
@@ -1775,3 +1816,4 @@ func _process(delta: float) -> void:
 	_camera(delta, real)
 	if not bot.is_valid() and mode == "play" and get_window().has_focus():
 		_keep_smooth(real)
+		_log_speed(delta / maxf(Engine.time_scale, 0.001))

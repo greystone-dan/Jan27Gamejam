@@ -23,7 +23,9 @@ func _part(path: String) -> AudioStreamPlayer:
 	# In the browser too, so the two can fade and stay on the beat.
 	p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(p)
-	p.play()
+	# With no screen it is a test run, and the engine grumbles if it quits in mid song.
+	if DisplayServer.get_name() != "headless":
+		p.play()
 	return p
 
 func _process(delta: float) -> void:
@@ -42,3 +44,8 @@ func _fighting() -> bool:
 		if e.type != "barrel" and not e.practice() and not e.dead and e.pos2.distance_to(game.player.pos2) < 15.0:
 			return true
 	return false
+
+func _exit_tree() -> void:
+	for p in [calm, fight]:
+		p.stop()
+		p.stream = null

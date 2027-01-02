@@ -527,7 +527,7 @@ func _paint() -> void:
 
 	if banner_time > 0.0:
 		var a := minf(1.0, banner_time * 2.0)
-		draw.draw_string(font, Vector2(left, size.y * 0.22), banner, HORIZONTAL_ALIGNMENT_CENTER, room, 56, Color(amber, a))
+		draw.draw_multiline_string(font, Vector2(left, size.y * 0.22), banner, HORIZONTAL_ALIGNMENT_CENTER, room, 56, -1, Color(amber, a))
 	if game.mode == "dead":
 		draw.draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0, 0, 0.25))
 		draw.draw_string(font, Vector2(left, size.y * 0.16), "SIGNAL LOST", HORIZONTAL_ALIGNMENT_CENTER, room, 84, Color(1.0, 0.3, 0.25))

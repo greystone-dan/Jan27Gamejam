@@ -718,7 +718,9 @@ func think(delta: float, game: Node) -> void:
 		"drone":
 			if state == "move":
 				var side := Vector2(-dir.y, dir.x) * strafe
-				if not sees or dist > 9.5:
+				if not sees:
+					want = game.level.steer(pos2, game.player.pos2, radius)
+				elif dist > 9.5:
 					want = dir + side * 0.35
 				elif dist < 6.0:
 					want = -dir + side * 0.6
