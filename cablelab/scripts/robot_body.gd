@@ -414,7 +414,7 @@ func drive(delta: float, vel: Vector2, aim: Vector2, pose := {}) -> void:
 			s.y = global_position.y
 			_feet[i].at = (_feet[i].at as Vector3).lerp(s, rig_w)
 			_feet[i].q = 1.0
-	if hand_room.is_valid() and not fallen:
+	if hand_room.is_valid():
 		# His arm stops at a wall: the elbow gives.
 		var g := _at("Grip")
 		var ok: Vector3 = hand_room.call(g.origin, dt)

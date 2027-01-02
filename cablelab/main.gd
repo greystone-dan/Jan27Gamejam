@@ -868,7 +868,7 @@ func _clear(here: Vector2, fist: Vector3) -> Vector3:
 # His arms do not go through walls or posts: a fist on the far side of one would drag the cable
 # through it. This is how far out from his body a fist can go towards `to`.
 func _hand_room(to: Vector3, dt: float, left := 0) -> Vector3:
-	var from := Vector3(robot.position.x, robot.position.y + 1.35, robot.position.z)
+	var from := Vector3(robot.position.x, robot.position.y + (0.5 if robot.fallen else 1.35), robot.position.z)
 	var most := 1.0
 	for i in boxes.size():
 		if not (i == door and door_node.position.y < 0.0):
