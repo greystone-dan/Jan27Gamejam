@@ -127,6 +127,17 @@ jobs:
           ~/godot/godot --headless --path humanlab --export-release Web "$PWD/builds/web/humans/index.html"
           test -s builds/web/humans/index.pck
 
+      # The rope puzzle sandbox: a released demo plus the files in puzzlekit/, at /puzzle/.
+      - name: Export the puzzle sandbox
+        continue-on-error: true
+        run: |
+          git checkout "$GITHUB_SHA" -- puzzlekit
+          puzzlekit/build.sh "$RUNNER_TEMP/puzzle"
+          mkdir -p builds/web/puzzle
+          ~/godot/godot --headless --path "$RUNNER_TEMP/puzzle" --import
+          ~/godot/godot --headless --path "$RUNNER_TEMP/puzzle" --export-release Web "$PWD/builds/web/puzzle/index.html"
+          test -s builds/web/puzzle/index.pck
+
       # The music tool, from main, at /composer/ (plain files, nothing to build).
       - name: Copy the music tool
         continue-on-error: true
