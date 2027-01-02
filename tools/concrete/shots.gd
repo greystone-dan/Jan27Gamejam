@@ -5,7 +5,7 @@
 extends SceneTree
 
 var game: Node
-var arg := {"room": "arena", "out": "/tmp/shots", "views": "start:0,6", "look": "", "hud": "0", "vhs": "0", "wait": "40", "set": ""}
+var arg := {"room": "arena", "out": "/tmp/shots", "views": "start:0,6", "look": "", "hud": "0", "vhs": "0", "wait": "30", "set": ""}
 var views: Array = []
 var cam: Camera3D
 var f := 0
@@ -76,6 +76,8 @@ func _process(_d: float) -> bool:
 		cam.look_at_from_position(v.eye, v.to)
 		cam.current = true
 	since += 1
+	# Only the last few frames before a picture are drawn: this needs --fixed-fps, and is slow without it.
+	RenderingServer.render_loop_enabled = since > int(arg.wait) - 8
 	if since >= int(arg.wait):
 		root.get_texture().get_image().save_png("%s/%s.png" % [arg.out, v.name])
 		print("saved ", v.name)

@@ -5,6 +5,7 @@ const B := preload("res://scripts/build.gd")
 const T := preload("res://scripts/tune.gd")
 const Cover := preload("res://scripts/cover.gd")
 const Room := preload("res://scripts/room.gd")
+const Concrete := preload("res://scripts/concrete.gd")
 const HALF := Vector2(19.0, 14.0)
 
 # How close to a low wall you must be to lean over it.
@@ -92,6 +93,15 @@ func _fog() -> void:
 		v.material = m
 		add_child(v)
 		fogs.append(v)
+
+# A piece of the concrete kit that you cannot walk through. See concrete.gd for the kinds.
+func add_concrete(kind: String, at: Vector2, turn := 0.0, options := {}) -> Node3D:
+	var n := Concrete.piece(kind, self, Vector3(at.x, 0, at.y), turn, options)
+	for r in Concrete.rects(n):
+		walls.append(r)
+		low.append(kind in ["barrier", "block", "steps", "ramp", "rubble", "pipe", "conveyor", "plinth", "wall_broken"])
+		owners.append(null)
+	return n
 
 func add_cover(kind: String, at: Vector2, size: Vector2) -> void:
 	var c := Cover.new()

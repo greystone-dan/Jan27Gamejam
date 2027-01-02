@@ -76,11 +76,11 @@ def stretch(a, lo=2.0, hi=98.0):
     return np.clip((a - l) / (h - l), 0, 1)
 
 tone = stretch(warp(fbm(4, 6), 60) * 0.75 + warp(fbm(12, 4), 20) * 0.25)
-pores = spots(900, 0.7, 3.2)
-stones = spots(700, 1.0, 4.0)
+pores = spots(420, 0.7, 2.6)
+stones = spots(500, 1.0, 3.5)
 shade = rng.random((N, N))
 grain = fbm(128, 2) - 0.5
-aggregate = np.clip(0.5 + grain * 0.5 + stones * (noise(64) - 0.5) * 0.9 - pores * 0.55 + (shade - 0.5) * 0.12, 0, 1)
+aggregate = np.clip(0.5 + grain * 0.5 + stones * (noise(64) - 0.5) * 0.6 - pores * 0.36 + (shade - 0.5) * 0.12, 0, 1)
 crack = cracks(9)
 # Water runs: narrow across, long down, starting and stopping.
 runs = noise(48, 3) * 0.65 + noise(128, 5) * 0.35
@@ -91,7 +91,7 @@ def save(name, a):
 
 save("concrete_mask.png", np.dstack([tone, aggregate, crack, runs]))
 
-height = fbm(16, 4) * 2.2 + fbm(64, 3) * 0.9 + grain * 0.5 - pores * 1.6 - crack * 1.8 + stones * 0.25
+height = fbm(16, 4) * 2.2 + fbm(64, 3) * 0.9 + grain * 0.5 - pores * 1.1 - crack * 1.8 + stones * 0.25
 dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * 0.9
 dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * 0.9
 n = np.dstack([-dx, dy, np.ones_like(dx)])

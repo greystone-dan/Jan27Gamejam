@@ -42,9 +42,9 @@ void fragment() {
 	float up = smoothstep(0.7, 0.95, n.y);
 	float side = 1.0 - smoothstep(0.35, 0.7, abs(n.y));
 
-	vec3 color = tint * shade * mix(vec3(0.93, 0.99, 1.07), vec3(1.1, 1.0, 0.86), warm * 0.5 + 0.5);
+	vec3 color = tint * shade * mix(vec3(0.9, 0.99, 1.08), vec3(1.08, 1.0, 0.87), warm * 0.5 + 0.5);
 	color *= mix(0.68, 1.3, m.r) * mix(0.8, 1.18, big.r);
-	color *= 0.5 + m.g;
+	color *= 0.6 + m.g * 0.8;
 	float r = 0.9 - (m.g - 0.5) * 0.25;
 
 	// Cracks only here and there, not a net over everything.

@@ -167,6 +167,14 @@ func _build_panel() -> void:
 			pages.append(_lab_page(holder, group))
 			continue
 		pages.append(_slider_page(holder, group[1]))
+		if group[0] == "Style":
+			pages[-1].add_theme_constant_override("separation", 1)
+			_text(pages[-1], "Ready-made looks", 18, GREY)
+			var moods := _grid(pages[-1], 5)
+			for name in T.STYLES:
+				_button(moods, name, func() -> void:
+					T.style_look(name)
+					_refresh(name))
 		if group[0] == "Electric":
 			# Whole looks for the electric club, above its sliders' numbers.
 			_text(pages[-1], "Ready-made looks", 18, GREY)

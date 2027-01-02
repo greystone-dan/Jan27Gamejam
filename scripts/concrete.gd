@@ -33,6 +33,10 @@ const KINDS := {
 	"pipe": "big drain pipe lying down (long, wide)",
 	"fallen": "a slab come down, leaning on its own rubble (long, wide)",
 	"rubble": "heap of broken lumps (wide)",
+	"wall_angle": "wall meant for odd angles such as 45 degrees, posts at both ends (long, high, thick)",
+	"gantry": "steel crane frame on two concrete feet, chain and hook (long, high)",
+	"conveyor": "dead assembly line on concrete blocks (long)",
+	"plinth": "machine bed with anchor bolts (long, wide)",
 }
 
 static var _mats := {}
@@ -84,6 +88,27 @@ static func _apply(m: ShaderMaterial, key: String, value: float) -> void:
 		m.set_shader_parameter("forms", value * float(m.get_meta("forms", 1.0)))
 	else:
 		m.set_shader_parameter(key, value)
+
+# The ground rectangles a placed piece fills, in its parent's x and z, for level.walls.
+# At odd angles it comes back as a run of small squares along the piece.
+static func rects(n: Node3D) -> Array[Rect2]:
+	var found: Array[Rect2] = []
+	var size: Vector2 = n.get_meta("size")
+	var parts: Array = n.get_meta("rects", [Rect2(-size / 2.0, size)])
+	var at := Vector2(n.position.x, n.position.z)
+	var turn := -n.rotation.y
+	var square := absf(fposmod(turn + PI / 4, PI / 2) - PI / 4) < 0.02
+	for r: Rect2 in parts:
+		var mid := at + r.get_center().rotated(turn)
+		if square:
+			var s := r.size if absf(cos(turn)) > 0.7 else Vector2(r.size.y, r.size.x)
+			found.append(Rect2(mid - s / 2.0, s))
+		else:
+			var count := maxi(1, ceili(r.size.x / r.size.y))
+			for i in count:
+				var c := mid + Vector2(-r.size.x / 2.0 + r.size.x / count * (i + 0.5), 0).rotated(turn)
+				found.append(Rect2(c - Vector2.ONE * r.size.y / 2.0, Vector2.ONE * r.size.y))
+	return found
 
 # ---------------- shapes ----------------
 
@@ -456,6 +481,64 @@ static func piece(kind: String, parent: Node, at: Vector3, turn := 0.0, o := {})
 			for i in 3:
 				bar(n, Vector3((i - 1) * w * 0.18, 0.1, 0), Vector3(i - 1.0, 0.7, 0.4 - i * 0.3), 0.7, seed_ + i)
 			size = Vector2(w * 0.7, w * 0.7)
+		"wall_angle":
+			var long: float = o.get("long", 4.0)
+			var h: float = o.get("high", 3.2)
+			var t: float = o.get("thick", 0.6)
+			box(n, Vector3(long, h - 0.2, t), mat(0.97), Vector3(0, (h - 0.2) / 2.0, 0))
+			box(n, Vector3(long, 0.2, t + 0.12), mat(1.1, 0.0), Vector3(0, h - 0.1, 0), Vector3.ZERO, 0.05)
+			for x in [-long / 2.0, long / 2.0]:
+				prism(n, _octagon(t + 0.22, t + 0.22, (t + 0.22) * 0.29), 0.0, h + 0.1, mat(0.86, 0.0)).position += Vector3(x, 0, 0)
+			size = Vector2(long + t, t + 0.22)
+		"gantry":
+			var long: float = o.get("long", 6.0)
+			var h: float = o.get("high", 3.8)
+			for x in [-long / 2.0, long / 2.0]:
+				box(n, Vector3(0.7, 0.5, 0.7), mat(0.85, 0.0), Vector3(x, 0.25, 0), Vector3.ZERO, 0.08)
+				box(n, Vector3(0.22, h - 0.4, 0.22), steel(), Vector3(x, 0.45 + (h - 0.4) / 2.0, 0))
+			# An I beam: two flanges and a web.
+			for y in [h, h + 0.34]:
+				box(n, Vector3(long + 0.4, 0.06, 0.34), steel(), Vector3(0, y, 0), Vector3.ZERO, 0.01)
+			box(n, Vector3(long + 0.4, 0.3, 0.06), steel(), Vector3(0, h + 0.17, 0), Vector3.ZERO, 0.01)
+			var hang := long * 0.14
+			box(n, Vector3(0.42, 0.24, 0.42), steel(), Vector3(hang, h - 0.15, 0))
+			for i in 11:
+				box(n, Vector3(0.09, 0.14, 0.035), steel(), Vector3(hang, h - 0.32 - i * 0.12, 0), Vector3(0, (i % 2) * PI / 2, 0), 0.015)
+			for d in [[0.0, 0.0, 0.08, 0.3], [0.09, -0.17, 0.26, 0.08], [0.2, -0.07, 0.08, 0.16]]:
+				box(n, Vector3(d[2], d[3], 0.08), steel(), Vector3(hang + d[0], h - 1.72 + d[1], 0), Vector3.ZERO, 0.02)
+			# Only the feet are solid.
+			n.set_meta("rects", [Rect2(-long / 2.0 - 0.35, -0.35, 0.7, 0.7), Rect2(long / 2.0 - 0.35, -0.35, 0.7, 0.7)])
+			size = Vector2(long + 0.7, 0.7)
+		"conveyor":
+			var long: float = o.get("long", 5.0)
+			for x in [-long / 2.0 + 0.4, 0.0, long / 2.0 - 0.4]:
+				box(n, Vector3(0.45, 0.5, 1.0), mat(0.86, 0.0), Vector3(x, 0.25, 0), Vector3.ZERO, 0.07)
+			for z in [-0.56, 0.56]:
+				box(n, Vector3(long, 0.24, 0.09), steel(), Vector3(0, 0.66, z), Vector3.ZERO, 0.02)
+			var roller := CylinderMesh.new()
+			roller.top_radius = 0.085
+			roller.bottom_radius = 0.085
+			roller.height = 1.05
+			roller.radial_segments = 8
+			roller.rings = 0
+			var rng := RandomNumberGenerator.new()
+			rng.seed = seed_
+			for i in int(long / 0.24):
+				# A few rollers have dropped out.
+				if rng.randf() < 0.12:
+					continue
+				_node(n, roller, steel(), Vector3(-long / 2.0 + 0.16 + i * 0.24, 0.68, 0), Vector3(PI / 2, 0, 0))
+			size = Vector2(long, 1.22)
+		"plinth":
+			var long: float = o.get("long", 2.6)
+			var w: float = o.get("wide", 1.8)
+			box(n, Vector3(long, 0.3, w), mat(0.9, 0.0), Vector3(0, 0.15, 0), Vector3.ZERO, 0.07)
+			box(n, Vector3(long - 0.4, 0.12, w - 0.4), mat(0.75, 0.0), Vector3(0, 0.36, 0))
+			for x in [-1.0, 1.0]:
+				for z in [-1.0, 1.0]:
+					box(n, Vector3(0.22, 0.03, 0.22), steel(), Vector3(x * (long / 2.0 - 0.34), 0.43, z * (w / 2.0 - 0.34)))
+					box(n, Vector3(0.07, 0.16, 0.07), rebar(), Vector3(x * (long / 2.0 - 0.34), 0.5, z * (w / 2.0 - 0.34)))
+			size = Vector2(long, w)
 		_:
 			push_error("No concrete piece called " + kind)
 	n.set_meta("size", size)

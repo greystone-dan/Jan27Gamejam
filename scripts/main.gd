@@ -26,6 +26,7 @@ const Hook := preload("res://scripts/hook.gd")
 const HOME := Vector2(-2, -11.4)
 const Surface := preload("res://scripts/surface.gd")
 const Vhs := preload("res://scripts/vhs.gd")
+const Style := preload("res://scripts/style.gd")
 const Coil := preload("res://scripts/coil.gd")
 const Nades := preload("res://scripts/nades.gd")
 
@@ -276,6 +277,7 @@ func apply_graphics() -> void:
 # Settings that are not read every frame. Called when a slider moves.
 func apply_look() -> void:
 	env.ambient_light_energy = float(T.v.ambient) + (1.0 if graphics == 2 else (0.55 if simple else 0.0))
+	Style.apply(env, level)
 	Surface.detail(float(T.v.detail))
 	env.tonemap_exposure = T.v.exposure
 	env.glow_intensity = T.v.glow
@@ -293,8 +295,8 @@ func apply_look() -> void:
 	var washed: bool = vhs.repaints_room()
 	env.ambient_light_color = Color(0.62, 0.56, 0.32) if washed else Color(0.2, 0.36, 0.42)
 	env.ambient_light_energy += 0.5 if washed else 0.0
-	env.volumetric_fog_albedo = Color(0.75, 0.7, 0.45) if washed else Color(0.62, 0.68, 0.7)
-	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Color(0.05, 0.07, 0.1)
+	env.volumetric_fog_albedo = Color(0.75, 0.7, 0.45) if washed else Style.haze(Color(0.62, 0.68, 0.7))
+	env.fog_light_color = Color(0.16, 0.14, 0.07) if washed else Style.haze(Color(0.05, 0.07, 0.1))
 
 func _start() -> void:
 	if world:
