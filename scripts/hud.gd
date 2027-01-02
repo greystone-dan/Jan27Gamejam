@@ -706,7 +706,7 @@ func _paint_cord() -> void:
 	elif game.player.reeling:
 		text = "DRAGGING" if game.puzzle.towing > 0.0 else "REELING IN"
 	elif caught > 0:
-		text = "CABLE  CAUGHT ON %d" % caught
+		text = "CAUGHT ON %d" % caught
 	UI.text(draw, Vector2(430, 55), text, 24, tone, UI.HEAD)
 	UI.text(draw, Vector2(430, 55), count, 28, WHITE, UI.MONO, 302, HORIZONTAL_ALIGNMENT_RIGHT)
 	UI.bar(draw, Rect2(430, 64, 304, 22), left / full, tone)

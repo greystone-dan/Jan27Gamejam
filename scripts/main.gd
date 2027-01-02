@@ -1616,6 +1616,7 @@ func _cam_offset() -> Vector3:
 var fight: Node
 var _fight_view := 0.0
 var _lock_lead := Vector2.ZERO
+var _close_work := 0.0
 func _camera(delta: float, real: float) -> void:
 	kick_vel += (-kick * 220.0 - kick_vel * 22.0) * real
 	kick += kick_vel * real
@@ -1642,6 +1643,9 @@ func _camera(delta: float, real: float) -> void:
 		lead = Vector2.ZERO
 	if lab_repeat:
 		lead = (_lab_spot() - player.pos2) * 0.75
+	# Clubbing is close work: the camera comes back to you and whoever you hit.
+	_close_work = lerpf(_close_work, 1.0 if club.busy() and player.aim_blend < 0.3 else 0.0, minf(1.0, real * (6.0 if club.busy() else 1.2)))
+	lead *= lerpf(1.0, 0.45, _close_work)
 	# Aiming looks further down the barrel and closes in a little.
 	lead *= 1.0 + player.aim_blend * float(T.v.aim_look)
 	# However close the camera is, you stay well inside the picture.
