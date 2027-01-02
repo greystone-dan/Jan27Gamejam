@@ -6,6 +6,7 @@ var prev := {}
 # cable's sideways movement reverses, and how far up off the floor it hops.
 var m
 func _init():
+	seed(1) # his idle glances are random: this makes every run the same
 	m = load("res://main.tscn").instantiate()
 	root.add_child(m)
 	go.call_deferred()
@@ -57,12 +58,12 @@ func go():
 	await meas("draw", 0, inp(Vector2.ZERO, Vector2(-1.2,4.6), true), 25)
 	m.bot = inp(Vector2.ZERO, Vector2(-1.2,4.6))
 	await process_frame
-	await meas("loop in flight", 1, inp(Vector2.ZERO, Vector2(-1.2,4.6)), 16)
-	await meas("loop just caught", 1, inp(Vector2.ZERO, Vector2(-1.2,4.6)), 30)
-	await meas("loop holding", 1, inp(Vector2.ZERO, Vector2(-1.2,4.6)), 60)
-	await meas("loop winching", 1, inp(Vector2.ZERO, Vector2(-1.2,4.6), true), 45)
+	await meas("loop in flight", m.loop_c, inp(Vector2.ZERO, Vector2(-1.2,4.6)), 16)
+	await meas("loop just caught", m.loop_c, inp(Vector2.ZERO, Vector2(-1.2,4.6)), 30)
+	await meas("loop holding", m.loop_c, inp(Vector2.ZERO, Vector2(-1.2,4.6)), 60)
+	await meas("loop winching", m.loop_c, inp(Vector2.ZERO, Vector2(-1.2,4.6), true), 45)
 	await meas("main while winching", 0, inp(Vector2.ZERO, Vector2(-1.2,4.6)), 30)
 	await meas("dragging, main", 0, inp(Vector2(-.6,-.8), Vector2(-9,0)), 50)
-	await meas("dragging, loop", 1, inp(Vector2(-1,0), Vector2(-9,0)), 50)
+	await meas("dragging, loop", m.loop_c, inp(Vector2(-1,0), Vector2(-9,0)), 50)
 	print("violent: ", m.sim.real_length(0) - m.sim.get_length(0))
 	quit()

@@ -74,6 +74,8 @@ struct Chain {
 	double seg = 0.16;    // the length a link likes to be
 	double first = 0.16;  // link 0, which a winch changes
 	double end_tension[2] = { 0.0, 0.0 };
+	std::vector<V> bent;  // push of each bend so far this substep
+	V end_force[2];       // what each end is pulled with, added up over a frame
 	bool winch = false;   // length changes by adding and dropping points at the start
 	bool active = true;
 	bool ghost = false;   // passes through everything but the floor
@@ -108,8 +110,10 @@ public:
 	double post_grip = 0.06;   // share of sliding lost per substep against a solid
 	double bend = 0.25;        // how much it resists folding
 	double link_mass = 0.22;   // kilograms a point
-	static constexpr double slip_k = 600.0;
+	static constexpr double slip_way = 0.075; // metres a brake gives before it slips
 	double loose_speed = 3.0;  // the fastest it coasts when nothing holding it moves, m/s
+	double straight = 10.0;    // stiffness against bending, newton square metres; `bend` adds to it over longer spans
+	double squash = 1.6;       // above 1, a link that is pushed shortens instead of kinking
 	int substeps = 16;
 	int passes = 3;
 
@@ -119,6 +123,7 @@ public:
 			for (Point &p : c.pt)
 				if (loose(p)) p.w = 1.0 / weight_of(c);
 	}
+	void set_shape(double st, double sq) { straight = st; squash = std::max(1.0001, sq); }
 	void set_quality(int sub, int pas) { substeps = std::max(1, sub); passes = std::max(1, pas); }
 
 	void clear() { chains.clear(); bodies.clear(); boxes.clear(); posts.clear(); holes.clear(); }
@@ -286,7 +291,7 @@ public:
 				for (Point &p : c.pt) p.q = p.p - (p.p - p.q) * k;
 			h_ = h;
 		}
-		for (Chain &c : chains) { c.end_tension[0] = c.end_tension[1] = 0; }
+		for (Chain &c : chains) { c.end_force[0] = c.end_force[1] = V(); }
 		for (Body &b : bodies) { b.pull = 0; b.pull_dir = V(); }
 		for (Chain &c : chains) {
 			c.held = 0;
@@ -306,7 +311,7 @@ public:
 			substep(h);
 		}
 		double per = 1.0 / many;
-		for (Chain &c : chains) { c.end_tension[0] *= per; c.end_tension[1] *= per; }
+		for (Chain &c : chains) { c.end_tension[0] = (c.end_force[0] * per).len(); c.end_tension[1] = (c.end_force[1] * per).len(); }
 		for (Body &b : bodies) {
 			double l = b.pull_dir.len();
 			b.pull = l * per;
@@ -364,6 +369,7 @@ private:
 			b.p.y = b.y;
 		}
 		for (Chain &c : chains) {
+			if (!c.active) continue;
 			// Cable never coasts much faster than what is moving it: it is heavy, it does not crack about.
 			double limit = (c.held * 1.2 + loose_speed) * h;
 			double keep = std::exp(-drag * c.thick * h);
@@ -379,7 +385,7 @@ private:
 		for (int it = 0; it < passes; it++) {
 			sync_ties();
 			for (Chain &c : chains) if (c.active) solve_links(c, h);
-			if (it == 0) for (Chain &c : chains) if (c.active) solve_bend(c);
+			for (Chain &c : chains) if (c.active) solve_bend(c, it == 0);
 			bodies_apart();
 			for (Body &b : bodies) solve_body(b);
 			for (Chain &c : chains) if (c.active) solve_solids(c, it == passes - 1);
@@ -392,13 +398,13 @@ private:
 		for (Chain &c : chains) if (c.active) calm(c, 0.25);
 		for (Chain &c : chains)
 			if (c.active && c.winch && c.slip > 0) {
-				double over = (c.pt[1].p - c.pt[0].p).len() - c.first - c.slip / (slip_k * (passes + 1));
+				double over = (c.pt[1].p - c.pt[0].p).len() - c.first - slip_way / (passes + 1);
 				if (over > 0) give(c, std::min(over * 24.0, 12.0) * h);
 			}
 		// Floor friction.
 		double slide = std::exp(-floor_grip * h);
 		for (Chain &c : chains)
-			for (Point &p : c.pt) {
+			if (c.active) for (Point &p : c.pt) {
 				if (!p.floor_touch || p.body >= 0 || p.pin) continue;
 				double mx = p.p.x - p.q.x, mz = p.p.z - p.q.z;
 				double m = std::sqrt(mx * mx + mz * mz), still = 0.8 * gravity * h * h;
@@ -430,10 +436,10 @@ private:
 			V d = c.pt[i + 1].p - c.pt[i].p;
 			double l = d.len(), err = l - c.rest_of(i), w = c.pt[i].w + c.pt[i + 1].w;
 			n_[i] = l > 1e-9 ? d * (1.0 / l) : V(1, 0, 0);
-			diag_[i] = w * (err > 0 ? 1.0001 : 1.6) + 1e-9;
+			diag_[i] = w * (err > 0 ? 1.0001 : squash) + 1e-9;
 			lam_[i] = -err;
 			// A slipping brake is a soft first link, which then pays out by how far it is pulled.
-			if (i == 0 && c.slip > 0 && c.rest < c.slip_to && err > 0) diag_[i] += 1.0 / (slip_k * h * h);
+			if (i == 0 && c.slip > 0 && c.rest < c.slip_to && err > 0) diag_[i] += slip_way / (c.slip * h * h);
 		}
 		// Between two points held by the same thing there is nothing to solve.
 		for (int i = 0; i < m; i++) {
@@ -476,8 +482,8 @@ private:
 			p.p += d;
 		}
 		double k2 = 1.0 / (h * h);
-		c.end_tension[0] += std::max(0.0, -lam_[0]) * k2;
-		c.end_tension[1] += std::max(0.0, -lam_[m - 1]) * k2;
+		c.end_force[0] -= n_[0] * (lam_[0] * k2);
+		c.end_force[1] += n_[m - 1] * (lam_[m - 1] * k2);
 	}
 	void move(Point &p, const V &d) {
 		if (p.w <= 0) return;
@@ -494,27 +500,45 @@ private:
 		}
 	}
 
-	// Thick cable does not like to curve: each point is drawn toward the middle of its neighbours,
-	// near ones and ones further off, without adding any push to the cable as a whole.
-	void solve_bend(Chain &c) {
-		if (bend <= 0) return;
+	// The cable resists bending like a real one: the sharper the bend, the harder it pushes back, in
+	// newtons. So it has no zigzags at any fineness, and a wide loop hardly pulls on what it is round.
+	// Neighbours next door are solved every pass, those further off once a substep.
+	void solve_bend(Chain &c, bool first) {
+		if (bend <= 0 && straight <= 0) return;
 		int n = int(c.pt.size());
-		double want = 0.17; // metres to the neighbour looked at, however fine the cable is cut
-		int near = std::max(1, int(std::lround(want / std::max(0.005, c.rest_of(1)))));
-		for (int s : { near, near * 2 }) {
-			double k = (s == near ? 0.5 : 0.22) * bend;
+		double l = std::max(0.005, c.rest_of(1));
+		int near = std::max(1, int(std::lround(0.17 / l))); // metres to the neighbour looked at
+		if (first) c.bent.assign(n, V());
+		for (int s : { 1, near, near * 2 }) {
+			if (s != 1 && (!first || near == 1)) continue;
+			double stiff = s == 1 ? straight : (s == near ? 24.0 : 16.0) * bend;
+			if (stiff <= 0) continue;
+			double span = s * l, give = span * span * span * span / (stiff * l) / (h_ * h_);
 			for (int i = s; i + s < n; i++) {
 				Point &a = c.pt[i - s], &m = c.pt[i], &b = c.pt[i + s];
-				V d = (a.p + b.p) * 0.5 - m.p;
-				double wa = loose(a) ? 1.0 : 0.0, wm = loose(m) ? 1.0 : 0.0, wb = loose(b) ? 1.0 : 0.0;
-				double sum = wm + 0.25 * (wa + wb);
+				double sum = 4.0 * weight(m) + weight(a) + weight(b);
 				if (sum <= 0) continue;
-				V f = d * (k / sum * 0.5);
-				m.p += f * wm;
-				a.p -= f * (0.5 * wa);
-				b.p -= f * (0.5 * wb);
+				V d = a.p + b.p - m.p * 2.0;
+				V had = s == 1 ? c.bent[i] : V();
+				V f = (d - had * give) * (1.0 / (sum + give));
+				if (s == 1) c.bent[i] = had + f;
+				bend_push(c, i, f * 2.0);
+				bend_push(c, i - s, f * -1.0);
+				bend_push(c, i + s, f * -1.0);
 			}
 		}
+	}
+	double weight(const Point &p) const { return p.pin ? 0.0 : p.body >= 0 ? bodies[p.body].w : p.w; }
+	// One share of a bend: it moves a loose point. On a held one it is a push on whatever holds it.
+	void bend_push(Chain &c, int i, const V &f) {
+		Point &p = c.pt[i];
+		if (loose(p)) { p.p += f * p.w; return; }
+		V force = f * (1.0 / (h_ * h_));
+		if (i == 0) c.end_force[0] += force;
+		if (i == int(c.pt.size()) - 1) c.end_force[1] += force;
+		if (p.body < 0 || c.gentle) return;
+		bodies[p.body].pull_dir += force;
+		move(p, f * p.w);
 	}
 	static bool loose(const Point &p) { return p.body < 0 && !p.pin; }
 	// Its weight goes by length, so a short loop is light and a long one heavy.
@@ -685,6 +709,7 @@ private:
 protected:
 	static void _bind_methods() {
 		ClassDB::bind_method(D_METHOD("set_feel", "gravity", "drag", "floor_grip", "post_grip", "bend", "link_mass"), &CableSim::set_feel);
+		ClassDB::bind_method(D_METHOD("set_shape", "straight", "squash"), &CableSim::set_shape);
 		ClassDB::bind_method(D_METHOD("set_quality", "substeps", "passes"), &CableSim::set_quality);
 		ClassDB::bind_method(D_METHOD("clear"), &CableSim::clear);
 		ClassDB::bind_method(D_METHOD("add_box", "rect", "top"), &CableSim::add_box);

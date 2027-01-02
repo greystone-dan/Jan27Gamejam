@@ -7,7 +7,7 @@ var _step := 0
 var on := true
 
 func _ready() -> void:
-	for n in ["reel_loop", "haul_loop", "creak_loop", "throw", "bite", "bite_soft", "let_go", "step_1", "step_2", "step_3"]:
+	for n in ["reel_loop", "haul_loop", "creak_loop", "throw", "bite", "bite_soft", "let_go", "clip_on", "step_1", "step_2", "step_3"]:
 		var s: AudioStreamWAV = load("res://assets/sound/%s.wav" % n)
 		if n.ends_with("_loop"):
 			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
