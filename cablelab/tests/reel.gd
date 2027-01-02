@@ -134,6 +134,7 @@ func _play() -> void:
 			var to := Vector2(b.x, b.z)
 			await hold(to, 40)
 			roll("a", false)
+			words.offset_top = -160
 			words.text = "All on the mouse. The wheel picks."
 			await hold(to, 50)
 			for k in 4:
@@ -141,6 +142,7 @@ func _play() -> void:
 			await hold(to, 30)
 			words.text = "Hold right to aim, left to shoot."
 			await pick("ram", to)
+			await hold(to, 60)
 			await hold(to, 80, false, true)
 			await hold(to, 4, true, true)
 			await hold(to, 80, false, true)

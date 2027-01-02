@@ -140,6 +140,8 @@ func _reticle(at: Vector2) -> void:
 # ---------------- the picker ----------------
 
 func _picker(at: Vector2) -> void:
+	# All of it stays on the screen, even with the pointer at an edge.
+	at = at.clamp(Vector2(130, 185), size - Vector2(130, 130))
 	var see := smoothstep(0.0, 1.0, _show)
 	var n := Mouse.PICKS.size()
 	# A wheel round the pointer, the picked one at the top.
