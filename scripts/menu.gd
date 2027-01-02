@@ -4,7 +4,9 @@ extends Control
 const T := preload("res://scripts/tune.gd")
 const UI := preload("res://scripts/ui.gd")
 const Levels := preload("res://scripts/levels.gd")
+const Records := preload("res://scripts/records.gd")
 const GRAPHICS := ["Full", "Simple", "Bare"]
+const DONE := Color(0.45, 1.0, 0.65)
 
 # One line under each level's name on the picker.
 const ABOUT := {
@@ -45,6 +47,7 @@ const GROUPS := [
 		["Throw the loop", "Hold E, point, let go", "Hold LB, aim, let go"],
 		["Wind in what it caught", "Hold E again", "Hold LB again"],
 		["Let go of it", "Tap E", "Tap LB"],
+		["Pull down a hung block", "Loop it, hold E", "Loop it, hold LB"],
 		["Work a lever, crank or cleat", "E beside it", "LB beside it"],
 		["Reel yourself home", "Hold Q", "D-pad down"],
 		["Lock it tight to trip robots", "Hold Z", "D-pad left"],
@@ -82,6 +85,8 @@ var _where: Label
 var _also: Label
 var _goal: Label
 var _names: Array[Callable] = []
+# No ticking while the menus build themselves.
+var _settled := false
 
 func _ready() -> void:
 	theme = UI.theme()
@@ -99,6 +104,12 @@ func _ready() -> void:
 func _light_start() -> void:
 	if _start.is_visible_in_tree():
 		_start.grab_focus()
+	_settled = true
+
+# A page arrives over a few frames rather than in one jump.
+func _arrive(sheet: Control) -> void:
+	sheet.modulate.a = 0.0
+	sheet.create_tween().set_ignore_time_scale(true).tween_property(sheet, "modulate:a", 1.0, 0.12)
 
 # ---------------- pieces ----------------
 
@@ -140,6 +151,9 @@ func _button(parent: Node, text: String, action: Callable, wide := 460.0, high :
 	b.custom_minimum_size = Vector2(wide, high)
 	b.add_theme_font_size_override("font_size", size)
 	# The mouse and the keys share one highlight.
+	b.focus_entered.connect(func() -> void:
+		if _settled:
+			game.sfx.play("click", -20.0, 1.7, 0.0, 60))
 	b.mouse_entered.connect(func() -> void:
 		if not b.disabled:
 			b.grab_focus())
@@ -200,8 +214,20 @@ func _build_title() -> void:
 	box.add_child(line)
 	UI.label(box, "An old analog robot, wired to the wall by one long cable.", 26, UI.GREY)
 	_gap(box, 26)
-	_start = _button(box, "START", func() -> void: game.start_at(Levels.ORDER[0]), 460, 78, 40)
+	var on := Records.carry_on()
+	var first: String = on if on != "" else Levels.ORDER[0]
+	_start = _button(box, "CONTINUE" if on != "" else "START", func() -> void: game.start_at(first), 460, 78, 40)
 	_start.add_theme_color_override("font_color", UI.AMBER)
+	if on != "":
+		# Which level that is, at the far end of the button.
+		var which := UI.label(_start, "%d  %s" % [Levels.ORDER.find(on) + 1, _short(on).to_upper()], 22, UI.GREY, UI.HEAD, HORIZONTAL_ALIGNMENT_RIGHT)
+		which.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		which.offset_left = 250.0
+		which.offset_right = -18.0
+		which.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		which.clip_text = true
+		which.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_button(box, "START FROM THE BEGINNING", func() -> void: game.start_at(Levels.ORDER[0]))
 	_button(box, "CHOOSE A LEVEL", func() -> void: show_sheet(levels, title))
 	_button(box, "SANDBOX", func() -> void: game.start_at("arena"))
 	if game.can_simulate():
@@ -269,6 +295,17 @@ func _build_levels() -> void:
 		UI.label(inside, name_.get_slice(": ", 1).to_upper(), 29, UI.WHITE, UI.HEAD).clip_text = true
 		var about := UI.label(inside, ABOUT.get(id, ""), 24, UI.GREY)
 		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var quick := Records.best(id)
+		if quick >= 0.0:
+			card.add_theme_stylebox_override("normal", UI.face(Color(0.07, 0.15, 0.12, 0.9), Color(DONE, 0.75)))
+			var done := UI.label(card, "DONE  " + Records.clock(quick), 24, DONE, UI.MONO, HORIZONTAL_ALIGNMENT_RIGHT)
+			done.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+			done.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+			done.offset_left = -200.0
+			done.offset_right = -18.0
+			done.offset_top = 22.0
+			done.offset_bottom = 54.0
+			done.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		for c in [inside] + inside.get_children():
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_gap(box, 8)
@@ -286,17 +323,26 @@ func show_result(tally: Dictionary) -> void:
 	UI.label(head, str(tally.name).get_slice(": ", 1) if ": " in str(tally.name) else str(tally.name), 34, UI.WHITE, UI.HEAD, HORIZONTAL_ALIGNMENT_CENTER)
 	var row := _row(_result_box, 18)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	var time := int(tally.time)
-	for stat in [["TIME", "%d:%02d" % [time / 60, time % 60], UI.CYAN], ["KILLS", str(tally.kills), UI.CYAN],
-			["BEST HIT RUN", str(tally.run), UI.CYAN], ["PULLED BACK", str(tally.pulled), UI.CYAN if tally.pulled == 0 else UI.RED]]:
+	var beat: bool = tally.was >= 0.0 and tally.time < tally.was
+	for stat in [["TIME", tally.time, UI.AMBER if beat else UI.CYAN], ["KILLS", tally.kills, UI.CYAN],
+			["BEST HIT RUN", tally.run, UI.CYAN], ["PULLED BACK", tally.pulled, UI.CYAN if tally.pulled == 0 else UI.RED]]:
 		var card := PanelContainer.new()
 		card.custom_minimum_size = Vector2(250, 170)
 		row.add_child(card)
 		var inside := _column(card, 2)
 		inside.alignment = BoxContainer.ALIGNMENT_CENTER
-		UI.label(inside, stat[1], 76, stat[2], UI.MONO, HORIZONTAL_ALIGNMENT_CENTER)
+		var number := UI.label(inside, "", 76, stat[2], UI.MONO, HORIZONTAL_ALIGNMENT_CENTER)
+		var clock: bool = stat[0] == "TIME"
+		var write := func(x: float) -> void:
+			number.text = Records.clock(x) if clock else str(roundi(x))
+		write.call(0.0)
+		number.create_tween().set_ignore_time_scale(true).tween_method(write, 0.0, float(stat[1]), 0.7).set_delay(0.15)
 		UI.label(inside, stat[0], 24, UI.GREY, UI.HEAD, HORIZONTAL_ALIGNMENT_CENTER)
 	var notes := PackedStringArray()
+	if beat:
+		notes.append("New best time, %s faster" % Records.clock(tally.was - tally.time))
+	elif tally.was >= 0.0:
+		notes.append("Your best is %s" % Records.clock(tally.was))
 	if tally.pulled == 0:
 		notes.append("Never pulled back")
 	if tally.cable > 0:
@@ -319,6 +365,7 @@ func show_result(tally: Dictionary) -> void:
 		_button(under, "START SCREEN", func() -> void: game.to_title(), 305, 56, 24)
 	foot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	result.visible = true
+	_arrive(result)
 	# Buttons wake a moment later, so a finger still on Space or the mouse does not skip this.
 	var buttons := result.find_children("*", "Button", true, false)
 	for b: Button in buttons:
@@ -338,6 +385,7 @@ func _settings(box: Node) -> void:
 	_cycle(box, "Full screen", func() -> String: return "On" if is_full() else "Off", flip_screen)
 	_slider(box, "Volume", "volume")
 	_slider(box, "Music", "music")
+	_slider(box, "Shake", "shake", 2.0)
 
 # A setting that steps round its choices each time it is pressed.
 func _cycle(box: Node, name_: String, value: Callable, step: Callable) -> void:
@@ -351,13 +399,13 @@ func _cycle(box: Node, name_: String, value: Callable, step: Callable) -> void:
 	now.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_names.append(func() -> void: now.text = str(value.call()).to_upper())
 
-func _slider(box: Node, name_: String, what: String) -> void:
+func _slider(box: Node, name_: String, what: String, most := 1.0) -> void:
 	var row := _row(box, 16)
 	row.custom_minimum_size = Vector2(560, 54)
 	var label := UI.label(row, name_, 26, UI.WHITE, UI.HEAD)
 	label.custom_minimum_size.x = 150
 	var s := HSlider.new()
-	s.max_value = 1.0
+	s.max_value = most
 	s.step = 0.05
 	s.value = float(T.v[what])
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -474,6 +522,9 @@ func covering() -> bool:
 func sheet_up() -> bool:
 	return page.visible or levels.visible or options.visible
 
+func _short(id: String) -> String:
+	return str(Levels.ROOMS[id].name).get_slice(": ", 1)
+
 func open(on: bool) -> void:
 	pause.visible = on
 	result.visible = false
@@ -481,11 +532,15 @@ func open(on: bool) -> void:
 	options.visible = false
 	levels.visible = false
 	if on:
+		_arrive(pause)
 		_rename()
 		var z: Node = game.puzzle
 		_where.text = ("SANDBOX" if z.which == "arena" else str(z.info.name)).to_upper()
+		var quick := Records.best(z.which)
+		if quick >= 0.0:
+			_where.text += "     BEST " + Records.clock(quick)
 		var goal: String = z.shown().say if z.stage >= 0 else z.info.goal
-		_goal.text = goal.replace("   ", "  ")
+		_goal.text = game.hud.device_words(goal).replace("   ", "  ")
 		_goal.visible = goal != ""
 		_first.grab_focus()
 
@@ -499,6 +554,7 @@ func show_sheet(sheet: Control, from: Control) -> void:
 	_from = from
 	from.visible = false
 	sheet.visible = true
+	_arrive(sheet)
 	_rename()
 	var first := sheet.find_next_valid_focus()
 	if first:

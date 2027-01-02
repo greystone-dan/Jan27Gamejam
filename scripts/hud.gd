@@ -493,6 +493,8 @@ func _process(delta: float) -> void:
 func _watch(delta: float) -> void:
 	var p: Node = game.player
 	best_hits = maxi(best_hits, game.fight.hits)
+	if p.gun != 0:
+		game.tips.used["swap"] = true
 	fighting = false
 	for e in game.enemies:
 		if not e.dead and e.type != "barrel" and not e.practice() and e.pos2.distance_to(p.pos2) < 13.0:
@@ -527,7 +529,7 @@ func _paint() -> void:
 		draw.draw_rect(Rect2(band.position, Vector2(room, 3)), UI.RED)
 		draw.draw_rect(Rect2(band.position + Vector2(0, band.size.y - 3), Vector2(room, 3)), UI.RED)
 		UI.text(draw, band.position + Vector2(0, 104), "SIGNAL LOST", 90, UI.RED, UI.HEAD, room, HORIZONTAL_ALIGNMENT_CENTER)
-		UI.text(draw, band.position + Vector2(0, 158), "Pulling you back to base. Click or tap to speed it up.", 30, WHITE, UI.BODY, room, HORIZONTAL_ALIGNMENT_CENTER)
+		UI.text(draw, band.position + Vector2(0, 158), "Pulling you back to base. %s to speed it up." % ("Press A" if game.using_pad else ("Tap" if game.touch.active else "Click")), 30, WHITE, UI.BODY, room, HORIZONTAL_ALIGNMENT_CENTER)
 	elif banner_time > 0.0:
 		_paint_banner(left, room)
 
@@ -536,7 +538,8 @@ func _paint() -> void:
 		_paint_puzzle(UI.HEAD, left, room)
 		_paint_damage(font)
 		_paint_self(p)
-		if not panel.visible:
+		# Not through the middle of a title card.
+		if not panel.visible and (banner_time <= 0.0 or banner_small):
 			game.tips.paint(draw, font)
 
 	if game.mode == "play" and game.hook.state == "ready" and game.hook.power > 0.06:
@@ -739,7 +742,11 @@ func _paint_arms(p: Node) -> void:
 	if p.reload_time > 0.0:
 		UI.text(corner, base + Vector2(after, -60), "RELOADING", 24, WHITE, UI.HEAD)
 	else:
-		UI.text(corner, base + Vector2(after, -60), "1 / 2 to swap", 22, GREY)
+		# Said until he has changed gun once.
+		if not game.tips.used.has("swap"):
+			var how := _key("1 / 2 to swap", "Y to swap")
+			if how != "":
+				UI.text(corner, base + Vector2(after, -60), how, 22, GREY)
 	var low: bool = p.ammo[p.gun] <= p.mag[p.gun] / 4
 	UI.text(corner, base + Vector2(0, -58), "%d" % p.ammo[p.gun], 38, UI.RED if low else WHITE, UI.MONO, 420, HORIZONTAL_ALIGNMENT_RIGHT)
 	var width := minf(10.0 if p.gun == 0 else 34.0, 420.0 / float(p.mag[p.gun]) - 3.0)
@@ -748,7 +755,8 @@ func _paint_arms(p: Node) -> void:
 		var c := AMBER if i < p.ammo[p.gun] else Color(0.25, 0.2, 0.12, 0.8)
 		corner.draw_rect(Rect2(base.x + i * (width + 3), base.y - 40, width, 30), c)
 	# Grenades left, and the next one filling.
-	UI.text(corner, base + Vector2(442, -60), "V", 24, AMBER, UI.HEAD)
+	if not game.using_pad and not game.touch.active:
+		UI.text(corner, base + Vector2(442, -60), "V", 24, AMBER, UI.HEAD)
 	for i in most:
 		var c: Vector2 = base + Vector2(452 + i * 34, -25)
 		corner.draw_circle(c, 12.0, Color(0, 0, 0, 0.6))
@@ -769,7 +777,8 @@ func _paint_banner(left: float, room: float) -> void:
 		wide = maxf(wide, UI.wide_of(lines[i], 30))
 	wide = minf(wide + 120.0, room - 40.0)
 	var high := 104.0 + (lines.size() - 1) * 44.0 + (8.0 if lines.size() > 1 else 0.0)
-	var r := Rect2(left + (room - wide) / 2.0, draw.size.y * 0.655, wide, high)
+	# A thumb's buttons fill the right side, so the card sits under them there.
+	var r := Rect2(left + (room - wide) / 2.0, draw.size.y * (0.735 if game.touch.active else 0.655), wide, high)
 	draw.draw_rect(r, Color(UI.PANEL, 0.8 * a))
 	draw.draw_rect(Rect2(r.position, Vector2(wide, 3)), Color(AMBER, a))
 	draw.draw_rect(Rect2(r.position + Vector2(0, high - 3), Vector2(wide, 3)), Color(AMBER, a))
@@ -838,16 +847,25 @@ func _paint_task(goal: String, count: String, left: float, room: float) -> void:
 		y = r.position.y + 10.0 + body.y + UI.BODY.get_ascent(26)
 		draw.draw_multiline_string(UI.BODY, Vector2(x, y), hint, HORIZONTAL_ALIGNMENT_CENTER, most, 26, -1, Color(AMBER, a))
 
+# The levels are written for a keyboard. Said for what is in the player's hands.
+const FOR_TOUCH := [["Hold E", "Hold THROW"], ["hold E", "hold THROW"], ["press E", "tap THROW"], ["(Q)", "(REEL IN)"], ["(G)", "(POWER)"], ["point, let go", "pull back, let go"], ["(E", "(THROW"],
+	["click the left button, or hold it, drag and let go for a heavy blow", "tap CLUB"], ["(hold Z)", "(LOCK)"], ["(WASD)", "(left thumb)"], ["hold the right button, R reloads", "push the right thumb out"], ["Cover is C", "Cover is COVER"]]
+const FOR_PAD := [["hold E, point, let go", "hold LB, aim, let go"], ["Hold E, point, let go", "Hold LB, aim, let go"], ["Hold E", "Hold LB"], ["hold E", "hold LB"], ["press E", "press LB"], ["(E", "(LB"], ["(Q)", "(D-pad down)"], ["(G)", "(D-pad up)"],
+	["click the left button, or hold it, drag and let go for a heavy blow", "RB, or hold it and push the right stick for a heavy blow"], ["(hold Z)", "(D-pad left)"], ["(WASD)", "(left stick)"], ["hold the right button, R reloads", "LT aims, RT fires, X reloads"], ["Cover is C", "Cover is the right stick, pressed"]]
+
+func device_words(text: String) -> String:
+	var table: Array = FOR_TOUCH if game.touch.active else (FOR_PAD if game.using_pad else [])
+	for swap in table:
+		text = text.replace(swap[0], swap[1])
+	return text
+
 # What to do in a cable room, and prompts beside things you can use.
 func _paint_puzzle(font: Font, left: float, room: float) -> void:
 	var z: Node = game.puzzle
 	var goal: String = z.info.goal
 	if z.stage >= 0:
 		goal = z.shown().say
-	if game.touch.active:
-		goal = goal.replace("Hold E", "Hold THROW").replace("hold E", "hold THROW").replace("press E", "tap THROW").replace("(Q)", "(REEL IN)").replace("(G)", "(POWER)").replace("point, let go", "pull back, let go")
-		for swap in [["(E", "(THROW"], ["click the left button, or hold it, drag and let go for a heavy blow", "tap CLUB"], ["(hold Z)", "(LOCK)"], ["(WASD)", "(left thumb)"], ["hold the right button, R reloads", "push the right thumb out"], ["Cover is C", "Cover is COVER"]]:
-			goal = goal.replace(swap[0], swap[1])
+	goal = device_words(goal)
 	if goal != "":
 		var count := ""
 		if z.total() > 0 and (z.stage < 0 or z.steps()[z.stage].has("live")):

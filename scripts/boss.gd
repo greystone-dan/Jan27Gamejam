@@ -157,7 +157,7 @@ func _draw_bar() -> void:
 	else:
 		_bar.size.x = 756.0 * clampf(hp / CORE_HP, 0.0, 1.0)
 		_bar.color = Color(1.0, 0.25, 0.1)
-		_hint.text = "HIT THE CORE" if down > 0.0 else "Bring it down: loop it (E) or trip it on a tight cable"
+		_hint.text = "HIT THE CORE" if down > 0.0 else game.hud.device_words("Bring it down: loop it (E) or trip it on a tight cable")
 
 # ---------------- what it shrugs off ----------------
 

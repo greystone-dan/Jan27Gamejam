@@ -281,7 +281,7 @@ func _grab(e: Node) -> void:
 	game.player.reel_spent = true
 	game.sfx.play("clank", -2.0, 0.7)
 	game.camera_kick(-game.player.aim * 0.2, 0.2)
-	game.hud.say("GOT IT   PRESS AGAIN TO THROW" if game.touch.active else "GOT IT   E TO THROW", 1.2)
+	game.hud.say("GOT IT   PRESS AGAIN TO THROW" if game.touch.active else "GOT IT   %s TO THROW" % ("LB" if game.using_pad else "E"), 1.2)
 
 func _place(e: Node, at: Vector2) -> void:
 	e.pos2 = at
@@ -747,7 +747,7 @@ func _bite() -> void:
 		game.sfx.play("cord", -4.0, 1.3)
 	if state == "stuck" and not _goes() and not (what.kind == "pulley" and what.q.kind in ["lever", "crank"]):
 		var verb := "WIND IN" if what.kind != "loose" else ("BRING IT DOWN" if _hung(what) else "YANK IT")
-		game.hud.say("CAUGHT   HOLD %s TO %s" % ["THROW" if game.touch.active else "E", verb], 0.9)
+		game.hud.say("CAUGHT   HOLD %s TO %s" % ["THROW" if game.touch.active else ("LB" if game.using_pad else "E"), verb], 0.9)
 
 # How hard it is to move. Barrels and practice targets have their own numbers for being shot at.
 func weight(e: Node) -> float:
