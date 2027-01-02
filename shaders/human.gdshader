@@ -221,7 +221,9 @@ void fragment() {
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	SPECULAR = spec;
-	EMISSION = vec3(1.0, 0.25, 0.15) * flash * 0.5 + arc_color * glow * 3.5;
+	// opened flesh and soaked cloth keep a little of their own red, so wounds read from far off
+	vec3 raw = (m == 4 || (!FRONT_FACING && m != 5 && opened > 0.5)) ? col * 0.9 : vec3(max(col.r - col.g * 2.0, 0.0) * 0.8, 0.0, 0.0) * step(col.g, 0.01);
+	EMISSION = vec3(1.0, 0.25, 0.15) * flash * 0.5 + arc_color * glow * 3.5 + raw;
 	RIM = 0.12;
 	RIM_TINT = 0.6;
 }
