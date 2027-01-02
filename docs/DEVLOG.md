@@ -3,6 +3,10 @@
 Newest day first. A few short bullets a day: what changed, what was decided, what's next.
 - Faster video drafts: `tools/film.sh` records at 720p without anti-aliasing, about 3 times less time per frame than a 1080p final (`--final`).
 
+## Jan 2, 2027 (day 2 of 28)
+
+- Player robot, third pass: a new faceted helmet head with one huge eye port and one small eye, and much bigger plates that differ left and right (shoulder slab, forearm guard, thigh and pack plates on his left; bare works and one huge shin guard on his right). Not in the demo yet.
+
 ## Jan 1, 2027 (day 1 of 28)
 
 - Wrote five dark background loop demos in the music tool (Basement Hum, Cable Drag, Rusted Music Box, Dead Network Choir, Something Follows). Daniel to pick by ear. Then five versions of Cable Drag with bass, drums and light glitches. Daniel picked Machine Walk; made five variations of it, then five heavier, glitchier takes on Corrupted, then baked much louder tape slips, stutters and distortion into those five. Daniel found that too much like effects laid on top, so redid them by glitching the parts themselves at their own volume. Daniel liked number 3 (Bad Signal); built it into a full song that escalates, with glitches on the beat.

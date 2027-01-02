@@ -52,7 +52,7 @@ def shell(f,mat,t=.009,nu=12,nv=8,u=(-1,1),v=(-1,1),r=.35,lift=0,bev=.0025,insid
     return kit._add(kit._bm(bm),mat,None,min(bev,t*.35),1,ang)
 def norm(f,a,b,ins=V((0,0,0))):
     e=1e-3; p=V(f(a,b)); du=V(f(a+e,b))-V(f(a-e,b)); dv=V(f(a,b+e))-V(f(a,b-e)); n=du.cross(dv).normalized()
-    return p,(n if n.dot(p-ins)>0 else -n)
+    return p,(n if n.dot(p-V(ins))>0 else -n)
 def seam(f,uv,lift=.009,ins=(0,0,0),r=.0016,k=5):
     "a dark joint line drawn along a curved plate"
     if kit.LITE: return

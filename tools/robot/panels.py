@@ -119,7 +119,7 @@ def ink(f,uv,lift,ins,r=.0015,twice=False):
         a,b=uv[0],uv[-1]; d=V((b[0]-a[0],b[1]-a[1])); n=V((-d.y,d.x)).normalized()*.06; seam(f,[(a[0]+d.x*.12+n.x,a[1]+d.y*.12+n.y),(a[0]+d.x*.7+n.x,a[1]+d.y*.7+n.y)],lift,ins,r*.7)
 def eye(f,p,r,lift,ins,mat='steel'):
     "a round port with a dark middle"
-    q,n=norm(f,*p,V(ins)); q=q+n*lift; ring(q,n,r*.62,r,.007,mat,20,.0015); disc(q+n*.0005,n,r*.66,.003,'slot',16,0)
+    q,n=norm(f,*p,V(ins)); q=V(q)+n*lift; ring(q,n,r*.62,r,.007,mat,20,.0015); disc(q+n*.0005,n,r*.66,.003,'slot',16,0)
 def dots(f,ps,lift,ins,r=.0035):
     if kit.LITE: return
     for p in ps: q,n=norm(f,*p,V(ins)); disc(q+n*(lift+.0004),n,r,.0012,'slot',8,0)
