@@ -5,6 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Levels 2 and 3 given more shape too: jumping-off points and a knock-them-off ledge in The drop; a dead assembly line, a loader bay with columns and side nooks in Lights out.
 - Robots are easier to read and take hits harder: a wedge of light that turns white before they act, parts torn off by heavy blows, flung ones smash through crates and drums, gunners flank more and light up before a grenade.
 - Robots fight back: warned attack strings for each type and build, blocking, hopping out of swings, a break-out when you keep hitting them, and up to three attacking at once (new Tab sliders).
 - Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
