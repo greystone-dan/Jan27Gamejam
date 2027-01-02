@@ -159,6 +159,7 @@ func _play() -> void:
 	await strung()
 	await hands()
 	await next_loop()
+	await one_hand()
 	await walk(Vector2(7.0, 3.0), 200)
 	print("walked to ", m.pos(), " stretch ", stretch(0))
 	# Frame cost of the cable alone.
@@ -338,3 +339,54 @@ func next_loop() -> void:
 	await run(idle(m.posts[1].p, Vector2.ZERO, true), 4)
 	await run(idle(m.posts[1].p), 110)
 	check("a throw asked for too early goes when he is ready", m.clips.size() == 1 and m.state == "hooked" and m.hooked.i == 1, "%d on, hand %s" % [m.clips.size(), m.state])
+
+# The melee grip: both strands in his right fist, side by side, with slack on to his left hand. He
+# walks about with it, gives the strand back, and a throw asked for in that grip still goes.
+func one_hand() -> void:
+	m._reset()
+	await run(idle(Vector2(9, 0)), 30)
+	m.one_hand = true
+	var jump := 0.0
+	var was: PackedVector3Array = m.sim.points(m.loop_c)
+	var apart := 0.0
+	var taut := 9.0
+	var far := 0.0
+	var lead := [9.0, 0.0]
+	for i in 4 * fps:
+		m.bot = idle(Vector2(9, 0), Vector2(1, 0) if i > fps and i < 3 * fps else Vector2.ZERO)
+		await process_frame
+		var now: PackedVector3Array = m.sim.points(m.loop_c)
+		for k in now.size():
+			jump = maxf(jump, (now[k].distance_to(was[k]) - m._vel.length() / fps) * fps)
+		was = now
+		if m.in_one_hand >= 1.0 and i > fps:
+			for k in range(1, now.size() / 2):
+				apart = maxf(apart, now[k].distance_to(now[now.size() - 1 - k]))
+			taut = minf(taut, m.sim.get_length(m.slack_c) - m.arm.fist_back().distance_to(m.arm.left()))
+			far = maxf(far, m.sim.real_length(m.slack_c) / m.sim.get_length(m.slack_c) - 1.0)
+			var long: float = lead_()
+			lead = [minf(lead[0], long), maxf(lead[1], long)]
+	check("his right fist takes both strands, and they hang side by side", m.in_one_hand >= 1.0 and apart < 0.13, "%.2f m apart at most" % apart)
+	check("the slack to his left hand stays slack", taut > 0.05 and far < 0.03, "%.2f m to spare at least, stretched %.1f%%" % [taut, far * 100.0])
+	check("nothing jumps as the strands change over", jump < 7.0, "%.1f m/s at most" % jump)
+	check("the lead from his chest to his head keeps its length", lead[1] - lead[0] < 0.02, "%.3f to %.3f m" % lead)
+	m.one_hand = false
+	await run(idle(Vector2(9, 0)), 40)
+	check("and the left hand gets its strand back", m.in_one_hand <= 0.0 and m.arm.slack.is_empty(), str(m.in_one_hand))
+	m.one_hand = true
+	await run(idle(Vector2(9, 0)), 40)
+	await run(idle(m.posts[0].p, Vector2.ZERO, true), 2)
+	for i in 2 * fps:
+		m.bot = idle(m.posts[0].p)
+		await process_frame
+		if m.state == "fly":
+			break
+	check("a throw asked for with one hand goes once he has both on it", m.state == "fly" and m.in_one_hand <= 0.0, m.state)
+
+func lead_() -> float:
+	var sum := 0.0
+	for i in m.arm.LEAD_N - 1:
+		var a: Vector4 = m.arm._lead._pts[i]
+		var b: Vector4 = m.arm._lead._pts[i + 1]
+		sum += Vector3(a.x, a.y, a.z).distance_to(Vector3(b.x, b.y, b.z))
+	return sum

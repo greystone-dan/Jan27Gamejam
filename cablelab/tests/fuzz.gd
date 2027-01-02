@@ -15,6 +15,8 @@ func _play() -> void:
 		if a.begins_with("secs="): secs = int(a.substr(5))
 		if a.begins_with("fps="): fps = int(a.substr(4))
 	var per := 60.0 / fps
+	var hand := RandomNumberGenerator.new()
+	hand.seed = rng.seed
 	var inp := {"move": Vector2.ZERO, "aim": Vector2.ZERO, "e": false, "q": false, "z": false, "c": false}
 	var worst := [0.0, 0.0]
 	var long := [0, 0]
@@ -33,6 +35,7 @@ func _play() -> void:
 		if rng.randf() < 0.008 * per: inp.z = rng.randf() < 0.3
 		if rng.randf() < 0.02 * per: inp["spool"] = [float(rng.randi_range(-1, 1)), float(rng.randi_range(-1, 1)), 0.0]
 		inp.c = rng.randf() < 0.02 * per
+		if hand.randf() < 0.02 * per: m.one_hand = not m.one_hand
 		m.bot = inp
 		clipped = maxi(clipped, m.clips.size())
 		await process_frame
