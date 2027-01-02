@@ -140,8 +140,9 @@ func _reset(gap := 1.25) -> void:
 	humans.clear()
 	if blood:
 		blood.free()
-	blood = preload("res://blood.gd").new()
+	blood = preload("res://human/blood.gd").new()
 	blood.wall_z = WALL_Z
+	blood.wall_x = 3.5
 	add_child(blood)
 	swing = {}
 	arm_swing = {}
@@ -152,6 +153,7 @@ func _reset(gap := 1.25) -> void:
 		add_child(h)
 		h.position.x = (i - 1) * gap
 		h.bled.connect(blood.spray)
+		h.burst.connect(blood.chunks)
 		h.splattered.connect(_splatter)
 		h.died.connect(_pool.bind(h))
 		h.play(ANIMS[anim], 0.0)
@@ -168,16 +170,16 @@ func _pool_now(id: int) -> void:
 	var h := instance_from_id(id) as Human
 	if h:
 		var at := h.skeleton.global_transform * h._pose(h.bone("hips")).origin
-		blood.splat(at, 0.75, 5.0)
+		blood.pool(at, 0.75, 7.0)
 
 
 func _splatter(at: Vector3, normal: Vector3, speed: float) -> void:
 	if speed > 0.0:
-		blood.splat(at, clampf(speed * 0.065, 0.15, 0.7), 0.15, normal)
+		blood.splat(at, clampf(speed * 0.065, 0.15, 0.6), 0.15, normal)
 		for i in int(speed):
-			var side := Vector3(randfn(0, 0.3), randfn(0, 0.3), randfn(0, 0.3))
+			var side := Vector3(randfn(0, 0.35), randfn(0, 0.35), randfn(0, 0.35))
 			side -= normal * side.dot(normal)
-			blood.splat(at + side, randf_range(0.02, 0.08), 0.0, normal)
+			blood.streak(at + side, randf_range(0.025, 0.07), normal, side * 6.0 + normal * -2.0)
 
 
 ## The electric club: a loop of live cable swung across whoever is under the pointer.

@@ -5,6 +5,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Gore, night pass: new blood (shaped splats, streaks, mist, wall runs, spreading pools) and flying meat and bone that sticks to walls and slides off.
 - Human enemies, after feedback: looser ragdolls that stick to walls and slide down them, severed parts go limp too, and layered clothing (coats, scarves, pockets).
 - Human enemies, second pass: masks and darker clothes; they slice along wherever the electric club passes; ragdolls, heavy hits that smear them on walls or tear them in half. All in `humanlab/` (`/humans/`), not in the game yet.
 

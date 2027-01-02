@@ -26,6 +26,7 @@ signal bled(at: Vector3, direction: Vector3, amount: float)
 signal sliced(at: Vector3, direction: Vector3, burnt: bool)
 signal died
 signal splattered(at: Vector3, normal: Vector3, speed: float)   # something hit a wall or the floor hard
+signal burst(at: Vector3, direction: Vector3, count: int, speed: float)   # meat and bone thrown off
 
 const DIR := "res://human/"
 const Cuts := preload("res://human/cuts.gd")
@@ -393,6 +394,8 @@ func _apply(c: Dictionary, push: Vector3) -> Human:
 	var world := skeleton.global_transform * (_carry(bone_at) * mid)
 	var out: Vector3 = (skeleton.global_transform.basis * (_carry(bone_at).basis * (c.n as Vector3))).normalized()
 	sliced.emit(world, out, c.burnt)
+	var thick: float = 1.0 if c.scope == Cuts.TRUNK else 0.4
+	burst.emit(world, out + push.normalized() * 0.5, int((10 if c.burnt else 34) * thick), 2.0 if c.burnt else 3.5)
 	bled.emit(world, (out + push.normalized() * 0.5 + Vector3.UP * 0.4).normalized(), 2.0 if c.burnt else 4.0)
 	var to_bone := skeleton.get_bone_global_rest(bone_at).affine_inverse()
 	_spurts.append([bone_at, to_bone * mid, to_bone.basis * (c.n as Vector3), 1.8 if c.burnt else 3.5])
@@ -431,6 +434,7 @@ func _split(theirs: Array, ends: Dictionary, index: int, push: Vector3) -> Human
 		other._add_cap(ends, index)
 	other.bled.connect(func(at, dir, amount): bled.emit(at, dir, amount))
 	other.splattered.connect(func(at, normal, speed): splattered.emit(at, normal, speed))
+	other.burst.connect(func(at, dir, count, speed): burst.emit(at, dir, count, speed))
 	other.limp = Ragdoll.new()
 	other.limp.start(other, push + Vector3(randf_range(-0.3, 0.3), randf_range(0.8, 1.8), randf_range(-0.3, 0.3)))
 	return other
@@ -663,6 +667,7 @@ func burst_head(push := Vector3.ZERO) -> void:
 		_piece([[mesh, mat, parts[n].transform]], push * 0.5 + global_basis * side * 1.6,
 			parts[n].transform * mesh.get_aabb())
 	head_burst = true
+	burst.emit(at, push.normalized() + Vector3.UP * 0.8, 26, 3.2)
 	_hide("seg_head")
 	parts.gib_jaw.visible = _shows("gib_jaw", cuts)
 	bled.emit(at, Vector3.UP, 8.0)
@@ -692,6 +697,8 @@ func ragdoll(velocity := Vector3.ZERO, struck := Vector3.INF) -> void:
 ## The limp body met something at speed.
 func _landed(at: Vector3, normal: Vector3, speed: float) -> void:
 	splattered.emit(at, normal, speed)
+	if speed > 6.0:
+		burst.emit(at + normal * 0.08, normal, int(speed), 2.0)
 	bled.emit(at + normal * 0.05, normal, clampf(speed * 0.4, 0.6, 4.0))
 	if speed > 5.0:
 		hit(at, normal, 0.2)
@@ -711,6 +718,7 @@ func impact(point: Vector3, velocity: Vector3, power := 1.0) -> void:
 	var head := _pose(_named("head")).origin
 	var high := local.distance_to(head + Vector3.UP * 0.08) < 0.22
 	hit(point, velocity.normalized(), 0.16)
+	burst.emit(point, velocity.normalized(), int(5.0 * power * power), 2.0 + power)
 	bled.emit(point, velocity.normalized(), 3.0 + power)
 	splattered.emit(point, -velocity.normalized(), 0.0)
 	var flung := velocity * 0.75 + Vector3.UP * velocity.length() * 0.3
