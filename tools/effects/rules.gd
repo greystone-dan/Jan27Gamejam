@@ -1,5 +1,5 @@
 # Checks the rules behind the effects without drawing anything: the coil, ricochets, grenades and the lab.
-#   godot --headless --path . --script tools/effects/rules.gd --fixed-fps 60
+#   godot --headless --path . --script tools/effects/rules.gd --fixed-fps 60        (-- 7 starts at part 7)
 extends SceneTree
 
 var game: Node
@@ -49,6 +49,13 @@ func _say(ok: bool, what: String) -> void:
 	print("%s  %s" % ["ok  " if ok else "FAIL", what])
 	bad += 0 if ok else 1
 
+func _marks() -> int:
+	var near := 0
+	for p: Variant in game.fx._pits:
+		if p != null and absf(p.x - 2.0) < 1.8 and absf(p.z) < 0.6:
+			near += 1
+	return near
+
 func _next() -> void:
 	stage += 1
 	_fresh()
@@ -58,6 +65,8 @@ func _process(_d: float) -> bool:
 	if n == 2:
 		game.bot = bot
 		game.start_at("arena")
+		for a in OS.get_cmdline_user_args():
+			stage = int(a)
 		_fresh()
 	if n < 4:
 		return false
@@ -172,6 +181,27 @@ func _process(_d: float) -> bool:
 				_say(stuck.size() < lying / 10.0, "next to none of it lies inside a wall (%d)" % stuck.size())
 				_next()
 		7:
+			if not seen.has("a"):
+				seen.a = true
+				game.player.pos2 = Vector2(2.0, 4.0)
+				game.build_at("concrete", Vector2(2.0, 0.0))
+				game.fx.clear_pits(AABB(Vector3(-50, -1, -50), Vector3(100, 9, 100)))
+				game.level.damage(game.level.covers.back().pieces[0], Vector2(2.0, 0.35), 5.0, Vector2(0, -1), Vector2(0, 1))
+				_say(_marks() == 1, "a bullet leaves a hole in concrete")
+				game._blast(Vector3(2.0, 0.4, 1.3), 3.0, 0.0, 0.0)
+			if k > 0.5 and not seen.has("b"):
+				seen.b = _marks()
+				_say(seen.b > 3, "a blast peppers the cover beside it (%d marks)" % seen.b)
+				game.level.blast(Vector2(2.0, 0.0), 3.0, 9999.0)
+				_say(_marks() == 0, "broken cover takes its marks with it (%d left)" % _marks())
+				game.sfx.dull = 0.0
+				game._blast(Vector3(game.player.pos2.x + 1.5, 0.4, game.player.pos2.y), 3.0, 0.0, 0.0)
+			if seen.has("b"):
+				seen.dull = maxf(seen.get("dull", 0.0), game.sfx.dull)
+			if k > 3.0:
+				_say(seen.dull > 0.2 and game.sfx.dull == 0.0, "a close blast dulls his hearing (%.2f) and it comes back" % seen.dull)
+				_next()
+		8:
 			if k > 2.0:
 				print("RULES ", "PASS" if bad == 0 else "FAILED")
 				quit(1 if bad else 0)

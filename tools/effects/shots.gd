@@ -14,6 +14,7 @@ var t := 0.0
 var wait := 0.0
 var inp := {}
 var aim := Vector2(1, 0)
+var aim0 := aim
 var did := {}
 var cost := []
 
@@ -129,8 +130,11 @@ func _begin() -> void:
 			foe("barrel", Vector2(3.5, 0.4))
 			foe("gunner", Vector2(5.6, -0.3))
 			aim = Vector2(1, -0.04).normalized()
+	if arg.has("aim"):
+		aim = Vector2(float(arg.aim.get_slice(",", 0)), float(arg.aim.get_slice(",", 1))).normalized()
 	game.player.pos2 = p
 	game.look = p
+	aim0 = aim
 	game.player.aim = aim
 
 func _act() -> void:
@@ -152,8 +156,8 @@ func _act() -> void:
 			inp.far = 4.6
 		"shoot", "barrel", "wall":
 			inp.peek = t > 0.2
-			inp.fire = t > 0.6
-			aim = Vector2(1, 0.07 + 0.16 * sin(t * 2.3)).normalized() if arg.shot == "shoot" else aim
+			inp.fire = t > 0.6 and t < float(arg.get("cease", 99.0))
+			aim = aim0.rotated((0.16 if arg.shot == "shoot" else 0.13) * sin(t * 2.3)) if arg.shot != "barrel" else aim
 		"scatter":
 			inp.peek = t > 0.2
 			inp.fire = t > 0.6 and fmod(t, 0.9) < 0.1

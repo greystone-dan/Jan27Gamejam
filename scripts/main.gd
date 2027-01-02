@@ -1418,7 +1418,9 @@ func _front(w: Dictionary, was: float, now: float) -> void:
 			s.spin += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * hard * 2.0
 	var far: float = player.pos2.distance_to(centre)
 	if far > was and far <= now:
-		camera_kick((player.pos2 - centre).normalized() * fx.force(w, Vector3(player.pos2.x, 1.0, player.pos2.y)) * 0.02, 0.0)
+		var felt: float = fx.force(w, Vector3(player.pos2.x, 1.0, player.pos2.y))
+		camera_kick((player.pos2 - centre).normalized() * felt * 0.02, 0.0)
+		sfx.deafen(felt / 9.0)
 	if cord_on and cord and cord.cable:
 		var p: PackedVector3Array = cord.cable.p
 		for i in range(2, p.size() - 2):
