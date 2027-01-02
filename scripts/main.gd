@@ -267,17 +267,19 @@ func apply_graphics() -> void:
 	hud.screen_rect.visible = not plain
 	env.adjustment_enabled = not plain
 	# On a sharp phone screen the 3D picture is drawn smaller and stretched.
-	get_viewport().scaling_3d_scale = clampf(620.0 / maxf(1.0, get_window().size.y), 0.35, 1.0) if plain else 1.0
+	# Worked out first and put in place once, below: each change makes the card build all its pictures again, and
+	# turning everything up and straight back down between two levels crashed a real one.
+	var want := {"scale": clampf(620.0 / maxf(1.0, get_window().size.y), 0.35, 1.0) if plain else 1.0}
 	var full := not simple
 	var desktop := RenderingServer.get_current_rendering_method() != "gl_compatibility"
 	env.glow_enabled = full
-	env.ssao_enabled = full and desktop
-	env.ssr_enabled = full and desktop
+	want.ssao = full and desktop
+	want.ssr = full and desktop
 	env.volumetric_fog_enabled = full and desktop
 	env.fog_enabled = full and not desktop
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if full else Environment.REFLECTION_SOURCE_DISABLED
-	get_viewport().msaa_3d = ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d") if full else Viewport.MSAA_DISABLED
-	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	want.msaa = int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")) if full else int(Viewport.MSAA_DISABLED)
+	want.soft = int(Viewport.SCREEN_SPACE_AA_DISABLED)
 	_wind()
 	for f in level.fogs:
 		f.visible = full
@@ -296,8 +298,7 @@ func apply_graphics() -> void:
 	fill_light.light_energy = 0.035 if full else (1.5 if plain else 0.45)
 	fill_light.light_color = Color(0.9, 0.9, 0.95) if plain else Color(0.55, 0.65, 0.9)
 	apply_look()
-	if not plain:
-		_ease()
+	_ease(want)
 
 # Settings that are not read every frame. Called when a slider moves.
 func apply_look() -> void:
@@ -418,7 +419,7 @@ func _start() -> void:
 	world.add_child(camera)
 	camera.position = _cam_offset()
 	camera.current = true
-	_wind()
+	_wind(true)
 	Looks.dress(level)
 	var way := WayLight.new()
 	way.game = self
@@ -444,22 +445,23 @@ static func can_simulate() -> bool:
 	return RenderingServer.has_method("get_rendering_device") and RenderingServer.get_current_rendering_method() == "forward_plus" \
 		and RenderingServer.call("get_rendering_device") != null
 
-# Turns the simulated air on or off to suit the graphics level.
-func _wind() -> void:
+# Turns the simulated air on or off to suit the graphics level. One lasts through every level: throwing away
+# and making again everything it keeps on the graphics card, in the middle of a frame, is asking for trouble.
+func _wind(fresh := false) -> void:
 	var wanted: bool = graphics == 0 and can_simulate()
-	if is_instance_valid(air) and not air.is_queued_for_deletion() and air.get_parent() == world:
-		if not wanted:
-			air.queue_free()
-			air = null
-			fx.air = null
-		return
-	air = null
+	if is_instance_valid(air) and (not wanted or air.is_queued_for_deletion()):
+		air.queue_free()
+		air = null
 	if wanted:
-		air = load("res://scripts/wind.gd").new()
-		air.quality = int(T.v.air_quality)
-		world.add_child(air)
-		air.setup(camera, surround)
-		air.movers = _stirring
+		if not is_instance_valid(air):
+			air = load("res://scripts/wind.gd").new()
+			air.quality = int(T.v.air_quality)
+			add_child(air)
+			air.setup(camera, surround)
+			air.movers = _stirring
+		elif fresh:
+			air.stop()
+		air.camera = camera
 		air.hero = player
 	fx.air = air
 
@@ -1942,29 +1944,42 @@ func _keep_smooth(real: float) -> void:
 		_ease()
 		_save_graphics()
 
-# Puts the current steps in place. Called again after anything that sets the graphics up afresh.
-func _ease() -> void:
+# What the graphics level asks for, less the steps taken to keep up. Only what has changed is touched.
+var _wanted := {}
+func _ease(want := {}) -> void:
+	if not want.is_empty():
+		_wanted = want
+	var w := _wanted.duplicate()
+	if graphics != 2:
+		for what in EASE.slice(0, eased):
+			match what:
+				"ssr":
+					w.ssr = false
+				"ssao":
+					w.ssao = false
+				"msaa":
+					w.msaa = int(Viewport.MSAA_DISABLED)
+					w.soft = int(Viewport.SCREEN_SPACE_AA_FXAA)
+				"scale":
+					w.scale -= 0.13
+				"shadows":
+					# The lamp on his head keeps its shadows, the room's lights lose theirs.
+					for l in world.find_children("*", "Light3D", true, false):
+						if l != player.torch:
+							l.shadow_enabled = false
 	var view := get_viewport()
-	var small := 1.0
-	for what in EASE.slice(0, eased):
-		match what:
-			"ssr":
-				env.ssr_enabled = false
-			"ssao":
-				env.ssao_enabled = false
-			"msaa":
-				view.msaa_3d = Viewport.MSAA_DISABLED
-				view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
-			"scale":
-				small -= 0.13
-			"shadows":
-				# The lamp on his head keeps its shadows, the room's lights lose theirs.
-				for l in world.find_children("*", "Light3D", true, false):
-					if l != player.torch:
-						l.shadow_enabled = false
-	view.scaling_3d_scale = small
-	if small < 1.0 and RenderingServer.get_current_rendering_method() == "forward_plus":
+	if env.ssr_enabled != w.ssr:
+		env.ssr_enabled = w.ssr
+	if env.ssao_enabled != w.ssao:
+		env.ssao_enabled = w.ssao
+	if view.msaa_3d != w.msaa:
+		view.msaa_3d = w.msaa
+	if view.screen_space_aa != w.soft:
+		view.screen_space_aa = w.soft
+	if graphics != 2 and w.scale < 1.0 and RenderingServer.get_current_rendering_method() == "forward_plus" and view.scaling_3d_mode != Viewport.SCALING_3D_MODE_FSR:
 		view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+	if not is_equal_approx(view.scaling_3d_scale, w.scale):
+		view.scaling_3d_scale = w.scale
 
 # A line every twenty seconds on how fast it ran, in builds/speed.log beside the project (never in git),
 # so the speed on a real graphics card can be read later. Only when run from the project folder.
@@ -2004,6 +2019,8 @@ func _process(delta: float) -> void:
 	Engine.time_scale = 0.05 if frozen and mode == "play" else (SLOW_SPEED if slow else (0.35 if fight.slow > 0.0 and mode == "play" else 1.0))
 	var running := mode == "play" or mode == "dead"
 	world.process_mode = Node.PROCESS_MODE_INHERIT if not mode in ["paused", "view", "result"] else Node.PROCESS_MODE_DISABLED
+	if is_instance_valid(air):
+		air.process_mode = world.process_mode
 	if running:
 		if mode == "play":
 			var input: Dictionary = bot.call() if bot.is_valid() else _read_input()

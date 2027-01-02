@@ -4,6 +4,7 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Changing levels crashed a real graphics card. The smoke simulation now lasts through every level, and graphics settings are put in place once per level instead of all the way up and down again.
 - Fixed a crash when a robot vanished while a throw was aimed at it, grenades stuck inside walls, and errors when a level restarts in mid-blow. Found by a test player that mashes random buttons.
 - Dividing walls in Levels 1 to 7 are now poured concrete instead of dark steel. Fewer black corners in Levels 1, 3, 4 and 7, calmer floor stains, and the browser's full graphics is no longer near black.
 - A soft pool of light goes with the player so he never sinks into the dark, the instruction box steps aside when he is under it, and gunners with no clear shot come looking for you.
