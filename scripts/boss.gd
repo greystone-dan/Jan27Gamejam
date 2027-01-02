@@ -526,6 +526,9 @@ func _wear(delta: float, game_: Node) -> void:
 
 # Stragglers from earlier rooms do not join this fight: any far off are gone.
 func _send_off(game_: Node) -> void:
+	# In the test lab whatever was sent in stays.
+	if is_instance_valid(game_.lab):
+		return
 	for e in game_.enemies.duplicate():
 		if e != self and not e.dead and not e.practice() and e.type != "barrel" and e.pos2.distance_to(pos2) > 12.0:
 			game_.enemies.erase(e)
