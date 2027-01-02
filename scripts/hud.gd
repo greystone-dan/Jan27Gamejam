@@ -703,7 +703,7 @@ func _paint_puzzle(font: Font, left: float, room: float) -> void:
 		draw.draw_string(font, Vector2(left, 128), goal, HORIZONTAL_ALIGNMENT_CENTER, room, 30 if z.stage >= 0 else 24, WHITE)
 	_paint_goal(font, z.goal_at())
 	if z.near_socket.size() and game.cord_on:
-		_label(font, z.near_socket.p, 1.2, "PLUG IN" if game.touch.active else "E   PLUG IN", CYAN)
+		_label(font, z.near_socket.p, 1.2, z.near_socket.get("label", "PLUG IN") if game.touch.active else "E   " + str(z.near_socket.get("label", "PLUG IN")), CYAN)
 	if z.pad.size() and z.pad.p.distance_to(game.player.pos2) < 5.0:
 		_label(font, z.pad.p, 1.0, ("CABLE ROOMS" if z.which == "arena" else "LIFT") if z.pad.live else "LIFT   NO POWER", CYAN if z.pad.live else AMBER)
 	for r in z.rings:

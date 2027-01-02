@@ -4,7 +4,7 @@ extends Node3D
 # colour is on, and a line on the floor runs from the one to the other.
 #  ["button", at, colour]        on while you or a robot stands on it; a battery drops in and stays
 #  ["target", at, colour]        shoot it and it stays on
-#  ["coil", at, colour]          lay the cable on it and send power down it (G)
+#  ["coil", at, colour]          lay the cable on it
 #  ["far", at, colour, metres]   a meter: on while that much cable is out
 #  ["post"/"cleat", at, colour]  the post or cleat already listed at that spot
 #  ["lever", at, colour]         throw the loop on it and hold E: flips on or off
@@ -244,6 +244,15 @@ func _build_winder(kind: String, at: Vector2, c: int, steel: Material, black: Ma
 	return z._lit(q, n, Vector3(0, 1.75, -0.5), 0.12)
 
 # Where the handle is: it comes toward whoever is pulling it.
+# Worked with one press, standing beside it.
+func by_hand(q: Dictionary) -> void:
+	if q.kind == "lever":
+		q.live = not q.live
+	else:
+		q.k = 1.0
+		q.live = true
+	q.out = Vector2.ZERO
+
 func wind(q: Dictionary, delta: float) -> void:
 	if q.pull <= 0.0 and q.k < 0.05:
 		q.out = (game.player.pos2 - q.p).normalized() * 1.2
@@ -309,7 +318,7 @@ func _run_switch(s: Dictionary, delta: float) -> bool:
 						game.sfx.play("ping", -2.0, 0.8)
 			return now
 		"coil":
-			if game.cord_on and game.cord.live and game.cord._touching(s.p, 1.0) != Vector2.INF:
+			if game.cord_on and game.cord._touching(s.p, 1.0) != Vector2.INF:
 				s.hold = 3.0
 				if randf() < delta * 14.0:
 					var at := Vector3(s.p.x, 0.15, s.p.y)
