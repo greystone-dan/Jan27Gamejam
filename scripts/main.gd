@@ -262,7 +262,7 @@ func apply_graphics() -> void:
 		bare.setup(level)
 	if is_instance_valid(bare):
 		bare.visible = plain
-	for n in level.room.get_children() + level.covers:
+	for n in level.room.get_children() + level.covers + level.stones:
 		if n is Node3D and n != level.room.winch:
 			n.visible = not plain
 	level.room.plain = plain

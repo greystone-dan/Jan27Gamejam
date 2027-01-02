@@ -20,6 +20,8 @@ const Works := preload("res://scripts/works.gd")
 const Guide := preload("res://scripts/guide.gd")
 const C := preload("res://scripts/concrete.gd")
 const Weld := preload("res://scripts/weld.gd")
+const Stone := preload("res://scripts/stone.gd")
+const Cover := preload("res://scripts/cover.gd")
 const Lab := preload("res://scripts/lab.gd")
 # The sandbox (the test lab, lab.gd), the levels, then the practice rooms. "arena" is the old
 # sandbox: it stays behind the title screen and under the explosion lab.
@@ -103,7 +105,7 @@ var _mended := {}
 var _loosed := false
 # Pieces of the concrete kit you can shoot and shove things over; the rest stop everything.
 const FLOOD := 1.45
-const WAIST := ["barrier", "block", "steps", "ramp", "rubble", "pipe", "conveyor", "plinth", "wall_broken"]
+const WAIST := ["barrier", "block", "steps", "ramp", "rubble", "pipe", "conveyor", "plinth", "wall_broken", "slab_stack", "teeth", "parapet"]
 var towing := 0.0
 var was_done := false
 # How far you are through a level's steps, and the robots this step sent.
@@ -228,6 +230,10 @@ func _scenery(list: Array) -> void:
 	add_child(holder)
 	for d: Array in list:
 		var at: Vector2 = d[1]
+		var turn: float = d[2] if d.size() > 2 else 0.0
+		if Stone.takes(d[0]):
+			level.add_stone(d[0], at, turn, d[3] if d.size() > 3 else {})
+			continue
 		var n := C.piece(d[0], holder, Vector3(at.x, 0, at.y), d[2] if d.size() > 2 else 0.0, d[3] if d.size() > 3 else {})
 		for r: Rect2 in C.rects(n):
 			_solid(r, d[0] in WAIST)

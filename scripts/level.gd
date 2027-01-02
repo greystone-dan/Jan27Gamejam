@@ -5,6 +5,8 @@ const B := preload("res://scripts/build.gd")
 const T := preload("res://scripts/tune.gd")
 const Cover := preload("res://scripts/cover.gd")
 const Room := preload("res://scripts/room.gd")
+const Stone := preload("res://scripts/stone.gd")
+const Rubble := preload("res://scripts/rubble.gd")
 const Concrete := preload("res://scripts/concrete.gd")
 const Factory := preload("res://scripts/factory.gd")
 # Half the size of the floor. A level can ask for a bigger one with "half"; see levels.gd.
@@ -20,9 +22,12 @@ var low: Array[bool] = []
 # The breakable cover each rectangle belongs to, or null for a pillar.
 var owners: Array = []
 var covers: Array = []
+# Breakable kit pieces that are not straight cover (stone.gd).
+var stones: Array = []
 # Where the rectangle of a destroyed piece goes: far enough away to never matter.
 const GONE := Rect2(900, 900, 0.01, 0.01)
 var broken: Array = []
+var rubble: Node3D
 var fogs: Array = []
 var fx: Node3D
 var room: Node3D
@@ -51,6 +56,10 @@ func _ready() -> void:
 	room.gaps = gaps
 	room.mood = mood
 	add_child(room)
+	rubble = Rubble.new()
+	rubble.level = self
+	add_child(rubble)
+	fx.rubble = rubble
 	flickers = room.lamps
 	for r in room.blocks:
 		walls.append(r)
@@ -70,6 +79,8 @@ func _ready() -> void:
 		["glass", Vector2(8.3, 1.2), Vector2(0.14, 3.0)], ["glass", Vector2(3.4, -10.2), Vector2(3.0, 0.14)],
 		["glass", Vector2(-7.8, 2.2), Vector2(3.0, 0.14)]]:
 		add_cover(c[0], c[1], c[2])
+	for s: Array in room.stone:
+		add_stone(s[0], s[1], s[2], s[3])
 
 	# Torn cables that spit sparks.
 	for at in [Vector3(-9, 2.9, -4), Vector3(9, 2.9, 4), Vector3(-3, 2.2, -13.3), Vector3(12, 2.0, -13.3), Vector3(-18.4, 1.8, 6)]:
@@ -106,22 +117,44 @@ func _fog() -> void:
 		add_child(v)
 		fogs.append(v)
 
+# A kit piece that breaks under fire and heavy blows, drawn and damaged as cover is.
+func add_stone(kind: String, at: Vector2, turn := 0.0, options := {}, clip := Rect2()) -> Node3D:
+	# Straight walls and columns standing square break as cover does, a section at a time.
+	if clip != Rect2() or not Cover.breaks(kind, turn):
+		var s := Stone.new()
+		add_child(s)
+		s.fx = fx
+		s.setup(kind, at, turn, options, clip)
+		stones.append(s)
+		s.match_walls(self)
+		return s
+	var along := {"pillar": 1.2, "pillar_round": 1.27, "wall": 4.0, "barrier": 2.4, "block": 1.5}
+	var size := Vector2(options.get("long", along[kind]), 0.76)
+	if kind.begins_with("pillar"):
+		size = Vector2.ONE * float(options.get("wide", 1.0 if kind == "pillar" else 1.1)) * (1.2 if kind == "pillar" else 1.15)
+	elif kind == "wall":
+		size.y = float(options.get("thick", 0.6)) + 0.16
+	if absf(fposmod(turn, 180.0) - 90.0) < 45.0:
+		size = Vector2(size.y, size.x)
+	return add_cover(Cover.FORMS[kind].kind, at, size, kind, options)
+
 # A piece of the concrete kit that you cannot walk through. See concrete.gd for the kinds.
 func add_concrete(kind: String, at: Vector2, turn := 0.0, options := {}) -> Node3D:
 	var n := Concrete.piece(kind, self, Vector3(at.x, 0, at.y), turn, options)
 	for r in Concrete.rects(n):
 		walls.append(r)
-		low.append(kind in ["barrier", "block", "steps", "ramp", "rubble", "pipe", "conveyor", "plinth", "wall_broken"])
+		low.append(kind in ["barrier", "block", "steps", "ramp", "rubble", "pipe", "conveyor", "plinth", "wall_broken", "slab_stack", "teeth", "parapet"])
 		owners.append(null)
 	return n
 
-func add_cover(kind: String, at: Vector2, size: Vector2) -> void:
+func add_cover(kind: String, at: Vector2, size: Vector2, form := "", options := {}) -> Node3D:
 	var c := Cover.new()
 	add_child(c)
 	c.fx = fx
-	c.setup(kind, at, size)
+	c.setup(kind, at, size, form, options)
 	covers.append(c)
 	_match(c)
+	return c
 
 # A piece of the given kind, standing across the direction you face.
 func size_for(kind: String, facing: Vector2) -> Vector2:
@@ -129,14 +162,18 @@ func size_for(kind: String, facing: Vector2) -> Vector2:
 	return Vector2(k.span, k.thick) if absf(facing.y) >= absf(facing.x) else Vector2(k.thick, k.span)
 
 func mend() -> void:
+	rubble.clear()
 	fx.clear_pits(AABB(Vector3(-99, -1, -99), Vector3(198, 9, 198)))
-	for c in covers:
+	for c in covers + stones:
 		c.build()
 		_match(c)
 
 # Give each unbroken run of a cover its own rectangle. A rectangle keeps its index while any
 # of it stands, because robots remember which one they are behind.
 func _match(c: Node) -> void:
+	if c.has_method("match_walls"):
+		c.match_walls(self)
+		return
 	var left: Array = c.runs().map(func(r: Array) -> Rect2: return c.rect(r))
 	var idle := []
 	for i in c.pieces:
@@ -216,9 +253,29 @@ func damage(i: int, at: Vector2, amount: float, dir: Vector2, normal: Vector2) -
 		_match(c)
 
 func blast(centre: Vector2, radius: float, amount: float) -> void:
-	for c in covers:
+	rubble.shove(Vector3(centre.x, 0.3, centre.y), 9.0, radius * 1.6)
+	_spall(centre, radius)
+	for c in covers + stones:
 		if c.blast(centre, radius, amount):
 			_match(c)
+
+# A blast against something that stays standing still tears pieces off its face.
+func _spall(centre: Vector2, radius: float) -> void:
+	var torn := 0
+	for i in walls.size():
+		if owners[i] or torn >= 4:
+			continue
+		var near := centre.clamp(walls[i].position, walls[i].end)
+		var d := near.distance_to(centre)
+		if d > radius * 0.75 or d < 0.05:
+			continue
+		torn += 1
+		var out := (centre - near) / d
+		var high := 0.35 if low[i] else randf_range(0.5, 1.4)
+		var at := Vector3(near.x + out.x * 0.16, high, near.y + out.y * 0.16)
+		var way := Vector3(out.x, 0.2, out.y)
+		rubble.shatter(Transform3D(Basis.from_euler(Vector3(0, randf() * TAU, 0)), at), Vector3(0.6, 0.42, 0.28), 8, way * 3.0 * (1.0 - d / radius), 1.8)
+		fx.concrete_dust(at, way, 0.9, 0.8)
 
 # Something heavy running into cover of the given kinds.
 func smash(at: Vector2, r: float, kinds: Array, amount: float, dir: Vector2) -> void:

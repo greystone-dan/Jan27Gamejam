@@ -18,6 +18,8 @@ var blocks: Array[Rect2] = []
 var concrete := true
 # Lamps: {"l": light, "e": energy, "seed": flicker, or -2 for steady}
 var lamps: Array = []
+# Kit pieces that break: [kind, where, turn, options]. The level builds them.
+var stone: Array = []
 var gaps: Array = []
 var mood := {}
 var fans: Array = []
@@ -278,7 +280,9 @@ func _props() -> void:
 	# Two pillars of pipework.
 	for at in [Vector2(-9, -5), Vector2(9, 5)]:
 		if concrete:
-			C.piece("pillar", self, Vector3(at.x, 0, at.y), 0.0, {"wide": 1.55, "high": 3.4})
+			# The level builds this one, so that it can break.
+			stone.append(["pillar", at, 0.0, {"wide": 1.55, "high": 3.4}])
+			continue
 		else:
 			S.piece(self, "Column_Pipes", Vector3(at.x, 0, at.y), 0.0, Vector3(2.15, 0.68, 2.15))
 			B.box(self, Vector3(2.15, 0.3, 2.15), S.worn("plinth", Color(0.2, 0.2, 0.2), 0.7, 0.5), Vector3(at.x, 0.15, at.y))

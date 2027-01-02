@@ -8,6 +8,8 @@ const S := preload("res://scripts/surface.gd")
 const Weld := preload("res://scripts/weld.gd")
 const C := preload("res://scripts/concrete.gd")
 const TILE := 4.0
+const Stone := preload("res://scripts/stone.gd")
+const Cover := preload("res://scripts/cover.gd")
 # How far from the middle of the picture a lamp still burns.
 const FAR := 27.0
 
@@ -19,6 +21,8 @@ var BASE := Vector2(-6, -5.35)
 
 var blocks: Array[Rect2] = []
 var lamps: Array = []
+# Kit pieces that break: [kind, where, turn, options]. The level builds them.
+var stone: Array = []
 var winch: Node3D
 var plain := false
 var _motes: CPUParticles3D
@@ -196,6 +200,9 @@ func _dress() -> void:
 		var at: Vector2 = d[1]
 		# Loose cables on the floor read as the player's own.
 		if String(d[0]).begins_with("Prop_Cable"):
+			continue
+		if Stone.takes(d[0]):
+			stone.append([d[0], at, d[2], d[4] if d.size() > 4 else {}])
 			continue
 		if C.KINDS.has(d[0]):
 			C.piece(d[0], self, Vector3(at.x, 0, at.y), d[2], d[4] if d.size() > 4 else {})

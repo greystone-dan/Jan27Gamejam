@@ -204,6 +204,7 @@ const GROUPS := [
 		["tough_metal", 1.0, "Metal toughness", 0.1, 4.0, 0.1],
 		["blast_cover", 1.0, "Explosions against cover", 0.0, 4.0, 0.1],
 		["debris", 1.0, "Amount of debris", 0.0, 3.0, 0.1],
+		["crush_dust", 1.0, "Concrete dust", 0.0, 3.0, 0.1],
 	]],
 	["Enemies", [
 		["enemy_health", 1.0, "Health", 0.2, 5.0, 0.1],
@@ -272,7 +273,7 @@ const GROUPS := [
 		["air_quality", 2.0, "Smoke quality (0 is for small cards)", 0.0, 2.0, 1.0],
 		["air_thick", 6.0, "Thickness of smoke", 0.5, 16.0, 0.5],
 		["air_smoke_fade", 0.6, "How fast smoke clears", 0.05, 3.0, 0.05],
-		["air_dust_fade", 0.4, "How fast dust settles", 0.05, 3.0, 0.05],
+		["air_dust_fade", 0.28, "How fast dust settles", 0.05, 3.0, 0.05],
 		["air_clear", 0.8, "Smoke thins in front of the player", 0.0, 1.0, 0.05],
 		["air_soot", 0.75, "Soot from fire", 0.0, 3.0, 0.05],
 		["air_fire", 3.0, "Brightness of fire", 0.0, 10.0, 0.25],
