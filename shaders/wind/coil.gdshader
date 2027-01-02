@@ -84,6 +84,8 @@ void fragment() {
 	vec3 color = mix(tint, vec3(1.0), clamp(filings * 0.45 + burn * 0.6, 0.0, 0.85));
 	// Fades where it cuts into the floor or a wall.
 	float z = texture(depth_tex, SCREEN_UV).r;
+	// The browser's renderer counts depth from -1 to 1.
+	if (OUTPUT_IS_SRGB) z = z * 2.0 - 1.0;
 	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, z, 1.0);
 	float gap = -v.z / v.w + VERTEX.z;
 	float there = a * smoothstep(0.0, 0.25, gap);
