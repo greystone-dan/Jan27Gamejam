@@ -25,8 +25,10 @@ var at := Vector2.ZERO           # and where the pointer is
 var pull := 0.0                  # how far it is pulled, 0 to 1
 var way := Vector2.ZERO          # the way it will go, on the floor
 var aim := Vector2.ZERO          # the spot on the floor it will go to
+var left_from := Vector2.ZERO    # where left went down
 var locked := Vector2.INF        # the thing that is in line for it, if any
 
+var dragged_left := true         # a test without a real pointer turns this off
 var _l := false
 var _r := false
 var _eat := false                # this left press has been used
@@ -65,6 +67,8 @@ func read(l: bool, r: bool, wheel: int, pointer: Vector2, spot: Vector2, delta: 
 	if not l:
 		_eat = false
 	var caught: bool = room.state in ["hooked", "clip"] or room.moves.mode == "stuck"
+	if l_hit:
+		left_from = pointer
 	if r_hit:
 		from = pointer
 		_spent = false
@@ -94,6 +98,8 @@ func read(l: bool, r: bool, wheel: int, pointer: Vector2, spot: Vector2, delta: 
 			out.l = l and not _eat
 	out["aim"] = aim if aiming or _send else spot
 	out["pull"] = pull
+	# How far left has been dragged, in heights of the screen: a heavy blow.
+	out["drag"] = (pointer - left_from) / 900.0 if l and dragged_left else Vector2.ZERO
 	return out
 
 # How far back it is drawn, and so where it will go.
@@ -121,6 +127,8 @@ func _pull(spot: Vector2, tug: bool) -> void:
 	var best := 0.21
 	var things := []
 	for c in room.crates:
+		if not room.things.alive(c):
+			continue
 		var p: Vector3 = room.sim.body_pos(c.body)
 		things.append(Vector2(p.x, p.z))
 	if pick != 1:
