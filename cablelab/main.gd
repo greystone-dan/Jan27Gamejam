@@ -73,6 +73,8 @@ var _settle := 0.0
 var _vel := Vector2.ZERO
 var _turn := 0.0
 var _wind := 0.0
+var _spooling := 0.0 # how fast a clip's own spool is turning, m/s
+var _haul := 0.0 # and what the reel in his arm is pulling
 var _motor := 0.0 # what the base's winch is pulling, newtons, smoothed
 var _pace := 0.0 # his speed, smoothed
 var _planted := true
@@ -372,7 +374,12 @@ func _input_now() -> Dictionary:
 		aim = Vector2(hit.x, hit.z)
 	return {"move": move.limit_length(1.0), "aim": aim, "e": Input.is_physical_key_pressed(KEY_E),
 		"q": Input.is_physical_key_pressed(KEY_Q), "c": Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_physical_key_pressed(KEY_F),
-		"z": Input.is_physical_key_pressed(KEY_Z)}
+		"z": Input.is_physical_key_pressed(KEY_Z), "spool": _spool_keys()}
+
+# Each clip has its own spool: hold its number to wind that loop in, with Shift to let it out.
+func _spool_keys() -> Array:
+	var way := -1.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0
+	return [KEY_1, KEY_2, KEY_3].map(func(k): return way if Input.is_physical_key_pressed(k) else 0.0)
 
 func pos() -> Vector2:
 	var p: Vector3 = sim.body_pos(me)
@@ -411,7 +418,7 @@ func _process(delta: float) -> void:
 		var side := Vector3(-aim_dir.y, 0, aim_dir.x) * 0.07
 		sim.tie(loop_c, 0, me, fist - side - at)
 		sim.tie(loop_c, -1, me, fist + side - at)
-	_hold_clips(here, at, shift, delta)
+	_hold_clips(here, at, shift, inp.get("spool", [0.0, 0.0, 0.0]), delta)
 	sim.step(delta)
 	_after(delta, walk)
 
@@ -514,10 +521,11 @@ func _throwing(inp: Dictionary, delta: float) -> void:
 			if _settle > 0.0:
 				loop_len = maxf(_takes(), loop_len - 9.0 * delta)
 			if e and not _e_caught and _e_down > 0.22:
-				var motor: float = maxf(sim.tension_at(loop_c, false), sim.tension_at(loop_c, true))
-				if motor < 3000.0 and sim.real_length(loop_c) - sim.get_length(loop_c) < 0.08:
-					# Two strands come in at once.
-					loop_len = maxf(TAU * _wide() + 0.9, loop_len - 2.0 * float(tune.reel) * delta)
+				_haul = lerpf(_haul, maxf(sim.tension_at(loop_c, false), sim.tension_at(loop_c, true)), 1.0 - exp(-delta * 10.0))
+				var tight: float = sim.real_length(loop_c) - sim.get_length(loop_c)
+				var ease_off := (1.0 - smoothstep(4000.0, 9000.0, _haul)) * clampf(1.0 - tight / 0.12, 0.0, 1.0)
+				# Two strands come in at once.
+				loop_len = minf(loop_len, maxf(TAU * _wide() + 1.6, loop_len - 2.0 * float(tune.reel) * ease_off * delta))
 				arm.hauling = true
 			else:
 				arm.hauling = false
@@ -610,7 +618,7 @@ func _chest_clip(i: int) -> Vector3:
 	return robot._at("Chest") * CLIP_AT[i]
 
 func _clip_on() -> void:
-	clips.append({"c": loop_c, "h": hooked, "len": loop_len, "open": _open, "t": 0.0, "from": arm.fist() - robot.position})
+	clips.append({"c": loop_c, "h": hooked, "len": loop_len, "open": _open, "t": 0.0, "fed": false, "pull": 0.0, "from": arm.fist() - robot.position})
 	sim.set_thick(loop_c, 6.0)
 	sim.set_gentle(loop_c, false)
 	for c in range(1, LOOPS + 1):
@@ -636,7 +644,8 @@ func _unclip() -> void:
 	state = "hooked"
 	snd.once("let_go", -8.0)
 
-func _hold_clips(here: Vector2, at: Vector3, shift: Vector3, delta: float) -> void:
+func _hold_clips(here: Vector2, at: Vector3, shift: Vector3, spool: Array, delta: float) -> void:
+	_spooling = 0.0
 	for i in rings.size():
 		rings[i].visible = i < clips.size()
 	for i in range(clips.size() - 1, -1, -1):
@@ -660,7 +669,22 @@ func _hold_clips(here: Vector2, at: Vector3, shift: Vector3, delta: float) -> vo
 		else:
 			k.len += maxf(0.0, over - 0.06) * (1.0 - exp(-delta * 15.0))
 		k.open = _swivel(k.open, _spot(k.h))
-		k.len = maxf(k.len, move_toward(k.len, _leash(k.h), 3.0 * delta))
+		var was: float = k.len
+		if spool[i] != 0.0:
+			k.fed = true
+		if spool[i] > 0.0:
+			# Like the one in his hand, two strands at once, and slower the harder it pulls.
+			k.pull = lerpf(k.pull, maxf(sim.tension_at(k.c, false), sim.tension_at(k.c, true)), 1.0 - exp(-delta * 10.0))
+			var ease_off := (1.0 - smoothstep(4000.0, 9000.0, k.pull)) * clampf(1.0 - over / 0.12, 0.0, 1.0)
+			k.len = minf(k.len, maxf(TAU * _wide(k.h) + 2.2, k.len - 2.0 * float(tune.reel) * ease_off * delta))
+		elif spool[i] < 0.0:
+			k.len += minf(2.0 * float(tune.reel) * delta, maxf(0.0, float(tune.pack) - _clipped_out() - (loop_len if state != "" else 0.0)))
+		elif not k.fed:
+			k.len = maxf(k.len, move_toward(k.len, _leash(k.h), 3.0 * delta))
+			k.fed = k.len >= _leash(k.h)
+		if spool[i] != 0.0:
+			_spooling = maxf(_spooling, absf(k.len - was) / maxf(delta, 0.001))
+		sim.set_thick(k.c, 14.0 if spool[i] > 0.0 else 6.0)
 		sim.set_length(k.c, k.len)
 		_grip(k.c, k.h, k.len, k.open, 1.0)
 
@@ -907,8 +931,8 @@ func _sounds(delta: float) -> void:
 	_was_out = sim.get_length(main_c)
 	var loop: float = absf(loop_len - _was_loop) / maxf(delta, 0.001) if state != "" else 0.0
 	_was_loop = loop_len
-	_reel_speed = lerpf(_reel_speed, maxf(base, loop * 0.5), 1.0 - exp(-delta * 10.0))
-	var motor: bool = arm.hauling or (_was_q and base > 0.3)
+	_reel_speed = lerpf(_reel_speed, maxf(maxf(base, loop * 0.5), _spooling * 0.5), 1.0 - exp(-delta * 10.0))
+	var motor: bool = arm.hauling or (_was_q and base > 0.3) or _spooling > 0.3
 	snd.hum("reel_loop", smoothstep(0.15, 3.0, _reel_speed), 0.55 + _reel_speed * 0.12, -17.0, delta)
 	snd.hum("haul_loop", 1.0 if motor else 0.0, 0.7 + minf(_reel_speed, 4.0) * 0.08, -12.0, delta)
 	var pull: float = maxf(sim.tension_at(main_c, true), sim.tension_at(loop_c, false) if state == "hooked" else 0.0)
@@ -982,10 +1006,12 @@ func _goals(here: Vector2) -> void:
 	for c in crates:
 		if c.node.position.x > PIT.end.x + 0.3:
 			goals.haul = true
-	var t := "WASD walk    mouse aim    hold E, let go: throw the loop    hold E again: winch in    tap E: let go    right click: clip it to him, or take it back\nQ: base winch drags you home    Z: lock the base winch    Enter: restart    Tab: tuning    M: sound\n"
+	var t := "WASD walk    mouse aim    hold E, let go: throw the loop    hold E again: winch in    tap E: let go    right click: clip it to him, or take it back\n1 2 3: wind that clip in    Shift + 1 2 3: let it out    Q: wind him home    Z: lock the base winch    Enter: restart    Tab: tuning    M: sound\n"
 	t += "\n%s Wrap the cable right round a post\n%s Drag the crate onto the green plate\n%s Cross the drop: catch the far post and winch over\n%s Bring a crate across: clip it on first\n" % [_tick(goals.wrap), _tick(goals.crate), _tick(goals.cross), _tick(goals.haul)]
 	t += "\nCable out %.1f of %.0f m%s" % [sim.get_length(main_c), tune.length, "   END OF THE CABLE" if sim.get_length(main_c) >= float(tune.length) - 0.05 else ""]
 	t += "\nIn his pack %.0f of %.0f m    Clips: %d of %d" % [maxf(0.0, float(tune.pack) - _clipped_out() - (loop_len if state != "" else 0.0)), tune.pack, clips.size(), LOOPS - 1]
+	for i in clips.size():
+		t += "\n   %d: %s, %.1f m" % [i + 1, clips[i].h.kind, clips[i].len]
 	label.text = t
 
 func _tick(done: bool) -> String:

@@ -155,6 +155,7 @@ func _play() -> void:
 		await process_frame
 	check("the base winch drags him back", m.pos().x < at.x - 1.0, str(m.pos()))
 	await clips()
+	await spools()
 	await strung()
 	await walk(Vector2(7.0, 3.0), 200)
 	print("walked to ", m.pos(), " stretch ", stretch(0))
@@ -212,6 +213,31 @@ func clip_() -> void:
 	i["c"] = true
 	await run(i, 4)
 	await run(idle(m.aim_at), 30)
+
+# Each clip has its own spool: one winds in and out while the others stay as they are.
+func spools() -> void:
+	m._reset()
+	await walk(Vector2(-4.4, -0.2))
+	for i in [0, 1]:
+		await catch_(m.posts[i].p)
+		await clip_()
+		await walk(Vector2(-4.9, 0.4))
+	await run(idle(m.posts[1].p), 30)
+	for i in 2:
+		var at: Vector2 = m.pos()
+		var to: Vector2 = m.posts[m.clips[i].h.i].p
+		var lens := [m.clips[0].len, m.clips[1].len]
+		var out := idle(m.posts[1].p)
+		out["spool"] = [0.0, 0.0, 0.0]
+		out.spool[1 - i] = -1.0
+		await run(out, 60) # slack on the other one, so it can go
+		check("letting out spool %d leaves the other alone" % (2 - i), m.clips[1 - i].len > lens[1 - i] + 3.0 and absf(m.clips[i].len - lens[i]) < 0.1, "%.1f and %.1f m, were %.1f and %.1f" % [m.clips[0].len, m.clips[1].len, lens[0], lens[1]])
+		var back := idle(m.posts[1].p)
+		back["spool"] = [0.0, 0.0, 0.0]
+		back.spool[i] = 1.0
+		lens = [m.clips[0].len, m.clips[1].len]
+		await run(back, 150)
+		check("winding in spool %d takes him to what it holds" % (i + 1), m.pos().distance_to(to) < minf(1.9, at.distance_to(to)) and absf(m.clips[1 - i].len - lens[1 - i]) < 0.1, "from %.1f to %.1f m away, the other %.1f m" % [at.distance_to(to), m.pos().distance_to(to), m.clips[1 - i].len])
 
 # Clipped to two posts and wound in tight between them, something has to give, and he must not tremble.
 func strung() -> void:

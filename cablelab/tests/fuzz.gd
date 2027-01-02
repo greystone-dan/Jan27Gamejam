@@ -31,6 +31,7 @@ func _play() -> void:
 		if rng.randf() < 0.04 * per: inp.e = not inp.e
 		if rng.randf() < 0.008 * per: inp.q = rng.randf() < 0.3
 		if rng.randf() < 0.008 * per: inp.z = rng.randf() < 0.3
+		if rng.randf() < 0.02 * per: inp["spool"] = [float(rng.randi_range(-1, 1)), float(rng.randi_range(-1, 1)), 0.0]
 		inp.c = rng.randf() < 0.02 * per
 		m.bot = inp
 		clipped = maxi(clipped, m.clips.size())
