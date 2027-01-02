@@ -187,10 +187,13 @@ func _process(_delta: float) -> bool:
 		_begin()
 	if n < 4:
 		return false
+	# all=1 works out the air of the whole room, smoke or not, to compare with.
+	if arg.has("all") and game.air:
+		game.air.air.all_bricks = true
 	if arg.has("cost") and n % 6 == 0 and game.air:
 		var v := root.get_viewport_rid()
 		RenderingServer.viewport_set_measure_render_time(v, true)
-		print("COST ", n, " all ", snappedf(RenderingServer.viewport_get_measured_render_time_gpu(v), 0.1), " ", game.air.air.cost)
+		print("COST ", n, " all ", snappedf(RenderingServer.viewport_get_measured_render_time_gpu(v), 0.1), " ", game.air.air.cost, " share ", snappedf(game.air.air.share, 0.01))
 	var step := 1.0 / float(arg.get("fps", "30"))
 	wait -= step
 	if wait <= 0.0:

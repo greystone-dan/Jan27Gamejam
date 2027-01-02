@@ -4,6 +4,7 @@
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "grid.glslinc"
 #include "colors.glslinc"
+#include "bricks.glslinc"
 layout(set = 0, binding = 1) uniform sampler3D matter;
 layout(set = 0, binding = 2) uniform sampler3D aux;
 layout(set = 0, binding = 3) uniform sampler3D lit;
@@ -12,6 +13,7 @@ layout(set = 0, binding = 5) uniform sampler3D vel;
 layout(set = 0, binding = 6) uniform sampler2D depth;
 layout(set = 0, binding = 7, rgba16f) uniform restrict writeonly image2D picture;
 layout(set = 0, binding = 8, rg16f) uniform restrict writeonly image2D picture_depth;
+layout(set = 0, binding = 10) uniform sampler3D busy;
 
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
@@ -41,8 +43,22 @@ void main() {
 		float gap = clamp((t1 - t0) / 30.0, H * 0.75, H * 2.2);
 		float start = fract(52.9829189 * fract(dot(vec2(px) + 5.588238 * mod(clock.z, 8.0), vec2(0.06711056, 0.00583715))));
 		float t = t0 + gap * start;
-		for (int i = 0; i < 64 && t < t1; i++) {
+		// Straight to the first bricks with something to see in them, and past the empty ones between.
+		float wide = H * 4.0;
+		a = (origin.xyz + vec3(seen_low.xyz) * wide - eye.xyz) * inv;
+		b = (origin.xyz + vec3(seen_high.xyz + 1) * wide - eye.xyz) * inv;
+		lo = min(a, b), hi = max(a, b);
+		t += gap * max(0.0, ceil((max(max(lo.x, lo.y), lo.z) - t) / gap));
+		t1 = seen_high.x < seen_low.x ? t0 : min(t1, min(min(hi.x, hi.y), hi.z));
+		ivec3 last = dims.xyz / 4 - 1;
+		for (int i = 0; i < 72 && t < t1; i++) {
 			vec3 p = eye.xyz + ray * t;
+			ivec3 k = clamp(ivec3((p - origin.xyz) / wide), ivec3(0), last);
+			if (texelFetch(busy, k, 0).y < 0.5) {
+				vec3 edge = (origin.xyz + (vec3(k) + step(0.0, ray)) * wide - eye.xyz) * inv;
+				t += gap * max(1.0, ceil((min(min(edge.x, edge.y), edge.z) - t) / gap));
+				continue;
+			}
 			vec3 uvw = (p - origin.xyz) / size;
 			// Between two steps of the air, slide it along the way it was going.
 			if (ahead.w > 0.0) uvw -= textureLod(vel, uvw, 0.0).xyz * ahead.w / size;
