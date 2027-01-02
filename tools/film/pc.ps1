@@ -2,11 +2,11 @@
 Films on the PC's graphics card without showing anything: Godot runs on a second, hidden Windows desktop.
 No window, no taskbar button, no stolen focus, no sound. It never falls back to the desktop in use.
 
-  powershell -ExecutionPolicy Bypass -File tools\film\pc.ps1 -Script res://tools/film/smoke.gd -Out C:\...\cuts.ogv -Set "W=cuts","STIR=1"
+  powershell -ExecutionPolicy Bypass -File tools\film\pc.ps1 -Script res://tools/film/smoke.gd -Out C:\...\cuts.ogv -Set "W=before,cuts,after"
 
 -Project  folder with project.godot (default: the one this script is in)
 -Out      .ogv (small, easy to send) or .avi (big). The log is written beside it.
--Set      NAME=value settings the film script reads
+-Set      NAME=value settings the film script reads; several as "A=1;B=2". Starting the game takes longest, so film many shots in one go
 -More     further arguments for Godot, such as "--rendering-method","gl_compatibility"
 -Smooth   edge smoothing as the project has it; off by default
 -Limit    seconds before it is stopped
@@ -96,7 +96,7 @@ $clock = [Diagnostics.Stopwatch]::StartNew()
 $code = -1
 try {
 	[IO.File]::WriteAllLines($cfg, $lines)
-	foreach ($pair in $Set) {
+	foreach ($pair in (($Set -join ";") -split ";" | Where-Object { $_ })) {
 		$k, $v = $pair -split "=", 2
 		$before[$k] = [Environment]::GetEnvironmentVariable($k)
 		[Environment]::SetEnvironmentVariable($k, $v)

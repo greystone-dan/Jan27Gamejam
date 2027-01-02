@@ -5,6 +5,8 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 ## Jan 2, 2027 (day 2 of 28)
 
+- Smoke now answers to what passes through it: cable swipes split it and leave curls rolling, robots and knocked wreckage trail it, and the thrown loop bores through. Slider "How hard swipes and robots stir smoke".
+- Clips are now filmed on the PC's graphics card, on a hidden desktop (tools/film).
 - Six new concrete pieces: breached wall, arch, ribbed pillar, slab stack, tank teeth and parapet.
 - Concrete pillars, free-standing walls, barriers and blocks now break: chunks come away, the break shows lumps and bent steel, and a walk-over stump is left. Dividing walls and the outer shell stay standing.
 - Our own props kit for the factory (scripts/clutter.gd): 29 props, most with a broken version. Pictures out for review; not in any level yet.

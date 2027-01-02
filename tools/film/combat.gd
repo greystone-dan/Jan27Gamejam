@@ -1,10 +1,14 @@
 extends SceneTree
 # Combat video, one shot per run. W = shot name, DRAFT=1 for a quick rough pass. Use with --fixed-fps 30 --write-movie.
-# Run through film.sh in this folder.
+# W may list several shots, "barrel,heavy": they follow each other in one film, with a black caption card between.
+# On the PC run it through pc.ps1 in this folder, which shows nothing on screen. In the cloud: film.sh.
 var g: Node
 var f := 0
 var n := -24          # frames since the shot started; negative is the settle-in
-var w := OS.get_environment("W")
+var w := ""
+var queue := Array(OS.get_environment("W").split(",", false))
+var card: CanvasLayer
+var black: ColorRect
 var base := {"lean": 0.0, "crouch": false, "move": Vector2.ZERO, "aim": Vector2.RIGHT, "fire": false, "peek": false, "cover": false, "jump": false, "low": false, "dash": false, "reload": false, "swap": false, "launch": false, "whip": false, "whip_held": false, "reel": false, "brace": false, "throw": false, "pull": Vector2.ZERO, "far": 7.0, "drop": false, "flick": Vector2.ZERO, "drag": Vector2.ZERO, "block": false, "nade": false}
 var inp := {}
 var seen_freeze := 0
@@ -40,6 +44,7 @@ var SHOTS := {
 var SPOTS := {"cuts": Vector2(-2.5, -8), "walk": Vector2(-2.5, -8), "after": Vector2(-9, -2), "throw": Vector2(-9, -2), "barrel": Vector2(-9, -2), "string": Vector2(-9, -2), "heavy": Vector2(-3, 0), "launch": Vector2(-2.5, -8), "parry": Vector2(-2.5, -8), "finish1": Vector2(-9, -2), "finish2": Vector2(-3, 0), "finish3": Vector2(-2.5, -8), "grenade": Vector2(-4, -9), "chain": Vector2(-9, -2), "crowd": Vector2(-2.5, -8)}
 
 func _initialize() -> void:
+	w = queue.pop_front()
 	seed(5 + OS.get_environment("SEED").to_int())
 	Engine.set_meta("film", true)
 	g = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
@@ -57,7 +62,9 @@ func _setup() -> void:
 	g.hud.visible = false; g.panel_open = false
 	for e in g.find_children("*", "CanvasLayer", true, false):
 		if e == g.hud or g.hud.is_ancestor_of(e) or e == g.hud.menu: e.visible = false
-	var layer := CanvasLayer.new(); layer.layer = 40; root.add_child(layer)
+	if card: card.queue_free()
+	var layer := CanvasLayer.new(); layer.layer = 40; root.add_child(layer); card = layer
+	black = ColorRect.new(); black.color = Color.BLACK; black.size = Vector2(4000, 3000); layer.add_child(black)
 	var label := Label.new(); label.text = s[0]
 	label.position = Vector2(70, 960); label.add_theme_font_size_override("font_size", 46)
 	label.add_theme_color_override("font_outline_color", Color.BLACK); label.add_theme_constant_override("outline_size", 12)
@@ -127,4 +134,7 @@ func _process(_d: float) -> bool:
 	if n == 0: print("start_frame ", Engine.get_frames_drawn())
 	if n >= 0 and n % 15 == 0: print(n, " ", g.club.combo.move, " foes ", g.enemies.size(), " nades ", g.nades.flying.size(), " hp ", g.enemies.map(func(e): return int(e.hp)))
 	n += 1
+	black.visible = n < 1
+	if n > s[2] * 30 and not queue.is_empty():
+		w = queue.pop_front(); f = 1; n = -24; black.visible = true
 	return n > s[2] * 30
