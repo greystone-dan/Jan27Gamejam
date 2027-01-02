@@ -6,6 +6,10 @@ const MOST := 150
 var list: Array[Dictionary] = []
 var _noise: ImageTexture
 var _turn := 0
+# The player: smoke between them and the camera thins out, so a fight inside a cloud can still be followed.
+var hero: Node3D
+var clear := 0.8
+var _over := 0.0
 
 func _ready() -> void:
 	var n := FastNoiseLite.new()
@@ -64,6 +68,13 @@ func _process(delta: float) -> void:
 			p.far = way.dot(p.p)
 		list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.far > b.far)
 	multimesh.visible_instance_count = list.size()
+	var eye := cam.global_position if cam else Vector3.ZERO
+	var to := (hero.global_position + Vector3.UP * 0.9 - eye) if cam and is_instance_valid(hero) else Vector3.ZERO
+	var gap := to.length()
+	to = to.normalized()
+	# A card or two hide nothing.
+	var much := clear * clampf((_over - 1.0) / 2.5, 0.0, 1.0)
+	_over = 0.0
 	for j in list.size():
 		var p := list[j]
 		p.v *= exp(-p.slow * delta)
@@ -74,5 +85,13 @@ func _process(delta: float) -> void:
 		# Swells fast at first, then hangs.
 		var wide: float = p.size * (1.0 + (p.grow - 1.0) * (1.0 - pow(1.0 - k, 2.6)))
 		multimesh.set_instance_transform(j, Transform3D(Basis.from_scale(Vector3.ONE * wide), p.p))
-		multimesh.set_instance_color(j, p.c)
+		var c: Color = p.c
+		if gap > 0.0:
+			var off: Vector3 = p.p - eye
+			var along := off.dot(to)
+			if along < gap + 0.9:
+				var close := smoothstep(3.2, 0.9, (off - to * along).length())
+				_over += close * c.a
+				c.a *= 1.0 - much * close
+		multimesh.set_instance_color(j, c)
 		multimesh.set_instance_custom_data(j, Color(k, p.seed, p.heat, p.turn))

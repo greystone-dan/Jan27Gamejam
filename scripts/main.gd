@@ -375,6 +375,7 @@ func _start() -> void:
 	player = Player.new()
 	player.game = self
 	world.add_child(player)
+	fx.puffs.hero = player
 	home_at = Puzzle.data(room_name).get("home", HOME)
 	cord = null
 	puzzle = Puzzle.new()
@@ -459,6 +460,7 @@ func _wind() -> void:
 		world.add_child(air)
 		air.setup(camera, surround)
 		air.movers = _stirring
+		air.hero = player
 	fx.air = air
 
 # What shoves the air about: everyone on their feet, and how fast they are going.
@@ -1235,11 +1237,12 @@ func _wall_effect(kind: String, at2: Vector2, dir: Vector2, normal: Vector2, pel
 		"concrete", "pillar":
 			fx.chip(at, back, k.debris, not pellet)
 		"wood":
-			fx.debris(at, back, k.debris, int(5 * few), 5.0, 0.55, 5.0)
+			fx.shards.splinters(at, back, int(12 * few), k.debris, 5.5)
 			if not pellet or randf() < 0.3:
 				fx.smoke(at + back * 0.2, 0.45, 0.7, Color(0.4, 0.29, 0.18, 0.3))
 		"glass":
-			fx.debris(at, Vector3(dir.x, 0.1, dir.y), k.debris, int(5 * few), 4.0, 0.35, 2.0)
+			for i in int(10 * few):
+				fx.shards.add(at, Vector3(dir.x, 0.1, dir.y) * randf_range(1.0, 5.0) + Vector3(randf_range(-1, 1), randf_range(-0.5, 1.5), randf_range(-1, 1)), 4.0, randf_range(0.02, 0.06), randf_range(0.01, 0.04), Color(0.035, 0.07, 0.08, 1.0))
 	sfx.play(k.sound, -9.0, 1.0, 0.15, 40)
 
 func _move_bullets(delta: float) -> void:

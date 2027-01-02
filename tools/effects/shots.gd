@@ -1,4 +1,4 @@
-# Plays one staged moment (boom, nade, plasma, shoot, wall, scatter, coil, hold, barrel or lab) of the effects in the real game, for pictures and film.
+# Plays one staged moment (boom, nade, plasma, shoot, wall, scatter, coil, hold, barrel, break or lab) of the effects in the real game, for pictures and film.
 #   godot --path . --script tools/effects/shots.gd --fixed-fps 30 -- shot=nade at=40,60,80 out=/tmp/x
 # film=1 last=120 saves every frame as a JPG instead: fps= must match --fixed-fps, hold= seconds of calm first,
 # room=factory plays it in another room, from=x,y stands him elsewhere.
@@ -127,6 +127,14 @@ func _begin() -> void:
 			foe("gunner", Vector2(1.4, 0.7), 400.0)
 			foe("gunner", Vector2(2.3, 1.7), 400.0)
 			aim = Vector2(1, 0.12).normalized()
+		"break":
+			# One of each kind of cover round him, shot to bits in turn with the scattergun.
+			game.still = true
+			game.player.gun = 1
+			for i in 4:
+				var to := p + Vector2.from_angle(-0.5 + i * 0.75) * 2.7
+				game.build_at(["wood", "glass", "concrete", "metal"][i], to)
+				load("res://scripts/tune.gd").v["tough_" + ["wood", "glass", "concrete", "metal"][i]] = [0.5, 1.0, 0.06, 0.006][i]
 		"coil", "hold":
 			for at in [Vector2(5.0, 0.0), Vector2(4.4, 2.6)]:
 				foe("dummy", at)
@@ -164,6 +172,10 @@ func _act() -> void:
 			inp.peek = t > 0.2
 			inp.fire = t > 0.6 and t < float(arg.get("cease", 99.0))
 			aim = aim0.rotated((0.16 if arg.shot == "shoot" else 0.13) * sin(t * 2.3)) if arg.shot != "barrel" else aim
+		"break":
+			var turn := mini(3, int(t / 0.8))
+			aim = Vector2.from_angle(-0.5 + turn * 0.75 + 0.04 * sin(t * 30.0))
+			inp.fire = fmod(t, 0.8) > 0.4 and fmod(t, 0.8) < 0.47
 		"scatter":
 			inp.peek = t > 0.2
 			inp.fire = t > 0.6 and fmod(t, 0.9) < 0.1

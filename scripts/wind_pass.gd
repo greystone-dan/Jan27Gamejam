@@ -5,7 +5,7 @@ extends CompositorEffect
 const LAMPS := 16
 const SHAPES := 96
 const MOST_BITS := 12288
-const UBO := 16 * 13 + 64 + 48 * LAMPS
+const UBO := 16 * 14 + 64 + 48 * LAMPS
 
 # Written by wind.gd before the frame is drawn.
 var dims := Vector3i(120, 28, 96)
@@ -29,6 +29,8 @@ var spread_out := false               # there is a frame between two steps to li
 var all_bricks := false               # work out every brick, smoke or not: slow, to compare pictures with
 var shown := RID()                    # the picture of the sparks' multimesh
 var on_lamps := Callable()
+# Where the player is, and how far smoke in front of them thins out.
+var hero := Vector4.ZERO
 var cost := {}                        # thousandths of a second each part took on the card, a few frames ago
 
 var share := 0.0                      # how much of the room's air is being worked out, 0 to 1
@@ -302,6 +304,8 @@ func _send_grid(scene: RenderSceneData) -> void:
 	all.append_array(f.to_byte_array())
 	all.append_array(grid.slice(160))
 	all.resize(UBO)
+	for i in 4:
+		all.encode_float(UBO - 16 + i * 4, hero[i])
 	rd.buffer_update(_ubo, 0, UBO, all)
 
 func _step() -> void:

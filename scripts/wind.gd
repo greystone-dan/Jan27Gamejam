@@ -57,6 +57,8 @@ var _fire_now: Array[Dictionary] = []
 var _later: Array = []
 var _heard := PackedFloat32Array()
 var _lamps: Array = []
+# The player: smoke between them and the camera thins out.
+var hero: Node3D
 var _lamps_at := 0.0
 
 func setup(cam: Camera3D, world_env: WorldEnvironment) -> void:
@@ -223,6 +225,9 @@ func burner(where: Variant, seconds: float, radius: float, add: Vector4, more :=
 		_burners.pop_front()
 	return b
 
+func v_clear() -> float:
+	return clampf(float(T.v.get("air_clear", 0.8)), 0.0, 1.0)
+
 # Whether there may be anything in the air to see.
 func smoky() -> bool:
 	return clock < _until
@@ -345,6 +350,9 @@ func _process(delta: float) -> void:
 	air.fly_now = true
 	_throws = []
 	air.into = into
+	if is_instance_valid(hero):
+		var h := into * (hero.global_position + Vector3.UP * 0.9)
+		air.hero = Vector4(h.x, h.y, h.z, v_clear())
 	_show.set_shader_parameter("to_air", Projection(into))
 	_show.set_shader_parameter("corner", corner)
 	_show.set_shader_parameter("span", Vector3(air.dims) * air.cell)

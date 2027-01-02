@@ -127,7 +127,9 @@ func _build_wood(s: Dictionary, w: float) -> void:
 
 func _build_glass(s: Dictionary, w: float) -> void:
 	var m: Material = _shared("glass", func() -> Material:
-		var g := B.mat(Color(0.3, 0.5, 0.55, 0.1), 0.1, 0.06, Color(0.05, 0.2, 0.24), 0.15)
+		var g := B.mat(Color(0.3, 0.5, 0.55, 0.1), 0.1, 0.24, Color(0.05, 0.2, 0.24), 0.15)
+		# A lamp under the floor showed in it as a blinding ball.
+		g.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		return g)
 	var frame: Material = _shared("frame", func() -> Material: return B.mat(Color(0.3, 0.55, 0.6, 0.75), 0.2, 0.2, Color(0.2, 0.6, 0.65), 0.35))
@@ -248,7 +250,8 @@ func _wear(s: Dictionary, damage: float, dir: Vector2) -> bool:
 				_drop_marks(s)
 				s.parts[2].queue_free()
 				s.node.rotation = Vector3(randf_range(-0.12, 0.12), 0, randf_range(-0.14, 0.14))
-				fx.debris(where + Vector3.UP * 0.8, d3, data.debris, 5, 4.0, 0.9, 4.0)
+				fx.debris(where + Vector3.UP * 0.8, d3, data.debris, 3, 4.0, 0.9, 4.0)
+				fx.shards.splinters(where + Vector3.UP * 0.8, d3, int(16 * float(T.v.debris)), data.debris, 4.5)
 		"metal":
 			if s.stage == 0 and s.worn > 0.5:
 				s.stage = 1
@@ -268,21 +271,20 @@ func _break(s: Dictionary, where: Vector3, d3: Vector3) -> void:
 	match kind:
 		"concrete", "pillar":
 			fx.debris(mid, d3, data.debris, 26, 6.0, 2.0)
-			for i in 3:
-				fx.smoke(mid + Vector3(randf_range(-0.3, 0.3), randf_range(-0.3, 0.5), randf_range(-0.3, 0.3)), 1.5, randf_range(1.4, 2.4), Color(0.42, 0.41, 0.39, 0.4))
+			fx.crumble(mid, d3)
 			# Rubble, too low to hide behind.
 			var m: Material = Concrete.mat(1.0, 0.0)
 			for i in 4:
 				B.box(s.node, Vector3.ONE * (0.16 + 0.06 * (i % 3)), m, Vector3(randf_range(-0.3, 0.3), 0.07, randf_range(-0.5, 0.5)), Vector3(randf() * 3, randf() * 3, randf() * 3))
 		"wood":
-			fx.debris(mid, d3, data.debris, 14, 6.5, 1.1, 5.0)
+			fx.debris(mid, d3, data.debris, 7, 6.5, 1.1, 5.0)
+			fx.shards.splinters(mid, d3, int(38 * float(T.v.debris)), data.debris, 6.5)
 			fx.smoke(mid, 0.9, 0.9, Color(0.35, 0.25, 0.16, 0.3))
 			var m: Material = shared["wood0"]
 			B.box(s.node, Vector3(0.2, 0.2, 0.09), m, Vector3(0, 0.08, thick() / 2 - 0.05), Vector3(0, 0, randf_range(-0.3, 0.3)))
 			B.box(s.node, Vector3(0.09, 0.05, 0.6), m, Vector3(randf_range(-0.2, 0.2), 0.03, randf_range(-0.5, 0.5)), Vector3(0, randf() * 3, 0))
 		"glass":
-			for y in [0.4, 1.0, 1.6]:
-				fx.debris(where + Vector3.UP * y, d3 * 1.3, data.debris, 11, 5.0, 0.55, 1.8)
+			fx.shards.pane(where, s.node.global_basis.x * span() / sections.size() * 0.48, float(data.high), d3, int(95 * float(T.v.debris)))
 			fx.spray(mid, d3, Color(0.6, 0.9, 1.0), 10, 6.0, 1.0, 0.35)
 		"metal":
 			fx.debris(mid, d3, data.debris, 16, 8.0, 1.8, 1.8)

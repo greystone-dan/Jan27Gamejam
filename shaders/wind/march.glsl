@@ -53,6 +53,12 @@ void main() {
 		t += gap * max(0.0, ceil((max(max(lo.x, lo.y), lo.z) - t) / gap));
 		t1 = seen_high.x < seen_low.x ? t0 : min(t1, min(min(hi.x, hi.y), hi.z));
 		ivec3 last = dims.xyz / 4 - 1;
+		// Smoke between the camera and the player thins out, and the more the nearer it is to that line, so a fight
+		// inside a cloud can still be followed. A wisp, such as gun smoke, is left alone.
+		vec3 to_hero = hero.xyz - eye.xyz;
+		float hero_far = length(to_hero);
+		to_hero /= max(hero_far, 0.01);
+		float beside = length(cross(ray, to_hero)), along_ = dot(ray, to_hero);
 		vec4 was = vec4(0.0);       // how far the last bit had come, and where it was
 		for (int i = 0; i < 72 && t < t1; i++) {
 			vec3 p = eye.xyz + ray * t;
@@ -90,6 +96,7 @@ void main() {
 			float wear = look.y * (1.0 - bumps);
 			float body = max(raw - wear * (0.25 + 0.75 * smoothstep(1.6, 0.1, raw)), 0.0);
 			body *= 0.3 + 1.4 * bumps;
+			body *= 1.0 - hero.w * smoothstep(3.1, 0.7, beside * t) * smoothstep(0.9, -0.6, along_ * t - hero_far) * smoothstep(0.08, 0.4, sum.a);
 			vec4 glow_ = textureLod(lit, uvw, 0.0);
 			// Each lump is lit from above and shaded below, which the coarse grid alone is too soft to show.
 			float above = textureLod(noise, (q + vec3(0.05, 0.13, 0.04)) * 0.42, 0.0).r;

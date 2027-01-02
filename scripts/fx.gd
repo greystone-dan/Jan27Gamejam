@@ -19,6 +19,7 @@ const SOOT := 3
 const PEPPER := 22
 const View := preload("res://scripts/blast_view.gd")
 const Puffs := preload("res://scripts/puffs.gd")
+const Shards := preload("res://scripts/shards.gd")
 
 # Each particle: pos, vel, life, max, size, color, gravity, drag, stretch
 var _bolts: Array[Dictionary] = []
@@ -55,6 +56,7 @@ var _pit_next := 0
 var waves: Array = []
 var view: CanvasLayer
 var puffs: Puffs                 # smoke for when there is no simulated air
+var shards: Shards               # broken glass and splinters
 var on_front := Callable()
 # The level, for its walls, low cover and gaps.
 var ground: Node
@@ -95,6 +97,8 @@ func _ready() -> void:
 	add_child(view)
 	puffs = Puffs.new()
 	add_child(puffs)
+	shards = Shards.new()
+	add_child(shards)
 	for i in MAX_SCORCH:
 		var flat := PlaneMesh.new()
 		flat.size = Vector2.ONE
@@ -405,6 +409,19 @@ func chip(at: Vector3, back: Vector3, color: Color, heavy := true) -> void:
 		var big := randf()
 		_add(rocks, at + n * 0.05, d * randf_range(2.0, 8.0), 6.0, 0.12 + 0.55 * big * big, color * randf_range(0.6, 1.1), 20.0, 0.6, randf_range(0.7, 1.5))
 
+# A piece of wall giving way: dust blown out along `way`, and more that rolls off along the floor.
+func crumble(at: Vector3, way: Vector3) -> void:
+	if air:
+		for i in 2:
+			var d := (way + Vector3(randf_range(-0.7, 0.7), randf_range(-0.1, 0.7), randf_range(-0.7, 0.7))).normalized()
+			air.puff(at + d * 0.1, at + d * randf_range(0.5, 0.9), randf_range(0.2, 0.32), Vector4(0, 0, 0, randf_range(0.5, 0.9)), {"vel": d * randf_range(4, 9), "mix": 0.8, "rag": 1.0})
+		air.puff(Vector3(at.x, 0.15, at.z), Vector3(at.x, 0.2, at.z) + way * 0.5, 0.3, Vector4(0, 0, 0, 0.5), {"vel": way * 3.0, "out": 4.0, "mix": 0.5, "rag": 1.0})
+		air.sparks(at, way + Vector3.UP * 0.4, 5, 8.0, 0.8, 0.5, 1.4, Color.WHITE, {"bounce": 0.5})
+		return
+	for i in 2:
+		puffs.add(at + Vector3(randf_range(-0.3, 0.3), randf_range(-0.4, 0.4), randf_range(-0.3, 0.3)), way * randf_range(1.0, 4.0) + Vector3(randf_range(-1, 1), randf_range(0, 1), randf_range(-1, 1)),
+			randf_range(0.7, 1.1), randf_range(1.2, 2.2), Color(0.42, 0.4, 0.37, 0.55) * randf_range(0.8, 1.1), 2.0, 0.0, 3.6, 0.1)
+
 # A round skipping off armour: a long flat blade of sparks the way it goes on, and a hot streak of smoke.
 func glance(at: Vector3, normal: Vector3, on: Vector3, heavy := true) -> void:
 	if air == null:
@@ -474,7 +491,10 @@ func muzzle(pos: Vector3, dir: Vector3, big: bool, tint := Color(1.0, 0.62, 0.22
 	if air:
 		# Burning gas that the next shot pushes aside, then a haze that hangs over a long fight.
 		var far := 0.7 if big else 0.25
-		air.puff(pos + dir * 0.06, pos + dir * far, 0.17 if big else 0.12, Vector4(0.5 if big else 0.14, 0.5 if big else 0.3, 0.1 if big else 0.0, 0), {"vel": dir * (16.0 if big else 9.0), "mix": 0.8, "rag": 0.7})
+		air.puff(pos + dir * 0.06, pos + dir * far, 0.17 if big else 0.12, Vector4(0.5 if big else 0.1, 0.5 if big else 0.3, 0.1 if big else 0.0, 0.9 if big else 0.1), {"vel": dir * (16.0 if big else 9.0), "mix": 0.8, "rag": 0.7})
+		if big:
+			# What is left in the barrel drifts out after it.
+			air.burner(pos + dir * 0.05, 0.5, 0.1, Vector4(0.6, 0.3, 0, 2.2), {"vel": dir * 1.6 + Vector3.UP * 0.5, "mix": 0.4, "rag": 0.9})
 		air.sparks(pos, dir, 20 if big else 4, 19.0, 0.35, 0.22, 1.5, Color.WHITE, {"size": 0.7})
 		return
 	if big or randf() < 0.3:
@@ -800,7 +820,7 @@ func explosion(pos: Vector3, radius: float) -> void:
 		for i in roundi(20.0 * thick):
 			# Dark smoke that is flung out, stops dead in the air and climbs. The first few still burn inside.
 			var d := Boom.way(0.05)
-			puffs.add(pos + d * s * 0.2, d * (randf_range(3.0, 7.5) if i % 3 else 1.0) * s * 0.5, s * randf_range(0.7, 1.15), randf_range(1.8, 4.6), Color(0.2, 0.196, 0.2, 0.85) * randf_range(0.75, 1.15),
+			puffs.add(pos + d * s * 0.2, d * (randf_range(3.0, 7.5) if i % 3 else 1.0) * s * 0.5, s * randf_range(0.7, 1.15), randf_range(1.3, 3.2), Color(0.2, 0.196, 0.2, 0.85) * randf_range(0.75, 1.15),
 				randf_range(1.7, 2.4), (1.0 if i < 6 else 0.25) * minf(1.0, 0.4 + float(v.boom_fuel) * 2.4), 4.2, randf_range(0.25, 0.85))
 	wave(pos, s * 2.9, 12.0 * float(v.boom_wave), float(v.boom_ring), 0.9 * float(v.boom_dust))
 	if not dark:
@@ -835,6 +855,7 @@ func _process(delta: float) -> void:
 	for i in range(_soon.size() - 1, -1, -1):
 		if _clock >= _soon[i][0]:
 			_soon.pop_at(i)[1].call()
+	puffs.clear = float(T.v.air_clear)
 	_run_waves(delta)
 	_tumble(delta)
 	for z in _bolts:
