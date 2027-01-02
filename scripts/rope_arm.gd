@@ -178,7 +178,7 @@ func _build() -> void:
 	robot.rope_on = false
 	_strip()
 	robot.skel.add_child(self)
-	var kind := "_game" if small else "_lite" if light else ""
+	var kind := ("_game_light" if light else "_game") if small else "_lite" if light else ""
 	var scene: Node = (load("res://assets/arm/rope_arm%s.glb" % kind) as PackedScene).instantiate()
 	add_child(scene)
 	bones = scene.find_children("*", "Skeleton3D", true, false)[0]

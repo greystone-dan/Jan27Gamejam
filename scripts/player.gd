@@ -96,6 +96,8 @@ func _ready() -> void:
 	torch.light_specular = 0.5
 	torch.spot_angle = 32.0
 	torch.shadow_enabled = true
+	# It sits just behind his head, so it would burn his brow white. It lights everything but him.
+	torch.light_cull_mask = 0xFFFFF & ~2
 	B.browser_shadows(torch)
 	torso.add_child(torch)
 	var line := BoxMesh.new()
@@ -118,6 +120,9 @@ func dress(light: bool) -> void:
 	body = Robot.make(light, not light)
 	arm = Arm.on(body, light)
 	body.show_plug(true)
+	for m in body.skel.find_children("*", "MeshInstance3D", true, false):
+		if m.get_parent() == body.skel:
+			m.layers = 2
 	# A faint edge so you can find yourself in the dark. The PC renderer glows, so it needs less.
 	body.mat.set_shader_parameter("edge", 0.75 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0.22)
 	add_child(body)
@@ -314,14 +319,14 @@ func control(delta: float, input: Dictionary) -> void:
 		game.sfx.play("click", -12.0, 0.45, 0.1, 70)
 	if club.busy():
 		# A blow runs its course. After that, moving, firing or aiming ends it.
-		if input.dash and not club.combo.swinging():
+		if input.dash and not club.combo.swinging() and not club.stuck():
 			# A dodge breaks off anything but the blow itself.
 			club.stow()
 		elif club.striking():
 			fire_wait = maxf(fire_wait, 0.08)
 		elif reeling or input.dash or ((input.fire or aiming) and club.combo.t > float(club.combo.MOVES[club.combo.move].cancel) + 0.15):
 			club.stow()
-	if input.dash and dash_wait <= 0.0 and not reeling and not air and not club.combo.swinging():
+	if input.dash and dash_wait <= 0.0 and not reeling and not air and not club.combo.swinging() and not club.stuck():
 		_leave_cover()
 		crouch_on = false
 		travel = {}
@@ -359,7 +364,7 @@ func control(delta: float, input: Dictionary) -> void:
 		_move_in_cover(delta, move)
 	else:
 		var pace: float = float(T.v.move_speed) * (float(T.v.crouch_pace) if crouch_on else (float(T.v.aim_pace) if aiming and not air else 1.0)) * game.cord.pace() * (float(T.v.brace_pace) if cable.braced else 1.0) * (float(T.v.carry_pace) if line.state == "held" else (0.55 if line.state == "ready" and line.power > 0.06 else (0.12 if arm.action == "whip" else (0.3 if arm.action == "fly" else 1.0))))
-		if club.combo.move == "block":
+		if club.combo.move in ["block", "block_hit"]:
 			pace *= 0.35
 		elif club.striking() and not air and not club.combo.move.begins_with("dodge"):
 			pace *= 0.15
@@ -392,7 +397,7 @@ func control(delta: float, input: Dictionary) -> void:
 		# Winding a pulley or hauling something in does not hold you up.
 		var winched: bool = hop > 0.0 or (reeling and (line.zip or not line.state in ["stuck", "out"]))
 		var flying: bool = winched or air or position.y > 0.9
-		pos2 = game.cord.hold(game.level.resolve(pos2 + (vel + push) * delta + club.face * club.travel, RADIUS, flying), vel)
+		pos2 = game.cord.hold(game.level.resolve(pos2 + (vel + push) * delta + club.face * club.travel + club.slide, RADIUS, flying), vel)
 		if not winched and (air or position.y > 0.3):
 			_fall(delta)
 		# Winched along, you clear low cover and gaps.

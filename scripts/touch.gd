@@ -16,6 +16,8 @@ const BUTTONS := [
 	["swap", "SWAP", 720.0, 600.0, 68.0],
 	["jump", "JUMP", 345.0, 790.0, 80.0],
 	["whip", "CLUB", 720.0, 410.0, 70.0],
+	["block", "BLOCK", 890.0, 540.0, 70.0],
+	["target", "TARGET", 890.0, 370.0, 64.0],
 	["throw", "THROW", 540.0, 790.0, 76.0],
 	["reel", "REEL IN", 720.0, 790.0, 76.0],
 	["brace", "LOCK", 890.0, 710.0, 70.0],
@@ -127,12 +129,14 @@ func _down(index: int, at: Vector2) -> void:
 			elif b[0] == "whip":
 				holds[index] = "whip"
 				game.pressed["whip"] = true
-			elif b[0] in ["throw", "reel", "brace"]:
+			elif b[0] in ["throw", "reel", "brace", "block"]:
 				holds[index] = b[0]
 				if b[0] == "throw":
 					pull_from = at
 					pulled = Vector2.ZERO
 					game.use_line()
+			elif b[0] == "target":
+				game.fight.toggle()
 			elif b[0] == "power":
 				game.cord.power()
 			else:

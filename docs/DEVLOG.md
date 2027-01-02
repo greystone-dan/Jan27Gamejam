@@ -7,6 +7,12 @@ Newest day first. A few short bullets a day: what changed, what was decided, wha
 
 - Enemy robots now come in mixed builds: interchangeable legs, torsos, heads, guns and arms, new crawler and one-wheel scrappers, tracked gunners and loaders, ring and four-rotor drones, and three paint schemes each.
 
+## Jan 2, 2027 (day 2 of 28)
+
+- Melee is now a proper fight: X locks on (the wheel changes target), he steps in to strike whoever you picked, and only two robots attack at a time while the rest circle. Two strings, moving cuts, air hits, parry and dodge answers, stun with three finishers, bodies that bowl others over, a guard that can break, and an overload blast for when you are surrounded.
+- New robot hero, picked by Daniel: a faceted helmet with one huge eye, and big uneven armor plates (heavy left side, bare right side with one big shin guard). Same skeleton, so every move still works.
+- Lighter robot hero that looks the same: 68k triangles instead of 163k, and 21k in simple graphics. A whole frame of the arena drops from 289k to 167k triangles.
+
 ## Jan 1, 2027 (day 1 of 28)
 
 - Wrote five dark background loop demos in the music tool (Basement Hum, Cable Drag, Rusted Music Box, Dead Network Choir, Something Follows). Daniel to pick by ear. Then five versions of Cable Drag with bass, drums and light glitches. Daniel picked Machine Walk; made five variations of it, then five heavier, glitchier takes on Corrupted, then baked much louder tape slips, stutters and distortion into those five. Daniel found that too much like effects laid on top, so redid them by glitching the parts themselves at their own volume. Daniel liked number 3 (Bad Signal); built it into a full song that escalates, with glitches on the beat.
